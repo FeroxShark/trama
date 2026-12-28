@@ -12,6 +12,9 @@ export type WorkerTrabajo = { id: string; nombre: string; modelo: string | null;
 /** Una opción real de una pregunta (nunca inventada). */
 export type OpcionTrabajo = { id: string; texto: string; recomendada?: boolean };
 
+/** Algo que se hace, en palabras: la descripción que escribió el modelo (`d`) o una frase de `trabaja.f.<c>` que traduce la vista. */
+export type Dicho = { d: string } | { c: string; v?: Record<string, string> };
+
 export type Trabajando = {
   /** Cambia cuando empieza otra cosa: la escena nueva entra y la anterior se va. */
   clave: string;
@@ -22,6 +25,12 @@ export type Trabajando = {
   desde: number;
   /** Los últimos renglones, con tope (`TOPE_RENGLONES`). Vacío si no hay nada para mostrar. */
   renglones: RenglonTrabajo[];
+  /** Lo que se está haciendo, en palabras (título y, sin nada más que mostrar, cuerpo). Con él, `que` es el dato crudo (el comando). */
+  dicho?: Dicho | null;
+  /** Pensando, sin resumen de lo que piensa: lo último que hizo (y si no salió). */
+  recien?: { dicho: Dicho; fallo: boolean } | null;
+  /** Escribiendo: cuántos renglones cambian, si ya se sabe. */
+  cambia?: number | null;
   /** El renglón de `renglones` donde está el logo mientras escribe; null si no se sabe. */
   punta: number | null;
   /** Páginas encontradas al buscar en internet. */

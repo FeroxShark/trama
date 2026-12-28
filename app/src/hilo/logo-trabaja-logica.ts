@@ -13,8 +13,8 @@ export const SALIDA_MS = 240;
  *  el renglón solo (el mismo alto que la línea del techo). Con la letra
  *  de fábrica son 147 px en la PC (el tope es 170) y 96 en el celular (112); con letra 15, 170 y 111. */
 export const TALLE = {
-  pc: { cab: 2.125, pie: 0.5, lh: 1.3125, logo: 2, plegada: 2.5, cerrado: 5, abierto: 14 },
-  celu: { cab: 2.25, pie: 0.375, lh: 1.125, logo: 1.5, plegada: 2.75, cerrado: 3, abierto: 8 },
+  pc: { cab: 2.125, pie: 0.5, lh: 1.3125, logo: 2.25, plegada: 2.5, cerrado: 5, abierto: 14 },
+  celu: { cab: 2.25, pie: 0.375, lh: 1.125, logo: 1.75, plegada: 2.75, cerrado: 3, abierto: 8 },
 } as const;
 /** Plegada porque el teclado del celular está abierto: no se toca, va más baja (rem). */
 export const CON_TECLADO = 2.25;
@@ -129,7 +129,7 @@ export function enPalabras(texto: string): { sangria: string; palabras: string[]
 
 /** Si esta escena tiene algo más que mostrar con «Ver más». */
 export function hayMas(d: Trabajando, t: Talle): boolean {
-  if (d.estado === "leyendo" || d.estado === "escribiendo" || d.estado === "corriendo") return d.renglones.length > t.cerrado;
+  if (d.estado === "leyendo" || d.estado === "escribiendo" || d.estado === "corriendo") return d.renglones.length > t.cerrado - (d.estado === "corriendo" ? 1 : 0);
   if (d.estado === "buscando") return d.paginas.length > 3;
   if (d.estado === "delegando") return d.workers.length > 3;
   return false;

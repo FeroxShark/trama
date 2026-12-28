@@ -5,7 +5,7 @@ import type { EsperaLider, Hilo, HaceLider, Herramienta, Mensaje, Pregunta, Sigu
 import { terminoTodo } from "../../electron/espera.ts";
 import { pideRespuesta, textoDePedido } from "../../electron/sin-contestar.ts";
 import type { EventoTrabajo as DelMotor } from "../../electron/trabajo-tipos.ts";
-import { clasificarPedido, delegaPa, dominio, iconoDe, limpiarComando, nombreArchivo, ocultarSecretos, recortarDetalle } from "./actividad-logica.ts";
+import { clasificarPedido, delegaPa, dichoDe, dominio, iconoDe, limpiarComando, nombreArchivo, ocultarSecretos, recortarDetalle } from "./actividad-logica.ts";
 import type { TareaFondo } from "./fondo-logica.ts";
 import type { Techo } from "./techo-logica.ts";
 import { TOPE_LARGO, TOPE_RENGLONES, type EstadoTrabajo, type EventoTrabajo, type OpcionTrabajo, type RenglonTrabajo, type Trabajando, type WorkerTrabajo } from "./trabajando-tipos.ts";
@@ -249,7 +249,7 @@ function resumenDe(d: DatosTrabajando, workers: number): NonNullable<Trabajando[
   return { lineas: sabidas ? lineas : 0, archivos: archivos.size, comandos, workers };
 }
 
-type Escena = Pick<Trabajando, "estado" | "que" | "renglones" | "punta" | "paginas" | "imagen" | "opciones"> & { id: string };
+type Escena = Pick<Trabajando, "estado" | "que" | "renglones" | "punta" | "paginas" | "imagen" | "opciones" | "dicho" | "recien" | "cambia"> & { id: string };
 
 const escena = (estado: EstadoTrabajo, que: string | null = null, mas: Partial<Escena> = {}): Escena => ({ estado, que, renglones: [], punta: null, paginas: [], imagen: null, id: que ?? "", ...mas });
 
@@ -284,38 +284,68 @@ function renglonesLeidos(p: Herramienta | undefined): RenglonTrabajo[] {
     .map((l) => ({ k: "igual", texto: ocultarSecretos(l).slice(0, TOPE_LARGO) }));
 }
 
+/** La entrada de la llamada de ahora: la de su mensaje si ya llegó; si no, lo que se sabe por el indicador. */
+function entradaDe(hace: Extract<HaceLider, { que: "herramienta" }>, esta: Herramienta | undefined): Record<string, unknown> {
+  if (esta) return esta.entrada;
+  const d = hace.detalle ?? undefined;
+  const n = hace.nombre;
+  const clave = n === "Bash" || n === "PowerShell" ? "command" : n === "Grep" || n === "Glob" ? "pattern" : n === "WebSearch" ? "query" : n === "WebFetch" ? "url" : "file_path";
+  const desc = n === "Agent" || n === "Task" ? d : hace.desc;
+  return { ...(d ? { [clave]: d } : {}), ...(desc ? { description: desc } : {}) };
+}
+
 function deLaHerramienta(hace: Extract<HaceLider, { que: "herramienta" }>, d: DatosTrabajando): Escena {
   const ultima = d.pasos.at(-1);
   const esta = esLaDeAhora(ultima, hace) ? ultima : undefined;
   const { nombre, detalle } = hace;
   const archivo = detalle ? corto(nombreArchivo(detalle)) : null;
+  const dicho = dichoDe(nombre, entradaDe(hace, esta));
   switch (iconoDe(hace)) {
     case "editar":
     case "escribir": {
       const e = d.memoria.escribe;
       const suyo = e && e.herramienta === nombre && (!detalle || !e.archivo || nombreArchivo(e.archivo) === nombreArchivo(detalle)) ? e : null;
-      if (!suyo) return escena("escribiendo", archivo);
+      if (!suyo) return escena("escribiendo", archivo, { dicho });
       const que = suyo.archivo ? corto(nombreArchivo(suyo.archivo)) : archivo;
-      return escena("escribiendo", que, { id: suyo.id, ...renglonesDe(suyo) });
+      return escena("escribiendo", que, {
+        id: suyo.id,
+        dicho: que ? { c: "escribir", v: { f: que } } : dicho,
+        cambia: suyo.entero ? cambiados(suyo.viejo, suyo.nuevo) : null,
+        ...renglonesDe(suyo),
+      });
     }
     case "leer":
-      return detalle && ES_IMAGEN.test(detalle) ? escena("mirando", archivo, { imagen: detalle }) : escena("leyendo", archivo, { renglones: renglonesLeidos(esta) });
+      return detalle && ES_IMAGEN.test(detalle)
+        ? escena("mirando", archivo, { imagen: detalle, dicho: { c: "mirar", v: { f: archivo! } } })
+        : escena("leyendo", archivo, { dicho, renglones: renglonesLeidos(esta) });
     case "buscar":
-      return escena("buscando", detalle ? corto(detalle) : null);
+      return escena("buscando", detalle ? corto(detalle) : null, { dicho });
     case "web":
-      return nombre === "WebFetch" ? escena("leyendo", detalle ? corto(dominio(detalle)) : null) : escena("buscando", detalle ? corto(detalle) : null, loQueDejo(esta, d.memoria));
-    case "correr":
-      return escena("corriendo", detalle ? corto(limpiarComando(detalle)) : null, loQueDejo(esta, d.memoria));
+      return nombre === "WebFetch"
+        ? escena("leyendo", detalle ? corto(dominio(detalle)) : null, { dicho })
+        : escena("buscando", detalle ? corto(detalle) : null, { dicho, ...loQueDejo(esta, d.memoria) });
+    case "correr": {
+      const cmd = detalle ? corto(limpiarComando(detalle)) : null;
+      // Dos comandos distintos con la misma frase son dos escenas.
+      return escena("corriendo", cmd, { dicho, ...loQueDejo(esta, d.memoria) });
+    }
     case "delegar":
-      return escena("delegando", corto((nombre === "Bash" && detalle ? delegaPa(detalle) : detalle) ?? ""));
+      return escena("delegando", corto((nombre === "Bash" && detalle ? delegaPa(detalle) : detalle) ?? ""), { dicho });
     case "esperar":
+      return escena("esperando", null, { dicho: "d" in dicho ? dicho : { c: "workers" } });
     case "permiso":
       return escena("esperando");
     default: {
       const captura = ES_CAPTURA.test(nombre) || !!esta?.resultado?.imagenes?.length;
-      return escena(captura ? "mirando" : "corriendo", corto(detalle ?? nombre.replace(/^mcp__/, "")));
+      return escena(captura ? "mirando" : "corriendo", corto(detalle ?? nombre.replace(/^mcp__/, "")), { dicho });
     }
   }
+}
+
+/** Lo último que hizo en el turno, para «Pensando»: nunca la salida vieja como si fuera lo que escribe. */
+function loUltimo(pasos: readonly Herramienta[]): Escena["recien"] {
+  const p = [...pasos].reverse().find((x) => x.nombre !== "AskUserQuestion" && x.nombre !== "ExitPlanMode");
+  return p ? { dicho: dichoDe(p.nombre, p.entrada), fallo: !!p.resultado?.error } : null;
 }
 
 /** Opciones reales de una pregunta simple de `AskUserQuestion`; nunca se inventan. */
@@ -417,11 +447,7 @@ export function armarTrabajando(d: DatosTrabajando): Trabajando | null {
   else if (d.hace?.que === "pensando" && d.pensando?.trim()) {
     x = escena("pensando", null, { renglones: [{ k: "salida", texto: ocultarSecretos(d.pensando.trim()).slice(-TOPE_LARGO) }], id: "piensa" });
   } else {
-    // Pensando: lo que dejó el último comando o búsqueda sigue a la vista.
-    const ultima = d.pasos.at(-1);
-    const dejo = loQueDejo(ultima, d.memoria);
-    const que = dejo.renglones && ultima ? corto(limpiarComando(texto(ultima.entrada.command))) : null;
-    x = escena("pensando", que, { ...dejo, id: "" });
+    x = escena("pensando", null, { recien: loUltimo(d.pasos), id: "" });
   }
   const { id, ...resto } = x;
   return { ...resto, clave: `${x.estado}:${id}`, desde: d.desde!, workers, resumen: null, ...(tareasResumen ? { tareas: tareasResumen } : {}) };

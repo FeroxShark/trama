@@ -5,6 +5,9 @@ import { mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { test } from "node:test";
+import { decir, dichoDeComando } from "../src/hilo/actividad-logica.ts";
+import { cambiarIdioma, idioma as idiomaActual } from "../src/i18n/index.ts";
+import { esperarHasta } from "./esperar.ts";
 import type { Hilo, HaceLider, Herramienta } from "../src/datos/contrato.ts";
 import { herramientaDeClaves, type Disco } from "../electron/claves-herramienta.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
@@ -302,7 +305,8 @@ test("corriendo: el comando corto y sin secretos; su salida, sólo cuando es la 
   assert.deepEqual(llego.renglones, [{ k: "mal", texto: "rojo" }]);
   // Pensando después: la salida sigue a la vista.
   const despues = escena({ hace: { que: "pidiendo", nombre: null, detalle: null }, memoria: m, pasos: [det("c1", "Bash", { command })] });
-  assert.deepEqual([despues.estado, despues.renglones], ["pensando", llego.renglones]);
+  assert.deepEqual([despues.estado, despues.renglones, despues.que], ["pensando", [], null]);
+  assert.deepEqual(despues.recien, { dicho: { c: "pruebas" }, fallo: false });
 });
 
 test("cada herramienta con su estado", () => {
@@ -905,4 +909,30 @@ test("propiedad: en 20.000 renglones armados al azar, lo que la regla de main ta
   console.log(`  propiedad: ${tapados} valores que main tapaba, en ${ms.toFixed(0)} ms`);
   assert.ok(tapados > 4000, `${tapados}`);
   assert.ok(ms < 5000, `${ms} ms`);
+});
+
+test("los comandos de las capturas se dicen en palabras, en español y en inglés", async () => {
+  const casos: [string, string, string][] = [
+    ["cd ~/p && git grep -nE 'armarTrabajando|aplicarTrabajo' src | head -20", "Buscando «armarTrabajando|aplicarTrabajo» en el proyecto", "Searching for “armarTrabajando|aplicarTrabajo” in the project"],
+    ["sed -n 190,215p src/hilo/dictado-chat.ts", "Leyendo dictado-chat.ts", "Reading dictado-chat.ts"],
+    ["cd app && npm test 2>&1 | tail -20", "Corriendo las pruebas", "Running the tests"],
+    ["git add a.ts && git commit -m 'x && y' && git push", "Subiendo los cambios", "Pushing the changes"],
+    ["git -C /p status --short", "Mirando el estado del proyecto", "Checking the project status"],
+    ["python3 - <<'EOF'\nimport os; os.system('git push')\nEOF", "Corriendo un script de Python", "Running a Python script"],
+    ["for f in *; do algo-raro $f; done", "Corriendo un comando", "Running a command"],
+  ];
+  for (const [i, idioma] of (["es", "en"] as const).entries()) {
+    cambiarIdioma(idioma);
+    await esperarHasta(() => idiomaActual() === idioma);
+    for (const c of casos) assert.equal(decir(dichoDeComando(c[0])), c[i + 1], c[0]);
+  }
+  cambiarIdioma("es");
+});
+
+test("la descripción va tapada como el comando, y un comando sin salida nunca queda sin frase", () => {
+  const clave = "sk-ant-abcdefghijklmnop123456";
+  const x = escena({ hace: { que: "herramienta", nombre: "Bash", detalle: "npm test", desc: `Probar con ${clave}` } });
+  assert.ok(x.dicho && "d" in x.dicho && x.dicho.d.startsWith("Probar con") && !x.dicho.d.includes(clave), JSON.stringify(x.dicho));
+  assert.ok(!JSON.stringify(dichoDeComando(`grep ${clave} a.txt`)).includes(clave));
+  assert.deepEqual(escena({ hace: hace("Bash", null) }).dicho, { c: "comando" });
 });

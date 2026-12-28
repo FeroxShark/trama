@@ -56,6 +56,7 @@ import {
   type Fase,
   type Punto,
 } from "./logo-trabaja-logica";
+import { decir } from "./actividad-logica";
 import type { EstadoTrabajo, RenglonTrabajo, Trabajando, WorkerTrabajo } from "./trabajando-tipos";
 import "./escena-trabaja.css";
 
@@ -107,8 +108,9 @@ function guardarPlegada(si: boolean) {
 
 // ---------- el logo ----------
 
-type Mov = "quieto" | "piensa" | "escribe";
-const movDe = (e: EstadoTrabajo): Mov => (e === "pensando" || e === "delegando" ? "piensa" : e === "escribiendo" ? "escribe" : "quieto");
+type Mov = "quieto" | "piensa" | "lee" | "escribe" | "corre" | "busca" | "delega";
+const MOV: Partial<Record<EstadoTrabajo, Mov>> = { pensando: "piensa", leyendo: "lee", mirando: "lee", escribiendo: "escribe", corriendo: "corre", buscando: "busca", delegando: "delega" };
+const movDe = (e: EstadoTrabajo): Mov => MOV[e] ?? "quieto";
 
 /** El logo de la empresa del modelo (el de `Logo`, sin redibujarlo). El de Claude va partido en rayos, con una copia recortada por
  *  rayo y otra para el centro; los demás se mueven enteros. */
@@ -117,6 +119,7 @@ function LogoVivo({ modelo, mov }: { modelo: string | null; mov: Mov }) {
   const logo = <Logo empresa={EMPRESA[fab]} />;
   return (
     <span className="lt-logo" data-mov={mov} data-rayos={fab === "anthropic" ? "" : undefined} aria-hidden="true">
+      <span className="lt-giro">
       {fab === "anthropic" ? (
         <>
           {RAYOS.map((recorte, i) => (
@@ -129,6 +132,7 @@ function LogoVivo({ modelo, mov }: { modelo: string | null; mov: Mov }) {
       ) : (
         <span className="lt-entero">{logo}</span>
       )}
+      </span>
     </span>
   );
 }
@@ -424,9 +428,15 @@ function Escribiendo({ d, m }: { d: Trabajando; m: Medidas }) {
 /** Cada resultado nuevo entra un poco más grande abajo, al lado del logo; los de antes suben y se achican. */
 function Corriendo({ d, m }: { d: Trabajando; m: Medidas }) {
   const n = d.renglones.length;
-  const primero = Math.max(0, n - m.filas - 1);
+  const caben = m.filas - 1;
+  const primero = Math.max(0, n - caben - 1);
+  const mal = d.renglones.some((r) => r.k === "mal");
   return (
     <div className="lt-sube">
+      <p className="lt-etiqueta">
+        <b>{t(mal ? "trabaja.devolvioMal" : "trabaja.devolvio")}</b>
+        {!m.angosto && comandoDe(d) ? <code>{comandoDe(d)}</code> : null}
+      </p>
       {d.renglones.slice(primero).map((r: RenglonTrabajo, j) => {
         const i = primero + j;
         const p = n - 1 - i;
@@ -437,7 +447,7 @@ function Corriendo({ d, m }: { d: Trabajando; m: Medidas }) {
             className="lt-su"
             data-k={r.k}
             data-nuevo={p === 0 ? "" : undefined}
-            style={{ ...conVar({ "--i": Math.max(0, j - 1) }), transform: `translateY(${(m.filas - 1 - p) * m.lh}px) scale(${escala})`, opacity: p >= m.filas ? 0 : 1 }}
+            style={{ ...conVar({ "--i": Math.max(0, j - 1) }), transform: `translateY(${(m.filas - 1 - p) * m.lh}px) scale(${escala})`, opacity: p >= caben ? 0 : 1 }}
           >
             <span className="lt-su-in">
               {r.k === "bien" ? <Check strokeWidth={2} aria-hidden="true" /> : r.k === "mal" ? <X strokeWidth={2.4} aria-hidden="true" /> : null}
@@ -641,29 +651,60 @@ function SubSigue({ d, alTocar }: { d: Trabajando; alTocar: () => void }) {
   );
 }
 
-/** Lo que va debajo del título en cada estado mientras trabaja. Sin datos, nada: el logo y el título solos. */
+/** Sin otra cosa que mostrar: lo que hace en palabras y, en chico, el comando. La escena nunca queda vacía. */
+function EnPalabras({ frase, comando }: { frase: string; comando?: string | null }) {
+  return (
+    <div className="lt-dicho">
+      <p>{frase}</p>
+      {comando ? <code>{comando}</code> : null}
+    </div>
+  );
+}
+
+const fraseDe = (d: Trabajando) => (d.dicho ? decir(d.dicho) : [t(VERBO[d.estado]), d.que].filter(Boolean).join(" "));
+
+/** El título: la palabra que brilla y lo que sigue. Con descripción, «Corriendo · <descripción>»; sin ella, la frase partida. */
+function tituloDe(d: Trabajando): { verbo: string; resto: string | null } {
+  if (d.estado === "sigue") return { verbo: tituloSigueDe(d), resto: d.que };
+  if (!d.dicho) return { verbo: t(VERBO[d.estado]), resto: d.que };
+  if ("d" in d.dicho) return { verbo: t(VERBO[d.estado]), resto: `· ${d.dicho.d}` };
+  const frase = decir(d.dicho);
+  const corte = frase.indexOf(" ");
+  const cambia = d.cambia ? ` · ${d.cambia === 1 ? t("trabaja.unRenglon") : t("trabaja.renglones", { n: d.cambia })}` : "";
+  return corte < 0 ? { verbo: frase, resto: cambia || null } : { verbo: frase.slice(0, corte), resto: frase.slice(corte + 1) + cambia };
+}
+
+const comandoDe = (d: Trabajando) => (d.estado === "corriendo" ? d.que : null);
+
+/** Lo que va debajo del título en cada estado mientras trabaja. */
 function Escena({ d, m }: { d: Trabajando; m: Medidas }) {
   switch (d.estado) {
     case "pensando": {
       const texto = juntar(d.renglones);
-      return texto ? (
-        <div className="lt-idea">
-          <p>
-            <Palabras texto={texto} desde={4} />
-          </p>
-        </div>
-      ) : null;
+      if (texto)
+        return (
+          <div className="lt-idea">
+            <p>
+              <Palabras texto={texto} desde={4} />
+            </p>
+          </div>
+        );
+      const r = d.recien;
+      if (!r) return <EnPalabras frase={t("trabaja.viendo")} />;
+      const clave = r.fallo ? "trabaja.recienMal" : "d" in r.dicho ? "trabaja.loUltimo" : "trabaja.recien";
+      return <EnPalabras frase={t(clave, { x: decir(r.dicho, r.fallo ? "e" : "v") })} />;
     }
     case "leyendo":
-      return d.renglones.length ? <Leyendo d={d} m={m} /> : null;
+      return d.renglones.length ? <Leyendo d={d} m={m} /> : <EnPalabras frase={fraseDe(d)} />;
     case "escribiendo":
-      return d.renglones.length ? <Escribiendo d={d} m={m} /> : null;
+      return d.renglones.length ? <Escribiendo d={d} m={m} /> : <EnPalabras frase={fraseDe(d)} />;
     case "corriendo":
-      return d.renglones.length ? <Corriendo d={d} m={m} /> : null;
+      return d.renglones.length ? <Corriendo d={d} m={m} /> : <EnPalabras frase={fraseDe(d)} comando={comandoDe(d)} />;
     case "buscando":
-      return <Buscando d={d} m={m} />;
+      return d.paginas.length ? <Buscando d={d} m={m} /> : <EnPalabras frase={fraseDe(d)} />;
     case "mirando": {
       const texto = juntar(d.renglones);
+      if (!d.imagen && !texto) return <EnPalabras frase={fraseDe(d)} />;
       return (
         <div className="lt-mira">
           {d.imagen ? (
@@ -680,7 +721,9 @@ function Escena({ d, m }: { d: Trabajando; m: Medidas }) {
       );
     }
     case "delegando":
-      return <Delegando d={d} m={m} />;
+      return d.workers.length ? <Delegando d={d} m={m} /> : <EnPalabras frase={fraseDe(d)} />;
+    case "esperando":
+      return <EnPalabras frase={juntar(d.renglones) || (d.dicho ? decir(d.dicho) : t("trabaja.pregunta"))} />;
     default:
       return null;
   }
@@ -751,12 +794,12 @@ function useLuz(activa: boolean, palabra: string) {
 
 /** Plegado lleva ícono y, si hay lugar, lo que hace o el avance de la lista de tareas (si el modelo llevó una). */
 function Titulo({ d, plegado }: { d: Trabajando; plegado: boolean }) {
-  const verbo = d.estado === "sigue" ? tituloSigueDe(d) : t(VERBO[d.estado]);
+  const { verbo, resto } = tituloDe(d);
   const brilla = esTrabajando(d.estado);
   const luz = useLuz(brilla, verbo);
   const I = ICONO_ESTADO[d.estado];
   const cuentaTareas = d.tareas && d.tareas.total > 0 ? t("trabaja.tareas", { hechas: d.tareas.hechas, total: d.tareas.total }) : null;
-  const baseQue = d.estado === "termino" ? hechosDe(d, 1)[0] ?? null : d.estado === "esperando" ? (juntar(d.renglones) || d.que) : d.que;
+  const baseQue = d.estado === "termino" ? hechosDe(d, 1)[0] ?? null : d.estado === "esperando" ? (juntar(d.renglones) || resto) : resto;
   return (
     <div className="lt-t" data-estado={d.estado}>
       {plegado ? d.estado === "sigue" ? <IconoSigue className="lt-ic" size={16} /> : <I className="lt-ic" strokeWidth={2} aria-hidden="true" /> : null}

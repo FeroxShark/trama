@@ -22,9 +22,12 @@ const PERMITIDAS: Record<string, string> = {
   "index.css:ultra-pixeles": "el panel del esfuerzo con ultracode, abierto: en escalones y se pausa sin foco ([data-sin-foco])",
   "index.css:avz-va": "barra de avance sin porcentaje, mientras dura algo que se pidió; se pausa sin foco",
   "hilo/debate.css:dbt-parpadeo": "el cursor del debate mientras llega texto: sólo opacidad, la lleva el compositor (sin foco, pausarla no bajó ningún número: #2440)",
+  "hilo/escena-trabaja.css:lt-barre": "gesto del logo mientras el modelo trabaja: en escalones (hasta 30 por segundo) y quieto sin foco",
+  "hilo/escena-trabaja.css:lt-ronda": "gesto del logo mientras el modelo trabaja: en escalones (hasta 30 por segundo) y quieto sin foco",
+  "hilo/escena-trabaja.css:lt-teclea": "gesto del logo mientras el modelo trabaja: en escalones (hasta 30 por segundo) y quieto sin foco",
+  "hilo/escena-trabaja.css:lt-reparte": "gesto del logo mientras el modelo trabaja: en escalones (hasta 30 por segundo) y quieto sin foco",
   "hilo/escena-trabaja.css:lt-rayo": "los rayos del logo al escribir, sólo mientras el modelo trabaja: en escalones (hasta 30 por segundo) y quieta sin foco",
   "hilo/escena-trabaja.css:lt-vuelta": "los rayos del logo al pensar, sólo mientras el modelo trabaja: en escalones (hasta 30 por segundo) y quieta sin foco",
-  "hilo/escena-trabaja.css:lt-estrella": "el logo entero al escribir, sólo mientras el modelo trabaja: en escalones (hasta 30 por segundo) y quieta sin foco",
   "hilo/escena-trabaja.css:lt-late": "el logo entero al pensar, sólo mientras el modelo trabaja: en escalones (hasta 30 por segundo) y quieta sin foco",
   "hilo/escena-trabaja.css:lt-parpadeo": "el ojo al leer, sólo mientras el modelo trabaja: en escalones (hasta 30 por segundo) y quieta sin foco",
   "hilo/escena-trabaja.css:lt-recorre": "la pupila al leer, sólo mientras el modelo trabaja: en escalones (hasta 30 por segundo) y quieta sin foco",
@@ -70,7 +73,7 @@ test("el logo que sale a trabajar: sus animaciones infinitas van en escalones (h
   const infinitas = [...css.matchAll(/animation\s*:\s*(lt-[\w-]+) ([\d.]+)s[^;]*?steps\((\d+)\)[^;]*infinite[^;]*;/g)];
   assert.equal(infinitas.length, [...css.matchAll(/\binfinite\b/g)].length, "todas con steps()");
   // El tramo que se mueve más corto de cada una, en % de su duración (los quietos no pintan).
-  const tramos: Record<string, number> = { "lt-rayo": 25, "lt-vuelta": 18, "lt-estrella": 45, "lt-late": 25, "lt-parpadeo": 4, "lt-recorre": 25 };
+  const tramos: Record<string, number> = { "lt-rayo": 50, "lt-vuelta": 100, "lt-barre": 100, "lt-ronda": 25, "lt-teclea": 100, "lt-reparte": 40, "lt-late": 100, "lt-parpadeo": 4, "lt-recorre": 25 };
   for (const [, nombre, seg, pasos] of infinitas) {
     const porSegundo = Number(pasos) / ((Number(seg) * tramos[nombre]) / 100);
     assert.ok(porSegundo <= 30, `${nombre}: ${porSegundo} pasos/s`);

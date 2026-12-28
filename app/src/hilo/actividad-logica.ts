@@ -7,6 +7,7 @@ import type { HaceLider } from "../datos/contrato";
 import { t, type Clave } from "../i18n/index.ts";
 import { esEspera } from "./accion-tipo.ts";
 import { ocultarSecretos } from "../../electron/ocultar-secretos.ts";
+import type { Dicho } from "./trabajando-tipos.ts";
 
 // Vive en electron/ porque el main tapa con la misma regla lo que escribe el modelo antes de mandarlo (trabajo-stream.ts).
 export { ocultarSecretos };
@@ -473,4 +474,241 @@ export function detalleLinea({
     return { texto: esp, tip: esp };
   }
   return { texto: "", tip: "" };
+}
+
+// --- Lo que se hace, en palabras (la escena del logo, src/hilo/LogoTrabaja.tsx) ----------------------------------------------------
+// Nunca se inventa: manda la descripción que escribió el modelo; sin ella, sólo se reconocen patrones simples y lo demás se dice
+// en general («Corriendo un comando»). Las frases viven en i18n (`trabaja.f.<c>.e` en curso, `.v` hecho).
+
+const frase = (c: string, v?: Record<string, string>): Dicho => (v ? { c, v } : { c });
+const acortar = (s: string, max: number) => recortarDetalle(ocultarSecretos(s), max);
+
+/** Un comando simple: sus palabras ya sin comillas y a qué archivo redirige. */
+type Orden = { args: string[]; a: string | null };
+
+/** Parte un comando de shell en órdenes (`&&`, `;`, renglón). De una tubería queda la primera; de un heredoc, no su cuerpo. */
+function ordenes(cmd: string): Orden[] {
+  const salen: Orden[] = [];
+  let orden: Orden = { args: [], a: null };
+  let palabra: string | null = null;
+  let tubo = false;
+  let redirige = false;
+  let heredoc = false;
+  const cerrarPalabra = () => {
+    if (palabra === null) return;
+    if (redirige) orden.a ??= palabra;
+    else if (!tubo) orden.args.push(palabra);
+    palabra = null;
+    redirige = false;
+  };
+  const cerrar = () => {
+    cerrarPalabra();
+    if (orden.args.length) salen.push(orden);
+    orden = { args: [], a: null };
+    tubo = false;
+  };
+  for (let i = 0; i < cmd.length; i++) {
+    const c = cmd[i]!;
+    if (c === "'" || c === '"') {
+      let j = i + 1;
+      let dentro = "";
+      for (; j < cmd.length && cmd[j] !== c; j++) {
+        if (c === '"' && cmd[j] === "\\" && j + 1 < cmd.length) j++;
+        dentro += cmd[j];
+      }
+      palabra = (palabra ?? "") + dentro;
+      i = j;
+    } else if (c === "\\" && i + 1 < cmd.length) {
+      if (cmd[++i] !== "\n") palabra = (palabra ?? "") + cmd[i];
+    } else if (c === "\n" && heredoc) break;
+    else if (c === "\n" || c === ";") cerrar();
+    else if (c === "&" && cmd[i + 1] === "&") (cerrar(), i++);
+    else if (c === "|" && cmd[i + 1] === "|") (cerrar(), i++);
+    else if (c === "|") (cerrarPalabra(), (tubo = true));
+    else if (c === "<" && cmd[i + 1] === "<") {
+      cerrarPalabra();
+      heredoc = true;
+      i += cmd[i + 2] === "-" ? 2 : 1;
+      // La marca del heredoc no es un argumento.
+      const marca = /^\s*(?:'[^']*'|"[^"]*"|[\w\\-]+)/.exec(cmd.slice(i + 1));
+      i += marca?.[0].length ?? 0;
+    } else if (c === ">") {
+      if (palabra !== null && /^\d$/.test(palabra)) palabra = null;
+      cerrarPalabra();
+      if (cmd[i + 1] === ">") i++;
+      if (cmd[i + 1] === "&") i += 2;
+      else redirige = true;
+    } else if (c === " " || c === "\t") cerrarPalabra();
+    else if ((c === "(" || c === ")") && palabra === null) continue;
+    else palabra = (palabra ?? "") + c;
+  }
+  cerrar();
+  return salen;
+}
+
+const nombreDe = (ruta: string) => ruta.split(/[\\/]/).filter(Boolean).at(-1) ?? ruta;
+/** Los argumentos que no son banderas; `conValor`: las que se llevan la palabra de al lado. */
+function sueltos(args: string[], conValor: RegExp | null = null): string[] {
+  const salen: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const x = args[i]!;
+    if (x.startsWith("-")) {
+      if (conValor?.test(x)) i++;
+    } else salen.push(x);
+  }
+  return salen;
+}
+
+/** Saca lo que envuelve a la orden de verdad: variables, `timeout`, `nice`, la guardia de las pruebas. */
+function sinEnvoltorio(args: string[]): string[] {
+  let a = args;
+  for (;;) {
+    const x = a[0];
+    if (x === undefined) return a;
+    if (/^[A-Za-z_]\w*=/.test(x) || /^(?:env|nice|nohup|time|sudo|command|exec)$/.test(x)) a = a.slice(1);
+    else if (x === "timeout") a = sueltos(a.slice(1), /^-[sk]$/).length ? a.slice(a.findIndex((y, i) => i > 0 && /^\d/.test(y)) + 1 || a.length) : [];
+    else if (/^python3?$/.test(x) && /guardia_pruebas\.py$/.test(a[1] ?? "") && a.includes("--")) a = a.slice(a.indexOf("--") + 1);
+    else return a;
+  }
+}
+
+const GIT_VERBO: Record<string, string> = {
+  status: "estado",
+  diff: "cambios",
+  log: "historial",
+  show: "historial",
+  blame: "historial",
+  push: "subir",
+  pull: "traer",
+  fetch: "traer",
+  clone: "traer",
+  commit: "guardar",
+  add: "preparar",
+  merge: "juntar",
+  rebase: "juntar",
+};
+
+const patron = (q: string | undefined): Dicho => (q?.trim() ? frase("buscar", { q: acortar(q, 40) }) : frase("buscarAlgo"));
+const leer = (f: string | undefined): Dicho => (f ? frase("leer", { f: acortar(nombreDe(f), 48) }) : frase("leerAlgo"));
+
+/** Lo que hace una orden, o `null` si no se reconoce. */
+function deOrden({ args, a }: Orden): Dicho | null {
+  const [bin, ...resto] = args;
+  if (!bin) return null;
+  const n = nombreDe(bin).replace(/\.(?:exe|cmd)$/i, "");
+  const escribe = a && a !== "/dev/null" ? frase("escribir", { f: acortar(nombreDe(a), 48) }) : null;
+  if (escribe && /^(?:cat|echo|printf|tee)$/.test(n)) return escribe;
+  if (n === "git") {
+    let i = 0;
+    while (resto[i]?.startsWith("-")) i += /^-[Cc]$/.test(resto[i]!) ? 2 : 1;
+    const verbo = resto[i] ?? "";
+    if (verbo === "grep") {
+      const r = resto.slice(i + 1);
+      const e = r.findIndex((x) => /^-[a-zA-Z]*e$/.test(x));
+      return patron(e >= 0 ? r[e + 1] : sueltos(r, /^-[ABCfm]$/)[0]);
+    }
+    return Object.hasOwn(GIT_VERBO, verbo) ? frase(GIT_VERBO[verbo]!) : null;
+  }
+  if (/^(?:rg|grep|ag)$/.test(n)) {
+    const e = resto.findIndex((x) => x === "-e" || x === "--regexp");
+    return patron(e >= 0 ? resto[e + 1] : sueltos(resto, /^(?:-[ABCfmgtT]|--glob|--type|--include|--exclude)$/)[0]);
+  }
+  if (/^(?:find|fd)$/.test(n)) return frase("archivos");
+  if (/^(?:ls|tree|eza)$/.test(n)) return frase("carpeta");
+  if (/^(?:cat|head|tail|less|nl|bat|wc)$/.test(n)) return leer(sueltos(resto, /^-[nc]$/).filter((x) => !/^[+-]?\d+$/.test(x))[0]);
+  if (n === "sed") {
+    const libres = sueltos(resto, /^-[ef]$/);
+    const f = libres[resto.some((x) => /^-[ef]$/.test(x)) ? 0 : 1];
+    if (resto.some((x) => /^-[a-zA-Z]*i/.test(x) || x === "--in-place")) return f ? frase("escribir", { f: acortar(nombreDe(f), 48) }) : frase("escribirAlgo");
+    return leer(f);
+  }
+  if (/^(?:npm|pnpm|yarn|bun)$/.test(n)) {
+    const [v, s] = sueltos(resto, /^(?:--prefix|--workspace|-w)$/);
+    const script = v === "run" ? s : v;
+    if (/^t(?:est)?(?::|$)/.test(script ?? "")) return frase("pruebas");
+    if (/^(?:type-?check|tsc)(?::|$)/.test(script ?? "")) return frase("tipos");
+    if (/^build(?::|$)/.test(script ?? "")) return frase("compilar");
+    if (/^(?:install|ci|i|add)$/.test(v ?? "")) return frase("deps");
+    return v === "run" && s ? frase("script", { f: acortar(s, 40) }) : null;
+  }
+  if (n === "npx") {
+    const [prog, ...otros] = sueltos(resto);
+    if (prog === "tsc") return frase("tipos");
+    if (/^(?:vitest|jest|mocha)$/.test(prog ?? "") || (prog === "playwright" && otros[0] === "test")) return frase("pruebas");
+    return prog === "vite" && otros[0] === "build" ? frase("compilar") : null;
+  }
+  if (n === "tsc") return frase("tipos");
+  if (/^(?:pytest|vitest|jest)$/.test(n)) return frase("pruebas");
+  if (/^(?:cargo|go)$/.test(n)) return resto[0] === "test" ? frase("pruebas") : /^(?:build|check|clippy)$/.test(resto[0] ?? "") ? frase("compilar") : null;
+  if (/^(?:node|python3?|bash|sh|zsh)$/.test(n)) {
+    if (n === "node" && resto.includes("--test")) return frase("pruebas");
+    if (/^python/.test(n) && resto[0] === "-m" && /^(?:pytest|unittest)$/.test(resto[1] ?? "")) return frase("pruebas");
+    const inline = resto.some((x) => /^-[ce]$/.test(x)) || resto[0] === "-" || !sueltos(resto).length;
+    const lenguaje = n === "node" ? "node" : /^python/.test(n) ? "python" : null;
+    if (inline) return lenguaje ? frase(lenguaje) : null;
+    if (resto[0] === "-m") return null;
+    const [f, ...otros] = sueltos(resto);
+    if (/^test\.m?[jt]s$/.test(nombreDe(f!))) return frase("pruebas");
+    return frase("script", { f: acortar(nombreDe(f!), 48) + (otros.length && nombreDe(f!) === "test" ? ` ${otros[0]}` : "") });
+  }
+  if (n === "ssh") {
+    const h = sueltos(resto, /^-[bcDEeFIiJLlmOopQRSWw]$/)[0];
+    return h ? frase("remoto", { h: acortar(h.replace(/^.*@/, ""), 32) }) : null;
+  }
+  if (/^(?:curl|wget)$/.test(n)) {
+    const url = resto.find((x) => /^https?:\/\//.test(x));
+    return url ? frase("consultar", { s: acortar(dominio(url), 40) }) : null;
+  }
+  if (n === "rm") return frase("borrar");
+  if (n === "mkdir") return frase("carpetaNueva");
+  if (n === "sleep") return frase("esperar");
+  return escribe;
+}
+
+/** Lo que más pesa de una cadena de órdenes, en este orden. */
+const PESA = ["subir", "guardar", "pruebas", "tipos", "compilar", "deps"];
+/** Lo que sólo prepara el terreno: se saltea si hay algo más. */
+const PREVIO = /^(?:cd|export|set|source|\.|echo|printf|true|sleep|mkdir|pwd)$/;
+
+/** Un comando de la terminal en palabras. */
+export function dichoDeComando(cmd: string): Dicho {
+  const limpias = ordenes(ocultarSecretos(cmd)).map((o) => ({ ...o, args: sinEnvoltorio(o.args) }));
+  const todas = limpias.map((o) => ({ o, d: deOrden(o) }));
+  for (const c of PESA) if (todas.some((x) => x.d && "c" in x.d && x.d.c === c)) return frase(c);
+  const primera = todas.find((x) => x.o.args.length && (x.o.a || !PREVIO.test(x.o.args[0]!))) ?? todas.find((x) => x.d);
+  return primera?.d ?? frase("comando");
+}
+
+/** Lo que hace una herramienta, en palabras, con su entrada (o lo que se sabe de ella mientras llega). */
+export function dichoDe(nombre: string, entrada: Record<string, unknown>): Dicho {
+  const s = (x: unknown) => (typeof x === "string" && x.trim() ? x.trim() : "");
+  const desc = s(entrada.description);
+  const archivo = s(entrada.file_path ?? entrada.notebook_path ?? entrada.path);
+  const f = archivo ? acortar(nombreDe(archivo), 48) : "";
+  if (nombre === "Bash" || nombre === "PowerShell") {
+    const cmd = s(entrada.command);
+    const pa = cmd ? delegaPa(cmd) : null;
+    if (desc) return { d: recortarDetalle(ocultarSecretos(desc)) };
+    if (pa) return frase("delegar", { q: acortar(pa, 60) });
+    if (cmd && esEspera(nombre, cmd)) return frase("workers");
+    return cmd ? dichoDeComando(cmd) : frase("comando");
+  }
+  if (LEER.has(nombre)) return leer(archivo);
+  if (EDITAR.has(nombre) || ESCRIBIR.has(nombre)) return f ? frase("escribir", { f }) : frase("escribirAlgo");
+  if (nombre === "Grep") return patron(s(entrada.pattern));
+  if (nombre === "Glob") return frase("archivos");
+  if (nombre === "WebSearch") return s(entrada.query) ? frase("web", { q: acortar(s(entrada.query), 60) }) : frase("internet");
+  if (nombre === "WebFetch") return s(entrada.url) ? frase("leer", { f: acortar(dominio(s(entrada.url)), 48) }) : frase("pagina");
+  if (DELEGAR.has(nombre)) {
+    const q = desc || s(entrada.prompt);
+    return q ? frase("delegar", { q: acortar(q, 60) }) : frase("delegarAlgo");
+  }
+  if (/^(?:TodoWrite|TaskCreate|TaskUpdate|TaskList)$/.test(nombre)) return frase("tareas");
+  if (desc) return { d: recortarDetalle(ocultarSecretos(desc)) };
+  return frase("usar", { n: acortar(nombre.replace(/^mcp__/, "").replace(/__/g, " · "), 48) });
+}
+
+/** La frase ya traducida: en curso (`e`) o ya hecha (`v`). Una descripción va como la escribió el modelo. */
+export function decir(dicho: Dicho, tiempo: "e" | "v" = "e"): string {
+  return "d" in dicho ? dicho.d : tx(`trabaja.f.${dicho.c}.${tiempo}`, dicho.v);
 }

@@ -260,7 +260,7 @@
   opacity: 0;
 }
 .lt-viaja {
-  --lt-tam: 2rem;
+  --lt-tam: 2.25rem;
   position: fixed;
   z-index: 60;
   top: 0;
@@ -286,83 +286,110 @@
 .lt-centro {
   clip-path: circle(14.2% at 50% 50%);
 }
-/* Escribe: los rayos se estiran uno atrás del otro. Piensa: una vuelta lenta. Sin rayos, se mueve entero. */
-.lt-logo[data-mov="escribe"] .lt-rayo {
-  animation: lt-rayo 0.82s calc(var(--i) * -0.205s) steps(6) infinite alternate;
+.lt-giro > span {
+  position: absolute;
+  inset: 0;
+  display: block;
 }
-@keyframes lt-rayo {
-  0% {
-    transform: scale(0.52);
-  }
-  25% {
-    transform: scale(0.64);
-  }
-  50% {
-    transform: scale(0.96);
-  }
-  75% {
-    transform: scale(1.11);
-  }
-  100% {
-    transform: scale(1.14);
-  }
+/* Cada acción tiene su gesto. `.lt-giro` mueve el logo entero (sirve para el de cualquier empresa); los rayos, sólo el de Claude;
+   `.lt-entero`, sólo los que van de una pieza. Todo en escalones, sólo transform y opacity, y quieto sin foco. */
+.lt-logo[data-mov="piensa"] .lt-giro {
+  animation: lt-vuelta 6s steps(96) infinite;
 }
-.lt-logo[data-mov="piensa"] .lt-rayo {
-  animation: lt-vuelta 1.8s calc(var(--i) * 0.15s - 1.8s) steps(9) infinite;
+.lt-logo[data-mov="lee"] .lt-giro {
+  animation: lt-barre 0.8s steps(16) infinite alternate;
+}
+.lt-logo[data-mov="corre"] .lt-giro {
+  animation: lt-vuelta 1.6s steps(24) infinite;
+}
+.lt-logo[data-mov="busca"] .lt-giro {
+  animation: lt-ronda 1.6s steps(8) infinite;
+}
+.lt-logo[data-mov="escribe"] .lt-giro {
+  animation: lt-teclea 0.5s steps(8) infinite alternate;
+}
+.lt-logo[data-mov="delega"] .lt-giro {
+  animation: lt-reparte 1.2s steps(12) infinite;
 }
 @keyframes lt-vuelta {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes lt-barre {
+  from {
+    transform: translateX(-12%) rotate(-32deg);
+  }
+  to {
+    transform: translateX(12%) rotate(32deg);
+  }
+}
+@keyframes lt-ronda {
   0%,
   100% {
-    opacity: 0.62;
-    transform: scale(0.72);
-  }
-  18% {
-    animation-timing-function: steps(22);
-    opacity: 1;
-    transform: scale(1.08);
-  }
-  60% {
-    opacity: 0.62;
-    transform: scale(0.72);
-  }
-}
-.lt-logo[data-mov="escribe"] .lt-entero {
-  animation: lt-estrella 0.9s steps(12) infinite;
-}
-@keyframes lt-estrella {
-  0% {
-    transform: scale(1);
-  }
-  45% {
-    transform: rotate(45deg) scale(0.58);
-  }
-  100% {
-    transform: rotate(90deg) scale(1);
-  }
-}
-.lt-logo[data-mov="piensa"] .lt-entero {
-  animation: lt-late 1.8s steps(9) infinite alternate;
-}
-@keyframes lt-late {
-  0% {
-    opacity: 0.7;
-    transform: scale(0.72);
+    transform: translate(0, -16%);
   }
   25% {
-    opacity: 0.74;
-    transform: scale(0.76);
+    transform: translate(16%, 0) rotate(20deg);
   }
   50% {
-    opacity: 0.85;
-    transform: scale(0.89);
+    transform: translate(0, 16%);
   }
   75% {
-    opacity: 0.96;
-    transform: scale(1.02);
+    transform: translate(-16%, 0) rotate(-20deg);
   }
+}
+@keyframes lt-teclea {
+  from {
+    transform: translateY(-10%) rotate(-14deg);
+  }
+  to {
+    transform: translateY(10%) rotate(14deg);
+  }
+}
+@keyframes lt-reparte {
+  0%,
   100% {
+    transform: scale(0.7);
+  }
+  40% {
+    transform: scale(1.18) rotate(30deg);
+  }
+}
+/* Los rayos se abren y cierran en onda, uno atrás del otro. */
+.lt-logo:is([data-mov="piensa"], [data-mov="escribe"], [data-mov="corre"], [data-mov="delega"]) .lt-rayo {
+  animation: lt-rayo 1.2s calc(var(--i) * -0.1s) steps(8) infinite;
+}
+.lt-logo[data-mov="escribe"] .lt-rayo {
+  animation-duration: 0.6s;
+  animation-delay: calc(var(--i) * -0.15s);
+}
+.lt-logo[data-mov="corre"] .lt-rayo {
+  animation-duration: 0.8s;
+  animation-delay: calc(var(--i) * -0.066s);
+}
+@keyframes lt-rayo {
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: scale(0.5);
+  }
+  50% {
     opacity: 1;
-    transform: scale(1.06);
+    transform: scale(1.16);
+  }
+}
+.lt-logo:is([data-mov="piensa"], [data-mov="delega"]) .lt-entero {
+  animation: lt-late 0.9s steps(18) infinite alternate;
+}
+@keyframes lt-late {
+  from {
+    opacity: 0.5;
+    transform: scale(0.64);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.12);
   }
 }
 
@@ -677,6 +704,52 @@
   overflow: hidden;
   min-width: 0;
   text-overflow: ellipsis;
+}
+
+.lt-etiqueta,
+.lt-dicho code {
+  overflow: hidden;
+  color: var(--inactivo);
+  font-size: var(--letra-4);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lt-etiqueta {
+  display: flex;
+  height: var(--lt-lh);
+  align-items: center;
+  gap: var(--esp-2);
+}
+.lt-etiqueta b {
+  flex: none;
+  font-weight: 600;
+}
+.lt-etiqueta code {
+  overflow: hidden;
+  min-width: 0;
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+}
+/* Sin nada más que mostrar: la frase en hasta dos renglones y el comando en chico. */
+.lt-dicho {
+  display: flex;
+  overflow: hidden;
+  height: 100%;
+  max-width: 40rem;
+  flex-direction: column;
+  margin-left: var(--lt-col);
+}
+.lt-dicho p {
+  display: -webkit-box;
+  overflow: hidden;
+  flex: none;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  text-wrap: pretty;
+}
+.lt-dicho code {
+  font-family: var(--font-mono);
 }
 
 /* ---------- hilos: búsqueda y workers ---------- */
@@ -1243,7 +1316,7 @@ div.lt-pieza > .lt-como > span {
     --lt-letra: var(--letra-5);
   }
   .lt-viaja {
-    --lt-tam: 1.5rem;
+    --lt-tam: 1.75rem;
   }
   .lt-t {
     font-size: 0.9375rem;
@@ -1313,12 +1386,12 @@ div.lt-pieza > .lt-como > span {
   }
 }
 /* Sin foco de la ventana, quieto (src/barra/latido.ts marca `data-sin-foco`): una animación que no termina compone en cada vblank. */
-[data-sin-foco] :is(.lt-rayo, .lt-entero, .lt-ojo-p, .lt-ojo-n) {
+[data-sin-foco] :is(.lt-giro, .lt-rayo, .lt-entero, .lt-ojo-p, .lt-ojo-n) {
   animation-play-state: paused !important;
 }
 /* Las que terminan (entradas, renglones que se escriben) saltan al final. Acortarlas no las vuelve a correr al recuperar el foco. */
 [data-sin-foco] .lt,
-[data-sin-foco] .lt :not(.lt-rayo, .lt-entero, .lt-ojo-p, .lt-ojo-n),
+[data-sin-foco] .lt :not(.lt-giro, .lt-rayo, .lt-entero, .lt-ojo-p, .lt-ojo-n),
 [data-sin-foco] .lt *::before,
 [data-sin-foco] .lt *::after {
   animation-duration: 1ms !important;
