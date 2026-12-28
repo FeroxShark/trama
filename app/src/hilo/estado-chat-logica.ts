@@ -84,7 +84,7 @@ export function motivoCola(crudo: string | null | undefined): MotivoCola {
 export function estadoFila(h: Hilo): EstadoFila {
   if (estaEnMarcha(h)) return h.en_cola ? "cola" : h.frenado_en ? "frenado" : h.estado === "colgado" ? "quieto" : "corre";
   if (h.estado === "murio") return h.frenado_en != null ? "frenado" : "fallo";
-  if (h.estado === "falta-info") return "falta";
+  if (h.estado === "falta-info") return h.falta_vencida ? "frenado" : "falta";
   return h.fallo ? "fallo" : "termino";
 }
 

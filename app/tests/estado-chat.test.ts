@@ -58,6 +58,7 @@ test("el estado de un worker: el que entregó mal falló, y el que se frenó a p
   assert.equal(estadoFila(h("x", { estado: "murio", en_cola: true, sin_arrancar: true })), "fallo");
   assert.equal(estadoFila(h("x", { estado: "colgado" })), "quieto");
   assert.equal(estadoFila(h("x", { estado: "falta-info" })), "falta");
+  assert.equal(estadoFila(h("x", { estado: "falta-info", falta_vencida: true })), "frenado", "nadie le contestó a tiempo: ya no pide");
 });
 
 test("los motivos de la cola que escribe pa salen en palabras simples", () => {
