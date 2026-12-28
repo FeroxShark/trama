@@ -383,6 +383,24 @@ async function turno(crudo) {
     out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: `td3_${n}`, content: "ok" }] } });
     return contestar(mid, "La prueba en el celular pasó sin fallas. Quedó todo listo.");
   }
+  if (/fallá y arreglalo/.test(texto)) {
+    const paso = Number(process.env.TRAMA_FALSO_ESCENA_MS ?? 650);
+    const correr = async (id, error) => {
+      out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}${id}`, model: modelo, role: "assistant", content: [{ type: "tool_use", id: `${id}_${n}`, name: "Bash", input: { command: "npm test", description: "Probar el carrito" } }] } });
+      await espera(paso);
+      out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: `${id}_${n}`, content: error ? "1 prueba falló" : "8 pruebas, todas bien", is_error: error }] } });
+    };
+    await correr("f1", true);
+    await espera(paso * 3);
+    // Un mensaje largo y rápido: 600 tokens en algo más de un segundo.
+    out({ type: "stream_event", parent_tool_use_id: null, event: { type: "message_start", message: { id: `${mid}v`, usage: { input_tokens: 3, output_tokens: 1 } } } });
+    await espera(1200);
+    out({ type: "stream_event", parent_tool_use_id: null, event: { type: "message_delta", usage: { output_tokens: 600 } } });
+    await espera(paso * 3);
+    await correr("f2", false);
+    await espera(paso * 4);
+    return contestar(mid, "Las pruebas del carrito pasan.");
+  }
   if (/dejá de fondo/.test(texto)) {
     const todo2 = { todos: [{ content: "Carrito guardado al volver", status: "completed" }, { content: "Botón de pagar arreglado", status: "completed" }, { content: "Probar en el celular", status: "in_progress" }] };
     out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}tf`, model: modelo, role: "assistant", content: [{ type: "tool_use", id: `tf_${n}`, name: "TodoWrite", input: todo2 }] } });

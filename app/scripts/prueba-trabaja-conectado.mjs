@@ -597,8 +597,46 @@ async function correrCelularDeVerdad() {
   }
 }
 
+// Las reacciones con los datos del chat de verdad: el comando que falla y después sale, el ritmo de los tokens y la caja.
+async function correrReacciones() {
+  const a = await abrirApp({ escenaMs: 900 });
+  try {
+    await a.medida([1514, 842], 1.25, false);
+    await a.nuevoChat();
+    await a.mandar("hola");
+    await a.hasta("chat creado", () => document.body.innerText.includes("eco: hola"));
+    await espera(300);
+    const caja = (await a.medir()).caja;
+    await a.mandar("fallá y arreglalo");
+    const nota = (tipo) => a.hasta(`la nota «${tipo}»`, (t) => document.querySelector(`.compo .lt-nota[data-tipo="${t}"]`)?.textContent, tipo);
+    const falla = await nota("fallo");
+    ok(falla === "Falló una pruebaProbar el carrito", `reacciones: el comando que falla se dice («${falla}»)`);
+    const escribir = (txt) =>
+      a.en((txt) => {
+        const ta = document.querySelector(".caja-zona textarea");
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(ta, txt);
+        ta.dispatchEvent(new Event("input", { bubbles: true }));
+      }, txt);
+    await escribir("y que ande sin internet");
+    const mira = await nota("escucha");
+    ok(mira === "Te mirasi lo mandás, va después de este paso", `reacciones: escribiendo en la caja («${mira}»)`);
+    await a.foto("reacciones-escribiendo");
+    await escribir("");
+    await nota("fallo");
+    const rapido = await a.hasta("va rápido", () => document.querySelector(".compo .lt-rapido")?.textContent);
+    ok(rapido === "va rápido", `reacciones: el ritmo sale de los tokens («${rapido}»)`);
+    const pasa = await nota("pasa");
+    ok(pasa === "Ahora sí, la prueba pasóProbar el carrito", `reacciones: cuando sale («${pasa}»)`);
+    await a.foto("reacciones-ahora-si");
+    ok((await a.medir()).caja === caja, `reacciones: la caja no se movió`);
+  } finally {
+    await a.cerrar();
+  }
+}
+
 await correrCelularDeVerdad();
 if (!process.env.SOLO_CELULAR) {
+  await correrReacciones();
   await correrVista({ idioma: "es", celu: false, grabarGif: true });
   await correrVista({ idioma: "es", celu: true });
   await correrVista({ idioma: "en", celu: false });
