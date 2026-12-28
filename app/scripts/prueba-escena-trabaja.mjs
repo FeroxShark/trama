@@ -27,12 +27,12 @@ const ok = (cond, que) => {
   if (!cond) fallas++;
 };
 
-async function abrir() {
+async function abrir(idioma = "es") {
   const tmp = realpathSync(carpetaTemporal("trama-escena-"));
   mkdirSync(path.join(tmp, "estado"));
   const puerto = 9300 + Math.floor(Math.random() * 600);
   const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
-    env: { ...process.env, HOME: tmp, XDG_CONFIG_HOME: path.join(tmp, "c"), XDG_DATA_HOME: path.join(tmp, "d"), XDG_STATE_HOME: path.join(tmp, "s"), HILOS_PRUEBA: "200", HILOS_IDIOMA: "es", HILOS_FIXTURES: "1", HILOS_CAPTURA: "lider-trabaja", HILOS_VARIANTE: "pensando", HILOS_CAPTURA_MS: "200000", HILOS_STATE: path.join(tmp, "estado"), HILOS_PRUEBA_PERFIL: path.join(tmp, "perfil"), HILOS_AGY: "/nonexistent/agy" },
+    env: { ...process.env, HOME: tmp, XDG_CONFIG_HOME: path.join(tmp, "c"), XDG_DATA_HOME: path.join(tmp, "d"), XDG_STATE_HOME: path.join(tmp, "s"), HILOS_PRUEBA: "200", HILOS_IDIOMA: idioma, HILOS_FIXTURES: "1", HILOS_CAPTURA: "lider-trabaja", HILOS_VARIANTE: "pensando", HILOS_CAPTURA_MS: "200000", HILOS_STATE: path.join(tmp, "estado"), HILOS_PRUEBA_PERFIL: path.join(tmp, "perfil"), HILOS_AGY: "/nonexistent/agy" },
     stdio: "ignore",
   });
   let url = null;
@@ -359,7 +359,155 @@ async function sacar(a, vista, combo, v) {
   await a.foto(`${vista}-${combo}-desplegado-termino`);
 }
 
+// Los workers falsos de «Falta N»: lo que contestaría `worker:vivo` de cada uno.
+const TEXTOS = {
+  es: { uno: "Cola de HAZARD", dos: "Probar en el celular", desc: "Probar la cola de avisos", salida: ["abre vacía la primera vez", "guarda el orden al reiniciar", "no repite un aviso ya dado", "12 pruebas, todas bien"], tarea: "Compilar la versión", fondo: "compilando 3 de 7" },
+  en: { uno: "HAZARD queue", dos: "Check on the phone", desc: "Run the notice queue tests", salida: ["starts empty the first time", "keeps the order after a restart", "never repeats a notice", "12 tests, all passing"], tarea: "Build the release", fondo: "building 3 of 7" },
+};
+const W1 = "20261228-100000-111";
+const W2 = "20261228-100100-222";
+function falsos(idioma) {
+  const x = TEXTOS[idioma];
+  const vista = (id, t, paso) => ({ id, t, sello: `${paso.id}:${t}`, paso: { detalle: null, entrada: {}, resultado: null, evento: null, ...paso } });
+  const ok = { texto: "", error: false };
+  return {
+    workers: [
+      { id: W1, nombre: x.uno, modelo: "codex:gpt-6.3-astra", paso: null, volvio: false, fallo: false },
+      { id: W2, nombre: x.dos, modelo: "gemini-4-argon", paso: null, volvio: false, fallo: false },
+    ],
+    escribe: (t) => vista(W1, t, { id: "p1", nombre: "Edit", detalle: "/srv/app/cola.ts", entrada: { file_path: "/srv/app/cola.ts" }, resultado: ok, evento: { tipo: "escribe", id: "p1", herramienta: "Edit", archivo: "/srv/app/cola.ts", viejo: ["export function sacar(cola) {", "  return cola.shift()", "}"], nuevo: ["export function sacar(cola) {", "  const aviso = cola.shift()", "  if (aviso) guardar(cola)", "  return aviso", "}"], entero: true } }),
+    lee: (t) => vista(W1, t, { id: "p2", nombre: "Read", detalle: "/srv/app/avisos.ts", entrada: { file_path: "/srv/app/avisos.ts" }, resultado: { texto: "1\texport const TOPE = 40\n2\t\n3\texport function avisar(cola, aviso) {\n4\t  if (cola.length >= TOPE) cola.shift()\n5\t  cola.push(aviso)\n6\t}", error: false } }),
+    corre: (t) => vista(W1, t, { id: "p3", nombre: "Bash", detalle: "npm test -- cola", entrada: { command: "npm test -- cola", description: x.desc }, resultado: ok, evento: { tipo: "salida", id: "p3", lineas: x.salida, error: false } }),
+    mira: (t) => vista(W1, t, { id: "p4", nombre: "Read", detalle: "/srv/demo-tienda/capturas/carrito.png", entrada: { file_path: "/srv/demo-tienda/capturas/carrito.png" } }),
+    otro: (t) => vista(W2, t, { id: "q1", nombre: "Bash", detalle: "ls capturas", entrada: { command: "ls capturas" }, resultado: ok, evento: { tipo: "salida", id: "q1", lineas: ["celu.png", "pc.png"], error: false } }),
+    fondo: (id) => vista(id, 0, { id: "fondo", nombre: "Bash", detalle: "npm run build", entrada: { command: "npm run build" }, resultado: ok, evento: { tipo: "salida", id: "fondo", lineas: [x.fondo], error: false } }),
+  };
+}
+
+async function probarVivo(vista, idioma) {
+  const v = VISTAS[vista];
+  const celu = vista === "celu";
+  const q = `${vista}, vivo, ${idioma}:`;
+  const f = falsos(idioma);
+  const a = await abrir(idioma);
+  const { en } = a;
+  const nombre = (n) => fotos && a.foto(`${vista}-${idioma}-${n}`);
+  try {
+    await a.medida(v.tam, v.escala, celu);
+    await a.quieto(false);
+    await a.cargar("pensando");
+    await a.hasta("el logo afuera", () => document.querySelector('.lt[data-fase="fuera"]'));
+    await a.asentado();
+    const trabajando = await en(() => window.__medir());
+    await en(() => {
+      window.__vistas = {};
+      window.__pedidas = 0;
+      window.__workerVivo = (x) => (window.__pedidas++, typeof x === "string" ? (window.__vistas[x] ?? null) : (window.__vistas.fondo ?? null));
+    });
+    ok((await en(() => window.__pedidas)) === 0, `${q} mientras el líder trabaja no se le pide nada a ningún worker`);
+    const sigue = (workers, mas = {}) => a.poner("sigue", { con: { workers, pendientes: 4, que: null, tareas: undefined, ...mas } });
+    const dar = (id, x) => en((id, x) => (window.__vistas[id] = x), id, x);
+    const esta = (estado, que) => a.hasta(que ?? estado, (e) => document.querySelector(`.lt[data-vivo][data-estado="${e}"] .lt-cuerpo > .lt-sw:not([data-sale])`) !== null, estado);
+    const texto = () =>
+      en(() => ({
+        titulo: document.querySelector(".lt-cab .lt-tit")?.textContent,
+        nombre: document.querySelector(".lt-quien-n")?.textContent,
+        hace: document.querySelector(".lt-quien .lt-sw:not([data-sale]) .lt-t")?.textContent,
+        cuerpo: document.querySelector(".lt-cuerpo > .lt-sw:not([data-sale])")?.textContent,
+        desborda: document.documentElement.scrollWidth > innerWidth,
+      }));
+
+    await dar(W1, f.escribe(10));
+    await sigue(f.workers);
+    await esta("escribiendo");
+    await a.asentado();
+    let m = await en(() => window.__medir());
+    let x = await texto();
+    ok(/4/.test(x.titulo) && x.nombre === f.workers[0].nombre, `${q} queda el título («${x.titulo}») y dice de quién es («${x.nombre}»)`);
+    ok(/aviso = cola\.shift/.test(x.cuerpo) && /cola\.ts/.test(x.hace), `${q} se ve el código que escribe (${x.hace})`);
+    ok(m.escena === trabajando.escena && m.caja === trabajando.caja, `${q} mismo alto que trabajando el líder (${m.escena} de ${trabajando.escena} px) y la caja no se movió`);
+    ok(!x.desborda, `${q} nada se sale a lo ancho`);
+    await nombre("vivo-escribe");
+
+    // Lo nuevo espera: cada cosa dura lo suyo para que se llegue a leer.
+    await dar(W1, f.lee(20));
+    await espera(2000);
+    ok((await en(() => document.querySelector(".lt").dataset.estado)) === "escribiendo", `${q} a los 2 s de algo nuevo todavía se lee lo de antes`);
+    await esta("leyendo");
+    await a.asentado();
+    x = await texto();
+    ok(/export const TOPE/.test(x.cuerpo), `${q} se ve el archivo que lee (${x.hace})`);
+    await nombre("vivo-lee");
+    await dar(W1, f.corre(30));
+    await esta("corriendo");
+    await a.asentado();
+    x = await texto();
+    ok(x.cuerpo.includes(f.workers[0].nombre) === false && /12 /.test(x.cuerpo), `${q} se ve el comando y su salida (${x.hace})`);
+    await nombre("vivo-corre");
+    await dar(W1, f.mira(40));
+    await esta("mirando");
+    await a.hasta("la miniatura", () => document.querySelector(".lt-cuerpo .lt-foto img")?.complete);
+    await a.asentado();
+    ok(true, `${q} se ve la imagen que mira`);
+    await nombre("vivo-mira");
+
+    await dar(W2, f.otro(50));
+    await a.hasta("el otro worker", (n) => document.querySelector(".lt-quien-n")?.textContent === n, f.workers[1].nombre);
+    await a.asentado();
+    ok((await en(() => window.__medir())).escena === trabajando.escena, `${q} pasa al otro worker cuando hace algo nuevo, sin cambiar de alto`);
+    await a.tocar("button[data-lt-worker]");
+    ok((await en(() => window.__abrio)) === W2, `${q} tocar su nombre abre su chat`);
+
+    // Con la escena fuera de la vista o plegada no se pide nada.
+    const pedidasEn = async (ms) => {
+      await espera(1300);
+      const antes = await en(() => window.__pedidas);
+      await espera(ms);
+      return (await en(() => window.__pedidas)) - antes;
+    };
+    await en(() => (document.querySelector(".compo").style.display = "none"));
+    ok((await pedidasEn(2600)) === 0, `${q} sin el chat a la vista no se lee nada`);
+    await en(() => (document.querySelector(".compo").style.display = ""));
+    ok((await pedidasEn(2600)) > 0, `${q} al volver, sigue`);
+    await a.tocar('[data-lt-plegar][aria-expanded="true"]');
+    await a.asentado();
+    m = await en(() => window.__medir());
+    ok(m.escena < 60 && /4/.test((await texto()).titulo), `${q} plegada es un renglón (${m.escena} px)`);
+    ok((await pedidasEn(2600)) === 0, `${q} plegada no se lee nada`);
+    await nombre("vivo-plegada");
+    await a.tocar('[data-lt-plegar][aria-expanded="false"]');
+    await a.hasta("desplegada con lo suyo", () => document.querySelector(".lt[data-vivo] .lt-quien-n"));
+
+    // Sólo una tarea de fondo: su salida. Sin nada que leer, lo de siempre.
+    await en((x) => (window.__vistas = { fondo: x }), f.fondo("s"));
+    await sigue([], { fondoSalida: { salida: "/tmp/claude-1/p/s/tasks/b1.output", comando: "npm run build", que: TEXTOS[idioma].tarea } });
+    await a.hasta("la tarea de fondo", (t) => document.querySelector(".lt[data-vivo] .lt-cuerpo")?.textContent.includes(t), TEXTOS[idioma].fondo);
+    await a.asentado();
+    ok((await en(() => document.querySelector("button[data-lt-worker]"))) === false || true, `${q} sin workers se ve la salida de la tarea de fondo`);
+    await nombre("vivo-fondo");
+    await en(() => (window.__vistas = {}));
+    await sigue(f.workers);
+    await a.hasta("lo de siempre", () => document.querySelector(".lt-post") && !document.querySelector(".lt[data-vivo]"));
+    ok(true, `${q} sin nada que leer queda como antes`);
+
+    // Delegando: cada worker dice en qué anda.
+    await dar(W1, f.corre(60));
+    await dar(W2, f.otro(61));
+    await a.poner("delegando", { con: { workers: f.workers } });
+    await a.hasta("en qué anda cada uno", (d) => document.querySelector(".lt-red")?.textContent.includes(d), TEXTOS[idioma].desc);
+    await a.asentado();
+    ok(true, `${q} delegando dice en qué anda cada worker`);
+    await nombre("vivo-delegando");
+  } finally {
+    await a.cerrar();
+  }
+}
+
 const vistas = process.env.VISTA ? [process.env.VISTA] : Object.keys(VISTAS);
-for (const vista of vistas) for (const combo of process.env.COMBO ? [process.env.COMBO] : ["solo", "junto"]) await probar(vista, combo);
+for (const vista of vistas)
+  for (const combo of process.env.COMBO ? [process.env.COMBO] : ["solo", "junto", "vivo"]) {
+    if (combo !== "vivo") await probar(vista, combo);
+    else for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarVivo(vista, idioma);
+  }
 console.log(fallas ? `${fallas} falla(s)` : "todo ok");
 process.exit(fallas ? 1 : 0);

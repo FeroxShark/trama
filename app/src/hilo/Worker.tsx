@@ -3,6 +3,7 @@
 // (src/hilo/usePasos.ts); lo que se saca de ellos (frases, grupos, tramos, cambios, rutas) es de worker-datos.ts. A un worker no se le
 // escribe: acá sólo se mira, y se lo para. Maqueta: maquetas/rediseno-0.4/worker-vista-b-*.png.
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject, startTransition, useEffect } from "react";
+import { EscenaWorker } from "./EscenaWorker";
 import { ArrowRightLeft, Brain, Check, ChevronRight, Copy, FileText, GitCommitHorizontal, Info, LoaderCircle, MessageCircleQuestion, MessageSquare, Square, Timer, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import { comoSettle, type Estado, type Hilo } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
@@ -1272,6 +1273,7 @@ export function VistaWorker({ h, estado, vista, settle, alCerrar, alRetomar, alP
                 </div>
               ) : null}
               {(e.tarea ?? h.tarea) ? <Consigna texto={e.tarea ?? h.tarea} /> : null}
+              <EscenaWorker h={h} estado={estado} />
               <div className="wk-pie-caja">
                 <Chips resultado={h.resultado} vista={vista} pasos={r.pasos} vive={vive} alElegir={r.alElegir} />
                 <div className="wk-acc">

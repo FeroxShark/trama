@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { escenaTecho } from "../datos/fuente";
 import { MODO } from "../modo";
 import { LogoTrabaja } from "./LogoTrabaja";
+import { SidDelChat } from "./maquina-chat";
 import type { EstadoTrabajo, RenglonTrabajo, Trabajando } from "./trabajando-tipos";
 
 const ESTADOS: EstadoTrabajo[] = ["pensando", "leyendo", "escribiendo", "corriendo", "buscando", "mirando", "delegando", "sigue", "esperando", "termino"];
@@ -81,13 +82,13 @@ const MUCHOS: Partial<Record<EstadoTrabajo, Partial<Trabajando>>> = {
   },
 };
 
-export type OpcionesMuestra = { vacio?: boolean; muchos?: boolean; clave?: string };
+export type OpcionesMuestra = { vacio?: boolean; muchos?: boolean; clave?: string; con?: Partial<Trabajando> };
 
 function armar(estado: EstadoTrabajo, o: OpcionesMuestra = {}): Trabajando {
   const seg = SEGUNDOS[estado] ?? 0;
   const base: Trabajando = { clave: o.clave ?? "a", estado, que: null, desde: Date.now() - seg * 1000, renglones: [], punta: null, paginas: [], imagen: null, workers: [], resumen: null };
   const d = DATOS[estado];
-  return o.vacio ? { ...base, que: d.que ?? null } : { ...base, ...d, ...(o.muchos ? MUCHOS[estado] : null) };
+  return o.vacio ? { ...base, que: d.que ?? null } : { ...base, ...d, ...(o.muchos ? MUCHOS[estado] : null), ...o.con };
 }
 
 /** El logo del selector de modelos de la caja: de ahí sale y ahí vuelve. */
@@ -120,5 +121,9 @@ export function TrabajaMuestra({ sid }: { sid: string }) {
     (globalThis as { __trabaja?: (e: EstadoTrabajo | null, o?: OpcionesMuestra) => void }).__trabaja = (e, o) => setDatos(e && armar(e, { clave: e, ...o }));
     return () => ids.forEach((id) => window.clearTimeout(id));
   }, [partes, final, sid]);
-  return <LogoTrabaja datos={datos} modelo={modelo} casa={casa} />;
+  return (
+    <SidDelChat.Provider value={sid}>
+      <LogoTrabaja datos={datos} modelo={modelo} casa={casa} alAbrirWorker={(id) => ((globalThis as { __abrio?: string }).__abrio = id)} />
+    </SidDelChat.Provider>
+  );
 }

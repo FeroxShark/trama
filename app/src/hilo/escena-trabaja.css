@@ -194,7 +194,7 @@
   font: inherit;
   font-size: var(--letra-4);
   font-weight: 600;
-  line-height: 1.125rem;
+  line-height: 1rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -215,10 +215,17 @@ button.lt-quien-n:focus-visible {
 }
 .lt-quien .lt-t {
   font-size: var(--letra-4);
-  line-height: 1.125rem;
+  line-height: 1rem;
 }
 .lt[data-vivo] .lt-cab > .lt-tit .lt-ic {
   color: var(--acento);
+}
+/* En el chat de un worker no hay caja que la enmarque: la escena va en su propia pieza. */
+.lt-worker:has(> .lt-panel) {
+  margin-bottom: var(--esp-2);
+  border: 1px solid var(--borde-3);
+  border-radius: var(--r-xl);
+  background: var(--sup-1);
 }
 .lt-hueco {
   overflow: hidden;

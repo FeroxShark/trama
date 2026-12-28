@@ -14,8 +14,8 @@ export const SALIDA_MS = 240;
  *  de fábrica son 147 px en la PC (el tope es 170) y 96 en el celular (112); con letra 15, 170 y 111. */
 export const TALLE = {
   // `vivoCab` y `quien`: con la escena de otro («Falta N»), el título y el renglón de su nombre; suman lo mismo que `cab` y `pie`.
-  pc: { cab: 2.125, pie: 0.5, vivoCab: 1.5, quien: 1.125, lh: 1.3125, logo: 2, plegada: 2.5, cerrado: 5, abierto: 14 },
-  celu: { cab: 2.25, pie: 0.375, vivoCab: 1.5, quien: 1.125, lh: 1.125, logo: 1.5, plegada: 2.75, cerrado: 3, abierto: 8 },
+  pc: { cab: 2.125, pie: 0.5, vivoCab: 1.625, quien: 1, lh: 1.3125, logo: 2, plegada: 2.5, cerrado: 5, abierto: 14 },
+  celu: { cab: 2.25, pie: 0.375, vivoCab: 1.625, quien: 1, lh: 1.125, logo: 1.5, plegada: 2.75, cerrado: 3, abierto: 8 },
 } as const;
 /** Plegada porque el teclado del celular está abierto: no se toca, va más baja (rem). */
 export const CON_TECLADO = 2.25;

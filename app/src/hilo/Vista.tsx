@@ -36,6 +36,7 @@ import { ChatLider } from "./Lider";
 import { BotonDormir } from "./Dormir";
 import { BotonEstado } from "./EstadoChat";
 import { CabeceraModelo } from "./CabeceraModelo";
+import { EscenaWorker } from "./EscenaWorker";
 import { MaquinaDelChat } from "./maquina-chat";
 import { Marca } from "./Marca";
 import { Texto } from "./Texto";
@@ -747,6 +748,7 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
       </div>
 
       <div className="caja-zona solo-lectura" data-desliza>
+        <EscenaWorker h={h} estado={estado} />
         {/* El «Te necesita» del worker: la tarjeta de preguntas, con sus opciones como cápsulas (Preguntas.tsx). */}
         {decide && pregunta && manda ? <TarjetaDecision clave={`d:${h.id}`} worker={h.id} texto={pregunta} alContestar={(dicho) => pasarConRespuesta(() => alPasar(h), dicho)} /> : null}
         {/* Vivo, Parar al medio; terminado, cómo terminó y su Settle (o Quitar). */}
