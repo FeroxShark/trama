@@ -61,7 +61,7 @@ async function abrir() {
     return r.result?.result?.value;
   };
   const hasta = async (que, fn, ...args) => {
-    for (let i = 0; i < 200; i++) {
+    for (let i = 0; i < 500; i++) {
       const v = await en(fn, ...args).catch(() => null);
       if (v) return v;
       await espera(40);
@@ -78,31 +78,38 @@ async function abrir() {
   const quieto = (si) => cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: si ? "reduce" : "no-preference" }] });
 
   /** Carga la captura con el chat ya dibujado; la escena aparece medio segundo después. */
-  async function cargar(variante) {
+  async function cargar(variante, { largo = true } = {}) {
     const u = new URL(await en(() => location.href));
     u.searchParams.set("captura", "lider-trabaja");
     u.searchParams.set("variante", variante);
     await en(() => (window.__vieja = true));
     await cdp("Page.navigate", { url: u.href });
     await hasta("el chat", () => !window.__vieja && !!window.__trabaja && !!document.querySelector(".compo > .caja"));
-    // Lo de esta prueba, adentro de la página: qué mide cada parte ahora y en cada cuadro.
-    await en(() => {
+    // Lo de esta prueba, adentro de la página: qué mide cada parte ahora y en cada cuadro. `largo`: con para dónde subir, en cualquier ventana.
+    await en((largo) => {
+      if (largo) {
+        document.querySelector(".conv").style.paddingTop = "1500px";
+        document.querySelector(".conv-zona").scrollTop = 1e6;
+      }
       document.querySelector(".app").classList.remove("pointer-events-none"); // una captura no se toca
       const r1 = (n) => Math.round(n * 10) / 10;
+      // `leyendo`: dónde está el último mensaje. El borde de arriba del chat no sirve: lo de más arriba se mide recién al verse (`content-visibility`).
       window.__medir = () => {
         const alto = (s) => r1(document.querySelector(s)?.getBoundingClientRect().height ?? 0);
         const c = document.querySelector(".compo > .caja").getBoundingClientRect();
         const z = document.querySelector(".conv-zona");
-        return { escena: alto(".compo > .lt-panel"), techo: alto(".compo > .techo"), cola: alto(".compo > .band-marco"), caja: [c.left, c.top, c.width, c.height].map(r1).join(), alFondo: z.scrollHeight - z.scrollTop - z.clientHeight < 8, primero: r1(z.querySelector(".conv").getBoundingClientRect().top) };
+        return { escena: alto(".compo > .lt-panel"), techo: alto(".compo > .techo"), cola: alto(".compo > .band-marco"), caja: [c.left, c.top, c.width, c.height].map(r1).join(), alFondo: z.scrollHeight - z.scrollTop - z.clientHeight < 8, leyendo: r1([...z.querySelectorAll(".conv > .el")].at(-1).getBoundingClientRect().top) };
       };
       window.__grabar = () => {
         const cuadros = [];
         let sigue = true;
-        const cuadro = () => (cuadros.push(window.__medir()), sigue && requestAnimationFrame(cuadro));
-        requestAnimationFrame(cuadro);
+        // Después de cada cuadro, no antes: el chat se acomoda (ResizeObserver) entre el requestAnimationFrame y la pintada.
+        const { port1, port2 } = new MessageChannel();
+        port1.onmessage = () => (cuadros.push(window.__medir()), sigue && requestAnimationFrame(() => port2.postMessage(0)));
+        requestAnimationFrame(() => port2.postMessage(0));
         window.__cortar = () => ((sigue = false), cuadros);
       };
-    });
+    }, largo);
   }
   const tocar = async (sel) => {
     const p = await en((sel) => {
@@ -221,7 +228,7 @@ async function probar(vista, combo) {
     // --- El lector subió: lo que lee no se mueve ---
     await en(() => {
       const z = document.querySelector(".conv-zona");
-      z.scrollTop = Math.max(0, z.scrollTop - 120);
+      z.scrollTop -= 400;
     });
     await espera(120);
     await en(() => window.__grabar());
@@ -232,7 +239,7 @@ async function probar(vista, combo) {
     await a.hasta("plegada", () => document.querySelector(".lt[data-plegada]") && !document.querySelector(".lt-cuerpo"));
     await a.asentado();
     cuadros = await en(() => window.__cortar());
-    ok(unicos(cuadros.map((c) => c.primero)).length === 1, `${q} con el lector arriba, plegar no le mueve el chat`);
+    ok(unicos(cuadros.map((c) => c.leyendo)).length === 1 && !cuadros.some((c) => c.alFondo), `${q} con el lector arriba, plegar no le mueve el chat (${unicos(cuadros.map((c) => `${c.leyendo}${c.alFondo ? " al final" : ""}`)).join(", ")})`);
     ok(unicos([quieta, ...cuadros].map((c) => c.caja)).length === 1, `${q} plegar no mueve la caja`);
     const plegada = await en(() => {
       const b = document.querySelector("[data-lt-plegar]");
@@ -278,7 +285,7 @@ async function probar(vista, combo) {
 
     // --- Quieto ---
     await a.quieto(true);
-    await a.cargar(`delegando${junto}`);
+    await a.cargar(`delegando${junto}`, { largo: false });
     await a.hasta("la escena", () => document.querySelector('.lt[data-fase="fuera"] .lt-red'));
     const corren = await en(() => ({ viaja: !!document.querySelector(".lt-viaja"), n: document.querySelector(".lt-panel").getAnimations({ subtree: true }).filter((x) => x.playState === "running").length }));
     ok(!corren.viaja && corren.n === 0, `${q} con «reducir movimiento», el logo ya está en su lugar y nada se mueve`);
@@ -323,7 +330,7 @@ async function sacar(a, vista, combo, v) {
   // Terminado y todavía desplegado es la despedida del logo: dura menos de un segundo y sólo existe con movimiento.
   await a.quieto(false);
   await a.en(() => localStorage.removeItem("trama.escena-plegada"));
-  await a.cargar(`corriendo${combo === "junto" ? "-junto" : ""}`);
+  await a.cargar(`corriendo${combo === "junto" ? "-junto" : ""}`, { largo: false });
   await a.hasta("el logo afuera", () => document.querySelector('.lt[data-fase="fuera"]'));
   await a.poner("termino");
   await a.hasta("la despedida", () => document.querySelector('.lt-cara[data-cara="check"]'));
