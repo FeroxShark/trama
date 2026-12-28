@@ -4,8 +4,8 @@
 // mentira (un `sleep` con su sesión en un HILOS_SESIONES temporal) y el `claude` falso.
 //  1. Compactar: corre `scripts/hook-compactando.sh` como lo corre Claude Code (PreCompact /
 //     PostCompact) para un worker y para el líder de terminal: las hojas tienen que aparecer
-//     en su chat; en la fila del worker, el anillo de "trabajando" deja su lugar al ícono y la
-//     palabra (y al terminar, al revés); la del líder cambia la corona por las hojas y dice
+//     en su chat; en la fila del worker, el anillo de "trabajando" deja su lugar al ícono y
+//     la palabra "Running" a "Compacting" (y al terminar, al revés); la del líder cambia la corona por las hojas y dice
 //     "compacting". Un líder de la app lo dice por su stream ("compactá").
 //  2. El paso en curso: el líder de terminal trabaja (su transcript crece, un Bash cada 220 ms);
 //     con el trabajo cerrado, una sola línea que se reemplaza.
@@ -255,7 +255,7 @@ const FL = `[data-lider="${SID}"]`;
 try {
   // --- 1. Compactar: un worker de `pa` (la marca lleva el id de su run) ------------------
   const antes = await hasta(fila, 15, FW);
-  ok(antes?.onda && !antes.compacta && antes.palabra === null, "el worker trabaja: en su fila gira el anillo, sin decir que compacta");
+  ok(antes?.onda && !antes.compacta && antes.palabra === "Running", `el worker trabaja: en su fila gira el anillo y dice que corre, sin decir que compacta: ${antes?.palabra}`);
   hook("PreCompact", "s-del-worker", WORKER);
   let t0 = Date.now();
   const comp = await hasta((s) => !!document.querySelector(`${s} .dw-ico .lucide-layers`), 5, FW);
@@ -266,7 +266,7 @@ try {
   ok(c1?.hojas === 3 && c1.mueve && /Compacting conversation/.test(c1.texto), `y su chat lo dice con las hojas moviéndose: ${c1?.texto ?? (await en(() => document.querySelector("main, .vista-hilo, #root")?.innerText.slice(-300)))}`);
   hook("PostCompact", "s-del-worker", WORKER);
   t0 = Date.now();
-  ok(await hasta((s) => !document.querySelector(`${s} .lucide-layers`) && !document.querySelector(`${s} .dw-estado`) && !!document.querySelector(`${s} .dw-ico .ui-girando`), 5, FW), `PostCompact: la fila vuelve al anillo (${Date.now() - t0} ms)`);
+  ok(await hasta((s) => !document.querySelector(`${s} .lucide-layers`) && document.querySelector(`${s} .dw-estado`)?.innerText === "Running" && !!document.querySelector(`${s} .dw-ico .ui-girando`), 5, FW), `PostCompact: la fila vuelve al anillo (${Date.now() - t0} ms)`);
   ok(await hasta(() => !document.querySelector(".pliegue[data-compactando]"), 5), "y la línea se va del chat");
 
   // --- Un líder abierto en una terminal (la marca lleva su session_id) -------------------
