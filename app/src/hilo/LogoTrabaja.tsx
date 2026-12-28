@@ -127,7 +127,7 @@ function guardarPlegada(si: boolean) {
  * cuestan lo que uno (medido con tres ayudantes: de 19 a 15 recálculos de estilo por segundo). Lo frenado no se toca: ponerle hora
  * de arranque lo echaría a andar.
  */
-function enFase(anims: readonly Animation[]) {
+export function enFase(anims: readonly Animation[]) {
   for (const a of anims) if ("animationName" in a && a.playState === "running" && a.effect?.getComputedTiming().iterations === Infinity) a.startTime = 0;
 }
 const alArrancar = (e: { target: EventTarget }) => enFase((e.target as Element).getAnimations?.() ?? []);

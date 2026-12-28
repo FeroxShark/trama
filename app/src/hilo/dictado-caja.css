@@ -1,0 +1,312 @@
+/* El dictado adentro de la caja (src/hilo/DictadoEnCaja.tsx): el logo del modelo baja a la caja, escucha con el volumen
+   real de la voz, escribe con trazos suaves que se convierten en palabras y vuelve a su lugar en el botón del modelo.
+   Reglas de movimiento: sólo transform y opacity; las dos puntas (0% y 100%) escritas en cada @keyframes; sin animation-delay
+   distinto en lo que se repite (escalones de 80 ms y fases estáticas); quieto sin foco y con movimiento reducido. Sólo tokens. */
+
+/* Hueco del logo en el botón del modelo mientras está adentro de la caja: el nombre y el esfuerzo no se mueven ni 1 px. */
+.cm-casa {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+.cm-hueco {
+  position: absolute;
+  inset: -1px;
+  border: 1.5px dashed color-mix(in srgb, var(--texto-5) 45%, transparent);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+.barra-c[data-dic-logo] .cm-casa .mm-logo {
+  opacity: 0;
+}
+.barra-c[data-dic-logo] .cm-casa .cm-hueco {
+  opacity: 1;
+}
+
+/* Mientras dicta o transcribe, se apaga el texto de ejemplo para que no choque con el logo ni los trazos. */
+.hilo .caja.pozo .barra-c[data-dic] > textarea::placeholder {
+  opacity: 0;
+}
+/* En el instante en que entran las palabras, el texto real ya está en el textarea y arriba se anima su copia espejo. */
+.hilo .caja.pozo .barra-c[data-dic="llegando"] > textarea {
+  color: transparent;
+  caret-color: transparent;
+}
+
+/* Micrófono apagado en la caja mientras transcribe: un solo lugar cuenta el estado (sin aro que gira). */
+.hilo .caja .barra-c .dic-b[data-en-caja][data-fase="transcribiendo"],
+.hilo .caja .barra-c .dic-b[data-en-caja][data-fase="pidiendo"] {
+  opacity: 0.42;
+  color: var(--texto-4);
+}
+.hilo .caja .barra-c .dic-b[data-en-caja][data-fase="transcribiendo"]:hover,
+.hilo .caja .barra-c .dic-b[data-en-caja][data-fase="pidiendo"]:hover {
+  background: transparent;
+  color: var(--texto-4);
+}
+
+/* Capa superpuesta exactamente sobre el <textarea>: nunca toca el botón del modelo ni cambia el alto de la caja. */
+.dic-capa {
+  position: absolute;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+.dic-espejo {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+  overflow: hidden;
+}
+.dic-fin {
+  display: inline-block;
+  width: 0;
+}
+
+/* Ranura en el renglón donde sigue el texto: logo + trazos suaves + etiqueta. */
+.dic-slot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  max-width: 100%;
+  white-space: nowrap;
+}
+.dic-slot[data-encima] {
+  padding: 0 var(--esp-1-5);
+  border-radius: var(--r-sm);
+  background: var(--sup-1);
+  box-shadow: inset 0 0 0 1px var(--borde-2);
+}
+
+/* Caja del logo adentro del renglón (18 px a letra base). */
+.dic-logo-caja {
+  position: relative;
+  display: inline-block;
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+}
+.dic-logo-caja[data-oculto] {
+  opacity: 0;
+}
+.dic-voz {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+/* Sin acceso al nivel real de la voz (`null`): latido suave en escalones de 80 ms (sin fingir picos de volumen). */
+.dic-voz[data-latido="suave"] {
+  animation: dic-latido-suave 1.28s steps(8) infinite;
+}
+@keyframes dic-latido-suave {
+  0% {
+    opacity: 0.78;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 0.78;
+    transform: scale(0.94);
+  }
+}
+
+/* Escribiendo mientras espera la transcripción: ligero vaivén horizontal sincronizado con los pasos de 80 ms. */
+.dic-voz[data-escribe] {
+  animation: dic-vaiven 0.96s steps(3) infinite;
+}
+@keyframes dic-vaiven {
+  0% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(1.5px);
+  }
+  50% {
+    transform: translateX(0);
+  }
+  75% {
+    transform: translateX(-1px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+/* Trazos suaves delante del logo (estilo C): fases estáticas --p0..--p3 y --x0..--x3, 80 ms por escalón, 0 animation-delay. */
+.dic-trazos {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  flex: none;
+  animation: dic-trazos-entran 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes dic-trazos-entran {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.8);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+.dic-trazos i {
+  display: block;
+  height: 0.4375rem;
+  border-radius: var(--r-cap);
+  background: var(--borde-4);
+  transform-origin: left center;
+  opacity: var(--p0);
+  transform: scaleX(var(--x0));
+  animation: dic-trazo-espera 0.96s steps(3) infinite;
+}
+@keyframes dic-trazo-espera {
+  0% {
+    opacity: var(--p0);
+    transform: scaleX(var(--x0));
+  }
+  25% {
+    opacity: var(--p1);
+    transform: scaleX(var(--x1));
+  }
+  50% {
+    opacity: var(--p2);
+    transform: scaleX(var(--x2));
+  }
+  75% {
+    opacity: var(--p3);
+    transform: scaleX(var(--x3));
+  }
+  100% {
+    opacity: var(--p0);
+    transform: scaleX(var(--x0));
+  }
+}
+
+/* Etiqueta discreta («Transcribiendo» / «Transcribiendo · 5 s» pasados 4 s). */
+.dic-etiq {
+  flex: none;
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  animation: dic-etiq-entra 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes dic-etiq-entra {
+  0% {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Paso de trazos a palabras reales al llegar la transcripción (el texto ya entró al borrador en el cuadro 0). */
+.dic-llega {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--texto-1);
+  pointer-events: none;
+}
+.dic-pal {
+  position: relative;
+  display: inline-block;
+}
+.dic-pal-t {
+  display: inline-block;
+  animation: dic-pal-entra 0.16s calc(var(--i) * var(--paso, 36ms)) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes dic-pal-entra {
+  0% {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.dic-pal-trazo {
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  height: 0.4375rem;
+  margin-top: -0.21875rem;
+  border-radius: var(--r-cap);
+  background: var(--borde-4);
+  transform-origin: left center;
+  animation: dic-pal-trazo-sale 0.16s calc(var(--i) * var(--paso, 36ms)) cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@keyframes dic-pal-trazo-sale {
+  0% {
+    opacity: 0.88;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(0.92);
+  }
+}
+
+/* El logo recorriendo el renglón mientras aparecen las palabras recién llegadas. */
+.dic-escritor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-top: -0.5625rem;
+  margin-left: -0.5625rem;
+  pointer-events: none;
+}
+
+/* Vuelo en arco entre el botón del modelo y la caja (un solo transform en curva). */
+.dic-viaja {
+  position: fixed;
+  z-index: 60;
+  top: 0;
+  left: 0;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-top: -0.5625rem;
+  margin-left: -0.5625rem;
+  pointer-events: none;
+}
+
+/* Sin foco: se pausan los bucles y las entradas saltan al final (0 dibujos de más). */
+[data-sin-foco] :is(.dic-voz, .dic-trazos i) {
+  animation-play-state: paused !important;
+}
+[data-sin-foco] :is(.dic-trazos, .dic-etiq, .dic-pal-t, .dic-pal-trazo) {
+  animation-duration: 1ms !important;
+  animation-delay: 0s !important;
+}
+
+/* Movimiento reducido: todo quieto y claro, sin vuelos ni latidos. */
+@media (prefers-reduced-motion: reduce) {
+  .dic-capa,
+  .dic-capa *,
+  .dic-viaja,
+  .dic-viaja * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .dic-pal-trazo {
+    opacity: 0;
+  }
+}

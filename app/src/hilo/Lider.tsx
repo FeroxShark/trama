@@ -165,6 +165,7 @@ import { FichasSubida, subidas, TiraAdjuntos, useAdjuntar, useCelular, useSubida
 import { tareaDeCaja } from "./subidas";
 import { falta, medida, preparando } from "./adjuntar-logica";
 import { Dictar } from "./Dictar";
+import { DictadoEnCaja } from "./DictadoEnCaja";
 import { Logo } from "./Logos";
 import { PreguntasDelChat, PreguntasEnLugar, type PreguntaEscena } from "./Preguntas";
 import { abiertasDelChat, esPreguntaDeHilo, sigueAbierta, tandasPendientes } from "./preguntas-logica";
@@ -370,9 +371,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   // Dónde está el cursor en la caja: el menú de "/" mira el token que tiene al lado.
   const [caret, setCaret] = useState(() => texto.length);
   const [errorCaja, setErrorCaja] = useState<string | null>(borrador.error);
-  // El dictado: el error flota sobre el chat y el aviso va adentro de la caja (Dictar.tsx), así no empujan nada.
+  // El dictado: el error flota sobre el chat; el estado en curso vive adentro del campo (`DictadoEnCaja`).
   const [errorDictado, setErrorDictado] = useState<string | null>(null);
-  const [avisoDictado, setAvisoDictado] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   // Su ventana: el botón de ir sólo si se la pudo ubicar.
   const [ventana, setVentana] = useState(false);
@@ -2515,7 +2515,6 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
             {errorDictado ? <div className="dic-flota" role="alert">{errorDictado}</div> : null}
             <div ref={barra} className="barra-c">
               {clip.boton(18, 1.75)}
-              {avisoDictado ? <span className="dic-aviso" role="status">{avisoDictado}</span> : null}
             <textarea
               id={id}
               ref={caja}
@@ -2621,7 +2620,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                     abierto={MODO.captura === "programar"}
                   />
                 ) : null}
-                <Dictar clave={clave} alError={setErrorDictado} alNota={setNota} alAviso={setAvisoDictado} alListo={(c) => c === clave && !esTactil() && caja.current?.focus()} />
+                <Dictar clave={clave} enCaja alError={setErrorDictado} alNota={setNota} alListo={(c) => c === clave && !esTactil() && caja.current?.focus()} />
                 {/* Respondiendo y sin nada escrito, Parar ocupa el lugar de Enviar; con texto queda al lado. */}
                 {app && ocupado ? (
                   <button
@@ -2655,6 +2654,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                   </button>
                 )}
               </div>
+              <DictadoEnCaja clave={clave} modelo={modelo} texto={texto} cajaRef={caja} barraRef={barra} casaLogo={casaLogo} />
             </div>
           </div>
         ) : l?.caido ? (

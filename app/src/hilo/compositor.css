@@ -661,35 +661,12 @@ body .menu.cm-lista {
   cursor: default;
 }
 
-/* El dictado en el celular: «Transcribiendo…» va adentro de la caja, sobre la fila de botones, con la letra de la caja
-   y sin ocupar lugar (absoluto): la caja no cambia de alto ni empuja el chat. Tapa el texto de ejemplo cuando la caja está vacía. */
+/* La barra del compositor sirve de marco para `DictadoEnCaja` y el error flotante de dictado. */
 .hilo .caja.pozo {
   position: relative;
 }
 .hilo .caja .barra-c {
   position: relative;
-}
-.hilo .caja .barra-c > .dic-aviso {
-  position: absolute;
-  inset-inline-start: var(--toque);
-  inset-block: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  max-inline-size: calc(100% - var(--toque) * 2);
-  padding: 0 var(--esp-1);
-  overflow: hidden;
-  background: var(--pozo);
-  color: var(--texto-3);
-  font-size: var(--letra-7);
-  line-height: 1.45;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  pointer-events: none;
-}
-.hilo .caja .barra-c[data-alta] > .dic-aviso {
-  inset-block: auto 0;
-  block-size: var(--toque);
 }
 /* El error del dictado flota sobre el chat, pegado al borde de arriba de la caja: no empuja nada. */
 .hilo .caja.pozo > .dic-flota {

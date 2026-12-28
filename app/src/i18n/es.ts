@@ -3166,6 +3166,10 @@ export const es: { [K in keyof typeof en]: string } = {
   "dictado.quedoAca": "Lo que dictaste ya está en la caja",
   "dictado.quedoOtro": "Lo que dictaste quedó en la caja del otro chat",
   "dictado.fallaOtro": "No se pudo transcribir lo del otro chat. La grabación sigue guardada ahí.",
+  // Dictado animado adentro de la caja (src/hilo/DictadoEnCaja.tsx).
+  "dictado.caja.escuchando": "Escuchando",
+  "dictado.caja.transcribiendo": "Transcribiendo",
+  "dictado.caja.transcribiendoSeg": "Transcribiendo · {s} s",
   "main.dictadoRaro": "Audio mal formado",
   "main.dictadoLargo": "Grabación demasiado larga (máx. {n} min)",
   "main.dictadoFalta": "Dictar necesita Handy y no está instalado (o no está en el PATH). Bajalo de https://handy.computer",

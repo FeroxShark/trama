@@ -2952,7 +2952,9 @@ const fija: Fuente = {
     emitir(sid, { tipo: "fin", error: "interrumpido", ttl: null });
     emitir(sid, { tipo: "estado", ocupado: false, vivo: true });
   },
-  async dictar() {
+  async dictar(datos) {
+    const falso = (globalThis as { __dictarFalso?: (d: Uint8Array) => Promise<string> }).__dictarFalso;
+    if (falso) return falso(datos);
     return "texto dictado de muestra";
   },
   async dictadoModelos() {

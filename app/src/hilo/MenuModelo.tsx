@@ -463,7 +463,10 @@ export function MenuModelo(p: Props) {
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => (abierto ? cerrar(false) : abrir())}
       >
-        <MarcaModelo modelo={modelo} tam="normal" parte="logo" />
+        <span className="cm-casa">
+          <span className="cm-hueco" aria-hidden="true" />
+          <MarcaModelo modelo={modelo} tam="normal" parte="logo" />
+        </span>
         <span className="cm-n">{nombre}</span>
         {nivel ? <span className="cm-e">{nivel}</span> : null}
         {p.ultracode ? <Workflow size={14} strokeWidth={2} aria-hidden="true" /> : null}

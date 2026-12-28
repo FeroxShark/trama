@@ -19,17 +19,25 @@ type Props = {
   alError: (m: string | null) => void;
   /** Un aviso que no es un error. */
   alNota: (m: string | null) => void;
-  /** «Transcribiendo…» y «muy corto»: van adentro de la caja, sin renglón propio (Lider.tsx). Sin él, van como nota. */
+  /** «Transcribiendo…» y «muy corto»: en `Lider.tsx` el estado va en `DictadoEnCaja` (`enCaja`), sin cartel sobre la barra. */
   alAviso?: (m: string | null) => void;
+  /** Cuando `DictadoEnCaja` muestra el estado adentro del texto, el micrófono queda apagado y sin aro giratorio al transcribir. */
+  enCaja?: boolean;
   /** Ya está el texto en la caja de `clave`. */
   alListo: (clave: string) => void;
 };
 
-export function Dictar({ clave, alError, alNota, alAviso = alNota, alListo }: Props) {
+export function Dictar({ clave, alError, alNota, alAviso = alNota, enCaja = false, alListo }: Props) {
   // Las capturas (`lider-dictado`) fuerzan un estado: no hay micrófono ni Handy en una ventana de prueba.
   const forzada = MODO.captura === "lider-dictado" ? (MODO.variante ?? "libre") : null;
   const sop = forzada ? (forzada === "inseguro" ? "inseguro" : "si") : soporte();
-  const [fase, setFase] = useState<Fase>(forzada === "grabando" || forzada === "transcribiendo" || forzada === "error" ? forzada : faseDe(clave));
+  const faseForzada: Fase | null =
+    forzada === "grabando" || forzada === "transcribiendo" || forzada === "error"
+      ? forzada
+      : forzada === "transcribiendo-largo"
+        ? "transcribiendo"
+        : null;
+  const [fase, setFase] = useState<Fase>(faseForzada ?? faseDe(clave));
   const [seg, setSeg] = useState(forzada === "grabando" ? 47 : 0);
   const avisos = useRef({ alError, alNota, alAviso, alListo });
   avisos.current = { alError, alNota, alAviso, alListo };
@@ -43,14 +51,20 @@ export function Dictar({ clave, alError, alNota, alAviso = alNota, alListo }: Pr
       },
       error: (m) => avisos.current.alError(m),
       nota: (m) => avisos.current.alNota(m),
-      aviso: (m) => avisos.current.alAviso(m),
+      aviso: (m) => {
+        if (enCaja) {
+          if (m && m !== tr("dictado.transcribiendo")) avisos.current.alNota(m);
+          return;
+        }
+        avisos.current.alAviso(m);
+      },
       listo: () => avisos.current.alListo(clave),
     });
   }, [clave]);
 
-  // Las capturas de «transcribiendo» muestran el aviso como si lo hubiera puesto la transcripción.
+  // Las capturas de «transcribiendo» muestran el aviso sólo cuando no hay `DictadoEnCaja`.
   useEffect(() => {
-    if (forzada === "transcribiendo") alAviso(tr("dictado.transcribiendo"));
+    if (!enCaja && (forzada === "transcribiendo" || forzada === "transcribiendo-largo")) alAviso(tr("dictado.transcribiendo"));
   }, []);
 
   useEffect(() => {
@@ -69,10 +83,10 @@ export function Dictar({ clave, alError, alNota, alAviso = alNota, alListo }: Pr
   const angosto = useAngosto();
   useEffect(() => (fase === "pidiendo" || fase === "grabando" ? marcarGrabando() : undefined), [fase]);
 
-  // El punto que late y el aro que gira los mueve latido.ts (nada de animaciones CSS infinitas).
+  // El punto que late (y el aro si no está `enCaja`) los mueve latido.ts (nada de animaciones CSS infinitas).
   useEffect(() => {
-    if (fase === "grabando" || fase === "transcribiendo") latir();
-  }, [fase]);
+    if (fase === "grabando" || (!enCaja && fase === "transcribiendo")) latir();
+  }, [fase, enCaja]);
 
   const clic = () => {
     if (forzada) return;
@@ -102,6 +116,7 @@ export function Dictar({ clave, alError, alNota, alAviso = alNota, alListo }: Pr
         type="button"
         className="dic-b"
         data-fase={fase}
+        data-en-caja={enCaja ? "" : undefined}
         aria-label={nombre}
         aria-disabled={apagado || undefined}
         aria-busy={fase === "pidiendo" || fase === "transcribiendo" || undefined}
@@ -119,10 +134,14 @@ export function Dictar({ clave, alError, alNota, alAviso = alNota, alListo }: Pr
             <Square size={11} strokeWidth={0} fill="currentColor" aria-hidden />
           </>
         ) : fase === "transcribiendo" ? (
-          <>
-            <LoaderCircle className="gira" size={13} strokeWidth={2.2} aria-hidden />
-            <span className="dic-t">{tr("dictado.transcribiendo")}</span>
-          </>
+          enCaja ? (
+            <Mic size={14} strokeWidth={2} aria-hidden />
+          ) : (
+            <>
+              <LoaderCircle className="gira" size={13} strokeWidth={2.2} aria-hidden />
+              <span className="dic-t">{tr("dictado.transcribiendo")}</span>
+            </>
+          )
         ) : fase === "error" ? (
           <>
             <RotateCcw size={13} strokeWidth={2} aria-hidden />

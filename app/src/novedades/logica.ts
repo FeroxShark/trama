@@ -57,7 +57,7 @@ export function mirarPagina(doc: ParentNode): Pick<Estorbos, "borrador" | "encim
     borrador: campos.some((c) => (c.value ?? c.textContent ?? "").trim() !== ""),
     // Algunas quedan montadas y escondidas: sólo cuentan las que ocupan lugar.
     encima: ventanas.some((v) => !v.closest('[class*="tour-"]') && v.getClientRects().length > 0),
-    dictando: doc.querySelector(".dic-t") !== null,
+    dictando: doc.querySelector('.dic-t, .dic[data-fase="transcribiendo"]') !== null,
   };
 }
 
