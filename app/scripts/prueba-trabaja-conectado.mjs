@@ -5,7 +5,8 @@
 // español e inglés, en PC (1892×1052 a escala 1,25) y en celular (412 px, alto ≤ 112 px), persistencia al reabrir, charla corta sin
 // trabajo, entrar a un chat ya trabajando sin volar desde la caja, scroll quieto y sin animaciones sin foco ni con movimiento reducido.
 //   npm run build && python3 ../motor/scripts/guardia_pruebas.py -- node scripts/prueba-trabaja-conectado.mjs
-//   FOTOS=<carpeta>: dónde dejar las capturas y el GIF (default ~/.local/state/trama/capturas-trabaja/conectado).
+//   FOTOS=<carpeta>: dónde dejar las capturas y el GIF (default ~/.local/state/trama/capturas-trabaja/conectado del HOME, que la
+//   guardia cambia por uno de prueba: para quedárselas, pasar la carpeta).
 import { execFileSync } from "node:child_process";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";

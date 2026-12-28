@@ -22,5 +22,11 @@ Claude de la app con el proceso vivo.
 - **La escena del logo que trabaja (`LogoTrabaja.tsx`, `logo-trabaja-logica.ts`, `escena-trabaja.css`):** va arriba del techo, nunca en la conversación. Mide lo mismo en todos los
 estados (`TALLE`: 147 px en la PC y 96 en el celular con la letra de fábrica; topes, 170 y 112), así el chat no sube y baja con cada paso; el alto cambia sólo al empezar, al terminar,
 al plegarla tocando el título (se recuerda por dispositivo, `trama.escena-plegada`) y con «Ver más» (14 renglones, 8 en el celular, hasta «Ver menos»). Con el teclado del celular abierto
-es un renglón. Al terminar se pliega sola en «Terminó» y qué hizo; ese renglón se va cuando `datos` es null. Con la escena, `Techo` recibe `escena` y su línea no repite el paso propio
-(abierto, la parte «Ahora» sigue). Capturas: `lider-trabaja` (variantes en `src/modo.ts`; con `junto`, workers, fondo y cola). La prueba: `scripts/prueba-escena-trabaja.mjs`.
+es un renglón. Con la escena, `Techo` recibe `escena` y su línea no repite el paso propio (abierto, la parte «Ahora» sigue, y su lista
+  cede el alto de la escena para no empujar la caja). La luz de la palabra es una animación web (`lt-luz`): como CSS infinita recalculaba estilo
+  por cada letra. Capturas: `lider-trabaja` (variantes en `src/modo.ts`; con `junto`, workers, fondo y cola). La prueba: `scripts/prueba-escena-trabaja.mjs`.
+- **Después del turno** (`armarTrabajando`, `src/hilo/trabajando.ts`): «Listo, ya está todo» (sólo con `terminoTodo`, `electron/espera.ts`, y si el
+  turno usó herramientas o workers) queda fijo hasta que se escriba o el chat vuelva a trabajar, también al reabrir Trama; si algo sigue,
+  «Falta N, sigo solo»; si preguntó en texto, «Necesita tu respuesta», con botones sólo si la pregunta trae opciones reales. Con la
+  tarjeta de pregunta o de permiso a la vista, no sale. Los chats de Remote Control (sólo lectura) y el chat privado no tienen escena.
+  De punta a punta: `scripts/prueba-trabaja-conectado.mjs` (con `FOTOS=<carpeta>`: la guardia cambia el HOME).
