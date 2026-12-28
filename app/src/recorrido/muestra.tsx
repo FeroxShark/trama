@@ -54,7 +54,7 @@ const ahoraCel = svgCel(
     `${txt(22, 420, "Envío", 13, "#5b616b")}${txt(308, 420, "$ 6.200", 13, "#5b616b", 'text-anchor="end"')}${txt(22, 456, "Total", 14)}${txt(22, 498, "$ 124.200", 34, "#1a1d22", 'font-weight="700"')}` +
     `${caja(22, 520, 286, 56, "#2459d6", 11)}${txt(165, 554, "Pagar", 17, "#fff", 'text-anchor="middle" font-weight="600"')}`,
 );
-const miniatura = (color: string) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 130" width="320" height="260" font-family="IBM Plex Sans, sans-serif">${caja(0, 0, 160, 130, "#eef0f4")}${caja(16, 44, 150, 42, color, 9)}${txt(92, 70, "Pagar", 15, "#fff", 'text-anchor="middle" font-weight="600"')}</svg>`)}`;
+const miniatura = (color: string) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 130" width="320" height="260" font-family="IBM Plex Sans, sans-serif">${caja(0, 0, 160, 130, "#eef0f4")}${caja(16, 44, 150, 42, color, 9)}</svg>`)}`;
 const IMAGENES_CEL: Record<string, string> = { antes: antesCel, ahora: ahoraCel };
 const IMAGENES: Record<string, string> = { antes, ahora: ahoraCon("#2459d6"), azul: miniatura("#2459d6"), negro: miniatura("#13151a") };
 const foto = (ruta: string) => ({ ruta, ancho: 920, alto: 1240 });
