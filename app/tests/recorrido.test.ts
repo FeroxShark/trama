@@ -208,3 +208,9 @@ test("destino: lo elegido a mano gana siempre, aunque el texto nombre otro", () 
   assert.deepEqual(dest("luces del living", { elegidoAMano: elegido }), elegido);
   assert.deepEqual(dest("", { elegidoAMano: { tipo: "chat", sid: "sid-caja" } }), { tipo: "chat", sid: "sid-caja" });
 });
+
+test("pasos: un chat que pide algo con botones entra aunque su turno siga abierto", () => {
+  const r = armarPasos({ lideres: [lider({ id: "p", ocupado: true, pide: true, espera: { motivo: "pide", desde: 1000 } })], preguntas: {}, vistoHasta: 0, ahora: 2000 });
+  assert.deepEqual(r.pasos.map((x) => [x.id, x.tipo]), [["p", "pregunta"]]);
+  assert.deepEqual(r.siguen, []);
+});

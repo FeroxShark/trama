@@ -126,8 +126,10 @@ export function Pedido({ chats, proyectos, contestados, abierta, cerrable, elegi
   const estado = (l: Lider) => {
     const [icono, palabra] = contestados.has(l.id)
       ? [<Girando key="g" />, t("recorrido.haciendo.contestado")]
-      : l.ocupado
-        ? [<Girando key="g" />, t("recorrido.haciendo.trabaja")]
+      : l.pide || l.espera?.motivo === "pide"
+        ? [<Hand key="p" size={14} aria-hidden />, t("recorrido.haciendo.espera")]
+        : l.ocupado
+          ? [<Girando key="g" />, t("recorrido.haciendo.trabaja")]
         : l.espera?.motivo === "listo"
           ? [<CircleCheck key="ok" size={14} aria-hidden />, t("recorrido.haciendo.termino")]
           : l.espera?.motivo === "corto"

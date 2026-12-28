@@ -65,9 +65,13 @@ export const sinAcentos = (s: string): string => s.normalize("NFD").replace(/[\u
 /** Cuándo pasó lo del líder (epoch ms): el de su turno si espera; si no, su última actividad (en epoch s). */
 const cuandoDe = (l: Lider): number => (l.espera ? l.espera.desde : l.actividad * 1000);
 
+/** Un permiso o una pregunta con botones deja el turno abierto (`ocupado`), pero a quien espera es a la persona. */
+const pideAlgo = (l: Lider): boolean => !l.caido && (!!l.pide || l.espera?.motivo === "pide");
+
 /** Qué paso es el líder, o `null` si no entra: sigue trabajando, se cerró sin fallar o no espera ni falló. */
 export function tipoDe(l: Lider, preguntas: readonly Tarjeta[]): TipoPaso | null {
   if (l.caido === "murio" || (!l.caido && !l.ocupado && l.espera?.motivo === "corto")) return "fallo";
+  if (pideAlgo(l)) return "pregunta";
   if (l.caido || l.ocupado) return null;
   if (preguntas.length || l.espera?.motivo === "pide" || l.espera?.motivo === "pregunta") return "pregunta";
   if (l.espera?.motivo === "listo") return "termino";
@@ -97,7 +101,7 @@ export function armarPasos(e: EntradaPasos): Recorrido {
   for (const l of e.lideres) {
     if (privados.has(l.id)) continue;
     const ficha = { id: l.id, titulo: l.nombre.trim(), proyecto: l.proyecto, maquina: l.maquina ?? null };
-    if (l.ocupado && !l.caido) {
+    if (l.ocupado && !l.caido && !pideAlgo(l)) {
       siguen.push(ficha);
       continue;
     }

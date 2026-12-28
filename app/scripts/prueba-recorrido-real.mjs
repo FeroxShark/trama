@@ -160,7 +160,7 @@ try {
 
   await nuevoChat(`despacio terminó el carrito: antes pedía un formulario; ahora se ve el total. ![antes](${antes}) ![ahora](${ahora})`);
   await clic(".nueva");
-  await nuevoChat("una pregunta sola");
+  await nuevoChat("una pregunta sola en un rato");
   await clic(".nueva");
   ok(await hasta(() => /Lo que pasó · 2/.test(document.querySelector("[data-ac=loQuePaso]")?.textContent ?? ""), 20), "el botón de la barra dice «Lo que pasó · 2»");
 
@@ -199,8 +199,14 @@ try {
   ok(await hasta(() => !!document.querySelector(".rc-tarjeta"), 10), "está la tarjeta arriba de la lista");
   await espera(2000);
   ok(!(await en(() => !!document.querySelector(".rc"))), "en el celular no se abre solo");
+  // Arranca donde quedó (un chat): la tarjeta está en la lista.
+  await en(() => history.back());
+  await hasta(() => document.querySelector(".rc-tarjeta").getBoundingClientRect().x >= 0, 5);
   await foto("real-celu.png");
-  await clic("[data-ac=verLoQuePaso]");
+  const dedo = await centro("[data-ac=verLoQuePaso]");
+  await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [dedo] });
+  await cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   ok(await hasta(() => !!document.querySelector(".rc-hoja-celular .rc .rc-parada"), 10), "«Ver» lo abre");
   await foto("real-celu-abierto.png");
 } finally {
