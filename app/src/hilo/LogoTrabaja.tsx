@@ -968,7 +968,9 @@ function Titulo({ d, plegado }: { d: Trabajando; plegado: boolean }) {
   const luz = useLuz(brilla, verbo);
   const I = ICONO_ESTADO[d.estado];
   const cuentaTareas = d.tareas && d.tareas.total > 0 ? t("trabaja.tareas", { hechas: d.tareas.hechas, total: d.tareas.total }) : null;
-  const baseQue = d.estado === "termino" ? hechosDe(d, 1)[0] ?? null : d.estado === "esperando" ? (juntar(d.renglones) || resto) : resto;
+  const dicho = d.estado === "termino" ? hechosDe(d, 1)[0] ?? null : d.estado === "esperando" ? (juntar(d.renglones) || resto) : resto;
+  // Con la cuenta de tareas adelante, el punto que separa ya lo pone ella.
+  const baseQue = cuentaTareas && dicho ? dicho.replace(/^\s*·\s*/, "") : dicho;
   return (
     <div className="lt-t" data-estado={d.estado}>
       {plegado ? d.estado === "sigue" ? <IconoSigue className="lt-ic" size={16} /> : <I className="lt-ic" strokeWidth={2} aria-hidden="true" /> : null}

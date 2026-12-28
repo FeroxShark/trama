@@ -670,6 +670,10 @@ async function correrManos(celu) {
         await espera(25);
       }
     })();
+    await a.en(() => {
+      window.__titulos = new Set();
+      window.__mira = setInterval(() => document.querySelectorAll(".compo .lt .lt-que").forEach((x) => window.__titulos.add(x.textContent)), 100);
+    });
     await a.mandar("escena completa");
     const papeles = () => a.en(() => window.__papeles.map((p) => ({ clase: p.clase, texto: p.texto, ms: p.salio ? Math.round(p.salio - p.entro) : null, mensaje: p.mensaje })));
     await a.hasta("el mensaje viajó", () => window.__papeles.some((p) => p.clase === "lt-papel-mensaje" && p.salio));
@@ -681,6 +685,8 @@ async function correrManos(celu) {
       await filme;
       execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", String(n / ((Date.now() - desde) / 1000)), "-i", path.join(cuadros, "%04d.png"), "-vf", "fps=14,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse", path.join(fotos, "celu-manos.gif")]);
     }
+    const titulos = await a.en(() => (clearInterval(window.__mira), [...window.__titulos]));
+    ok(titulos.some((x) => /2\/3.*Probar el carrito/.test(x)) && !titulos.some((x) => /·\s*·/.test(x)), `${tag}: con la cuenta de tareas, el título lleva un solo punto (${titulos.filter((x) => /\/3/.test(x)).join(" | ")})`);
     const todos = await papeles();
     const mensajes = todos.filter((p) => p.clase === "lt-papel-mensaje");
     ok(mensajes.length === 1 && mensajes[0].texto === "escena completa" && mensajes[0].mensaje, `${tag}: una sola copia del mensaje, con el mensaje ya en la conversación (${JSON.stringify(mensajes)})`);
