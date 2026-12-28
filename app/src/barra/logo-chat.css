@@ -92,7 +92,7 @@
 }
 
 /* Del toque a que la copia sale, el logo de adentro espera tapado (vuelo-logo.ts). */
-:root[data-lch-viaja] .lt-actor .lt-as-caja {
+:root[data-lch-viaja] .lt:is([data-fase="fuera"], [data-fase="despide"]) .lt-actor .lt-as-caja {
   opacity: 0;
 }
 

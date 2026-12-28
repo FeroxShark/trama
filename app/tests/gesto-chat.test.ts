@@ -30,5 +30,8 @@ test("sólo lo que se sabe: sin dato no hay gesto, y lo que no corre queda quiet
 test("el viaje va en un solo transform y termina donde y como tiene que terminar", () => {
   const k = cuadrosDeViaje({ x: 30, y: 300, lado: 20 }, { x: 40, y: 700, lado: 24 });
   assert.deepEqual(Object.keys(k[0]!), ["transform"]);
-  assert.equal(k.at(-1)!.transform, "translate(28.0px, 688.0px) scale(1.000)");
+  // La copia se dibuja al tamaño del medio del viaje (56) y sólo se achica: sale como la de la fila y asienta como la de adentro.
+  assert.equal(k[0]!.transform, "translate(20.0px, 290.0px) scale(0.357)");
+  assert.match(k[1]!.transform as string, /scale\(1\.000\)$/);
+  assert.equal(k.at(-1)!.transform, "translate(28.0px, 688.0px) scale(0.429)");
 });

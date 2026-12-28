@@ -3,9 +3,9 @@
 // hay viaje. En la computadora la lista y el chat se ven a la vez: no viaja.
 import { useLayoutEffect, useRef } from "react";
 import { esAngosto } from "../angosto";
-import { cuadrosDeViaje, type Caja } from "./vuelo-logica";
+import { cuadrosDeViaje, ladoDeCopia, type Caja } from "./vuelo-logica";
 
-export const VIAJE_MS = 420;
+export const VIAJE_MS = 520;
 /** El logo de la escena, sólo cuando se ve (no en la caja ni volando). */
 const DENTRO = '.lt:is([data-fase="fuera"], [data-fase="despide"]) .lt-actor .lt-as-caja';
 
@@ -22,7 +22,7 @@ function volar(dibujo: Node, de: Caja, a: Caja, tapar: (HTMLElement | null)[]) {
   const n = document.createElement("span");
   n.className = "lch-vuela";
   n.setAttribute("aria-hidden", "true");
-  n.style.width = n.style.height = `${a.lado}px`;
+  n.style.width = n.style.height = `${ladoDeCopia(de, a)}px`;
   n.append(dibujo);
   if (typeof n.animate !== "function") return;
   document.body.append(n);
