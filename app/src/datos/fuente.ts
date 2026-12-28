@@ -50,7 +50,6 @@ import { charlaBoceto, HILOS_BOCETO, ICONOS_BOCETO, LIDERES_BOCETO, PREGUNTA_BOC
 import { DOS_MAQUINAS, hilosEnDos, lideresEnDos, maquinasDos } from "./fixtures-maquinas";
 import { loginGrokValido, type LoginGrok } from "./grok";
 import { charlaDeLaLista, FRIA, HILOS_CELULAR, historialFrio, historialListaA, LIDERES_CELULAR, LISTA_A, pendientesCelular } from "./fixtures-celular";
-import { GIF_MUESTRA_B64 } from "./gif-muestra";
 import { ARRANCANDO, EN_COLA, HILOS_DELL, LIDER_CELULAR, LIDER_DELL, PENSANDO_FIJO, charlaCelular, charlaFormato, charlaLarga, charlaRespuestaLarga, RESPUESTA_LARGA, charlaLimite, charlaCambio, charlaListas, charlaIntermedios, charlaRegistro, renglonesDeCaptura, charlaLider, charlaNotaCompactar, charlaPensando, charlaDejado, charlaSistema, charlaTabla, conversacion, conversacionSistema, HILOS, HILOS_ACTIVAS, LIDERES_CALIENTES, HILOS_CALIENTES, ESTADOS, LIDERES_ESTADOS, HILOS_ESTADOS, LIDERES_RENGLONES, HILOS_RENGLONES, HILOS_ATENCION, HILOS_ATENCION_RESUELTO, HILOS_EN_COLA, HILOS_RIEL, HILOS_TERMINADOS, ICONOS, LIDERES, LIDERES_ACTIVAS, LIDERES_ATENCION, LIDERES_ATENCION_RESUELTO, LIDERES_RIEL, LIDER_MUERTO, LIDER_TERMINADOS, FRENADO, TITULOS, USO, USO_CUENTAS, USO_TRES, USO_NIM, USO_FABLE, USO_TODO, USO_TODO_DOS, USO_GOOGLE, USO_REGALO, USO_LISTA, USO_LISTA_JUSTA, usoSeguir, USO_GOOGLE_MARCADO, USO_SIN_CUPO, USO_SIN_HORA, fotoFija, imagenFija, paisajeFijo, localesFalsos, vramFalsa, vramLiberarFalso } from "./fixtures";
 import { anotarMedidas } from "./medidas-imagen";
 
@@ -1358,7 +1357,6 @@ function charlaPreguntaTerminada(): Mensaje[] {
 /** Captura `lider-imagenes`: la charla de siempre con un pedido que trae dos capturas. */
 function charlaImagenes(sid: string): Mensaje[] {
   if (MODO.variante?.startsWith("galeria")) return charlaGaleria(sid, MODO.variante === "galeria-larga");
-  if (MODO.variante === "gif") return charlaGif(sid);
   const c = charlaLider(sid);
   const ts = c[0]?.ts ?? null;
   const yo: Mensaje = {
@@ -1390,25 +1388,6 @@ function charlaImagenes(sid: string): Mensaje[] {
     modelo: c[0]?.modelo ?? null,
   };
   return [yo, ...c, veo, ...((MODO.variante ?? "").startsWith("fondo") ? [mensajeFondo(c)] : [])].map((m, i) => ({ ...m, i }));
-}
-
-/**
- * HILOS_VARIANTE=gif (scripts/prueba-gif-visor.mjs): un GIF que la persona adjunta y otro que el modelo nombra en su respuesta
- * (`![x](/ruta/a.gif)`), los dos animados de dos cuadros (gif-muestra.ts).
- */
-function charlaGif(sid: string): Mensaje[] {
-  const c = charlaLider(sid);
-  const ts = c[0]?.ts ?? null;
-  const yo: Mensaje = { i: 0, rol: "user", texto: "Mirá este GIF.", herramientas: [], ts, modelo: null, imagenes: [{ tipo: "image/gif", datos: GIF_MUESTRA_B64 }] };
-  const veo: Mensaje = {
-    i: 0,
-    rol: "assistant",
-    texto: "Este es el que me pediste:\n\n![Animado](/tmp/trama/gif/a.gif)",
-    herramientas: [],
-    ts,
-    modelo: c[0]?.modelo ?? null,
-  };
-  return [yo, veo].map((m, i) => ({ ...m, i }));
 }
 
 /**

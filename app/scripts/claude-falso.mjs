@@ -504,7 +504,8 @@ rl.on("line", (l) => {
       enTurnos++;
       cola = cola.then(async () => {
         if (replay && aMitad) out({ type: "user", isReplay: true, parent_tool_use_id: null, message: { role: "user", content: [{ type: "text", text: texto }] } });
-        anotar({ type: "user", message: { role: "user", content: texto } });
+        // Como el real, el transcript guarda los bloques enteros (las imágenes también), no el resumen del eco.
+        anotar({ type: "user", message: { role: "user", content: c } });
         await turno(texto);
         enTurnos--;
       });

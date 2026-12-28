@@ -59,6 +59,9 @@ const app = lanzarElectron([raiz], {
     HILOS_PRUEBA_PERFIL: path.join(tmp, "perfil"),
     PROYECTOS_REGISTRY: path.join(tmp, "registry.json"),
     HILOS_SESIONES: path.join(tmp, "sesiones"),
+    // Como el real, deja la conversación en disco: sin eso el chat se vacía al releerla y no hay nada que tocar.
+    CLAUDE_CONFIG_DIR: path.join(tmp, "claude"),
+    TRAMA_FALSO_TRANSCRIPT: "1",
     HILOS_CLAUDE: path.join(raiz, "scripts/claude-falso.mjs"),
     HILOS_CLAUDE_SETTINGS: path.join(tmp, "settings.json"),
     HILOS_CLAUDE_MD: path.join(tmp, "CLAUDE.md"),
@@ -166,15 +169,17 @@ try {
   await tocar(centroDe, ".caja .prim");
   // Cada GIF se reconoce por la cola de su base64 (el del modelo llega después, cuando el chat lo lee del disco).
   const cola = Object.fromEntries(Object.entries(esperado).map(([k, b]) => [k, b.toString("base64").slice(-96)]));
-  const dos = await hasta((colas) => [...document.querySelectorAll('img[src^="data:image/gif"]')].some((i) => i.getAttribute("src").endsWith(colas.modelo)), 60, cola);
-  ok(!!dos, "el GIF que nombra el modelo está en el chat");
-  // Los src del chat: image/gif, con todos los cuadros.
-  const srcs = await en(() => [...document.querySelectorAll('img[src^="data:image/gif"]')].map((i) => i.getAttribute("src")));
+  // Los dos a la vez: el chat se relee al terminar el turno y en el medio puede faltar uno.
+  const enChat = (colas) => {
+    const srcs = [...document.querySelectorAll('img[src^="data:image/gif"]')].filter((i) => !i.closest(".visor-img")).map((i) => i.getAttribute("src"));
+    const r = Object.fromEntries(Object.entries(colas).map(([k, c]) => [k, srcs.find((s) => s.endsWith(c)) ?? null]));
+    return Object.values(r).every(Boolean) ? r : null;
+  };
+  const srcs = await hasta(enChat, 30, cola);
+  ok(!!srcs, "los dos GIF (el de la persona y el que nombra el modelo) están en el chat");
   const bytesDe = (src) => Buffer.from(src.slice(src.indexOf(",") + 1), "base64");
-  const quien = {};
   for (const que of Object.keys(esperado)) {
-    quien[que] = srcs.findIndex((src) => src.endsWith(cola[que]));
-    const b = quien[que] >= 0 ? bytesDe(srcs[quien[que]]) : Buffer.alloc(0);
+    const b = srcs ? bytesDe(srcs[que]) : Buffer.alloc(0);
     ok(b.equals(esperado[que]), `chat, ${que}: el src es image/gif con todos los cuadros (sha ${sha(b)} vs ${sha(esperado[que])})`);
   }
 
@@ -184,39 +189,28 @@ try {
     Object.defineProperty(navigator, "canShare", { configurable: true, value: undefined });
     return true;
   });
-  const visorDe = async (que, i) => {
-    // `i`: el lugar en el chat; la imagen del visor se reconoce por su cola de base64 (así no se confunde con la otra).
-    // Un toque a veces cae antes de que el chat termine de acomodarse: se repite hasta que abre.
-    let abierto = null;
-    for (let intento = 0; intento < 3 && !abierto; intento++) {
-      await tocar((i) => {
-        // Sólo las del chat: las del visor también llevan data:image/gif y mueven los lugares al abrirse.
-        const img = [...document.querySelectorAll('img[src^="data:image/gif"]')].filter((im) => !im.closest(".visor-img"))[i];
-        const b = img?.closest("button") ?? img;
-        if (!b) return null;
-        b.scrollIntoView({ block: "center" });
-        const r = b.getBoundingClientRect();
-        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
-      }, i);
-      abierto = await hasta((c) => [...document.querySelectorAll('.visor-img img[src^="data:image/gif"]')].some((im) => im.getAttribute("src").endsWith(c)), 3, cola[que]);
-      if (!abierto) {
-        // Si el toque no abrió (a veces el chat todavía se acomoda), el mismo punto con el mouse: el clic que el navegador manda.
-        const p = await en(() => {
-          const img = [...document.querySelectorAll('img[src^="data:image/gif"]')].filter((im) => !im.closest(".visor-img"))[0];
-          const b = img?.closest("button") ?? img;
-          if (!b) return null;
-          const r = b.getBoundingClientRect();
-          return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
-        });
-        if (p) {
-          await cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...p, button: "left", clickCount: 1 });
-          await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...p, button: "left", clickCount: 1 });
-        }
-        abierto = await hasta((c) => [...document.querySelectorAll('.visor-img img[src^="data:image/gif"]')].some((im) => im.getAttribute("src").endsWith(c)), 3, cola[que]);
-      }
-    }
-    if (!abierto && process.env.GIF_DEBUG) console.log(JSON.stringify(await en(() => ({ visor: [...document.querySelectorAll(".visor-img img")].map((im) => im.getAttribute("src")?.slice(0, 30) + "…" + (im.getAttribute("src") ?? "").slice(-12)), tocado: document.querySelectorAll(".visor-img").length }))));
-    ok(!!abierto, `${que}: el visor abre con el GIF`);
+  /** La imagen que el visor tiene adelante (las vecinas de la galería también están dibujadas, al costado). */
+  const delVisor = () => document.querySelector(".visor-img-hoja[data-actual] img")?.getAttribute("src") ?? null;
+  /** Un solo toque sobre la miniatura del GIF `que`, con el chat ya quieto: uno de verdad tiene que abrir. */
+  const visorDe = async (rotulo, que) => {
+    const p = await hasta(async (c) => {
+      const medir = () => {
+        const img = [...document.querySelectorAll('img[src^="data:image/gif"]')].find((i) => !i.closest(".visor-img") && i.getAttribute("src").endsWith(c));
+        if (!img?.complete) return null;
+        const r = img.getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), img };
+      };
+      const a = medir();
+      if (!a) return null;
+      a.img.scrollIntoView({ block: "center" });
+      const antes = medir();
+      await new Promise((r) => setTimeout(r, 300));
+      const despues = medir();
+      return antes && despues && antes.img === despues.img && antes.x === despues.x && antes.y === despues.y ? { x: despues.x, y: despues.y } : null;
+    }, 10, cola[que]);
+    if (p) await tocar((p) => p, p);
+    const abierto = await hasta((c) => document.querySelector(".visor-img-hoja[data-actual] img")?.getAttribute("src")?.endsWith(c), 5, cola[que]);
+    ok(!!abierto, `${rotulo}: el toque abre el visor con el GIF`);
     return !!abierto;
   };
   const etiquetasVisor = () => [...document.querySelectorAll(".visor-img button")].filter((b) => b.getClientRects().length).map((b) => b.textContent.trim() || b.getAttribute("aria-label"));
@@ -226,9 +220,9 @@ try {
     await hasta(() => !document.querySelector(".visor-img"), 5);
   };
 
-  for (const [que, i] of Object.entries(quien)) {
-    if (!(await visorDe(`${que} (sin share)`, i))) continue;
-    const vsrc = await en((c) => [...document.querySelectorAll('.visor-img img[src^="data:image/gif"]')].map((im) => im.getAttribute("src")).find((src) => src.endsWith(c)) ?? null, cola[que]);
+  for (const que of Object.keys(esperado)) {
+    if (!(await visorDe(`${que} (sin share)`, que))) continue;
+    const vsrc = await en(delVisor);
     const vb = vsrc ? bytesDe(vsrc) : Buffer.alloc(0);
     ok(vb.equals(esperado[que]), `${que}: el visor trae image/gif con los mismos bytes (sha ${sha(vb)})`);
     const acciones = await en(etiquetasVisor);
@@ -245,6 +239,7 @@ try {
     ok(!!baja && baja.endsWith(".gif"), `${que}: Descargar baja un .gif (${baja ?? "ninguno"})`);
     ok(bajado.equals(esperado[que]), `${que}: los bytes bajados son los del original (sha ${sha(bajado)} vs ${sha(esperado[que])})`);
     if (que === "modelo") {
+      await espera(600);
       const png = await cdp("Page.captureScreenshot", { format: "png" });
       const dest = process.env.CAPTURA ?? path.join(os.homedir(), ".local/state/trama/capturas-gif/visor-412.png");
       mkdirSync(path.dirname(dest), { recursive: true });
@@ -260,7 +255,7 @@ try {
     Object.defineProperty(navigator, "share", { configurable: true, value: async (d) => { window.__share = d.files[0]; } });
     return true;
   });
-  if (await visorDe("persona (con share)", quien.persona)) {
+  if (await visorDe("persona (con share)", "persona")) {
     const acciones = await en(etiquetasVisor);
     ok(acciones?.some((t) => /Compartir/.test(t)), `con share: aparece Compartir (acciones: ${JSON.stringify(acciones)})`);
     await tocar(centroDe, ".visor-img button", "Compartir");
