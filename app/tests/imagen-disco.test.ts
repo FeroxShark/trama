@@ -2,7 +2,7 @@
 // imagen: sobrevive a un reinicio, se valida con la fecha, tiene tope, nunca guarda lo privado y un motor viejo se ve como antes.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { registerHooks } from "node:module";
+import { createRequire, registerHooks } from "node:module";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -107,6 +107,7 @@ test("el disco tiene tope: se va la menos usada", async () => {
 test("con las medidas, cargando es un hueco con la forma y sin cartel; sin ellas, como antes", async () => {
   Object.defineProperty(globalThis, "navigator", { value: { userAgent: "Electron/35" }, configurable: true });
   Object.assign(globalThis, { window: globalThis, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), location: { search: "", hash: "" }, document: { documentElement: {}, addEventListener() {}, removeEventListener() {} } });
+  createRequire(import.meta.url)("react").useSyncExternalStore = (_suscribir: unknown, leer: () => unknown) => leer();
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { createElement: h } = await import("react");
   const { Figura } = await import("../src/hilo/Imagenes.tsx");
