@@ -72,8 +72,9 @@ export type { Conteo };
  */
 export const convConteo = (sid: string, archivo: string): Promise<Conteo | null> => enTurno(`conteo:${sid}`, () => contar(archivo));
 
-/** La cuenta al día si ya se había hecho (sólo lee lo que creció); `null` si no: hay que pedirla con `convConteo`. */
-export const conteoListo = (sid: string, archivo: string): Promise<Conteo | null> => enTurno(`conteo:${sid}`, () => contar(archivo, true));
+/** La cuenta al día si ya se había hecho (sólo lee lo que creció); `null` si no, o si se está contando: se pide con `convConteo`. */
+export const conteoListo = (sid: string, archivo: string): Promise<Conteo | null> =>
+  turnos.has(`conteo:${sid}`) ? Promise.resolve(null) : enTurno(`conteo:${sid}`, () => contar(archivo, true));
 
 /** Suelta lo recordado: de una sesión (con lo de cada motor, `sid#familia`) o de todas. */
 export function olvidarConv(sid?: string) {

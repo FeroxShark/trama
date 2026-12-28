@@ -242,7 +242,7 @@ test("conteo: coincide con la lectura entera en vueltas atrás, bloques del mism
 });
 
 test("conteo: renglones cortados entre dos pedazos, con acentos, dan lo mismo que la lectura entera; un caché roto se ignora", async () => {
-  const { convConteo, convDe, olvidarConv, rutaCacheConteo } = await import("../electron/conv-cache.ts");
+  const { conteoListo, convConteo, convDe, olvidarConv, rutaCacheConteo } = await import("../electron/conv-cache.ts");
   const { conteoDe } = await import("../electron/lider-arma.ts");
   const sid = "5ec0d311-0000-4000-8000-0000000000c4";
   const f = path.join(carpeta, `${sid}.jsonl`);
@@ -251,7 +251,9 @@ test("conteo: renglones cortados entre dos pedazos, con acentos, dan lo mismo qu
   writeFileSync(f, Array.from({ length: 400 }, (_, i) => l({ type: "user", uuid: `u-${i}`, message: { content: "á".repeat(3_000 + i * 7) } }) + (i % 90 === 0 ? compacta(i) : "") + (i === 200 ? largo : "")).join("") + vuelta(900, 52_000));
   writeFileSync(rutaCacheConteo(), '{"version":1,"entradas":{"cortado');
   olvidarConv();
-  const contado = await convConteo(sid, f);
+  const contando = convConteo(sid, f);
+  assert.equal(await conteoListo(sid, f), null, "mientras se cuenta, la página no espera");
+  const contado = await contando;
   assert.deepEqual(contado, { compactaciones: 5, dejo: 52_000 });
   assert.deepEqual(contado, conteoDe(await convDe(sid, f)));
   assert.equal(JSON.parse(readFileSync(rutaCacheConteo(), "utf8")).version, 1, "el caché roto se escribe de nuevo");
