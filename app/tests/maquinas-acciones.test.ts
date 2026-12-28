@@ -253,6 +253,9 @@ test("otro build: lo que se lee pasa, toda acción se rechaza con aviso y no se 
   // Lo que se lee sigue pasando, con el id de allá.
   await m.enrutar("pa:hilo", [{ id: "dell:7", n: 5 }], "v");
   assert.deepEqual(pedidos.at(-1), ["pa:hilo", [{ id: "7", n: 5 }]]);
+  // La escena del chat sólo lee: también pasa.
+  await m.enrutar("worker:vivo", ["dell:20261228-100000-111"], "v")!;
+  assert.deepEqual(pedidos.at(-1), ["worker:vivo", ["20261228-100000-111"]]);
   // Sus proyectos (el selector de carpeta) se leen aunque sea otro build: con el selector fuera de los argumentos.
   await m.enrutar("proyectos:lista", [{ maquina: "dell" }], "v");
   assert.deepEqual(pedidos.at(-1), ["proyectos:lista", [{}]]);

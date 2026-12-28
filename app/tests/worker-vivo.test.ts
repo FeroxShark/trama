@@ -1,8 +1,8 @@
 // electron/worker-vivo.ts: el último paso de un worker para la escena del chat, leído sólo cuando se pide, con tope y tapado como lo
 // del líder. Con transcripts, streams y `.sid` inventados en un tmp.
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { crearWorkerVivo, OLVIDO_MS } from "../electron/worker-vivo.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
@@ -109,16 +109,69 @@ test("un worker de otro motor sale de su stream, igual de tapado", async () => {
   assert.doesNotMatch(JSON.stringify(p), new RegExp(SECRETO));
 });
 
-test("una tarea de fondo: el final de su salida, tapado; si su comando lee claves, nada", async () => {
+/** La salida de una tarea del chat `sid`, lanzada desde `obra` según su transcript. */
+function tarea(sid: string, texto: string, carpeta: string | null = obra) {
   const raiz = path.join(tmp, "tmpdir");
-  const dir = path.join(raiz, "claude-1000", "p", "sid", "tasks");
+  const dir = path.join(raiz, "claude-1000", "p", sid, "tasks");
   mkdirSync(dir, { recursive: true });
   const salida = path.join(dir, "b1.output");
-  writeFileSync(salida, `compilando\nTOKEN=${SECRETO}\n`);
+  writeFileSync(salida, texto);
+  if (carpeta)
+    writeFileSync(path.join(proyectos, "-tmp-x", `${sid}.jsonl`), l({ type: "user", cwd: carpeta, message: { role: "user", content: [{ type: "tool_result", tool_use_id: "f", content: `Output is being written to: ${salida}` }] } }) + l({ type: "user", cwd: path.join(tmp, "despues"), message: { role: "user", content: "cd" } }));
+  return { raiz, salida };
+}
+
+test("una tarea de fondo: el final de su salida, tapado; si su comando lee claves, nada", async () => {
+  const { raiz, salida } = tarea("sid-f1", `compilando\nTOKEN=${SECRETO}\n`);
   const w = crearWorkerVivo({ proyectos, paState, tmp: raiz });
   const x = (await w.leer({ id: "lider", salida, comando: "npm run build" }))!;
   assert.match(JSON.stringify(x), /compilando/);
   assert.doesNotMatch(JSON.stringify(x), new RegExp(SECRETO));
   assert.equal(await w.leer({ id: "lider", salida, comando: "cat .env" }), null);
   assert.equal(await w.leer({ id: "lider", salida: path.join(tmp, "otro.txt"), comando: null }), null);
+});
+
+test("una tarea de fondo se mira desde la carpeta en la que se lanzó; sin saberla, no se muestra", async () => {
+  writeFileSync(path.join(obra, "claves.env"), "CLAVE=muysecreta123\n");
+  symlinkSync("claves.env", path.join(obra, "notas.txt"));
+  const { raiz, salida } = tarea("sid-f2", "muysecreta123\n");
+  const w = crearWorkerVivo({ proyectos, paState, tmp: raiz });
+  for (const comando of ["cat claves.env", "cat notas.txt"]) assert.equal(await w.leer({ id: "lider", salida, comando }), null, comando);
+  assert.ok(await w.leer({ id: "lider", salida, comando: "npm run build" }));
+  const sin = tarea("sid-f3", "compilando\n", null);
+  assert.equal(await w.leer({ id: "lider", salida: sin.salida, comando: "npm run build" }), null);
+});
+
+test("una clave que cruza el tope no deja ningún pedazo: comando, descripción, patrón y prompt", async () => {
+  const id = "20260310-100400-555";
+  const ruta = worker(id, "sid-4", "");
+  /** El secreto empieza 12 caracteres antes del corte. */
+  const cruza = (tope: number) => `${"x ".repeat((tope - 12) / 2)}${SECRETO} fin`;
+  for (const [nombre, input] of [
+    ["Bash", { command: cruza(600), description: "Probar" }],
+    ["Bash", { command: "ls", description: cruza(600) }],
+    ["Grep", { pattern: cruza(600) }],
+    ["Agent", { description: cruza(600), prompt: "Revisá" }],
+    ["Agent", { prompt: cruza(120) }],
+  ] as const) {
+    appendFileSync(ruta, uso(nombre, input, `k${++n}`));
+    const p = (await v.leer(id))!.paso!;
+    assert.equal(p.nombre, nombre);
+    assert.doesNotMatch(JSON.stringify(p), /sk-ant/, JSON.stringify(input).slice(0, 30));
+  }
+});
+
+test("lo leído se suelta solo cuando vence, sin que nadie vuelva a pedir", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    let t = 1_000;
+    const w = crearWorkerVivo({ proyectos, paState, ahora: () => t });
+    await w.leer(ID);
+    assert.deepEqual(w.recordados(), [ID]);
+    t += OLVIDO_MS + 1;
+    mock.timers.tick(OLVIDO_MS + 1);
+    assert.deepEqual(w.recordados(), []);
+  } finally {
+    mock.timers.reset();
+  }
 });

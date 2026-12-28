@@ -1,6 +1,7 @@
 // El último paso de un worker que corre, para verlo en vivo en la escena del chat («Falta N, sigo solo» y el chat del worker). Sale de
 // lo mismo que su vista de pasos (`ArmadorPasos` del transcript o `ArmadorStream` del `.stream.jsonl`), pero leyendo sólo el final y
-// con tope. No hay watches ni relojes: lee cuando se lo piden, así que sin una escena a la vista no se toca ningún archivo.
+// con tope. No hay watches: lee cuando se lo piden, así que sin una escena a la vista no se toca ningún archivo (el único reloj suelta
+// lo ya leído, y no mantiene vivo el proceso).
 // El tapado es el del líder (trabajo-stream.ts): de un archivo de claves no sale contenido y del resto los secretos van tapados. Sólo
 // acepta ids de worker: un chat privado no es un worker y no se puede pedir por acá.
 import { readdir, readFile, stat } from "node:fs/promises";
@@ -9,9 +10,9 @@ import path from "node:path";
 import { clavesMovidas } from "./archivos-secretos.ts";
 import { comandoDeClaves, herramientaDeClaves } from "./claves-herramienta.ts";
 import { sidDeWorker, transcriptDe } from "./consumo.ts";
-import { ocultarSecretos, ocultarSecretosCortado } from "./ocultar-secretos.ts";
+import { ocultarSecretosCortado } from "./ocultar-secretos.ts";
 import { ArmadorStream } from "./pasos-stream.ts";
-import { ArmadorPasos, type Paso } from "./pasos.ts";
+import { ArmadorPasos, ColaDeLineas, type Paso } from "./pasos.ts";
 import { leerSalidaTarea } from "./tarea-salida.ts";
 import { colaDeTexto, paginasDe, renglonesDeSalida } from "./trabajo-stream.ts";
 import { TOPE_RENGLONES } from "./trabajo-tipos.ts";
@@ -28,7 +29,15 @@ const ID = /^\d{8}-\d{6}-\d+$/;
 
 type Abierto = { armador: ArmadorPasos | ArmadorStream; cwd: string; usado: number };
 
-const recortada = (s: string) => ocultarSecretos(s.slice(0, DETALLE_MAX));
+/** Primero se tapa y después se corta: cortada antes, el principio de una clave quedaba a la vista. */
+const recortada = (s: string) => ocultarSecretosCortado(s).slice(0, DETALLE_MAX);
+
+/** Sin descripción, el armador pone el principio del encargo ya cortado: se vuelve a sacar del encargo entero. */
+function delEncargo(descripcion: string, encargo: string): string {
+  const entero = encargo.trim().split("\n", 1)[0]!;
+  const cortada = descripcion.endsWith("…") && entero.startsWith(descripcion.slice(0, -1));
+  return cortada ? recortada(entero).slice(0, descripcion.length) : recortada(descripcion);
+}
 
 /** El principio de un archivo leído, tapado con las mismas reglas de varios renglones que la salida. */
 function leido(texto: string): string {
@@ -83,7 +92,7 @@ export function pasoVivo(p: Paso, cwd: string, movidas: readonly string[] = clav
       return { ...base(nombre, patron, { [clave]: patron }), evento: paginas.length ? { tipo: "salida", id: p.id, lineas: paginas, error } : null };
     }
     case "delegar": {
-      const desc = recortada(d.descripcion);
+      const desc = delEncargo(d.descripcion, d.prompt.t);
       return base("Agent", desc, { description: desc });
     }
     case "otro":
@@ -94,12 +103,15 @@ export function pasoVivo(p: Paso, cwd: string, movidas: readonly string[] = clav
 }
 
 /** El final de lo que escribe una tarea de fondo, como la salida de un comando del líder: si el comando lee claves, sin nada. */
-async function leerFondo(f: PedidoFondo, tmp?: string): Promise<VistaWorkerVivo | null> {
+async function leerFondo(f: PedidoFondo, carpetaDe: (salida: string) => Promise<string | null>, tmp?: string): Promise<VistaWorkerVivo | null> {
   if (typeof f.id !== "string" || typeof f.salida !== "string") return null;
   const s = await leerSalidaTarea(f.salida, process.platform, tmp);
   if (!s) return null;
   const comando = typeof f.comando === "string" ? f.comando : "";
-  const lineas = comando && comandoDeClaves(comando) ? [] : renglonesDeSalida(s.texto);
+  // Sin saber desde dónde corrió no se puede saber qué leyó: no se muestra.
+  const cwd = comando ? await carpetaDe(f.salida) : null;
+  if (comando && (!cwd || comandoDeClaves(comando, clavesMovidas(), cwd))) return null;
+  const lineas = renglonesDeSalida(s.texto);
   if (!lineas.length) return null;
   const vista = recortada(comando);
   const sello = `${lineas.length}:${lineas.join("\n")}`;
@@ -111,6 +123,44 @@ export function crearWorkerVivo(o: { proyectos: string; paState: string; ahora?:
   const maximo = o.maximo ?? MAXIMO_BYTES;
   const abiertos = new Map<string, Abierto>();
   let cola: Promise<unknown> = Promise.resolve();
+  /** La carpeta desde la que se lanzó cada tarea de fondo ya mirada (no cambia). */
+  const carpetas = new Map<string, string>();
+  let poda: NodeJS.Timeout | null = null;
+
+  function podar(): void {
+    for (const [k, a] of abiertos) if (ahora() - a.usado > OLVIDO_MS) abiertos.delete(k);
+    if (poda) clearTimeout(poda);
+    poda = abiertos.size ? setTimeout(podar, OLVIDO_MS) : null;
+    poda?.unref?.();
+  }
+
+  /** De su transcript (`…/<sid>/tasks/<id>.output`): la carpeta del renglón que la anunció y, si quedó muy atrás, la de ahora. */
+  async function carpetaDeTarea(salida: string): Promise<string | null> {
+    const sabida = carpetas.get(salida);
+    if (sabida) return sabida;
+    const transcript = await transcriptDe(o.proyectos, path.basename(path.dirname(path.dirname(salida))));
+    if (!transcript) return null;
+    const nombrada = JSON.stringify(salida).slice(1, -1);
+    let suya: string | null = null;
+    let ultima: string | null = null;
+    const lineas = new ColaDeLineas();
+    lineas.maximo = maximo;
+    await lineas.avanzar(
+      transcript,
+      (l) => {
+        const c = /"cwd":("(?:[^"\\]|\\.)*")/.exec(l)?.[1];
+        if (!c) return;
+        ultima = JSON.parse(c) as string;
+        if (l.includes(nombrada)) suya = ultima;
+      },
+      () => {},
+    );
+    if (suya) {
+      carpetas.set(salida, suya);
+      if (carpetas.size > RECORDADOS) carpetas.delete(carpetas.keys().next().value!);
+    }
+    return suya ?? ultima;
+  }
 
   /** `<paState>/<proyecto>/<id><ext>`, del primer proyecto que lo tenga. */
   async function archivoDe(id: string, ext: string): Promise<string | null> {
@@ -141,13 +191,14 @@ export function crearWorkerVivo(o: { proyectos: string; paState: string; ahora?:
 
   async function leerUno(id: string): Promise<VistaWorkerVivo | null> {
     const t = ahora();
-    for (const [k, a] of abiertos) if (t - a.usado > OLVIDO_MS) abiertos.delete(k);
+    podar();
     const a = abiertos.get(id) ?? (await abrir(id));
     if (!a) return null;
     a.usado = t;
     abiertos.delete(id);
     abiertos.set(id, a);
     if (abiertos.size > RECORDADOS) abiertos.delete(abiertos.keys().next().value!);
+    if (!poda) podar();
     await a.armador.leer();
     const p = a.armador.pasos.findLast((x) => x.detalle.clase !== "pensar" && x.detalle.clase !== "texto");
     const paso = p ? pasoVivo(p, a.cwd) : null;
@@ -157,7 +208,7 @@ export function crearWorkerVivo(o: { proyectos: string; paState: string; ahora?:
   return {
     /** Lo último que hizo el worker `id` (o el final de una tarea de fondo); `null` si no es ninguno o no hay nada que leer. */
     leer(id: unknown): Promise<VistaWorkerVivo | null> {
-      if (id && typeof id === "object") return leerFondo(id as PedidoFondo, o.tmp).catch(() => null);
+      if (id && typeof id === "object") return leerFondo(id as PedidoFondo, carpetaDeTarea, o.tmp).catch(() => null);
       if (typeof id !== "string" || !ID.test(id)) return Promise.resolve(null);
       const r = cola.then(() => leerUno(id));
       cola = r.catch(() => null);
