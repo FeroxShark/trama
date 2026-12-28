@@ -281,6 +281,7 @@ async function vista({ idioma, celu }) {
     ok(lado === 2, `${tag}: quieto, el antes y el ahora van lado a lado`);
     await a.tecla("Escape");
     await a.quieto(false);
+    await espera(300); // que la app se entere: si no, el GIF sale quieto en el primer cuadro
 
     // El GIF del celular, de la app compilada.
     if (fotos && celu && idioma === "es") {

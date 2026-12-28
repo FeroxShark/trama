@@ -4,6 +4,9 @@
 
 - **When it needs you, the logo stops working and brings you the question.** It waits next to the options, and the one you tap flies to it.
 - **A helper that asked for something no longer sits there for hours.** Once it gets an answer, its row leaves on its own. If not, its lead is reminded once and after 2 hours it folds away, keeping what it did.
+## Unreleased
+
+- **When it finishes, you can see how it did it:** a button replays in a few seconds what it read, what it changed, what it tested and how it ended. It never starts on its own, and you can pause it, skip ahead or close it.
 
 ## 0.4.14
 
@@ -16,7 +19,6 @@
 - **The logo also pays attention to you.** If you type, it looks at you. If you talk, it beats with your voice. What you send goes in after the step it's on.
 - **In the list, each chat's logo shows what it's doing,** with a short phrase: “Writing”, “Reading”, “With 2 helpers”.
 - **On your phone, when you open a chat the logo travels from the list to its place,** and goes back when you leave. Opening it takes no longer.
-- **When it finishes, you can see how it did it:** a button replays in a few seconds what it read, what it changed, what it tested and how it ended. It never starts on its own, and you can pause it, skip ahead or close it.
 
 ## 0.4.12
 

@@ -4,6 +4,9 @@
 
 - **Cuando te necesita, el logo deja de trabajar y te trae la pregunta.** Espera al lado con las opciones, y la que tocás vuela hacia él.
 - **Un ayudante que pidió un dato ya no queda horas pidiéndolo.** Si le contestaron, su fila sale sola. Si no, se lo recuerda una vez a su líder y a las 2 horas se pliega, sin perder lo que hizo.
+## Sin publicar
+
+- **Cuando termina, podés ver cómo lo hizo:** un botón repite en pocos segundos qué leyó, qué cambió, qué probó y cómo quedó. No arranca solo, y se puede pausar, adelantar o cerrar.
 
 ## 0.4.14
 
@@ -16,7 +19,6 @@
 - **El logo también te presta atención.** Si escribís, te mira. Si le hablás, late con tu voz. Lo que mandes entra después del paso que está haciendo.
 - **En la lista, el logo de cada chat muestra lo que está haciendo,** con una frase corta: «Escribiendo», «Leyendo», «Con 2 ayudantes».
 - **En el celular, al abrir un chat el logo viaja desde la lista hasta su lugar,** y vuelve cuando salís. Abrirlo no tarda más.
-- **Cuando termina, podés ver cómo lo hizo:** un botón repite en pocos segundos qué leyó, qué cambió, qué probó y cómo quedó. No arranca solo, y se puede pausar, adelantar o cerrar.
 
 ## 0.4.12
 
