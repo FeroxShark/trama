@@ -50,6 +50,9 @@ const NO_CUENTAN = new Set([
   "exit",
 ]);
 
+/** Filtros que detrás de una tubería sólo acomodan la salida: `grep x a | sort` sigue siendo buscar. */
+const FILTROS = new Set(["cut", "sort", "uniq", "tr", "column", "nl", "paste", "fold", "tac", "rev"]);
+
 /** Palabras clave de control que abren una cláusula y preceden al comando real. */
 const PREFIJO_CONTROL = new Set(["do", "then", "else", "elif", "if", "while", "until", "!", "{", "("]);
 /** Palabras clave que cierran una estructura o arman la cabecera de un lazo/case sin correr un programa. */
@@ -519,6 +522,7 @@ function clasificarOrden(o: Orden, heredocPrevio: string[] | null): ResultadoCom
   const resto = args.slice(1);
 
   if (NO_CUENTAN.has(binLow)) return null;
+  if (o.trasTubo && !o.salida && (FILTROS.has(binLow) || (binLow === "sed" && !resto.some((x) => /^-[a-zA-Z]*i|^--in-place/.test(x))))) return null;
 
   // 1. delega: `pa <proyecto> …` reusando `delegaPa` (con todas sus excepciones).
   if (binLow === "pa") {

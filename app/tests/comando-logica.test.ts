@@ -486,3 +486,13 @@ test("mientras el modelo escribe el comando siguiente, la lectura o escritura re
   assert.equal(recibirGesto(r, de(h), MINIMO_MS * 2).visible.gesto, "lee");
   assert.equal(recibirGesto(retencionInicial(de(hace("Bash", "npm test")), 0), de(h), MINIMO_MS * 2).visible.gesto, "corre");
 });
+
+test("un filtro detrás de una tubería no convierte una lectura o una búsqueda en «corre»", () => {
+  assert.equal(queHaceComando("cat a.ts | cut -c1-80").que, "lee");
+  assert.equal(queHaceComando("grep -n x a.ts | sort | uniq -c").que, "busca");
+  assert.equal(queHaceComando("ls src | tr '\\n' ' ' | column -t").que, "lee");
+  assert.equal(queHaceComando("cat a.ts | sed s/a/b/").que, "lee");
+  assert.equal(queHaceComando("npm test | sort").que, "corre");
+  assert.equal(queHaceComando("sort a.txt").que, "corre");
+  assert.equal(queHaceComando("cat a | sort > b").que, "corre");
+});
