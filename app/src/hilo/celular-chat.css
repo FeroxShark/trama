@@ -164,10 +164,6 @@
     font-family: var(--font-mono);
     font-size: var(--letra-4);
   }
-  /* El renglón de pasos se toca en 44 px sin sumar ese alto al aire entre bloques. */
-  .app .conv button[data-linea-pasos] {
-    margin-block: calc(-1 * var(--esp-2));
-  }
   /* Las opciones de una pregunta, una debajo de la otra: cada una con el alto de lo suyo, así el relleno es parejo. */
   .app .hilo .tp-ops[data-detalladas] {
     grid-auto-rows: auto;
@@ -252,7 +248,7 @@
   .app .hilo:is(:has(> .migas-chat), :where([data-fondo]) *) .conv > .trabajo:not([data-corre]) {
     max-width: 100%;
     align-self: flex-start;
-    padding: 0 var(--esp-3) 0 var(--esp-2);
+    padding: var(--esp-1) var(--esp-2);
     border: 1px solid var(--pieza-filo);
     border-radius: var(--r-lg);
     background: var(--pieza);

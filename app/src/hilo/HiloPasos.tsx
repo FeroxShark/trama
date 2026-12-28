@@ -261,7 +261,7 @@ export const HiloPasos = memo(function HiloPasos({ pasos, pens = [], corre, vivo
             </span>
             <span>
               <b>{t("pasos.antes", { p: cuentaPasos(cuantos(antes)) })}</b>
-              <span className="hp-pista"> · {t(abierto ? "pasos.menos" : "pasos.verlos")}</span>
+              <span className="hp-pista">{t(abierto ? "pasos.menos" : "pasos.verlos")}</span>
             </span>
           </button>
         ) : null}

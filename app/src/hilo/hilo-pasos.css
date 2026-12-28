@@ -59,12 +59,19 @@
 .hp-cola {
   display: none;
 }
-/* La cola hasta la escena: sólo si el hilo es lo último de la conversación. */
+/* La cola hasta la escena: sólo si el hilo es lo último de la conversación. En un chat corto el hilo se estira hasta abajo; en uno
+   largo mide lo que el aire del pie. */
+.conv:has(> .hp[data-corre]:last-child) {
+  min-height: 100%;
+}
+.conv > .hp[data-corre]:last-child {
+  flex: 1 0 auto;
+}
 .conv > .hp[data-corre]:last-child > .hp-cola {
+  position: static;
   display: block;
-  top: 100%;
-  bottom: auto;
-  height: var(--esp-8);
+  flex: 1 0 0;
+  margin: 0 0 calc(-1 * var(--esp-5)) calc(var(--hp-eje) - 1px);
   pointer-events: none;
 }
 
@@ -173,9 +180,6 @@
   transform: rotate(90deg);
 }
 @media (pointer: coarse) {
-  .hp-fl {
-    opacity: 1;
-  }
   .hp-b,
   .hp-antes,
   .hp-vivo,
@@ -210,6 +214,9 @@
 }
 .hp-pista {
   color: var(--texto-6);
+}
+.hp-pista::before {
+  content: " · ";
 }
 .hp-puntos {
   position: relative;
@@ -411,5 +418,25 @@
   }
   .hp-pista {
     display: block;
+  }
+  .hp-pista::before {
+    content: none;
+  }
+  /* En el teléfono los nudos acostados se aprietan: el resumen necesita el ancho. */
+  .hp-nudos .hp-nudo {
+    --hp-nudo: 1.25rem;
+  }
+  .hp-nudos .hp-nudo + .hp-nudo {
+    margin-left: 0.25rem;
+  }
+  .hp-nudos .hp-nudo + .hp-nudo::before {
+    width: calc(0.25rem + 2px);
+  }
+  .hp-fin {
+    gap: var(--esp-2);
+  }
+  .hp-res .hp-falla {
+    display: flex;
+    margin-left: 0;
   }
 }
