@@ -27,6 +27,11 @@
 .hp-vivo {
   position: relative;
 }
+/* La chispa arranca por debajo de su fila: en la última estiraría el scroll mientras dura, y quien sigue el fondo tomaría ese alto de
+   más como que todavía no se llegó. Por lo mismo el renglón que se junta entra desde arriba. */
+.hp-paso:last-child {
+  overflow-y: clip;
+}
 /* El tramo de hilo de cada paso, detrás del nudo. */
 .hp-paso::before,
 .hp-antes::before,
@@ -400,7 +405,7 @@
   animation: hp-sale 0.26s var(--hp-curva) calc(var(--hp-espera, 0s) + 0.24s) backwards;
 }
 .hp[data-junta] > .hp-fin {
-  animation: hp-aparece 0.24s var(--hp-curva, ease-out);
+  animation: hp-junta 0.24s var(--hp-curva, ease-out);
 }
 @keyframes hp-chispa {
   from {
@@ -430,6 +435,12 @@
   from {
     opacity: 0;
     transform: translateX(-0.5rem);
+  }
+}
+@keyframes hp-junta {
+  from {
+    opacity: 0;
+    transform: translateY(-0.375rem);
   }
 }
 @keyframes hp-aparece {
