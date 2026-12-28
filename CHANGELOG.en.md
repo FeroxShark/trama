@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.12
 
 - **Steps stay in the chat while the model works.** Each one comes out of the logo and joins a thread, with its own icon and in words: “Read”, “Changed”, “Searched”. Before, it only said how many commands it had run.
 - **When it finishes, the steps fold into one short line,** with how many there were, how long it took and how many failed. Tap it to see them all.

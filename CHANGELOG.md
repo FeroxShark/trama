@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.12
 
 - **Los pasos se van quedando en el chat mientras el modelo trabaja.** Cada uno sale del logo y se suma a un hilo, con su dibujo y en palabras: «Leyó», «Cambió», «Buscó». Antes sólo decía cuántos comandos había corrido.
 - **Al terminar, los pasos se juntan en un renglón corto,** con cuántos fueron, cuánto tardó y cuántos fallaron. Lo tocás y ves todos.
