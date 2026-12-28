@@ -719,6 +719,221 @@ async function correrManos(celu) {
   }
 }
 
+// «Te necesita» (idea 3): pregunta de verdad con el Claude falso, la tarjeta sale del logo, al tocar una opción la copia vuela al
+// logo y la respuesta sale en el mismo instante; volver al chat la muestra quieta; en el celular escribiendo no se abre encima.
+async function correrNecesita(celu) {
+  const tag = `necesita, ${celu ? "celu" : "pc"}`;
+  const dir = process.env.FOTOS_NECESITA ? path.resolve(process.env.FOTOS_NECESITA) : null;
+  if (dir) mkdirSync(dir, { recursive: true });
+  const escala = dir ? 1 : celu ? 2 : 1.25;
+  const a = await abrirApp({ escenaMs: 950, tam: celu ? "412 915" : "1514 842", escala: String(escala) });
+  try {
+    await a.medida(celu ? [412, 915] : [1514, 842], escala, celu);
+    await a.nuevoChat();
+    await a.mandar("hola");
+    await a.hasta("chat creado", () => document.body.innerText.includes("eco: hola"));
+    await espera(350);
+
+    // Filmar el celular en la corrida completa si se pidieron capturas.
+    const filmar = celu && !!dir;
+    const cuadros = filmar ? path.join(a.tmp, "necesita-gif") : null;
+    if (cuadros) mkdirSync(cuadros, { recursive: true });
+    let filmando = !!cuadros;
+    let n = 0;
+    const desde = Date.now();
+    const filme = (async () => {
+      while (filmando) {
+        const data = (await a.cdp("Page.captureScreenshot", { format: "png" })).result.data;
+        writeFileSync(path.join(cuadros, `${String(++n).padStart(4, "0")}.png`), Buffer.from(data, "base64"));
+        await espera(55);
+      }
+    })();
+
+    // Observa la copia voladora y envuelve `hilos.lider.permiso` para medir que la respuesta sale en el mismo instante del clic.
+    await a.en(() => {
+      window.__vuelosOp = [];
+      window.__ipcMs = null;
+      const orig = window.hilos.lider.permiso.bind(window.hilos.lider);
+      window.hilos.lider.permiso = (...args) => {
+        if (window.__clicMs) window.__ipcMs = Math.round((performance.now() - window.__clicMs) * 10) / 10;
+        return orig(...args);
+      };
+      new MutationObserver((ms) => {
+        for (const m of ms) {
+          for (const nd of m.addedNodes) {
+            if (nd.classList?.contains("lt-papel-opcion")) {
+              window.__vuelosOp.push({ nd, texto: nd.textContent, entro: performance.now() });
+            }
+          }
+          for (const nd of m.removedNodes) {
+            for (const v of window.__vuelosOp) if (v.nd === nd) v.salio = performance.now();
+          }
+        }
+      }).observe(document.body, { childList: true });
+    });
+
+    const cajaAntes = (await a.medir()).caja;
+    await a.mandar("escena pregunta");
+    await a.hasta("logo trabajando antes de preguntar", () => document.querySelector('.lt[data-fase="fuera"]'));
+    await a.hasta("pregunta en Te necesita", () => document.querySelector(".lt-necesita[data-necesita] .pide.tp[data-escena]"));
+    await espera(500);
+
+    const estadoNec = await a.en(() => ({
+      titulo: document.querySelector(".lt-nec-tit b")?.textContent?.trim() ?? "",
+      sub: document.querySelector(".lt-nec-sub")?.textContent?.trim() ?? "",
+      mano: !!document.querySelector(".lt-nec-badge svg"),
+      pregunta: document.querySelector(".lt-nec-zona .tp-q")?.textContent?.trim() ?? "",
+      ops: [...document.querySelectorAll(".lt-nec-zona .tp-op")].map((b) => b.textContent.trim()),
+      campo: !!document.querySelector(".lt-nec-zona .tp-campo"),
+      logoOp: document.querySelector(".caja .mm-logo") ? getComputedStyle(document.querySelector(".caja .mm-logo")).opacity : null,
+      desborda: document.documentElement.scrollWidth > innerWidth,
+    }));
+    ok(
+      estadoNec.titulo === "Te necesita" && estadoNec.sub === "Esperando tu elección" && estadoNec.mano && estadoNec.ops.length === 2 && estadoNec.campo,
+      `${tag}: logo en «Te necesita» con mano, opciones (${estadoNec.ops.join(" / ")}) y campo propio`,
+    );
+    ok(estadoNec.logoOp === "0" && !estadoNec.desborda, `${tag}: el logo está afuera al lado de la pregunta y sin desborde`);
+    if (dir && !celu) {
+      const png = (await a.cdp("Page.captureScreenshot", { format: "png" })).result.data;
+      writeFileSync(path.join(dir, "pc-necesita.png"), Buffer.from(png, "base64"));
+    }
+
+    // Tocar la primera opción: la respuesta sale en el mismo instante y la copia chica vuela al logo.
+    await a.en(() => {
+      const btn = document.querySelector(".lt-nec-zona .tp-op");
+      window.__clicMs = performance.now();
+      btn.click();
+    });
+    await a.hasta("opción voló al logo", () => window.__vuelosOp.some((v) => v.salio));
+    const vueloInfo = await a.en(() => ({
+      ipcMs: window.__ipcMs,
+      vuelos: window.__vuelosOp.map((v) => ({ texto: v.texto, ms: v.salio ? Math.round(v.salio - v.entro) : null })),
+    }));
+    ok(vueloInfo.ipcMs !== null && vueloInfo.ipcMs <= 25, `${tag}: la respuesta salió en el mismo instante (${vueloInfo.ipcMs} ms, sin demora de animación)`);
+    ok(
+      vueloInfo.vuelos.length === 1 && vueloInfo.vuelos[0].texto.includes("Abajo") && vueloInfo.vuelos[0].ms <= 1000,
+      `${tag}: la copia chica voló al logo (${JSON.stringify(vueloInfo.vuelos)})`,
+    );
+
+    await a.hasta("terminó después de contestar", () => document.body.innerText.includes("Listo, quedó el botón"));
+    await espera(350);
+    if (filmar) {
+      filmando = false;
+      await filme;
+      const fps = Math.max(6, Math.min(18, n / Math.max(0.5, (Date.now() - desde) / 1000)));
+      execFileSync("ffmpeg", [
+        "-y",
+        "-loglevel",
+        "error",
+        "-framerate",
+        String(fps),
+        "-i",
+        path.join(cuadros, "%04d.png"),
+        "-vf",
+        "fps=12,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse",
+        path.join(dir, "celu-necesita.gif"),
+      ]);
+      ok(true, `${tag}: GIF del celular guardado (${n} cuadros → ${path.join(dir, "celu-necesita.gif")})`);
+    }
+
+    const enHilo = await a.en(() => ({
+      preguntas: document.querySelectorAll("[data-pregunta-hilo]").length,
+      resps: [...document.querySelectorAll("[data-pregunta-resp]")].map((x) => x.textContent.trim()),
+      elegida: [...document.querySelectorAll(".pq-hilo-op[data-elegida]")].map((x) => x.textContent.trim()),
+    }));
+    ok(enHilo.preguntas === 1 && enHilo.resps.some((r) => /Abajo/.test(r)) && enHilo.elegida.length === 1, `${tag}: quedó dicho en el chat qué se eligió (${JSON.stringify(enHilo)})`);
+    ok((await a.medir()).caja === cajaAntes, `${tag}: la caja no se movió`);
+
+    // Volver a un chat con la pregunta ya abierta la muestra quieta, sin repetir la entrada.
+    await a.nuevoChat();
+    await a.mandar("una pregunta sola");
+    await a.hasta("pregunta abierta", () => document.querySelector(".lt-necesita[data-necesita]"));
+    await espera(500);
+    const sidPreg = await a.en(() => document.querySelector('.cal-abrir[aria-current="true"]')?.dataset.lider ?? null);
+    if (sidPreg) {
+      await a.nuevoChat();
+      await espera(250);
+      await a.en((sid) => {
+        window.__repitioEntrada = false;
+        const mo = new MutationObserver(() => {
+          if (document.querySelector(".lt-nec-onda")) window.__repitioEntrada = true;
+        });
+        mo.observe(document.body, { childList: true, subtree: true });
+        window.__finMoNec = () => mo.disconnect();
+        const b = document.querySelector(`.cal-abrir[data-lider="${sid}"]`);
+        if (b) b.click();
+        else document.querySelectorAll(".gl-cab[aria-expanded='false']").forEach((x) => x.click());
+      }, sidPreg);
+      await a.hasta("vuelta al chat con pregunta", (sid) => {
+        if (document.querySelector(".lt-necesita[data-necesita]")) return true;
+        document.querySelector(`.cal-abrir[data-lider="${sid}"]`)?.click();
+        return false;
+      }, sidPreg);
+      await espera(300);
+      const repitio = await a.en(() => (window.__finMoNec?.(), window.__repitioEntrada));
+      ok(!repitio, `${tag}: al volver al chat con la pregunta puesta queda quieta, sin repetir la entrada`);
+    }
+
+    // En el celular: escribiendo en la caja, una pregunta que llega queda plegada y no tapa ni saca el foco.
+    if (celu) {
+      await a.nuevoChat();
+      await a.mandar("tres preguntas en un rato");
+      await espera(200);
+      await a.en(() => {
+        const ta = document.querySelector(".caja-zona textarea");
+        ta.focus();
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(ta, "esto va a medias");
+        ta.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await a.hasta("pregunta llegó plegada en el celular", () => document.querySelector(".lt-necesita[data-plegada]"));
+      const escribiendo = await a.en(() => ({
+        plegada: !!document.querySelector(".lt-necesita[data-plegada]"),
+        abierta: !!document.querySelector(".lt-necesita[data-necesita]"),
+        foco: document.activeElement?.matches(".caja-zona textarea"),
+        valor: document.querySelector(".caja-zona textarea")?.value ?? "",
+      }));
+      ok(
+        escribiendo.plegada && !escribiendo.abierta && escribiendo.foco && escribiendo.valor === "esto va a medias",
+        `${tag}: escribiendo, la pregunta queda plegada en un renglón sin tapar ni sacar el foco`,
+      );
+      if (dir) {
+        const png = (await a.cdp("Page.captureScreenshot", { format: "png" })).result.data;
+        writeFileSync(path.join(dir, "celu-plegada-escribiendo.png"), Buffer.from(png, "base64"));
+      }
+      // Tocar el renglón plegado la despliega entera.
+      await a.en(() => document.querySelector(".lt-necesita[data-plegada] [data-lt-plegar]")?.click());
+      await a.hasta("desplegada al tocar", () => document.querySelector(".lt-necesita[data-necesita] .pide.tp"));
+      ok(true, `${tag}: tocar el renglón plegado despliega la pregunta`);
+    } else {
+      // En PC: si el lector subió a leer arriba, la llegada de una pregunta no le mueve la lectura.
+      await a.nuevoChat();
+      await a.mandar("hola");
+      await a.hasta("chat creado", () => document.body.innerText.includes("eco: hola"));
+      await a.en(() => {
+        document.querySelector(".conv").style.paddingTop = "1600px";
+        const z = document.querySelector(".conv-zona");
+        z.scrollTop = 200;
+        z.dispatchEvent(new Event("scroll"));
+        window.__topAntes = z.scrollTop;
+      });
+      await espera(150);
+      await a.mandar("una pregunta sola");
+      await a.en(() => {
+        const z = document.querySelector(".conv-zona");
+        z.scrollTop = 200;
+        z.dispatchEvent(new Event("scroll"));
+        window.__topAntes = z.scrollTop;
+      });
+      await a.hasta("pregunta arriba del chat", () => document.querySelector(".lt-necesita[data-necesita]"));
+      await espera(350);
+      const scrollDespues = await a.en(() => ({ antes: window.__topAntes, despues: document.querySelector(".conv-zona").scrollTop }));
+      ok(Math.abs(scrollDespues.despues - scrollDespues.antes) <= 2, `${tag}: leyendo arriba, la llegada de la pregunta no mueve el chat (${scrollDespues.antes} → ${scrollDespues.despues})`);
+    }
+  } finally {
+    await a.cerrar();
+  }
+}
+
 // MEDIR_MANDAR=1: cuánto pasa desde tocar «mandar» hasta que el mensaje está pintado, en 10 envíos.
 if (process.env.MEDIR_MANDAR) {
   const a = await abrirApp({ escenaMs: 100 });
@@ -767,8 +982,16 @@ if (process.env.MEDIR_MANDAR) {
   console.log(`mandar → pintado (ms): ${ms.join(" ")} · mediana ${(o[4] + o[5]) / 2}`);
   process.exit(0);
 }
+if (process.env.SOLO_NECESITA) {
+  await correrNecesita(false);
+  await correrNecesita(true);
+  console.log(fallas ? `${fallas} falla(s)` : "todo ok");
+  process.exit(fallas ? 1 : 0);
+}
 if (!process.env.SOLO_MANOS) await correrCelularDeVerdad();
 if (!process.env.SOLO_CELULAR) {
+  await correrNecesita(false);
+  await correrNecesita(true);
   await correrManos(false);
   await correrManos(true);
   if (process.env.SOLO_MANOS) process.exit(fallas ? 1 : 0);

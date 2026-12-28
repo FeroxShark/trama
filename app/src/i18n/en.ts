@@ -6481,6 +6481,13 @@ export const en = {
   "trabaja.e.otros": "and {n} more",
   "trabaja.m.imagen": "Image",
   "trabaja.e.falta": "Needs an answer",
+
+  // Te necesita: el logo trae la pregunta (hilo/necesita-logica.ts).
+  "trabaja.n.titulo": "Needs you",
+  "trabaja.n.esperando": "Waiting for your choice",
+  "trabaja.n.esperanN": "{n} questions waiting",
+  "trabaja.n.plegar": "Collapse question",
+  "trabaja.n.desplegar": "Show question",
   "trabaja.region": "What it's doing now",
   "trabaja.abrirWorker": "Open {nombre}'s chat",
   "trabaja.ahora": "What it's doing: {que}",

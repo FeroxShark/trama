@@ -1,0 +1,334 @@
+/* «Te necesita» (LogoTrabaja.tsx, Preguntas.tsx, necesita-logica.ts): el logo deja de trabajar, trae la pregunta con sus opciones
+   y espera al lado; al tocar una, su copia chica vuela al logo. Sólo tokens de tokens.css, sin degradados, sólo transform y opacity. */
+
+/* Gesto lento del logo mientras espera tu elección (escalones de 160 ms, sólo transform, ambas puntas escritas). */
+.lt-logo[data-mov="lento"] .lt-giro {
+  animation: lt-respira 3.2s steps(20) infinite;
+}
+@keyframes lt-respira {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(0.84);
+  }
+}
+
+/* ---------- el panel «Te necesita» arriba de la caja ---------- */
+.lt-necesita {
+  padding-bottom: var(--esp-2-5);
+}
+.lt-necesita[data-plegada] {
+  padding-bottom: 0;
+}
+.lt-nec-cab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-3);
+  padding: var(--esp-2-5) 0 var(--esp-2);
+}
+.lt-nec-plegar {
+  position: absolute;
+  inset: 0 calc(var(--esp-3) * -1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-xl) var(--r-xl) var(--r-sm) var(--r-sm);
+  background: none;
+  cursor: pointer;
+  transition: background-color var(--t-snappy);
+}
+.lt-nec-plegar:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .lt-nec-plegar:hover {
+    background: var(--control-relleno);
+  }
+}
+.lt-nec-cab > :not(.lt-nec-plegar) {
+  position: relative;
+  pointer-events: none;
+}
+.lt-nec-sede {
+  position: relative;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+}
+.lt-nec-badge {
+  position: absolute;
+  right: -0.25rem;
+  bottom: -0.25rem;
+  z-index: 2;
+  display: grid;
+  width: 1.375rem;
+  height: 1.375rem;
+  place-items: center;
+  border: 2px solid var(--sup-1);
+  border-radius: 50%;
+  background: var(--decision-relleno);
+  color: var(--decision-sobre);
+  animation: lt-nec-brota 0.28s cubic-bezier(0.3, 1.35, 0.5, 1) both;
+}
+.lt-nec-badge[data-quieta] {
+  animation: none;
+}
+.lt-nec-badge svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+@keyframes lt-nec-brota {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+/* Onda que avisa una sola vez al pasar a «Te necesita» o al recibir tu respuesta. */
+.lt-nec-onda {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--decision-relleno);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: lt-nec-onda 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.lt-nec-onda[data-ok] {
+  border-color: var(--ok);
+}
+@keyframes lt-nec-onda {
+  from {
+    opacity: 0.85;
+    transform: scale(0.75);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+.lt-nec-tit {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 0.0625rem;
+}
+.lt-nec-tit b {
+  color: var(--texto-1);
+  font-size: var(--letra-7);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.lt-nec-sub {
+  overflow: hidden;
+  color: var(--decision-texto);
+  font-size: var(--letra-5);
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lt-nec-zona {
+  position: relative;
+  min-width: 0;
+}
+/* Aviso discreto cuando llega plegada en el celular (mientras se escribe o dicta): se apaga solo, no mueve nada. */
+.lt-nec-aviso {
+  position: absolute;
+  inset: 0 calc(var(--esp-3) * -1);
+  border: 2px solid var(--decision-relleno);
+  border-radius: var(--r-xl) var(--r-xl) var(--r-sm) var(--r-sm);
+  pointer-events: none;
+  animation: lt-nec-aviso 0.7s cubic-bezier(0.23, 1, 0.32, 1) 2 both;
+}
+@keyframes lt-nec-aviso {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* ---------- la tarjeta real (TarjetaPregunta) adentro de «Te necesita» ---------- */
+.lt-nec-zona .pide.tp[data-escena] {
+  max-height: min(26rem, 52vh);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  gap: var(--esp-2);
+}
+.lt-nec-zona .tp[data-escena] .tp-q {
+  color: var(--texto-1);
+  font-size: var(--letra-6);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.lt-nec-zona .tp[data-escena] .tp-cuerpo {
+  gap: var(--esp-2);
+  margin-inline-start: 0;
+}
+.lt-nec-zona .tp[data-escena] .tp-opciones {
+  margin-inline: 0;
+  overflow: visible;
+}
+.lt-nec-zona .tp[data-escena] .tp-ops {
+  padding: 0;
+}
+.lt-nec-zona .tp[data-escena] .tp-op {
+  border-color: var(--contorno-isla);
+  background: var(--capa-card);
+  color: var(--texto-1);
+  transition: transform var(--t-snappy), background-color var(--t-snappy), border-color var(--t-snappy);
+}
+.lt-nec-zona .tp[data-escena] .tp-op:not(:disabled):active {
+  transform: scale(0.97);
+}
+.lt-nec-zona .tp[data-escena] .tp-op[aria-pressed="true"] {
+  border-color: var(--ok);
+  background: var(--capa-tile);
+}
+.lt-nec-zona .tp[data-escena] .tp-sug {
+  padding: 0.125rem var(--esp-2);
+  border-radius: var(--r-cap);
+  background: var(--sup-0);
+  color: var(--ok);
+  font-size: var(--letra-3);
+  font-weight: 500;
+}
+.lt-nec-zona .tp[data-escena] .fp-op {
+  background: var(--capa-card);
+  border-color: var(--contorno-isla);
+}
+.lt-nec-zona .tp[data-escena] .fp-marco {
+  max-height: 12rem;
+}
+.lt-nec-zona .tp[data-escena] .fp-unica {
+  width: min(100%, calc(12rem * var(--fp-forma)));
+}
+.lt-nec-zona .tp[data-escena] .tp-pie {
+  margin-top: var(--esp-1);
+}
+/* Pregunta suelta que sigue abierta mientras el líder ya trabaja en otro mensaje: renglón propio abajo de la escena. */
+.lt-nec-suelta {
+  border-top: 1px solid var(--borde-2);
+}
+
+/* ---------- la copia chica de la opción que vuela al logo ---------- */
+.lt-papel-opcion {
+  display: flex;
+  max-width: min(15rem, 68vw);
+  align-items: center;
+  gap: var(--esp-2);
+  padding: var(--esp-1-5) var(--esp-3);
+  border: 1.5px solid var(--ok);
+  border-radius: var(--r-md);
+  background: var(--capa-tile);
+  color: var(--texto-1);
+  font-size: var(--letra-5);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lt-papel-opcion[data-con-foto] {
+  padding-left: var(--esp-1-5);
+}
+.lt-papel-mini {
+  width: 2.125rem;
+  height: 1.5rem;
+  flex: none;
+  border-radius: var(--r-xs);
+  object-fit: cover;
+  outline: 1px solid var(--contorno-isla);
+  outline-offset: -1px;
+}
+
+/* ---------- celular (<= 35rem) ---------- */
+@media (max-width: 35rem) {
+  .lt-necesita {
+    padding-bottom: var(--esp-2);
+  }
+  .lt-nec-cab {
+    gap: var(--esp-2-5);
+    padding: var(--esp-2) 0 var(--esp-1-5);
+  }
+  .lt-nec-sede {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+  .lt-nec-badge {
+    width: 1.25rem;
+    height: 1.25rem;
+    border-color: var(--pieza, var(--sup-1));
+  }
+  .lt-nec-badge svg {
+    width: 0.6875rem;
+    height: 0.6875rem;
+  }
+  .lt-nec-tit b {
+    font-size: var(--letra-6);
+  }
+  .lt-nec-sub {
+    font-size: var(--letra-4);
+  }
+  .lt-nec-zona .pide.tp[data-escena] {
+    max-height: min(23rem, 52dvh);
+    gap: var(--esp-1-5);
+  }
+  /* Dos opciones con foto lado a lado en el celular, como en el boceto. */
+  .lt-nec-zona .tp[data-escena] .tp-ops[data-fotos="2"],
+  .lt-nec-zona .tp[data-escena] .tp-ops[data-fotos="4"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--esp-2);
+  }
+  .lt-nec-zona .tp[data-escena] .fp-marco {
+    max-height: 7.5rem;
+  }
+  .lt-nec-zona .tp[data-escena] .fp-unica {
+    width: min(100%, calc(9rem * var(--fp-forma)));
+  }
+  .lt-nec-zona .tp[data-escena] .fp-op > .tp-op {
+    min-height: 2.5rem;
+    padding: var(--esp-1-5) var(--esp-2);
+    font-size: var(--letra-5);
+  }
+  .lt-nec-zona .tp[data-escena] .tp-op {
+    min-height: 2.75rem;
+  }
+  .lt-nec-plegar {
+    border-radius: calc(var(--blanco-dedo, 2.75rem) / 2 + var(--esp-1) + 1px) calc(var(--blanco-dedo, 2.75rem) / 2 + var(--esp-1) + 1px) var(--r-sm) var(--r-sm);
+  }
+}
+
+/* Con el teclado del celular abierto escribiendo en la respuesta propia: quedan la pregunta y el campo. */
+@media (max-width: 35rem) and (max-height: 40rem) {
+  .lt-nec-zona[data-foco-campo] .tp-ctx-bloque,
+  .lt-nec-zona[data-foco-campo] .tp-opciones,
+  .lt-nec-zona[data-foco-campo] .fp-unica {
+    display: none;
+  }
+}
+
+/* Sin foco y movimiento reducido: todo quieto. */
+[data-sin-foco] .lt-nec-onda,
+[data-sin-foco] .lt-nec-badge,
+[data-sin-foco] .lt-nec-aviso {
+  animation-duration: 1ms !important;
+  animation-delay: 0s !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lt-nec-onda,
+  .lt-nec-aviso {
+    display: none;
+  }
+  .lt-nec-badge,
+  .lt-nec-zona .tp[data-escena] .tp-op {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -193,8 +193,14 @@ export type DatosTrabajando = {
   /** El último turno terminó con error o lo paró la persona. */
   tuvoError?: boolean;
   tuvoParado?: boolean;
-  /** Ya hay una tarjeta de pregunta o permiso a la vista sobre la caja: no se duplica. */
+  /** Ya hay una tarjeta de permiso a la vista sobre la caja: no se duplica. */
   conTarjetaPregunta?: boolean;
+  /** Hay preguntas abiertas para dibujar adentro de la escena «Te necesita». */
+  hayPreguntas?: boolean;
+  /** Clave estable de la pregunta abierta actual (para que la escena no cambie si sigue la misma). */
+  preguntaClave?: string | null;
+  /** Texto de la pregunta abierta actual (resumen cuando está plegada). */
+  preguntaTexto?: string | null;
 };
 
 function workersDe(techo: DatosTrabajando["techo"], corridas: readonly Hilo[]): WorkerTrabajo[] {
@@ -386,6 +392,22 @@ export function armarTrabajando(d: DatosTrabajando): Trabajando | null {
   const tareasResumen = tareas ? { hechas: tareas.hechas, total: tareas.total } : null;
 
   if (!enMarcha) {
+    if (d.hayPreguntas && !d.conTarjetaPregunta) {
+      const preg = d.preguntaTexto ? ocultarSecretos(d.preguntaTexto).slice(0, TOPE_LARGO) : "";
+      return {
+        clave: `esperando:${d.preguntaClave ?? preg}`,
+        estado: "esperando",
+        que: null,
+        desde: d.espera?.desde ?? d.fin ?? d.ahora,
+        renglones: preg ? [{ k: "salida", texto: preg }] : [],
+        punta: null,
+        paginas: [],
+        imagen: null,
+        workers,
+        resumen: null,
+        ...(tareasResumen ? { tareas: tareasResumen } : {}),
+      };
+    }
     if (d.tuvoError || d.tuvoParado || d.espera?.motivo === "corto") return null;
     const pideEnTexto = Boolean(d.ultimoTexto && pideRespuesta(d.ultimoTexto));
     const necesita = d.espera?.motivo === "pregunta" || d.espera?.motivo === "pide" || pideEnTexto;

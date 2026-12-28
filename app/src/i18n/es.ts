@@ -6467,6 +6467,13 @@ export const es: { [K in keyof typeof en]: string } = {
   "trabaja.e.otros": "y {n} más",
   "trabaja.m.imagen": "Imagen",
   "trabaja.e.falta": "Le falta un dato",
+
+  // Te necesita: el logo trae la pregunta (hilo/necesita-logica.ts).
+  "trabaja.n.titulo": "Te necesita",
+  "trabaja.n.esperando": "Esperando tu elección",
+  "trabaja.n.esperanN": "Te esperan {n} preguntas",
+  "trabaja.n.plegar": "Achicar la pregunta",
+  "trabaja.n.desplegar": "Ver la pregunta",
   "trabaja.region": "Lo que hace ahora",
   "trabaja.abrirWorker": "Abrir el chat de {nombre}",
   "trabaja.ahora": "Qué está haciendo: {que}",

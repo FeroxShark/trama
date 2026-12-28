@@ -164,8 +164,8 @@ import { tareaDeCaja } from "./subidas";
 import { falta, medida, preparando } from "./adjuntar-logica";
 import { Dictar } from "./Dictar";
 import { Logo } from "./Logos";
-import { PreguntasDelChat, PreguntasEnLugar } from "./Preguntas";
-import { abiertasDelChat, aparecioPregunta, esPreguntaDeHilo, sigueAbierta, tandasPendientes } from "./preguntas-logica";
+import { PreguntasDelChat, PreguntasEnLugar, type PreguntaEscena } from "./Preguntas";
+import { abiertasDelChat, esPreguntaDeHilo, sigueAbierta, tandasPendientes } from "./preguntas-logica";
 import { BORRADOR_IMAGENES_BASE64, BORRADOR_IMAGENES_MAX, IMAGENES_MAX, type Imagen } from "../../electron/imagenes";
 import { separarAdjuntos } from "../../electron/adjunto";
 import { useAsentado, useEntradas } from "../movimiento";
@@ -363,6 +363,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     () => contextoDe(sid),
   );
   const [error, setError] = useState<string | null>(null);
+  const [focoCaja, setFocoCaja] = useState(false);
   const borrador = leerBorrador(clave);
   const [texto, setTexto] = useState(() => (MODO.captura && MODO.captura !== "lider-trabaja" && MODO.variante === "escribiendo" ? "Mostralo siempre, con el logo" : (textoCaptura() ?? borrador.texto)));
   // Dónde está el cursor en la caja: el menú de "/" mira el token que tiene al lado.
@@ -1176,21 +1177,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     rellenar.current();
   }, [pag, mensajes.length, vivo.parcial, vivo.pensando, anterior, seg]);
 
-  // Una pregunta nueva reduce el alto del historial: deja lo último justo arriba de la tarjeta.
-  // Si la tarjeta se pliega, se aplica el seguimiento habitual del scroll.
-  const preguntasVistas = useRef<readonly string[]>([]);
-  useLayoutEffect(() => {
-    const claves = preguntas.map((p) => p.clave);
-    const z = zona.current;
-    // En el celular la pregunta queda en la píldora: lo que se está leyendo no se mueve.
-    if (z && !angosto && aparecioPregunta(preguntasVistas.current, claves)) {
-      soltarScroll(clave);
-      bajar(z, seg);
-    }
-    preguntasVistas.current = claves;
-  }, [preguntas, clave, seg, angosto]);
-
-  // La solapa de la cola (o la caja) crece, se pliega o se va: la zona cambia de alto. Pegado al fondo, sigue pegado.
+  // La solapa de la cola (o la caja) crece, se pliega o se va: la zona cambia de alto. Pegado al fondo, sigue pegado;
+  // si el lector subió a leer arriba, la llegada de una pregunta tampoco le corre lo que está leyendo (`anclarFondo`).
   useEffect(() => {
     const z = zona.current;
     if (!z || typeof ResizeObserver === "undefined") return;
@@ -2036,7 +2024,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       }),
     [trabajaVivo, esperaPaso?.nombre, comandoPaso, sid, vivo.tanda, vivo.turno, corridasTecho, tandaEscena, fondoEscena],
   );
-  const conTarjetaPregunta = Boolean(preguntas.length > 0 || vivo.pide.some((p) => !p.preguntas?.length));
+  const conTarjetaPermiso = vivo.pide.some((p) => !p.preguntas?.length);
+  const mostrarEscenaPregunta = Boolean(!CAPTURA_ESCENA && !SIN_ESCENA && app && l && !l.caido && !remota && !pasando && !compactandoAhora && !errorEnTarjeta && !conTarjetaPermiso);
   const finTurnoMs = vivo.finMs ?? (turnoUltimo.huboRespuesta ? (turnoUltimo.ultimoTs ?? l?.espera?.desde ?? null) : null);
   const datosTrabajando = useMemo(() => {
     if (CAPTURA_ESCENA || SIN_ESCENA || !app || !l || l.caido || remota || pasando || compactandoAhora || errorEnTarjeta) return null;
@@ -2060,7 +2049,10 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       ultimoTexto: turnoUltimo.ultimoTexto || null,
       tuvoError: vivo.fin?.estado === "error" || turnoUltimo.tuvoError,
       tuvoParado: vivo.fin?.estado === "parado",
-      conTarjetaPregunta,
+      conTarjetaPregunta: conTarjetaPermiso,
+      hayPreguntas: mostrarEscenaPregunta && preguntas.length > 0,
+      preguntaClave: preguntas[0]?.clave ?? null,
+      preguntaTexto: preguntas[0]?.pregunta ?? null,
     });
   }, [
     app,
@@ -2085,11 +2077,16 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     fondoEscena,
     encolados.length,
     camino.length,
-    conTarjetaPregunta,
+    conTarjetaPermiso,
+    mostrarEscenaPregunta,
+    preguntas,
   ]);
   // Lo que la escena escucha además del turno: si llega algo, a qué ritmo y si la persona está escribiendo o hablando.
-  const hablando = useSyncExternalStore(escucharFases, () => faseDe(clave)) === "grabando";
+  const faseDictado = useSyncExternalStore(escucharFases, () => faseDe(clave));
+  const hablando = faseDictado === "grabando";
+  const dictando = faseDictado === "pidiendo" || faseDictado === "grabando" || faseDictado === "transcribiendo";
   const escribiendoYo = (texto.trim() !== "" && !texto.trimStart().startsWith("/")) || adjuntos.length > 0;
+  const cajaOcupadaCelular = angosto && (focoCaja || escribiendoYo || dictando);
   const comoHabla = !puede ? null : hablando ? "habla" : escribiendoYo ? "escribe" : null;
   const canalMio = canalDe({ ocupado, ajeno, directo: puedeDirecto });
   const senales = useMemo(
@@ -2134,7 +2131,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     alAbrirLider?.(nuevo);
   };
 
-  /** Lo que espera a la persona, para la hoja del celular: primero los permisos y los planes, después las preguntas. */
+  /** Lo que espera a la persona, para la hoja del celular: permisos y planes (las preguntas viven en «Te necesita» salvo sin escena). */
   const pedidosHoja = (enHoja: (clave: string) => ReactNode): PedidoHoja[] => [
     ...vivo.pide
       .filter((p) => !p.preguntas?.length)
@@ -2146,9 +2143,9 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         const titulo = p.herramienta === "ExitPlanMode" ? tr(trasRevision ? "plan.tituloRevisado" : "plan.titulo") : c.para || (c.corre ? `${que}: ${c.corre.split("\n")[0]}` : que);
         return { clave: p.id, titulo, nodo: <PedidoPermiso sid={sid} p={p} revisado={trasRevision} llamada={llamada} /> };
       }),
-    ...preguntas.map((q) => ({ clave: q.clave, titulo: enPlano(q.pregunta), nodo: enHoja(q.clave) })),
+    ...(mostrarEscenaPregunta ? [] : preguntas.map((q) => ({ clave: q.clave, titulo: enPlano(q.pregunta), nodo: enHoja(q.clave) }))),
   ];
-  const vista = (piePreguntas: ReactNode, enHoja: (clave: string) => ReactNode, salto = false) => (
+  const vista = (piePreguntas: ReactNode, enHoja: (clave: string) => ReactNode, salto = false, preguntaPanel: PreguntaEscena | null = null) => (
     <>
       {/* El nombre, el modelo y el esfuerzo ya van en la cabecera; acá sólo lo que cambia (caché, subagentes o si cayó). Un líder nuevo no tiene nada. */}
       {l ? (
@@ -2390,6 +2387,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
             modelo={modeloDe(l?.modelo) ?? modelo}
             casa={casaLogo}
             deEntrada={deEntrada}
+            preguntaPanel={preguntaPanel}
+            cajaOcupada={cajaOcupadaCelular}
             alDetalle={puedeDetalleEscena ? () => setDetalleEscena((v) => !v) : undefined}
             detalleAbierto={detalleEscena}
             recogida={mcpAbierto}
@@ -2534,10 +2533,14 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
               }}
               // Esc (o salir de la caja) cierra el menú; volver a la caja lo abre de nuevo.
               onFocus={() => {
+                setFocoCaja(true);
                 setSinMenu(false);
                 if (angosto && l) cerrarEstado(l.id);
               }}
-              onBlur={() => setSinMenu(true)}
+              onBlur={() => {
+                setFocoCaja(false);
+                setSinMenu(true);
+              }}
               onKeyDown={(e) => {
                 if (!e.nativeEvent.isComposing && e.key === "Enter") {
                   const s = menu[Math.min(sel, menu.length - 1)];
@@ -2806,7 +2809,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     </>
   );
   return app && sid ? (
-    <PreguntasDelChat sid={sid} tandas={tandas} abiertas={preguntas} posiciones={posicionesPreguntas}
+    <PreguntasDelChat sid={sid} tandas={tandas} abiertas={preguntas} posiciones={posicionesPreguntas} enEscena={mostrarEscenaPregunta}
       alMandar={(x) => enviar(x)}>
       {vista}
     </PreguntasDelChat>

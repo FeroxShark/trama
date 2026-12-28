@@ -343,6 +343,14 @@ try {
   const equipo = await medir();
   ok(equipo.estilo_s <= TECHOS["con foco"].estilo, `equipo trabajando: ${equipo.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
   ok(equipo.layout_s <= TECHOS["con foco"].layout, `equipo trabajando: ${equipo.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
+  // «Te necesita»: el logo esperando al lado de la pregunta real con su gesto lento, dentro del mismo techo.
+  await en(() => window.__trabaja("esperando", { pregunta: true, clave: "reposo-necesita" }));
+  if (!(await hasta(() => !!document.querySelector(".lt-necesita .pide.tp"), 5))) throw new Error("no apareció: te necesita");
+  // espera-justificada: se mide el régimen tras terminar la entrada.
+  await espera(1500);
+  const necesita = await medir();
+  ok(necesita.estilo_s <= TECHOS["con foco"].estilo, `te necesita esperando: ${necesita.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
+  ok(necesita.layout_s <= TECHOS["con foco"].layout, `te necesita esperando: ${necesita.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
 } catch (e) {
   console.error(`FALLA: ${e.message}`);
   codigo = 1;

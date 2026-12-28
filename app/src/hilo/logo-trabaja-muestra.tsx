@@ -4,6 +4,8 @@ import { escenaTecho } from "../datos/fuente";
 import { MODO } from "../modo";
 import { LogoTrabaja } from "./LogoTrabaja";
 import { SidDelChat } from "./maquina-chat";
+import { TarjetaPregunta, type PreguntaEscena } from "./Preguntas";
+import { tarjetaDePregunta } from "./preguntas-logica";
 import type { Senales } from "./reacciones-logica";
 import type { EstadoTrabajo, RenglonTrabajo, Trabajando } from "./trabajando-tipos";
 
@@ -83,7 +85,7 @@ const MUCHOS: Partial<Record<EstadoTrabajo, Partial<Trabajando>>> = {
   },
 };
 
-export type OpcionesMuestra = { vacio?: boolean; muchos?: boolean; clave?: string; con?: Partial<Trabajando>; senales?: Senales; /** El volumen que «oye». */ nivel?: number };
+export type OpcionesMuestra = { vacio?: boolean; muchos?: boolean; clave?: string; con?: Partial<Trabajando>; senales?: Senales; /** El volumen que «oye». */ nivel?: number; /** Muestra una pregunta real adentro de «Te necesita» (para prueba-reposo). */ pregunta?: boolean };
 
 function armar(estado: EstadoTrabajo, o: OpcionesMuestra = {}): Trabajando {
   const seg = SEGUNDOS[estado] ?? 0;
@@ -107,6 +109,7 @@ export function TrabajaMuestra({ sid }: { sid: string }) {
   const modelo = partes.includes("gemini") ? "gemini-4-argon" : partes.includes("gpt") ? "codex:gpt-6.2-sol" : "claude-opus-5-5";
   // Como en la app: el chat ya está dibujado y el trabajo empieza después, así se ve crecer el panel.
   const [datos, setDatos] = useState<Trabajando | null>(null);
+  const [preguntaPanel, setPreguntaPanel] = useState<PreguntaEscena | null>(null);
   const [oye, setOye] = useState<{ senales: Senales | null; nivel: () => number | null }>({ senales: null, nivel: () => null });
   useEffect(() => {
     escenaTecho(sid);
@@ -124,13 +127,32 @@ export function TrabajaMuestra({ sid }: { sid: string }) {
       // Sube y baja como una voz.
       let vez = 0;
       setOye({ senales: o?.senales ?? null, nivel: () => (o?.nivel === undefined ? null : o.nivel * [0.3, 1, 0.6, 0.9][vez++ % 4]!) });
+      if (o?.pregunta && e === "esperando") {
+        const t = tarjetaDePregunta("muestra", {
+          question: "¿Dónde va el botón de enviar?",
+          header: "",
+          multiSelect: false,
+          options: [
+            { label: "Abajo (Recommended)", description: "" },
+            { label: "En la barra", description: "" },
+          ],
+        }, 0);
+        setPreguntaPanel({
+          clave: o.clave ?? t.clave,
+          titulo: t.pregunta,
+          total: 1,
+          nodo: <TarjetaPregunta t={t} n={1} total={1} plegada={false} compacta enEscena alPlegar={() => {}} elegidas={[]} ocupada={false} alElegir={() => {}} campo={{ escribir: () => {} }} />,
+        });
+      } else {
+        setPreguntaPanel(null);
+      }
       setDatos(e && armar(e, { clave: e, ...o }));
     };
     return () => ids.forEach((id) => window.clearTimeout(id));
   }, [partes, final, sid]);
   return (
     <SidDelChat.Provider value={sid}>
-      <LogoTrabaja datos={datos} senales={oye.senales} nivel={oye.nivel} modelo={modelo} casa={casa} alAbrirWorker={(id) => ((globalThis as { __abrio?: string }).__abrio = id)} />
+      <LogoTrabaja datos={datos} preguntaPanel={preguntaPanel} senales={oye.senales} nivel={oye.nivel} modelo={modelo} casa={casa} alAbrirWorker={(id) => ((globalThis as { __abrio?: string }).__abrio = id)} />
     </SidDelChat.Provider>
   );
 }

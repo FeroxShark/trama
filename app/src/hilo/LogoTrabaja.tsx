@@ -64,11 +64,15 @@ import {
   type Punto,
 } from "./logo-trabaja-logica";
 import { decir, SIN_NOVEDADES_MS } from "./actividad-logica";
-import { centro, envioPendiente, envioTomado, lugarDelPaso, miniaturaALaVista, traerImagen, volarPapel } from "./manos";
+import { centro, emergerDesdeLogo, envioPendiente, envioTomado, lugarDelPaso, miniaturaALaVista, traerImagen, volarPapel } from "./manos";
 import { destinoDelMensaje, duracion, seGuardo } from "./manos-logica";
+import { debeAnimarEntrada, debeEmpezarPlegada } from "./necesita-logica";
+import { MODO } from "../modo";
+import type { PreguntaEscena } from "./Preguntas";
 import { escalaVoz, ESPERA_MS, reaccion, SIN_REACCION, type Reaccion, type Senales } from "./reacciones-logica";
 import type { EstadoTrabajo, RenglonTrabajo, Trabajando, WorkerTrabajo } from "./trabajando-tipos";
 import "./escena-trabaja.css";
+import "./necesita.css";
 
 const EMPRESA = { anthropic: "anthropic", openai: "openai", google: "google", agy: "agy", opencode: "opencode", grok: "grok", generico: "local" } as const;
 
@@ -142,7 +146,7 @@ function useEnFaseAlVolver() {
   }, []);
 }
 
-type Mov = "quieto" | "piensa" | "lee" | "escribe" | "corre" | "busca" | "delega";
+type Mov = "quieto" | "lento" | "piensa" | "lee" | "escribe" | "corre" | "busca" | "delega";
 const MOV: Partial<Record<EstadoTrabajo, Mov>> = { pensando: "piensa", leyendo: "lee", mirando: "lee", escribiendo: "escribe", corriendo: "corre", buscando: "busca", delegando: "delega" };
 const movDe = (e: EstadoTrabajo): Mov => MOV[e] ?? "quieto";
 
@@ -1140,6 +1144,156 @@ function PanelPost({
   );
 }
 
+/** Lo ya visto de una pregunta abierta: volver a un chat con la pregunta ya puesta la muestra quieta, sin repetir la entrada. */
+const preguntasVistas = new Set<string>();
+
+/** «Te necesita»: el logo deja de trabajar, trae la pregunta con sus opciones y espera al lado; plegada queda en un renglón. */
+function PanelNecesita({
+  pregunta,
+  modelo,
+  angosto,
+  conTeclado,
+  fija,
+  plegado,
+  alternar,
+  deEntrada,
+  desdeLogo,
+  alLugarLogo,
+  focoCampo,
+  alFocoCampo,
+  llegadaPlegada,
+}: {
+  pregunta: PreguntaEscena;
+  modelo: string;
+  angosto: boolean;
+  conTeclado: boolean;
+  fija: boolean;
+  plegado: boolean;
+  alternar: () => void;
+  deEntrada: boolean;
+  desdeLogo: Lugar | null;
+  alLugarLogo: (l: Lugar | null) => void;
+  focoCampo: boolean;
+  alFocoCampo: (si: boolean) => void;
+  llegadaPlegada: number;
+}) {
+  const id = useId();
+  const quieta = !!useReducedMotion();
+  const sede = useRef<HTMLDivElement>(null);
+  const zona = useRef<HTMLDivElement>(null);
+  const titulo = pregunta.total > 1 ? t("trabaja.n.esperanN", { n: pregunta.total }) : t("trabaja.n.titulo");
+  const subtitulo = pregunta.total > 1 ? t("trabaja.n.esperanN", { n: pregunta.total }) : t("trabaja.n.esperando");
+  const sePliega = !fija;
+
+  // Se decide una sola vez al aparecer desplegada: volver al chat o cambiar de pregunta dentro de la tanda no repite la entrada.
+  const animarRef = useRef<boolean | null>(null);
+  if (!plegado && animarRef.current === null) {
+    animarRef.current = debeAnimarEntrada({ clave: pregunta.clave, deEntrada, vistas: preguntasVistas, quieto: quieto() });
+  }
+  const animar = !plegado && !!animarRef.current && !quieta;
+
+  useLayoutEffect(() => {
+    if (plegado) {
+      preguntasVistas.add(pregunta.clave);
+      return;
+    }
+    const s = sede.current;
+    const z = zona.current;
+    const eraNueva = animarRef.current;
+    preguntasVistas.add(pregunta.clave);
+    if (s) alLugarLogo(lugarDeCasa(s));
+    const anims: Animation[] = [];
+    if (eraNueva && !quieto()) {
+      if (desdeLogo && s?.animate) {
+        const r = s.getBoundingClientRect();
+        if (r.width > 0) {
+          const dx = desdeLogo.x - (r.left + r.width / 2);
+          const dy = desdeLogo.y - (r.top + r.height / 2);
+          const sc = desdeLogo.lado / r.width;
+          anims.push(
+            s.animate(
+              [
+                { transform: `translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px) scale(${sc.toFixed(3)})` },
+                { transform: "translate(0px,0px) scale(1)" },
+              ],
+              { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "backwards" },
+            ),
+          );
+        }
+      }
+      if (z && s) {
+        const c = centro(s);
+        const an = c ? emergerDesdeLogo(z, c) : null;
+        if (an) anims.push(an);
+      }
+    }
+    return () => {
+      if (s) alLugarLogo(lugarDeCasa(s));
+      anims.forEach((a) => a.cancel());
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plegado]);
+
+  if (plegado) {
+    return (
+      <div className="lt lt-necesita" data-estado="esperando" data-fase="casa" data-plegada="">
+        <span className="lt-oculto" role="status">
+          {`${titulo}: ${pregunta.titulo}`}
+        </span>
+        <div className="lt-cab" style={{ height: `${conTeclado ? CON_TECLADO : angosto ? TALLE.celu.plegada : TALLE.pc.plegada}rem` }}>
+          {sePliega ? <button type="button" className="lt-plegar" data-lt-plegar="" aria-expanded={false} aria-label={t("trabaja.n.desplegar")} onClick={alternar} /> : null}
+          <div className="lt-tit">
+            <div className="lt-t" data-estado="esperando">
+              <Hand className="lt-ic" strokeWidth={2.2} aria-hidden="true" />
+              <b>{titulo}</b>
+              {pregunta.titulo ? <span className="lt-que">{pregunta.titulo}</span> : null}
+            </div>
+          </div>
+          {sePliega ? <ChevronDown className="lt-chev" size={15} strokeWidth={2} aria-hidden="true" /> : null}
+          {llegadaPlegada > 0 ? <span key={llegadaPlegada} className="lt-nec-aviso" aria-hidden="true" /> : null}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="lt lt-necesita" data-estado="esperando" data-fase="fuera" data-necesita="">
+      <span className="lt-oculto" role="status">
+        {`${titulo}: ${pregunta.titulo}`}
+      </span>
+      <div className="lt-nec-cab">
+        {sePliega ? <button type="button" className="lt-nec-plegar" data-lt-plegar="" aria-expanded={true} aria-controls={id} aria-label={t("trabaja.n.plegar")} onClick={alternar} /> : null}
+        <div className="lt-nec-sede" ref={sede} aria-hidden="true">
+          {animar ? <i className="lt-nec-onda" /> : null}
+          <LogoVivo modelo={modelo} mov="lento" />
+          <span className="lt-nec-badge" data-quieta={animar ? undefined : ""}>
+            <Hand strokeWidth={2.6} aria-hidden="true" />
+          </span>
+        </div>
+        <div className="lt-nec-tit">
+          <b>{t("trabaja.n.titulo")}</b>
+          <small className="lt-nec-sub">{subtitulo}</small>
+        </div>
+        {sePliega ? <ChevronDown className="lt-chev" size={15} strokeWidth={2} aria-hidden="true" /> : null}
+      </div>
+      <div
+        id={id}
+        ref={zona}
+        className="lt-nec-zona"
+        data-foco-campo={focoCampo || undefined}
+        onFocusCapture={(e) => {
+          if ((e.target as HTMLElement)?.classList?.contains("tp-campo")) alFocoCampo(true);
+        }}
+        onBlurCapture={(e) => {
+          if ((e.target as HTMLElement)?.classList?.contains("tp-campo")) alFocoCampo(false);
+        }}
+      >
+        {pregunta.nodo}
+      </div>
+    </div>
+  );
+}
+
 // ---------- el componente ----------
 
 type Props = {
@@ -1149,6 +1303,10 @@ type Props = {
   /** Ya estaba trabajando o terminado al entrar al chat: aparece de una, sin volar desde la caja ni repetir la transformación. */
   deEntrada?: boolean;
   alElegirOpcion?: (id: string) => void;
+  /** La tarjeta real de la pregunta abierta (PreguntasDelChat): va adentro de «Te necesita». */
+  preguntaPanel?: PreguntaEscena | null;
+  /** En el celular, la persona está escribiendo o dictando en la caja: la pregunta nueva aparece plegada, sin saltar encima. */
+  cajaOcupada?: boolean;
   /** Abre el chat del worker que se está viendo. */
   alAbrirWorker?: (id: string) => void;
   /** Abre o cierra el detalle del techo (pasos, comando entero, tokens, Parar) cuando no hay workers ni fondo propios. */
@@ -1244,7 +1402,7 @@ function useConWorkers(datos: Trabajando, activo: boolean, ref: RefObject<Elemen
   }, [datos, vivo, activo, hayQueVer, equipo]);
 }
 
-function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alElegirOpcion, alAbrirWorker, alDetalle, detalleAbierto = false, recogida = false, senales = null, nivel, seccion }: Props & { seccion: RefObject<HTMLElement | null> }) {
+function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alElegirOpcion, preguntaPanel = null, cajaOcupada = false, alAbrirWorker, alDetalle, detalleAbierto = false, recogida = false, senales = null, nivel, seccion }: Props & { seccion: RefObject<HTMLElement | null> }) {
   useIdioma();
   const id = useId();
   const maquina = useContext(MaquinaDelChat);
@@ -1257,22 +1415,52 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   const ay = useRef<HTMLSpanElement>(null);
   const as = useRef<HTMLSpanElement>(null);
   const parada = useRef<Parada>({ x: 0, y: 0, s: 1 });
+  const ultimoLugarLogo = useRef<Lugar | null>(null);
   const paseo = useRef<{ clave: string; desde: number } | null>(null);
   const sidDelChat = useContext(SidDelChat);
   const [elegida, setElegida] = useState(leerPlegada);
   const [plegadoPost, setPlegadoPost] = useState(false);
+  const [focoCampo, setFocoCampo] = useState(false);
+  const [plegadoNecesita, setPlegadoNecesita] = useState(() =>
+    debeEmpezarPlegada({ angosto, conTeclado, cajaOcupada, recogida, capturaPildora: MODO.variante?.includes("pildora") }),
+  );
+  const [plegadoSuelta, setPlegadoSuelta] = useState(true);
+  const [llegadaPlegada, setLlegadaPlegada] = useState(0);
+  const habiaPregunta = useRef(!!preguntaPanel);
   const [abierto, setAbierto] = useState(false);
   const fija = conTeclado || recogida;
+  const fijaNecesita = (conTeclado && !focoCampo) || recogida;
+  const enNecesita = !!preguntaPanel && delLider.estado === "esperando";
+  const necesitaAbierta = enNecesita && !plegadoNecesita && !fijaNecesita;
+  // Al llegar una pregunta nueva (cuando antes no había), decide si nace desplegada o plegada a un renglón (en el celular, plegada si escribe o dicta).
+  if (!!preguntaPanel !== habiaPregunta.current) {
+    habiaPregunta.current = !!preguntaPanel;
+    if (preguntaPanel) {
+      const plega = debeEmpezarPlegada({ angosto, conTeclado: conTeclado && !focoCampo, cajaOcupada, recogida, capturaPildora: MODO.variante?.includes("pildora") });
+      setPlegadoNecesita(plega);
+      setPlegadoSuelta(true);
+      if (plega && !deEntrada) setLlegadaPlegada((n) => n + 1);
+    } else {
+      setFocoCampo(false);
+    }
+  }
+  const estabaEnNecesita = useRef(enNecesita);
   // En «Falta N» plegada a mano (el post) no se cambia por la escena del worker: queda su renglón.
   const enPost = delLider.estado === "sigue" && (fija || plegadoPost);
   // Los ayudantes que ya estaban al abrir el chat aparecen puestos.
   const [abiertoMs] = useState(() => (delLider.workers.forEach((w) => salieron.add(claveAyudante(w.id))), Date.now()));
-  const conWorkers = useConWorkers(delLider, !elegida && !fija && !plegadoPost, seccion);
+  const conWorkers = useConWorkers(delLider, !elegida && !fija && !plegadoPost && !enNecesita, seccion);
   const datos = enPost ? delLider : conWorkers;
   const [cola, setCola] = useState(() => colaInicial(datos, performance.now()));
-  const [fase, setFase] = useState<Fase>(() => faseInicial(datos.estado, leerPlegada() || conTeclado || recogida, deEntrada));
+  const [fase, setFase] = useState<Fase>(() => (necesitaAbierta ? "fuera" : faseInicial(datos.estado, leerPlegada() || conTeclado || recogida, deEntrada)));
   const [vuelo, setVuelo] = useState<Vuelo | null>(null);
   const vioTrabajar = useRef(esTrabajando(datos.estado));
+
+  // Al contestar la pregunta, la escena vuelve a trabajar en el acto (sin esperar MINIMO_MS de la cola).
+  useEffect(() => {
+    if (estabaEnNecesita.current && !enNecesita) setCola(colaInicial(datos, performance.now()));
+    estabaEnNecesita.current = enNecesita;
+  }, [enNecesita, datos]);
 
   const d = cola.visible;
   const clave = claveEscena(d);
@@ -1401,8 +1589,22 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
 
   // Plegada por elección o por el teclado, o en un estado post-turno, el logo vuelve a la caja.
   const sinEscena = elegida || fija;
-  // Con la escena de otro el logo no vuela desde la caja (no es el de este chat): aparece en su lugar.
-  useEffect(() => setFase((f) => (enVivo ? (sinEscena ? "casa" : "fuera") : alCambiar(f, post, sinEscena))), [post, sinEscena, enVivo]);
+  // Con la pregunta abierta en «Te necesita», el logo queda afuera esperando al lado; plegada, vuelve a la caja.
+  useEffect(
+    () =>
+      setFase((f) =>
+        enNecesita ? (necesitaAbierta ? "fuera" : "casa") : enVivo ? (sinEscena ? "casa" : "fuera") : alCambiar(f, post, sinEscena),
+      ),
+    [post, sinEscena, enVivo, enNecesita, necesitaAbierta],
+  );
+
+  // Recuerda el último lugar visible del logo (en escena o en la caja) para pasar sin saltos a «Te necesita».
+  useLayoutEffect(() => {
+    if (enNecesita) return;
+    const cajaLogo = !post && !plegada && fase === "fuera" ? as.current?.querySelector<HTMLElement>(".lt-as-caja") ?? null : casa.current;
+    const l = lugarDeCasa(cajaLogo);
+    if (l) ultimoLugarLogo.current = l;
+  });
 
   /** Dónde para el logo con el panel ya desplegado: mientras crece o se pliega, lo que no se mueve es el borde de abajo. */
   const lugarDeEscena = (): Lugar | null => {
@@ -1441,7 +1643,7 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
     const n = casa.current;
     if (apagada.current && apagada.current !== n) apagada.current.style.opacity = "";
     apagada.current = n;
-    if (n) n.style.opacity = fase === "casa" || enVivo ? "" : "0";
+    if (n) n.style.opacity = necesitaAbierta ? "0" : enNecesita ? "" : fase === "casa" || enVivo ? "" : "0";
   });
   useLayoutEffect(
     () => () => {
@@ -1543,6 +1745,28 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
     }
     antes.current = vueltos;
   }, [vueltos]);
+
+  if (enNecesita && preguntaPanel) {
+    return (
+      <PanelNecesita
+        pregunta={preguntaPanel}
+        modelo={modelo}
+        angosto={angosto}
+        conTeclado={conTeclado}
+        fija={fijaNecesita}
+        plegado={plegadoNecesita || fijaNecesita}
+        alternar={() => setPlegadoNecesita((v) => !v)}
+        deEntrada={deEntrada && !vioTrabajar.current}
+        desdeLogo={ultimoLugarLogo.current}
+        alLugarLogo={(l) => {
+          if (l) ultimoLugarLogo.current = l;
+        }}
+        focoCampo={focoCampo}
+        alFocoCampo={setFocoCampo}
+        llegadaPlegada={llegadaPlegada}
+      />
+    );
+  }
 
   if (post) {
     return (
@@ -1703,6 +1927,25 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
         </span>
       </span>
       {vuelo ? <Viajero vuelo={vuelo} modelo={modelo} tam={m.tam} alLlegar={() => setFase(alLlegar)} /> : null}
+      {preguntaPanel ? (
+        <div className="lt-nec-suelta">
+          <PanelNecesita
+            pregunta={preguntaPanel}
+            modelo={modelo}
+            angosto={angosto}
+            conTeclado={conTeclado}
+            fija={fijaNecesita}
+            plegado={plegadoSuelta || fijaNecesita}
+            alternar={() => setPlegadoSuelta((v) => !v)}
+            deEntrada
+            desdeLogo={null}
+            alLugarLogo={() => {}}
+            focoCampo={focoCampo}
+            alFocoCampo={setFocoCampo}
+            llegadaPlegada={0}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

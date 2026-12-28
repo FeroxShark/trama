@@ -119,9 +119,11 @@ export const EstadoChat = memo(function EstadoChat(p: Props) {
 
 /** Lleva a donde se contesta en el chat (el permiso, el plan o la pregunta) o, sin tarjeta a la vista, a la caja. */
 function irAContestar() {
-  // En el celular se contesta en la hoja: la píldora la sube.
+  // En el celular un permiso se contesta en la hoja: la píldora la sube; una pregunta plegada en «Te necesita» se despliega.
   const pildora = esAngosto() ? document.querySelector<HTMLElement>(".hoja-lugar.pide .hoja-pil") : null;
   if (pildora) return pildora.click();
+  const plegada = document.querySelector<HTMLElement>(".lt-necesita[data-plegada] [data-lt-plegar]");
+  if (plegada) plegada.click();
   const pide = document.querySelector<HTMLElement>(".caja-zona .pide");
   const destino = pide?.querySelector<HTMLElement>("button:not(:disabled)") ?? document.querySelector<HTMLElement>(".caja-zona textarea");
   destino?.scrollIntoView({ block: "nearest" });

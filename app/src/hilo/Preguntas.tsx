@@ -26,6 +26,8 @@ import { BORRADOR_LIDER, leerBorrador, llenarBorrador } from "./borradores";
 import { alternar, armar, completo, conContestadas, contextoDePregunta, dichoPor, escribirEnPregunta, indicePregunta, mandaSola, moverPregunta, pasoPorTeclaPregunta, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tocadaDe, type Eleccion, type OpcionTarjeta, type TandaHilo, type Tarjeta } from "./preguntas-logica";
 import { borrarRespuesta, leerRespuesta, ponerRespuesta } from "./pregunta-borrador";
 import { FotoDePregunta, grupoConFotos, OpcionConFoto } from "./FotosPregunta";
+import { centro, pulsoLogoEn, volarOpcionAlLogo } from "./manos";
+import { copiaDeRespuesta, tituloPlegadoPregunta } from "./necesita-logica";
 import { EnLinea, Texto } from "./Texto";
 import { useTableroDejado } from "./tablero-dejado-fuente";
 import { contestarPregunta, ponerPedidosAlDia, type Pedido } from "./vivo";
@@ -39,6 +41,37 @@ const NO_CONTESTA = "The user declined to answer the questions.";
 
 type Tanda = Pedido & { preguntas: Pregunta[] };
 
+/** La pregunta abierta lista para vivir en la escena «Te necesita» de LogoTrabaja. */
+export type PreguntaEscena = {
+  clave: string;
+  titulo: string;
+  total: number;
+  nodo: ReactNode;
+};
+
+const quietoVuelo = () =>
+  MODO.quieto ||
+  typeof document === "undefined" ||
+  !document.hasFocus?.() ||
+  (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+/** Lanza una copia chica de lo elegido (con su foto si la tiene) hacia el logo. Nunca demora el envío real. */
+function lanzarVueloRespuesta(origen: HTMLElement | null | undefined, texto: string | null) {
+  if (!texto || quietoVuelo()) return;
+  const compo = origen?.closest(".compo") ?? document.querySelector(".compo");
+  if (!compo) return;
+  const logoEl =
+    compo.querySelector(".lt-nec-sede") ??
+    compo.querySelector('.lt[data-fase="fuera"] .lt-as-caja') ??
+    compo.querySelector(".caja .marca-modelo .mm-logo");
+  const de = centro(origen) ?? centro(compo.querySelector(".lt-nec-zona"));
+  const a = centro(logoEl);
+  if (!de || !a) return;
+  const img = origen?.closest(".fp-op")?.querySelector<HTMLImageElement>(".fp-ver img");
+  const fotoSrc = img && img.complete && img.naturalWidth > 0 ? (img.currentSrc || img.src) : null;
+  volarOpcionAlLogo({ texto, fotoSrc, de, a, alLlegar: () => pulsoLogoEn(compo) });
+}
+
 const LugaresPregunta = createContext<ReadonlyMap<string, ReactNode[]>>(new Map());
 export const useLugaresPregunta = () => useContext(LugaresPregunta);
 
@@ -51,14 +84,17 @@ export function PreguntasEnLugar({ lugar }: { lugar: string }) {
 /**
  * Las preguntas pendientes del modelo y del tablero. `alMandar` avisa al líder por la caja del chat.
  */
-export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, children }: {
+export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, enEscena = false, children }: {
   sid: string;
   tandas: readonly Tanda[];
   abiertas: readonly Tarjeta[];
   posiciones: ReadonlyMap<string, string>;
+  /** `true`: la pregunta vive adentro de la escena «Te necesita» de LogoTrabaja, no en la conversación ni en la hoja. */
+  enEscena?: boolean;
   /** `enHoja`: la tarjeta de una pregunta para la hoja del celular (HojaCelular.tsx), que ahí no va en la conversación. */
   /** `salto`: el pie es la cápsula «hay una pregunta», y la caja de abajo lo dice con un atributo (tarjeta-pregunta.css). */
-  children: (pie: ReactNode, enHoja: (clave: string) => ReactNode, salto: boolean) => ReactNode;
+  /** `preguntaPanel`: la pregunta armada para la escena «Te necesita» cuando `enEscena` es true. */
+  children: (pie: ReactNode, enHoja: (clave: string) => ReactNode, salto: boolean, preguntaPanel?: PreguntaEscena | null) => ReactNode;
   alMandar: (texto: string) => void;
 }) {
   useIdioma();
@@ -87,13 +123,15 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
     void ponerPedidosAlDia(sid).catch(() => {});
   };
 
-  /** Manda las respuestas de una tanda al modelo. */
-  const enviarTanda = (tanda: Tanda, es: Eleccion[]) => {
+  /** Manda las respuestas de una tanda al modelo en el mismo instante (la animación de vuelo nunca demora el envío). */
+  const enviarTanda = (tanda: Tanda, es: Eleccion[], origen?: HTMLElement | null, copia?: string | null) => {
     if (ocupadas.has(tanda.id)) return;
     marcar(tanda.id, true);
     const answers = armar(tanda.preguntas, es);
-    fuente
-      .liderPermiso(sid, tanda.id, true, undefined, answers)
+    const pedido = fuente.liderPermiso(sid, tanda.id, true, undefined, answers);
+    const resumen = copia ?? copiaDeRespuesta({ texto: Object.values(answers).filter(Boolean).join(", ") });
+    if (enEscena) lanzarVueloRespuesta(origen, resumen);
+    pedido
       .then(() => {
         elecciones.delete(tanda.id);
         borrarRespuesta(chat, (c) => c.startsWith(`${tanda.id}#`));
@@ -119,11 +157,13 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
   const esDe = (tanda: Tanda) => conContestadas(tanda.preguntas, elecciones.get(tanda.id) ?? [], tanda.contestadas, tanda.retiradas);
 
   /** Guarda la respuesta de un pedido del tablero y avisa al líder, que lo cierra: la misma vía del panel Tablero («Responder y avisar»). */
-  const responderItem = (t: Tarjeta, tocada: ReturnType<typeof tocadaDe>) => {
+  const responderItem = (t: Tarjeta, tocada: ReturnType<typeof tocadaDe>, origen?: HTMLElement | null) => {
     if (!t.item || !tocada || ocupadas.has(t.clave)) return;
     marcar(t.clave, true);
     const cli = tocada.cli.tipo === "pregunta" ? { ...tocada.cli, siAbierta: true as const } : tocada.cli;
-    fuenteTablero.responder(t.item.id, cli).then(
+    const pedido = fuenteTablero.responder(t.item.id, cli);
+    if (enEscena) lanzarVueloRespuesta(origen, copiaDeRespuesta({ texto: tocada.dice }));
+    pedido.then(
       () => {
         marcar(t.clave, false);
         borrarRespuesta(chat, (c) => c === t.clave);
@@ -137,7 +177,7 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
   };
 
   /** Un clic en una opción. */
-  const elegir = (t: Tarjeta, o: OpcionTarjeta) => {
+  const elegir = (t: Tarjeta, o: OpcionTarjeta, origen?: HTMLElement | null) => {
     if (t.origen === "modelo") {
       const tanda = tandas.find((x) => x.id === t.pedido);
       if (!tanda || t.q === undefined) return;
@@ -145,23 +185,23 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
       if (esDe(tanda)[t.q]?.otro) borrarRespuesta(chat, (c) => c === t.clave);
       const es = esDe(tanda).map((e, n) => (n === t.q ? alternar(tanda.preguntas[n], e, o.id) : e));
       guardar(tanda.id, es);
-      if (mandaSola(tanda.preguntas) && completo(tanda.preguntas, es)) enviarTanda(tanda, es);
+      if (mandaSola(tanda.preguntas) && completo(tanda.preguntas, es)) enviarTanda(tanda, es, origen, copiaDeRespuesta({ etiqueta: o.etiqueta }));
     } else if (t.item) {
-      responderItem(t, tocadaDe(t.item, o));
+      responderItem(t, tocadaDe(t.item, o), origen);
     }
   };
 
   /** Lo escrito en el campo propio de ESTA pregunta (nunca la caja del chat): es su respuesta, como «Otro». */
-  const escribir = (t: Tarjeta, texto: string) => {
+  const escribir = (t: Tarjeta, texto: string, origen?: HTMLElement | null) => {
     if (!texto.trim()) return;
     if (t.origen === "modelo") {
       const tanda = tandas.find((x) => x.id === t.pedido);
       if (!tanda || t.q === undefined || ocupadas.has(tanda.id)) return;
       const es = escribirEnPregunta(tanda.preguntas, esDe(tanda), t.q, texto);
       guardar(tanda.id, es);
-      if (mandaSola(tanda.preguntas) && completo(tanda.preguntas, es)) enviarTanda(tanda, es);
+      if (mandaSola(tanda.preguntas) && completo(tanda.preguntas, es)) enviarTanda(tanda, es, origen, copiaDeRespuesta({ texto }));
     } else if (t.item) {
-      responderItem(t, tocadaDe(t.item, null, texto));
+      responderItem(t, tocadaDe(t.item, null, texto), origen);
     }
   };
 
@@ -224,7 +264,7 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
     return () => document.removeEventListener("keydown", alTecla);
   }, [total, abiertas, actual]);
 
-  const tarjeta = (t: Tarjeta, sinTitulo = false, hoja = false) => {
+  const tarjeta = (t: Tarjeta, sinTitulo = false, hoja = false, escena = false) => {
     const tanda = t.origen === "modelo" ? tandas.find((x) => x.id === t.pedido) : undefined;
     const es = tanda ? esDe(tanda) : null;
     const e = es && t.q !== undefined ? es[t.q] : undefined;
@@ -236,9 +276,10 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
         plegada={false}
         compacta
         hoja={hoja}
+        enEscena={escena}
         sinTitulo={sinTitulo}
         alPlegar={() => {}}
-        campo={{ escribir: (x) => escribir(t, x) }}
+        campo={{ escribir: (x, origen) => escribir(t, x, origen) }}
         borradorDe={chat}
         elegidas={e?.elegidas ?? []}
         otro={e?.otro ?? null}
@@ -254,13 +295,13 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
             : undefined
         }
         ocupada={ocupadas.has(t.clave) || (!!tanda && ocupadas.has(tanda.id))}
-        alElegir={(o) => elegir(t, o)}
-        alEnviar={tanda && !mandaSola(tanda.preguntas) ? { listo: completo(tanda.preguntas, es!), mandar: () => enviarTanda(tanda, es!) } : undefined}
+        alElegir={(o, origen) => elegir(t, o, origen)}
+        alEnviar={tanda && !mandaSola(tanda.preguntas) ? { listo: completo(tanda.preguntas, es!), mandar: (origen) => enviarTanda(tanda, es!, origen) } : undefined}
         alSaltar={!t.opciones.length || !!tanda ? () => descartar(t, tanda) : undefined}
       />
     );
   };
-  const visibles = actual >= 0 && !angosto ? [abiertas[actual]] : [];
+  const visibles = actual >= 0 && !angosto && !enEscena ? [abiertas[actual]] : [];
   const lugares = new Map<string, ReactNode[]>();
   for (const t of visibles) {
     const lugar = posiciones.get(t.clave) ?? "final";
@@ -287,17 +328,36 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
       </>
     ) : null;
   };
+  const preguntaPanel: PreguntaEscena | null =
+    enEscena && actual >= 0
+      ? {
+          clave: abiertas[actual].clave,
+          titulo: tituloPlegadoPregunta(abiertas[actual].pregunta),
+          total,
+          nodo: (
+            <>
+              {tarjeta(abiertas[actual], false, false, true)}
+              {aviso}
+            </>
+          ),
+        }
+      : null;
   return (
     <LugaresPregunta.Provider value={lugares}>
-      {children(total && angosto ? null : total ? (
-        <div className="tp-salto">
-          <button type="button" className="capsula tp-chip" data-tip={tr("pregunta.ver")} onClick={verActual}>
-            <ArrowUp size={14} aria-hidden="true" />
-            {tr(total === 1 ? "pregunta.pendiente" : "pregunta.cantidad", { n: total })}
-          </button>
-          {aviso}
-        </div>
-      ) : aviso, enHoja, !!total && !angosto)}
+      {children(
+        enEscena ? (total ? null : aviso) : total && angosto ? null : total ? (
+          <div className="tp-salto">
+            <button type="button" className="capsula tp-chip" data-tip={tr("pregunta.ver")} onClick={verActual}>
+              <ArrowUp size={14} aria-hidden="true" />
+              {tr(total === 1 ? "pregunta.pendiente" : "pregunta.cantidad", { n: total })}
+            </button>
+            {aviso}
+          </div>
+        ) : aviso,
+        enHoja,
+        !enEscena && !!total && !angosto,
+        preguntaPanel,
+      )}
     </LugaresPregunta.Provider>
   );
 }
@@ -325,25 +385,27 @@ type PropsTarjeta = {
     siguiente: () => void;
   };
   ocupada: boolean;
-  alElegir: (o: OpcionTarjeta) => void;
+  alElegir: (o: OpcionTarjeta, origen?: HTMLElement | null) => void;
   /** Con varias opciones (o varias preguntas con alguna de varias): «Enviar» al final de la tanda. */
-  alEnviar?: { listo: boolean; mandar: () => void };
+  alEnviar?: { listo: boolean; mandar: (origen?: HTMLElement | null) => void };
   /** Sólo en una pregunta del modelo: no contestar (como Esc en la terminal). */
   alSaltar?: () => void;
   /** El campo propio de esta pregunta: lo que se escribe ahí es SU respuesta (lo de la caja del chat nunca lo es). */
-  campo?: { escribir: (texto: string) => void };
+  campo?: { escribir: (texto: string, origen?: HTMLElement | null) => void };
   /** La clave del borrador donde se guarda lo que se va escribiendo en el campo. */
   borradorDe?: string;
   compacta?: boolean;
   sinTitulo?: boolean;
   /** Adentro de la hoja del celular: el contexto va entero y la recomendada, en su renglón. */
   hoja?: boolean;
+  /** Adentro de la escena «Te necesita» de LogoTrabaja (arriba de la caja). */
+  enEscena?: boolean;
 };
 
 /**
  * Tab entra al grupo por una sola opción; las flechas pasan de una a otra y Enter elige.
  */
-export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, plegada, alPlegar, elegidas, otro, animar, navegacion, ocupada, alElegir, alEnviar, alSaltar, campo, borradorDe, compacta, sinTitulo, hoja = false }: PropsTarjeta) {
+export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, plegada, alPlegar, elegidas, otro, animar, navegacion, ocupada, alElegir, alEnviar, alSaltar, campo, borradorDe, compacta, sinTitulo, hoja = false, enEscena = false }: PropsTarjeta) {
   useIdioma();
   const id = useId();
   const grupo = useRef<HTMLDivElement>(null);
@@ -397,7 +459,7 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
     botones[nuevo].focus();
   };
   return (
-    <section className="pide tp isla" data-origen={t.origen} data-compacta={compacta || undefined} data-hoja={hoja || undefined} data-plegada={plegada || undefined} aria-label={tr("pregunta.titulo")} aria-busy={ocupada || undefined}>
+    <section className="pide tp isla" data-origen={t.origen} data-compacta={compacta || undefined} data-hoja={hoja || undefined} data-escena={enEscena || undefined} data-plegada={plegada || undefined} aria-label={tr("pregunta.titulo")} aria-busy={ocupada || undefined}>
       {sinTitulo ? null : <div className="tp-cab">
         {compacta ? null : <CircleHelp className="tp-icono ico-renglon" size={18} strokeWidth={2} aria-hidden="true" />}
         <h3 key={t.clave} className="tp-q" data-larga={t.pregunta.length > 120 || undefined} data-cambio={animar || undefined}>
@@ -472,7 +534,7 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
                       tabIndex={k === activo ? 0 : -1}
                       disabled={ocupada}
                       onFocus={() => setActivo(k)}
-                      onClick={() => alElegir(o)}
+                      onClick={(ev) => alElegir(o, ev.currentTarget)}
                     >
                       <span className="tp-op-nombre">
                         {si ? <Check size={14} strokeWidth={2.4} aria-hidden="true" /> : null}
@@ -506,11 +568,11 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
                 onKeyDown={(ev) => {
                   if (ev.key !== "Enter" || ev.nativeEvent.isComposing || !escrito.trim()) return;
                   ev.preventDefault();
-                  campo.escribir(escrito);
+                  campo.escribir(escrito, ev.currentTarget);
                 }}
               />
               {compacta ? (
-                <button type="button" className="capsula tp-campo-env" aria-label={tr(guardada ? "pregunta.guardada" : "pregunta.enviar")} disabled={ocupada || !escrito.trim()} onClick={() => campo.escribir(escrito)}>
+                <button type="button" className="capsula tp-campo-env" aria-label={tr(guardada ? "pregunta.guardada" : "pregunta.enviar")} disabled={ocupada || !escrito.trim()} onClick={(ev) => campo.escribir(escrito, ev.currentTarget)}>
                   {guardada ? <Check size={16} strokeWidth={2.2} aria-hidden="true" /> : <ArrowUp size={16} strokeWidth={2.2} aria-hidden="true" />}
                 </button>
               ) : null}
@@ -519,7 +581,7 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
             <span className="tp-escribi">{tr("pregunta.escribi")}</span>
           )}
           {alEnviar ? (
-            <button type="button" className="capsula tp-enviar" data-alto="boton" disabled={!alEnviar.listo || ocupada} data-tip={alEnviar.listo ? undefined : tr("pregunta.falta")} onClick={alEnviar.mandar}>
+            <button type="button" className="capsula tp-enviar" data-alto="boton" disabled={!alEnviar.listo || ocupada} data-tip={alEnviar.listo ? undefined : tr("pregunta.falta")} onClick={(ev) => alEnviar.mandar(ev.currentTarget)}>
               <Send size={14} strokeWidth={2.2} aria-hidden="true" />
               {tr("pregunta.enviar")}
             </button>

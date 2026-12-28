@@ -2,6 +2,7 @@
 // imagen y el paso de verdad ya están en su lugar. Sólo `transform` y `opacity`; con «reducir movimiento» o sin foco no hay viaje
 // (lo decide quien llama). La lógica está en ./manos-logica.ts.
 import { arco, copiaCorta, VENCE_MS } from "./manos-logica.ts";
+import { cuadrosDesdeLogo, cuadrosVueloOpcion, EMERGER_MS, VUELO_OPCION_MS } from "./necesita-logica.ts";
 
 type Envio = { texto: string | null; de: { x: number; y: number }; cuando: number };
 const envios = new Map<string, Envio>();
@@ -129,4 +130,79 @@ export function lugarDelPaso(id: string, panel: Element): { x: number; y: number
     if (r.width > 0 && r.top >= z.top && r.bottom <= hasta) return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   }
   return null;
+}
+
+/** La tarjeta de pregunta nace desde el centro del logo (un solo `transform` y `opacity`, ambas puntas escritas). */
+export function emergerDesdeLogo(el: HTMLElement, desde: { x: number; y: number }, ms = EMERGER_MS): Animation | null {
+  if (!el.animate) return null;
+  const a = el.getBoundingClientRect();
+  if (!a.width || !a.height) return null;
+  const dx = desde.x - (a.left + a.width / 2);
+  const dy = desde.y - (a.top + a.height / 2);
+  return el.animate(cuadrosDesdeLogo(dx, dy), { duration: ms, easing: "linear", fill: "backwards" });
+}
+
+/**
+ * Una copia chica de la opción (o respuesta escrita), con su foto si la tiene, vuela en arco hasta el logo y lo acusa al llegar.
+ * Es sólo de adorno: la respuesta de verdad se manda en el mismo instante, sin esperar este viaje.
+ */
+export function volarOpcionAlLogo(o: {
+  texto: string;
+  fotoSrc?: string | null;
+  de: { x: number; y: number };
+  a: { x: number; y: number };
+  ms?: number;
+  alLlegar?: () => void;
+}): void {
+  const n = document.createElement("div");
+  n.className = "lt-papel lt-papel-opcion";
+  n.setAttribute("aria-hidden", "true");
+  if (o.fotoSrc) {
+    n.dataset.conFoto = "";
+    const img = document.createElement("img");
+    img.className = "lt-papel-mini";
+    img.src = o.fotoSrc;
+    img.alt = "";
+    n.append(img);
+  }
+  const s = document.createElement("span");
+  s.textContent = o.texto;
+  n.append(s);
+  document.body.append(n);
+  if (!n.animate) return n.remove();
+  const w = n.offsetWidth;
+  const h = n.offsetHeight;
+  const ms = o.ms ?? VUELO_OPCION_MS;
+  const an = n.animate(cuadrosVueloOpcion(o.de, o.a, w, h), { duration: ms, easing: "linear", fill: "both" });
+  let fue = false;
+  const fin = () => {
+    if (fue) return;
+    fue = true;
+    window.clearTimeout(red);
+    n.remove();
+    o.alLlegar?.();
+  };
+  const red = window.setTimeout(fin, ms + 80);
+  an.onfinish = fin;
+}
+
+/** El logo visible de esa pieza acusa que recibió tu respuesta: un golpe corto y una onda turquesa que se apaga sola. */
+export function pulsoLogoEn(compo: Element | null): void {
+  if (!compo) return;
+  const destino =
+    compo.querySelector<HTMLElement>('.lt[data-fase="fuera"] .lt-as-caja') ??
+    compo.querySelector<HTMLElement>(".lt-nec-sede") ??
+    compo.querySelector<HTMLElement>(".caja .marca-modelo .mm-logo");
+  if (!destino?.animate) return;
+  destino.animate(
+    [{ transform: "scale(1)" }, { transform: "scale(1.24)", offset: 0.4 }, { transform: "scale(1)" }],
+    { duration: 280, composite: "add" },
+  );
+  if (typeof getComputedStyle === "function" && getComputedStyle(destino).position === "static") return;
+  const onda = document.createElement("i");
+  onda.className = "lt-nec-onda";
+  onda.dataset.ok = "";
+  onda.setAttribute("aria-hidden", "true");
+  destino.append(onda);
+  window.setTimeout(() => onda.remove(), 650);
 }

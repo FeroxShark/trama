@@ -475,6 +475,47 @@ async function turno(crudo) {
     return contestar(mid, `Terminó el turno largo (${k} pasos).`);
   }
   if (anotado !== null) return contestar(mid, `anotado: ${anotado}`);
+  if (/escena pregunta/.test(texto)) {
+    const paso = Number(process.env.TRAMA_FALSO_ESCENA_MS ?? 750);
+    const e1 = `ep1_${n}`;
+    const inp1 = { file_path: "/srv/demo-tienda/src/caja.css", old_string: ".enviar { right: 8px; }", new_string: ".enviar { right: 12px; }" };
+    out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}e1`, model: modelo, role: "assistant", content: [{ type: "tool_use", id: e1, name: "Edit", input: inp1 }] } });
+    await espera(paso);
+    out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: e1, content: "ok" }] } });
+    const qId = `toolu_ep${n}`;
+    const qInput = {
+      questions: [
+        {
+          question: "¿Dónde va el botón de enviar?",
+          header: "",
+          multiSelect: false,
+          options: [
+            { label: "Abajo (Recommended)", description: "" },
+            { label: "En la barra", description: "" },
+          ],
+        },
+      ],
+    };
+    out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}q`, model: modelo, role: "assistant", content: [{ type: "tool_use", id: qId, name: "AskUserQuestion", input: qInput }] } });
+    herramientaEnVuelo = true;
+    const r = await pedir("AskUserQuestion", qInput, qId);
+    herramientaEnVuelo = false;
+    const answers = r?.behavior === "allow" ? r.updatedInput?.answers : null;
+    if (!answers) {
+      out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: qId, is_error: true, content: r?.message ?? "cortado" }] } });
+      return contestar(mid, `sin respuesta: ${r?.message ?? "cortado"}`);
+    }
+    const dicho = Object.entries(answers).map(([q, a]) => `"${q}"="${a}"`).join(", ");
+    const content = `The user answered: ${dicho}. Read the answers carefully — they may request clarification, changes, or that you not proceed — and follow what they actually say.`;
+    out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: qId, content }] }, tool_use_result: { ...r.updatedInput } });
+    const elegida = Object.values(answers)[0] ?? "";
+    const e2 = `ep2_${n}`;
+    const inp2 = { file_path: "/srv/demo-tienda/src/caja.css", old_string: ".enviar { right: 12px; }", new_string: `.enviar { /* ${elegida} */ right: 12px; }` };
+    out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}e2`, model: modelo, role: "assistant", content: [{ type: "tool_use", id: e2, name: "Edit", input: inp2 }] } });
+    await espera(paso);
+    out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: e2, content: "ok" }] } });
+    return contestar(mid, `Listo, quedó el botón: ${elegida}.`);
+  }
   if (/preguntame|tres preguntas|una pregunta sola/.test(texto)) {
     const una = (question, header, ...ops) => ({ question, header, multiSelect: false, options: ops.map((label) => ({ label, description: "" })) });
     const input = /una pregunta sola/.test(texto) ? { questions: [una("¿De qué color va el botón de pagar?", "Color", "Azul", "Negro")] } : /tres preguntas/.test(texto) ? { questions: [una("¿Qué base usamos?", "Base", "Postgres", "SQLite"), una("¿Lo publico hoy?", "Salida", "Publicar ya", "Esperar al lunes"), una("¿Qué idioma va primero?", "Idioma", "Español", "Inglés")] } : {

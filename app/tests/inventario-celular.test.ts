@@ -51,7 +51,7 @@ const INVENTARIO: Record<string, readonly Fila[]> = {
     ["Archivar y cerrar el líder", "«⋯»", IGUAL, ["hilo/MasCabecera.tsx", 'clave: "archivar"'], ["hilo/MasCabecera.tsx", "lider.cerrar"]],
     ["Caché y dónde corre", "«⋯»", IGUAL, ["hilo/MasCabecera.tsx", "wk.infoCache"], ["hilo/MasCabecera.tsx", "cab.corre"]],
     ["Permisos y planes (aprobar, negar, revisar)", "tarjetas arriba de la caja", "hoja desde abajo, con píldora para reabrirla", ["hilo/Lider.tsx", "<PedidosCelular"], ["hilo/Lider.tsx", "plan.revisar"]],
-    ["Preguntas del líder", "tarjetas arriba de la caja", "hoja desde abajo, con píldora para reabrirla", ["hilo/Lider.tsx", "enHoja(q.clave)"], ["hilo/Lider.tsx", "{piePreguntas}"]],
+    ["Preguntas del líder", "tarjetas arriba de la caja", "el logo trae la pregunta arriba de la caja, plegable a un renglón", ["hilo/Lider.tsx", "preguntaPanel"], ["hilo/LogoTrabaja.tsx", "PanelNecesita"]],
     ["Claves de sudo", "tarjetas arriba de la caja", IGUAL, ["hilo/Lider.tsx", "<TarjetasSudo"]],
     ["Botones de un mensaje", "al tocarlo", IGUAL, ["hilo/Lider.tsx", "onClick={tocarMensaje}"]],
     ["Ver la lista o «Misión» desde el borde", "no estaba", "filos a los costados", ["hilo/Vista.tsx", "<Filos "]],
