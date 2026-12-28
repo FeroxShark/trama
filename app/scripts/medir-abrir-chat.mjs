@@ -42,9 +42,15 @@ const una = (conViaje) => en(`new Promise((res) => requestAnimationFrame(() => s
   hueco?.classList.remove("lch");
   fila.click();
   hueco?.classList.add("lch");
-  requestAnimationFrame(() => requestAnimationFrame(() => res({ ms: performance.now() - t0, viaja: !!document.querySelector(".lch-vuela") })));
+  const toque = performance.now() - t0;
+  let trabajo = 0;
+  requestAnimationFrame((cuadro) => {
+    // Este aviso va en la cola después del de \`prepararViaje\`: corre cuando el cuadro ya se armó y, si hubo, la copia ya salió.
+    setTimeout(() => (trabajo = toque + performance.now() - cuadro), 0);
+    requestAnimationFrame(() => setTimeout(() => res({ ms: performance.now() - t0, trabajo, viaja: !!document.querySelector(".lch-vuela") }), 0));
+  });
 }, 0)))`);
-const tandas = { "sin viaje": { con: false, ms: [], viajo: 0 }, "con viaje": { con: true, ms: [], viajo: 0 } };
+const tandas = { "sin viaje": { con: false, ms: [], trabajo: [], viajo: 0 }, "con viaje": { con: true, ms: [], trabajo: [], viajo: 0 } };
 // Los primeros toques no cuentan: pagan lo que todavía está frío. El orden se invierte en cada vuelta, para que ninguna quede siempre primera.
 for (let i = -2; i < TOQUES; i++) {
   const orden = Object.values(tandas);
@@ -53,6 +59,7 @@ for (let i = -2; i < TOQUES; i++) {
     const r = await una(t.con);
     if (i >= 0) {
       t.ms.push(r.ms);
+      t.trabajo.push(r.trabajo);
       t.viajo += r.viaja;
     }
     await espera(600);
@@ -60,9 +67,11 @@ for (let i = -2; i < TOQUES; i++) {
     await espera(700);
   }
 }
+const medianaDe = (v) => {
+  v.sort((a, b) => a - b);
+  return (v[(TOQUES - 1) >> 1] + v[TOQUES >> 1]) / 2;
+};
 for (const [nombre, t] of Object.entries(tandas)) {
-  const ms = t.ms.sort((a, b) => a - b);
-  const mediana = (ms[(TOQUES - 1) >> 1] + ms[TOQUES >> 1]) / 2;
-  console.log(`${nombre}: mediana ${mediana.toFixed(1)} ms, de ${ms[0].toFixed(1)} a ${ms.at(-1).toFixed(1)} (${TOQUES} toques, viajó ${t.viajo})`);
+  console.log(`${nombre}: al segundo cuadro ${medianaDe(t.ms).toFixed(1)} ms, trabajo del toque y el primer cuadro ${medianaDe(t.trabajo).toFixed(1)} ms (medianas de ${TOQUES} toques, viajó ${t.viajo})`);
 }
 process.exit(0);
