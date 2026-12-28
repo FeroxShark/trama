@@ -304,6 +304,13 @@ try {
   ok(abierto?.foco && abierto.entra, `mover a proyecto: con el teclado abierto el menú sigue y entra entero (${JSON.stringify(abierto)})`);
   if (abierto) {
     await escribir("mover a proyecto", ["composición"]);
+    // Vaciado el buscador vuelven los proyectos, y se tienen que poder tocar.
+    ok(await hasta(() => {
+      const ops = [...document.querySelectorAll(".cmenu .cmenu-op[data-accion]:not([data-fijo])")].map((e) => e.getBoundingClientRect());
+      const v = ops.find((r) => r.height && r.top + r.height / 2 < document.querySelector(".cmenu").getBoundingClientRect().bottom);
+      return !!v && !!document.elementFromPoint(v.left + v.width / 2, v.top + v.height / 2)?.closest(".cmenu-op");
+    }, "proyectos en el menú"), "mover a proyecto: vaciado el buscador, los proyectos se ven y se tocan");
+    await espera(400);
     if (process.env.CAPTURA) writeFileSync(process.env.CAPTURA, Buffer.from((await cdp("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
     await pantalla(800);
     await espera(300);
