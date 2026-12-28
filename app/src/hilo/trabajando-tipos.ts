@@ -46,6 +46,11 @@ export type Trabajando = {
   hechos?: string[];
   /** En `sigue`: cuántas cosas siguen corriendo solas (workers, fondo o programado). */
   pendientes?: number;
+  /** En `sigue` sin workers: la tarea de fondo cuya salida se puede mostrar (dónde escribe y su comando, para el tapado). */
+  fondoSalida?: { salida: string; comando: string | null; que: string } | null;
+  /** La escena es la de lo que hace ahora otro (un worker o una tarea de fondo) mientras el líder espera: de quién. `id` en null,
+   *  no tiene chat que abrir. */
+  vivo?: { id: string | null; nombre: string; modelo: string | null } | null;
   /** En `sigue` por hora programada o cupo: cuándo retoma (epoch ms). */
   sigueCuando?: number | null;
   /** En `esperando`: opciones reales de la pregunta (nunca se inventan). */

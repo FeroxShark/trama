@@ -2375,6 +2375,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
             alDetalle={puedeDetalleEscena ? () => setDetalleEscena((v) => !v) : undefined}
             detalleAbierto={detalleEscena}
             recogida={mcpAbierto}
+            alAbrirWorker={alAbrirHilo}
           />
           </SidDelChat.Provider>
           </CarpetaDelChat.Provider>

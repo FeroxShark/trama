@@ -7,7 +7,7 @@
 // cambia sólo al aparecer, plegarse o tocar «Ver más». Sin foco se frenan las que no terminan (escena-trabaja.css, con
 // `data-sin-foco` de src/barra/latido.ts) y con «reducir movimiento» cada estado aparece terminado y quieto. La lógica sin DOM
 // está en ./logo-trabaja-logica.ts.
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Brain, Check, ChevronDown, Eye, Hand, Image, Pencil, Play, RefreshCw, Search, Users, X, type LucideIcon } from "lucide-react";
@@ -20,6 +20,9 @@ import { aLaHora, pintorHace } from "../tiempo";
 import { fabricanteDe } from "../ui/marca-modelo";
 import { Logo } from "./Logos";
 import { ImagenLocal } from "./Imagenes";
+import { MaquinaDelChat, SidDelChat } from "./maquina-chat";
+import { escenaDeWorker } from "./trabajando";
+import { useWorkerVivo } from "./useWorkerVivo";
 import {
   alCambiar,
   alLlegar,
@@ -662,8 +665,6 @@ function EnPalabras({ frase, comando }: { frase: string; comando?: string | null
   );
 }
 
-const fraseDe = (d: Trabajando) => (d.dicho ? decir(d.dicho) : [t(VERBO[d.estado]), d.que].filter(Boolean).join(" "));
-
 /** El título: la palabra que brilla y lo que sigue. Con descripción, «Corriendo · <descripción>»; sin ella, la frase partida. */
 function tituloDe(d: Trabajando): { verbo: string; resto: string | null } {
   if (d.estado === "sigue") return { verbo: tituloSigueDe(d), resto: d.que };
@@ -979,6 +980,8 @@ type Props = {
   /** Ya estaba trabajando o terminado al entrar al chat: aparece de una, sin volar desde la caja ni repetir la transformación. */
   deEntrada?: boolean;
   alElegirOpcion?: (id: string) => void;
+  /** Abre el chat del worker que se está viendo. */
+  alAbrirWorker?: (id: string) => void;
   /** Abre o cierra el detalle del techo (pasos, comando entero, tokens, Parar) cuando no hay workers ni fondo propios. */
   alDetalle?: () => void;
   detalleAbierto?: boolean;
@@ -990,11 +993,13 @@ type Props = {
 export function LogoTrabaja({ datos, ...p }: Omit<Props, "datos"> & { datos: Trabajando | null }) {
   useIdioma();
   const quieta = !!useReducedMotion();
+  const seccion = useRef<HTMLElement>(null);
   return (
     <AnimatePresence initial={false}>
       {datos ? (
         <motion.section
           key="escena"
+          ref={seccion}
           className="lt-panel"
           aria-label={t("trabaja.region")}
           initial={quieta || p.deEntrada ? false : { height: 0, opacity: 0, overflow: "hidden" }}
@@ -1002,7 +1007,7 @@ export function LogoTrabaja({ datos, ...p }: Omit<Props, "datos"> & { datos: Tra
           exit={quieta ? { opacity: 0, transition: { duration: 0 } } : { height: 0, opacity: 0, overflow: "hidden" }}
           transition={{ duration: quieta ? 0 : PLIEGUE_S, ease: SUAVE }}
         >
-          <Panel datos={datos} {...p} />
+          <Panel datos={datos} {...p} seccion={seccion} />
         </motion.section>
       ) : null}
     </AnimatePresence>
@@ -1012,9 +1017,56 @@ export function LogoTrabaja({ datos, ...p }: Omit<Props, "datos"> & { datos: Tra
 const PLIEGUE_S = 0.2;
 const SUAVE: [number, number, number, number] = [0.2, 0, 0, 1];
 
-function Panel({ datos, modelo, casa, deEntrada = false, alElegirOpcion, alDetalle, detalleAbierto = false, recogida = false }: Props) {
+const fraseDe = (d: Pick<Trabajando, "estado" | "que" | "dicho">) => (d.dicho ? decir(d.dicho) : [t(VERBO[d.estado]), d.que].filter(Boolean).join(" "));
+
+/**
+ * Lo que se dibuja: lo del líder, o, mientras él espera, lo que hace ahora su worker más activo (o su tarea de fondo) con las mismas
+ * piezas. Sin nada que leer, queda lo del líder. `activo`: la escena está desplegada; si no, no se pide nada.
+ */
+function useConWorkers(datos: Trabajando, activo: boolean, ref: RefObject<Element | null>): Trabajando {
+  const sid = useContext(SidDelChat);
+  const sigue = datos.estado === "sigue";
+  const corriendo = datos.workers.filter((w) => !w.volvio && !w.fallo);
+  const fondo = sigue && !corriendo.length && datos.fondoSalida && sid ? { id: sid, salida: datos.fondoSalida.salida, comando: datos.fondoSalida.comando } : null;
+  const hayQueVer = sigue ? corriendo.length > 0 || !!fondo : datos.estado === "delegando" && corriendo.length > 0;
+  const vivo = useWorkerVivo(
+    corriendo.map((w) => w.id),
+    fondo,
+    hayQueVer && activo,
+    ref,
+  );
+  return useMemo(() => {
+    if (!hayQueVer) return datos;
+    if (!sigue)
+      return {
+        ...datos,
+        workers: datos.workers.map((w) => {
+          const v = vivo.vistas.get(w.id);
+          return v?.paso && !w.volvio && !w.fallo ? { ...w, paso: fraseDe(escenaDeWorker(v.paso)) } : w;
+        }),
+      };
+    // Plegada no se pide nada y queda el renglón; desplegada y sin nada que leer, lo de siempre.
+    if (activo && vivo.leido && !vivo.elegido) return datos;
+    const id = vivo.elegido?.id;
+    const w = corriendo.find((x) => x.id === id) ?? corriendo[0];
+    const escena = escenaDeWorker(vivo.elegido?.paso ?? null);
+    return {
+      ...escena,
+      // Lo que delega el worker no son los workers de este chat: se dice en palabras (sin ellos).
+      clave: `vivo:${w?.id ?? "fondo"}:${escena.clave}`,
+      desde: datos.desde,
+      workers: [],
+      resumen: null,
+      pendientes: datos.pendientes,
+      vivo: { id: w?.id ?? null, nombre: w?.nombre ?? datos.fondoSalida?.que ?? "", modelo: w?.modelo ?? null },
+    };
+  }, [datos, vivo, activo, hayQueVer]);
+}
+
+function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alElegirOpcion, alAbrirWorker, alDetalle, detalleAbierto = false, recogida = false, seccion }: Props & { seccion: RefObject<HTMLElement | null> }) {
   useIdioma();
   const id = useId();
+  const maquina = useContext(MaquinaDelChat);
   const angosto = useAngosto();
   const conTeclado = useTeclado();
   const quieta = !!useReducedMotion();
@@ -1028,6 +1080,11 @@ function Panel({ datos, modelo, casa, deEntrada = false, alElegirOpcion, alDetal
   const [elegida, setElegida] = useState(leerPlegada);
   const [plegadoPost, setPlegadoPost] = useState(false);
   const [abierto, setAbierto] = useState(false);
+  const fija = conTeclado || recogida;
+  // En «Falta N» plegada a mano (el post) no se cambia por la escena del worker: queda su renglón.
+  const enPost = delLider.estado === "sigue" && (fija || plegadoPost);
+  const conWorkers = useConWorkers(delLider, !elegida && !fija && !plegadoPost, seccion);
+  const datos = enPost ? delLider : conWorkers;
   const [cola, setCola] = useState(() => colaInicial(datos, performance.now()));
   const [fase, setFase] = useState<Fase>(() => faseInicial(datos.estado, leerPlegada() || conTeclado || recogida, deEntrada));
   const [vuelo, setVuelo] = useState<Vuelo | null>(null);
@@ -1036,6 +1093,8 @@ function Panel({ datos, modelo, casa, deEntrada = false, alElegirOpcion, alDetal
   const d = cola.visible;
   const clave = claveEscena(d);
   const post = !esTrabajando(d.estado);
+  const modelo = d.vivo?.modelo ?? delChat;
+  const enVivo = !!d.vivo;
   const talle = TALLE[angosto ? "celu" : "pc"];
   const px = rem();
   const lh = talle.lh * px;
@@ -1046,7 +1105,6 @@ function Panel({ datos, modelo, casa, deEntrada = false, alElegirOpcion, alDetal
   const filas = filasDe(talle, abierto, entran);
   const m: Medidas = { angosto, px, lh, tam: talle.logo * px, filas, alto: filas * lh };
 
-  const fija = conTeclado || recogida;
   const plegada = elegida || fija;
   const sePliega = !fija;
   const alternar = () => {
@@ -1127,7 +1185,8 @@ function Panel({ datos, modelo, casa, deEntrada = false, alElegirOpcion, alDetal
 
   // Plegada por elección o por el teclado, o en un estado post-turno, el logo vuelve a la caja.
   const sinEscena = elegida || fija;
-  useEffect(() => setFase((f) => alCambiar(f, post, sinEscena)), [post, sinEscena]);
+  // Con la escena de otro el logo no vuela desde la caja (no es el de este chat): aparece en su lugar.
+  useEffect(() => setFase((f) => (enVivo ? (sinEscena ? "casa" : "fuera") : alCambiar(f, post, sinEscena))), [post, sinEscena, enVivo]);
 
   // Cada tramo del viaje. Depende sólo de la fase, así volver a correrlo no lo deja a mitad de camino.
   useEffect(() => {
@@ -1158,7 +1217,7 @@ function Panel({ datos, modelo, casa, deEntrada = false, alElegirOpcion, alDetal
     const n = casa.current;
     if (apagada.current && apagada.current !== n) apagada.current.style.opacity = "";
     apagada.current = n;
-    if (n) n.style.opacity = fase === "casa" ? "" : "0";
+    if (n) n.style.opacity = fase === "casa" || enVivo ? "" : "0";
   });
   useLayoutEffect(
     () => () => {
@@ -1201,24 +1260,37 @@ function Panel({ datos, modelo, casa, deEntrada = false, alElegirOpcion, alDetal
   const pliegue = { duration: quieta ? 0 : PLIEGUE_S, ease: SUAVE };
   const trabajando = fase === "fuera" || fase === "despide";
   const cara: Cara = !trabajando ? null : caraDe(d);
-  const dicho = [t(VERBO[d.estado]), d.que].filter(Boolean).join(" ");
+  const tituloVivo = d.vivo ? tituloSigueDe(d) : null;
+  const dicho = tituloVivo ?? [t(VERBO[d.estado]), d.que].filter(Boolean).join(" ");
+  const titulos = (
+    <div className="lt-tit" aria-hidden="true">
+      {escenas.map((e) => (
+        <div key={claveEscena(e)} className="lt-sw" data-sale={e !== d ? "" : undefined}>
+          <Titulo d={e} plegado={plegada} />
+        </div>
+      ))}
+    </div>
+  );
   const estilo = conVar({ "--lt-cab": `${talle.cab}rem`, "--lt-lh": `${talle.lh}rem`, "--lt-tam": `${talle.logo}rem`, "--lt-filas": filas });
   return (
-    <div className="lt" ref={raiz} style={estilo} data-estado={d.estado} data-fase={fase} data-abierto={abierto ? "" : undefined} data-plegada={plegada ? "" : undefined}>
+    <div className="lt" ref={raiz} style={estilo} data-estado={d.estado} data-fase={fase} data-abierto={abierto ? "" : undefined} data-plegada={plegada ? "" : undefined} data-vivo={d.vivo ? "" : undefined}>
       <span className="lt-oculto" role="status">
         {dicho}
       </span>
       {/* El alto del renglón y el de la escena van con el mismo reloj: la suma sólo crece o sólo baja. */}
-      <motion.div className="lt-cab" initial={false} animate={{ height: (!plegada ? talle.cab : conTeclado ? CON_TECLADO : talle.plegada) * px }} transition={pliegue}>
+      <motion.div className="lt-cab" initial={false} animate={{ height: (!plegada ? (d.vivo ? talle.vivoCab : talle.cab) : conTeclado ? CON_TECLADO : talle.plegada) * px }} transition={pliegue}>
         {/* Todo el renglón se toca; «Ver más» y «Detalle» quedan por encima. */}
         {sePliega ? <button type="button" className="lt-plegar" data-lt-plegar="" aria-expanded={!plegada} aria-controls={plegada ? undefined : id} aria-label={t("trabaja.ahora", { que: dicho })} onClick={alternar} /> : null}
-        <div className="lt-tit" aria-hidden="true">
-          {escenas.map((e) => (
-            <div key={claveEscena(e)} className="lt-sw" data-sale={e !== d ? "" : undefined}>
-              <Titulo d={e} plegado={plegada} />
+        {tituloVivo ? (
+          <div className="lt-tit" aria-hidden="true">
+            <div className="lt-t" data-estado="sigue">
+              <IconoSigue className="lt-ic" size={14} />
+              <b>{tituloVivo}</b>
             </div>
-          ))}
-        </div>
+          </div>
+        ) : (
+          titulos
+        )}
         {!plegada && (abierto || hayMas(d, talle)) ? (
           <button type="button" className="lt-mas" data-lt-mas="" aria-expanded={abierto} aria-controls={id} onClick={() => setAbierto((v) => !v)}>
             {t(abierto ? "trabaja.verMenos" : "trabaja.verMas")}
@@ -1239,10 +1311,26 @@ function Panel({ datos, modelo, casa, deEntrada = false, alElegirOpcion, alDetal
             className="lt-hueco"
             id={id}
             initial={{ height: 0, opacity: 0 }}
-            animate={{ height: m.alto + talle.pie * px, opacity: 1 }}
+            animate={{ height: m.alto + (d.vivo ? talle.quien : talle.pie) * px, opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={pliegue}
           >
+            {d.vivo ? (
+              <div className="lt-quien" style={{ height: `${talle.quien}rem` }}>
+                {d.vivo.id && alAbrirWorker ? (
+                  <button type="button" className="lt-quien-n" data-lt-worker="" title={d.vivo.nombre} aria-label={t("trabaja.abrirWorker", { nombre: d.vivo.nombre })} onClick={() => alAbrirWorker(d.vivo!.id!)}>
+                    {d.vivo.nombre}
+                  </button>
+                ) : (
+                  <span className="lt-quien-n" title={d.vivo.nombre}>
+                    {d.vivo.nombre}
+                  </span>
+                )}
+                {titulos}
+              </div>
+            ) : null}
+            {/* Las imágenes de un worker de otra máquina se leen en la suya. */}
+            <MaquinaDelChat.Provider value={d.vivo?.id?.includes(":") ? d.vivo.id.slice(0, d.vivo.id.indexOf(":")) : maquina}>
             <div className="lt-cuerpo" ref={cuerpo}>
               {escenas.map((e) => (
                 <div key={claveEscena(e)} className="lt-sw" data-estado={e.estado} data-sale={e !== d ? "" : undefined} inert={e !== d}>
@@ -1250,6 +1338,7 @@ function Panel({ datos, modelo, casa, deEntrada = false, alElegirOpcion, alDetal
                 </div>
               ))}
             </div>
+            </MaquinaDelChat.Provider>
           </motion.div>
         )}
       </AnimatePresence>

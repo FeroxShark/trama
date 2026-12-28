@@ -6385,6 +6385,7 @@ export const en = {
   "qc.e.pc.precios": "Pot prices",
   "qc.e.pc.hecho": "Done in this chat",
   "trabaja.region": "What it's doing now",
+  "trabaja.abrirWorker": "Open {nombre}'s chat",
   "trabaja.ahora": "What it's doing: {que}",
   "trabaja.pensando": "Thinking",
   "trabaja.leyendo": "Reading",

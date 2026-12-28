@@ -93,7 +93,7 @@ const puente = {
     alCambiar: oir("consumo:cambio"),
   },
   /** Lo que hace ahora un worker (electron/worker-vivo.ts), sin validar; `null` si no hay nada que leer. */
-  workerVivo: (id: string): Promise<unknown> => invocar("worker:vivo", id),
+  workerVivo: (x: string | { id: string; salida: string; comando: string | null }): Promise<unknown> => invocar("worker:vivo", x),
   /** Los pasos de un worker (la vista de worker): `mirar` contesta la vista entera, después llegan los cambios por lotes. */
   pasos: {
     mirar: (id: string, adelantar?: boolean): Promise<unknown> => invocar("pasos:mirar", id, adelantar),

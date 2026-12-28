@@ -41,6 +41,7 @@ import { hiloDePa } from "./paHilo";
 import { listaValida, resultadoValido, type ListaCuentas, type PerfilCuenta, type PlanCuentaClaude, type PlanCuentaOc, type ProveedorCuenta, type ResultadoCuenta } from "./cuentas";
 import { ordenDe } from "../barra/orden";
 import { consumoDe, consumoFijo, type Consumo, type Pedido } from "./consumo";
+import type { PedidoFondo } from "../../electron/worker-vivo-tipos";
 import { cambioDe, vistaDe, type CambioPasos, type VistaPasos } from "./pasos";
 import { pasosFijos, pasosRutasFijos, pasosSubFijos, pasosHiloFijos, type VarianteHilo } from "./pasos-fixture";
 import { envioUnico } from "./envio-unico";
@@ -270,6 +271,8 @@ export interface Fuente {
   archivoExisten(rutas: string[]): Promise<Array<"archivo" | "carpeta" | null>>;
   /** Las últimas líneas de la salida de una tarea de fondo del líder (`Fondo.tsx`); `null` si todavía no hay (o la ruta no es de una tarea). */
   tareaSalida(ruta: string): Promise<SalidaTarea | null>;
+  /** Lo que hace ahora un worker o lo que escribe una tarea de fondo, para la escena del chat (`useWorkerVivo`); sin validar. */
+  workerVivo(x: string | PedidoFondo): Promise<unknown>;
   /** Lo abre con la app del sistema (sólo la ventana de la PC); `false` si no se pudo. */
   archivoAbrir(ruta: string): Promise<boolean>;
   /** «Guardar como…» una imagen: el diálogo del sistema y una copia del original (sólo la ventana de la PC). `cancelado` si cerró el diálogo. */
@@ -3037,6 +3040,10 @@ const fija: Fuente = {
     return /falta/i.test(ruta) ? null : (fotoFija(ruta) ?? { tipo: "image/png", datos: IMAGEN_MUESTRA });
   },
   // Muestras: la salida de la primera tarea de fondo ya trae renglones; la segunda todavía no escribió nada (variante `fondo`).
+  // Las pruebas ponen su worker falso en `__workerVivo` (scripts/prueba-escena-trabaja.mjs).
+  async workerVivo(x) {
+    return (globalThis as { __workerVivo?: (x: unknown) => unknown }).__workerVivo?.(x) ?? null;
+  },
   async tareaSalida(ruta) {
     return /b2\.output$/.test(ruta) ? null : { texto: SALIDA_TAREA_MUESTRA, recortado: true };
   },
@@ -4092,6 +4099,9 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   },
   async archivoVisto(ruta) {
     return archivoVistoDe(await m.archivoVer(ruta).catch(() => null));
+  },
+  async workerVivo(x) {
+    return (await m.workerVivo?.(x).catch(() => null)) ?? null;
   },
   async tareaSalida(ruta) {
     return salidaDe(await m.tareaSalida(ruta).catch(() => null));

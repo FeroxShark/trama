@@ -108,3 +108,17 @@ test("un worker de otro motor sale de su stream, igual de tapado", async () => {
   assert.match(JSON.stringify(p), /12 pasan/);
   assert.doesNotMatch(JSON.stringify(p), new RegExp(SECRETO));
 });
+
+test("una tarea de fondo: el final de su salida, tapado; si su comando lee claves, nada", async () => {
+  const raiz = path.join(tmp, "tmpdir");
+  const dir = path.join(raiz, "claude-1000", "p", "sid", "tasks");
+  mkdirSync(dir, { recursive: true });
+  const salida = path.join(dir, "b1.output");
+  writeFileSync(salida, `compilando\nTOKEN=${SECRETO}\n`);
+  const w = crearWorkerVivo({ proyectos, paState, tmp: raiz });
+  const x = (await w.leer({ id: "lider", salida, comando: "npm run build" }))!;
+  assert.match(JSON.stringify(x), /compilando/);
+  assert.doesNotMatch(JSON.stringify(x), new RegExp(SECRETO));
+  assert.equal(await w.leer({ id: "lider", salida, comando: "cat .env" }), null);
+  assert.equal(await w.leer({ id: "lider", salida: path.join(tmp, "otro.txt"), comando: null }), null);
+});

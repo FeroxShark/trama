@@ -14,6 +14,9 @@ export type PasoVivo = {
   evento: EventoTrabajo | null;
 };
 
+/** En vez de un worker, una tarea de fondo: `id` es el chat que la lanzó (así se le pide a su máquina). */
+export type PedidoFondo = { id: string; salida: string; comando: string | null };
+
 export type VistaWorkerVivo = {
   id: string;
   /** Cambia cuando hay un paso nuevo o el de antes avanzó. */

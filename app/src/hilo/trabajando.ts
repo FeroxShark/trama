@@ -6,6 +6,7 @@ import { terminoTodo } from "../../electron/espera.ts";
 import { pideRespuesta, textoDePedido } from "../../electron/sin-contestar.ts";
 import type { EventoTrabajo as DelMotor } from "../../electron/trabajo-tipos.ts";
 import { clasificarPedido, delegaPa, dichoDe, dominio, iconoDe, limpiarComando, nombreArchivo, ocultarSecretos, recortarDetalle } from "./actividad-logica.ts";
+import type { PasoVivo } from "../../electron/worker-vivo-tipos.ts";
 import type { TareaFondo } from "./fondo-logica.ts";
 import type { Techo } from "./techo-logica.ts";
 import { TOPE_LARGO, TOPE_RENGLONES, type EstadoTrabajo, type EventoTrabajo, type OpcionTrabajo, type RenglonTrabajo, type Trabajando, type WorkerTrabajo } from "./trabajando-tipos.ts";
@@ -345,6 +346,20 @@ function deLaHerramienta(hace: Extract<HaceLider, { que: "herramienta" }>, d: Da
   }
 }
 
+/** Las piezas de la escena para lo que hace ahora un worker (`PasoVivo`, ya tapado): las mismas que las del líder. Sin paso, pensando. */
+export function escenaDeWorker(paso: PasoVivo | null): Omit<Trabajando, "desde" | "workers" | "resumen"> {
+  let x: Escena = escena("pensando", null, { id: "" });
+  if (paso) {
+    const { nombre, detalle, entrada, resultado, evento } = paso;
+    const h: Herramienta = { nombre, entrada, id: paso.id, resultado };
+    const desc = typeof entrada.description === "string" ? entrada.description : undefined;
+    const memoria = evento ? aplicarTrabajo(sinTrabajo, evento) : sinTrabajo;
+    x = deLaHerramienta({ que: "herramienta", nombre, detalle, ...(desc ? { desc } : {}) }, { pasos: [h], memoria } as unknown as DatosTrabajando);
+  }
+  const { id, ...resto } = x;
+  return { ...resto, clave: `${x.estado}:${paso?.id ?? id}` };
+}
+
 /** Lo último que hizo en el turno, para «Pensando»: nunca la salida vieja como si fuera lo que escribe. */
 function loUltimo(pasos: readonly Herramienta[]): Escena["recien"] {
   const p = [...pasos].reverse().find((x) => x.nombre !== "AskUserQuestion" && x.nombre !== "ExitPlanMode");
@@ -395,6 +410,7 @@ export function armarTrabajando(d: DatosTrabajando): Trabajando | null {
     if (pendientes > 0) {
       const queCrudo = nFondo > 0 ? d.fondo![0]!.que : nWorkers > 0 ? d.techo.workers[0]!.nombre || d.techo.workers[0]!.numero : null;
       const que = queCrudo ? corto(queCrudo) : null;
+      const tarea = nWorkers === 0 ? d.fondo?.find((x) => x.salida) : undefined;
       const sigueCuando = d.sigueSolo?.que === "hora" && typeof d.sigueSolo.cuando === "number" ? d.sigueSolo.cuando : null;
       return {
         clave: `sigue:${pendientes}:${que ?? sigueCuando ?? ""}`,
@@ -408,6 +424,7 @@ export function armarTrabajando(d: DatosTrabajando): Trabajando | null {
         workers,
         resumen: null,
         pendientes,
+        ...(tarea?.salida ? { fondoSalida: { salida: tarea.salida, comando: tarea.comando, que: corto(tarea.que) ?? "" } } : {}),
         ...(sigueCuando !== null ? { sigueCuando } : {}),
         ...(tareasResumen ? { tareas: tareasResumen } : {}),
       };

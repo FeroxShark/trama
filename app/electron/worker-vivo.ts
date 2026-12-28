@@ -12,9 +12,10 @@ import { sidDeWorker, transcriptDe } from "./consumo.ts";
 import { ocultarSecretos, ocultarSecretosCortado } from "./ocultar-secretos.ts";
 import { ArmadorStream } from "./pasos-stream.ts";
 import { ArmadorPasos, type Paso } from "./pasos.ts";
+import { leerSalidaTarea } from "./tarea-salida.ts";
 import { colaDeTexto, paginasDe, renglonesDeSalida } from "./trabajo-stream.ts";
 import { TOPE_RENGLONES } from "./trabajo-tipos.ts";
-import type { PasoVivo, VistaWorkerVivo } from "./worker-vivo-tipos.ts";
+import type { PasoVivo, PedidoFondo, VistaWorkerVivo } from "./worker-vivo-tipos.ts";
 
 /** Lo que se lee como mucho de una vez, desde el final. */
 export const MAXIMO_BYTES = 1024 * 1024;
@@ -92,7 +93,20 @@ export function pasoVivo(p: Paso, cwd: string, movidas: readonly string[] = clav
   }
 }
 
-export function crearWorkerVivo(o: { proyectos: string; paState: string; ahora?: () => number; maximo?: number }) {
+/** El final de lo que escribe una tarea de fondo, como la salida de un comando del líder: si el comando lee claves, sin nada. */
+async function leerFondo(f: PedidoFondo, tmp?: string): Promise<VistaWorkerVivo | null> {
+  if (typeof f.id !== "string" || typeof f.salida !== "string") return null;
+  const s = await leerSalidaTarea(f.salida, process.platform, tmp);
+  if (!s) return null;
+  const comando = typeof f.comando === "string" ? f.comando : "";
+  const lineas = comando && comandoDeClaves(comando) ? [] : renglonesDeSalida(s.texto);
+  if (!lineas.length) return null;
+  const vista = recortada(comando);
+  const sello = `${lineas.length}:${lineas.join("\n")}`;
+  return { id: f.id, sello, t: 0, paso: { id: "fondo", nombre: "Bash", detalle: vista || null, entrada: { command: vista }, resultado: { texto: "", error: false }, evento: { tipo: "salida", id: "fondo", lineas, error: false } } };
+}
+
+export function crearWorkerVivo(o: { proyectos: string; paState: string; ahora?: () => number; maximo?: number; tmp?: string }) {
   const ahora = o.ahora ?? Date.now;
   const maximo = o.maximo ?? MAXIMO_BYTES;
   const abiertos = new Map<string, Abierto>();
@@ -141,8 +155,9 @@ export function crearWorkerVivo(o: { proyectos: string; paState: string; ahora?:
   }
 
   return {
-    /** Lo último que hizo el worker `id`; `null` si el id no es de un worker o no dejó nada que leer. */
+    /** Lo último que hizo el worker `id` (o el final de una tarea de fondo); `null` si no es ninguno o no hay nada que leer. */
     leer(id: unknown): Promise<VistaWorkerVivo | null> {
+      if (id && typeof id === "object") return leerFondo(id as PedidoFondo, o.tmp).catch(() => null);
       if (typeof id !== "string" || !ID.test(id)) return Promise.resolve(null);
       const r = cola.then(() => leerUno(id));
       cola = r.catch(() => null);
