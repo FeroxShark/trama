@@ -425,3 +425,15 @@
 .hp-fin-fila > .rep-fila {
   flex: none;
 }
+/* En un celular angosto el renglón no tiene lugar ni para «Ver»: queda el ícono (el nombre lo sigue diciendo). */
+@media (max-width: 23rem) {
+  .hp-fin-fila {
+    gap: var(--esp-1);
+  }
+  .hp-fin-fila .rep-boton {
+    padding: 0 var(--esp-1-5);
+  }
+  .hp-fin-fila .rep-boton span {
+    display: none;
+  }
+}

@@ -338,7 +338,7 @@ export function BotonRepeticion({ visible = true, enRenglon = false, ...datos }:
       >
         <RotateCcw size={13} strokeWidth={2.4} aria-hidden="true" />
         {/* Al lado del renglón de pasos, en el celular no entra la frase entera. */}
-        {enRenglon && angosto ? t("rep.corto") : t("rep.boton")}
+        <span>{enRenglon && angosto ? t("rep.corto") : t("rep.boton")}</span>
       </button>
       {abierta ? <Capa datos={datos} alCerrar={() => setAbierta(false)} /> : null}
     </div>
