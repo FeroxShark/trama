@@ -58,6 +58,8 @@ const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
     HILOS_VARIANTE: process.env.VARIANTE ?? "fondo",
     HILOS_PANTALLA: path.join(tmp, "pantalla"),
     HILOS_PANTALLA_MS: String((SEG + 85) * 1000),
+    // La app de prueba se apaga sola: tiene que durar más que todas las mediciones juntas.
+    HILOS_PANTALLA_MS: String((SEG * 12 + 90) * 1000),
     // Con los cinco chats que trabajan (`gestos`), ventana más alta: que todas sus filas queden a la vista y animadas.
     HILOS_TAM: /gestos/.test(process.env.VARIANTE ?? "") ? "1600 1300" : "1600 1000",
     HILOS_ESCALA: "1",
