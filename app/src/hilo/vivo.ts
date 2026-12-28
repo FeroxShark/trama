@@ -218,10 +218,8 @@ export async function ponerFoto(sid: string): Promise<void> {
     const hace: HaceLider = dicho && !(e.ind.hace && JSON.stringify(dicho) === JSON.stringify(e.ind.hace)) ? dicho : (e.ind.hace ?? { que: "pidiendo", nombre: null, detalle: null });
     const trabajo = ya.trabajo === antes.trabajo && f.trabajo.length ? f.trabajo.reduce(aplicarTrabajo, sinTrabajo) : e.trabajo;
     // Se había visto quieto y arrancó sin que se oyera: la tanda es de antes, se relee el transcript y va entero.
-    const perdido = e.ocupado === false ? { tanda: [], turno: 0, parcial: "", pensando: "", fin: null, finMs: null, releer: e.releer + 1 } : {};
-    // Se entró con el turno ya andando: lo que se haya leído del transcript no dice dónde empieza.
-    const sinBase = e.ocupado === null ? { baseSabida: false } : {};
-    return conInd({ ...e, ...sinBase, ...perdido, ocupado: true, desde, trabajo, novedad: e.novedad || Date.now() }, { hace, desde });
+    const perdido = e.ocupado !== true && e.baseSabida ? { tanda: [], turno: 0, parcial: "", pensando: "", fin: null, finMs: null, releer: e.releer + 1 } : {};
+    return conInd({ ...e, ...perdido, ocupado: true, desde, trabajo, novedad: e.novedad || Date.now() }, { hace, desde });
   });
 }
 
@@ -424,7 +422,7 @@ function cambiarPor(sid: string, ev: EventoLider) {
         // y muestra «pidiendo» desde el primer instante hasta que llegue el primer paso del stream.
         const hace = ev.ocupado ? (e.ind.hace ?? { que: "pidiendo" as const, nombre: null, detalle: null }) : null;
         const arranca = ev.ocupado && !e.ocupado;
-        const x = { ...e, ...(arranca && e.ocupado === false ? { releer: e.releer + 1 } : {}), ocupado: ev.ocupado, desde, parando: ev.ocupado && e.parando, ...(arranca ? { fin: null, finMs: null, trabajo: sinTrabajo, novedad: Date.now() } : {}) };
+        const x = { ...e, ...(arranca && e.baseSabida ? { releer: e.releer + 1 } : {}), ocupado: ev.ocupado, desde, parando: ev.ocupado && e.parando, ...(arranca ? { fin: null, finMs: null, trabajo: sinTrabajo, novedad: Date.now() } : {}) };
         return conInd(x, ev.ocupado ? { hace, desde } : { hace: null, desde: null });
       }
       case "salio": {
