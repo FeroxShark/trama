@@ -713,6 +713,54 @@ async function correrManos(celu) {
   }
 }
 
+// MEDIR_MANDAR=1: cuánto pasa desde tocar «mandar» hasta que el mensaje está pintado, en 10 envíos.
+if (process.env.MEDIR_MANDAR) {
+  const a = await abrirApp({ escenaMs: 100 });
+  const ms = [];
+  try {
+    await a.medida([1514, 842], 1.25, false);
+    await a.nuevoChat();
+    await a.mandar("hola");
+    await a.hasta("chat creado", () => document.body.innerText.includes("eco: hola"));
+    for (let i = 0; i < 10; i++) {
+      await espera(1500);
+      await a.en((txt) => {
+        const ta = document.querySelector(".caja-zona textarea");
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(ta, txt);
+        ta.dispatchEvent(new Event("input", { bubbles: true }));
+      }, `hola ${i}`);
+      await espera(150);
+      ms.push(
+        await a.en(
+          (txt) =>
+            new Promise((listo) => {
+              let t0 = 0;
+              const mira = new MutationObserver(() => {
+                if (![...document.querySelectorAll(".conv .yo")].pop()?.textContent.includes(txt)) return;
+                mira.disconnect();
+                // Pintado: el primer mensaje después del cuadro en que entró.
+                requestAnimationFrame(() => {
+                  const c = new MessageChannel();
+                  c.port1.onmessage = () => listo(Math.round((performance.now() - t0) * 10) / 10);
+                  c.port2.postMessage(0);
+                });
+              });
+              mira.observe(document.querySelector(".conv"), { childList: true, subtree: true });
+              t0 = performance.now();
+              document.querySelector(".caja-zona button.prim:not(:disabled)").click();
+            }),
+          `hola ${i}`,
+        ),
+      );
+      await a.hasta("eco", (t) => document.body.innerText.includes(`eco: ${t}`), `hola ${i}`);
+    }
+  } finally {
+    await a.cerrar();
+  }
+  const o = [...ms].sort((x, y) => x - y);
+  console.log(`mandar → pintado (ms): ${ms.join(" ")} · mediana ${(o[4] + o[5]) / 2}`);
+  process.exit(0);
+}
 if (!process.env.SOLO_MANOS) await correrCelularDeVerdad();
 if (!process.env.SOLO_CELULAR) {
   await correrManos(false);
