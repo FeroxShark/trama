@@ -6,6 +6,10 @@
 - **Lo que está haciendo se dice en palabras,** no con un comando. El comando queda abajo, en chico.
 - **El logo se mueve distinto según lo que hace:** pensar, leer, escribir, correr, buscar o repartir.
 - **En el celular, «Transcribiendo…» va adentro de la caja** y ya no levanta el chat.
+- **Elegir los modelos es un dibujo de tu equipo** (Ajustes > Modelos): tu chat, cuándo reparte, entre cuántos y qué modelo hace cada tarea. Tocás lo que querés cambiar.
+- **El modelo que elegís para una tarea se respeta,** aunque el resto lo elija Trama. Si ese modelo no está disponible, usa otro y te avisa.
+- **Podés ver, cambiar y agregar las reglas que siguen los modelos,** sin pedírselo a nadie. Si ya tenías tu propia forma de repartir el trabajo, elegís cuál usar.
+- **Los workers también muestran en vivo lo que hacen,** con las mismas animaciones, en su chat y en el del líder. Para verlo entre dos computadoras hay que actualizar las dos.
 
 ## 0.4.10
 

@@ -6,6 +6,10 @@
 - **What it's doing is told in words,** not as a command. The command stays below, in small print.
 - **The logo moves differently for each thing it does:** thinking, reading, writing, running, searching or handing out work.
 - **On your phone, “Transcribing…” now sits inside the box** and no longer pushes the chat up.
+- **Choosing models is a picture of your team** (Settings > Models): your chat, when it shares the work, among how many, and which model does each task. You tap what you want to change.
+- **The model you choose for a task is respected,** even if Trama chooses the rest. If that model is not available, it uses another one and tells you.
+- **You can see, change and add the rules the models follow,** without asking anyone. If you already had your own way of sharing the work, you choose which one to use.
+- **Workers also show what they are doing live,** with the same animations, in their chat and in the leader's. To see it between two computers, update both.
 
 ## 0.4.10
 
