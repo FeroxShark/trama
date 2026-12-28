@@ -422,7 +422,7 @@ export function DictadoEnCaja({ clave, modelo, texto, cajaRef, barraRef, casaLog
       window.clearInterval(id);
       limpiar();
     };
-  }, [clave, fase, forzada, modelo, !!medida]);
+  }, [clave, fase, forzada, modelo, !!medida, !!llegando]);
 
   // Animación de llegada: los trazos de cada palabra se convierten en letras y el logo recorre los renglones.
   const llegada = useMemo(() => (llegando ? separarLlegada(llegando.antes, llegando.nuevo, llegando.agregado) : null), [llegando]);

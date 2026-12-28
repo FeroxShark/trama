@@ -19,7 +19,7 @@ type Props = {
   alError: (m: string | null) => void;
   /** Un aviso que no es un error. */
   alNota: (m: string | null) => void;
-  /** «Transcribiendo…» y «muy corto»: en `Lider.tsx` el estado va en `DictadoEnCaja` (`enCaja`), sin cartel sobre la barra. */
+  /** «Transcribiendo…» y «muy corto». Con `enCaja`, por acá sólo llega «muy corto» (lo otro lo cuenta `DictadoEnCaja`). */
   alAviso?: (m: string | null) => void;
   /** Cuando `DictadoEnCaja` muestra el estado adentro del texto, el micrófono queda apagado y sin aro giratorio al transcribir. */
   enCaja?: boolean;
@@ -52,11 +52,8 @@ export function Dictar({ clave, alError, alNota, alAviso = alNota, enCaja = fals
       error: (m) => avisos.current.alError(m),
       nota: (m) => avisos.current.alNota(m),
       aviso: (m) => {
-        if (enCaja) {
-          if (m && m !== tr("dictado.transcribiendo")) avisos.current.alNota(m);
-          return;
-        }
-        avisos.current.alAviso(m);
+        // En la caja, «Transcribiendo…» ya lo cuenta `DictadoEnCaja`: sólo pasa lo demás («Muy corta…»).
+        avisos.current.alAviso(enCaja && m === tr("dictado.transcribiendo") ? null : m);
       },
       listo: () => avisos.current.alListo(clave),
     });

@@ -682,3 +682,7 @@ body .menu.cm-lista {
   font-size: var(--letra-4);
   line-height: 1.5;
 }
+.hilo .caja.pozo > .dic-flota[data-nota] {
+  border-color: var(--borde-2);
+  color: var(--texto-3);
+}

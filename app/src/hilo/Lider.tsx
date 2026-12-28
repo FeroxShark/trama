@@ -373,6 +373,13 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const [errorCaja, setErrorCaja] = useState<string | null>(borrador.error);
   // El dictado: el error flota sobre el chat; el estado en curso vive adentro del campo (`DictadoEnCaja`).
   const [errorDictado, setErrorDictado] = useState<string | null>(null);
+  // «Muy corta: no se grabó nada»: flota como el error, sin empujar la caja, y se va sola.
+  const [avisoDictado, setAvisoDictado] = useState<string | null>(null);
+  useEffect(() => {
+    if (!avisoDictado) return;
+    const t = setTimeout(() => setAvisoDictado(null), 4000);
+    return () => clearTimeout(t);
+  }, [avisoDictado]);
   const [enviando, setEnviando] = useState(false);
   // Su ventana: el botón de ir sólo si se la pudo ubicar.
   const [ventana, setVentana] = useState(false);
@@ -2512,7 +2519,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
               {tr("lider.label")}
             </label>
             {clip.piezas}
-            {errorDictado ? <div className="dic-flota" role="alert">{errorDictado}</div> : null}
+            {errorDictado ? <div className="dic-flota" role="alert">{errorDictado}</div> : avisoDictado ? <div className="dic-flota" data-nota="" role="status">{avisoDictado}</div> : null}
             <div ref={barra} className="barra-c">
               {clip.boton(18, 1.75)}
             <textarea
@@ -2620,7 +2627,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                     abierto={MODO.captura === "programar"}
                   />
                 ) : null}
-                <Dictar clave={clave} enCaja alError={setErrorDictado} alNota={setNota} alListo={(c) => c === clave && !esTactil() && caja.current?.focus()} />
+                <Dictar clave={clave} enCaja alError={setErrorDictado} alNota={setNota} alAviso={setAvisoDictado} alListo={(c) => c === clave && !esTactil() && caja.current?.focus()} />
                 {/* Respondiendo y sin nada escrito, Parar ocupa el lugar de Enviar; con texto queda al lado. */}
                 {app && ocupado ? (
                   <button
