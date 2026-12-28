@@ -90,6 +90,14 @@ export function enPalabras(texto: string): { sangria: string; palabras: string[]
   return { sangria, palabras: texto.slice(sangria.length).match(/\S+\s*/g) ?? [] };
 }
 
+/** Cuántos renglones mide la escena: seis; con «Ver más», hasta catorce, sin dejar hueco si hay menos. */
+export function filasDe(d: Trabajando, abierto: boolean): number {
+  if (!abierto || !hayMas(d)) return FILAS_CERRADO;
+  // Una página ocupa 60 px y un worker 56, contra 28 de un renglón; se muestran hasta seis.
+  const n = d.estado === "buscando" ? Math.ceil((Math.min(6, d.paginas.length) * 60) / 28) : d.estado === "delegando" ? Math.min(6, d.workers.length) * 2 : d.renglones.length;
+  return Math.min(FILAS_ABIERTO, Math.max(FILAS_CERRADO, n));
+}
+
 /** Si esta escena tiene algo más que mostrar con «Ver más». */
 export function hayMas(d: Trabajando): boolean {
   if (d.estado === "leyendo" || d.estado === "escribiendo" || d.estado === "corriendo") return d.renglones.length > FILAS_CERRADO;

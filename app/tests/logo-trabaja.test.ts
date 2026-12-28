@@ -1,0 +1,158 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  alCambiar,
+  alLlegar,
+  avanzar,
+  claveEscena,
+  colaInicial,
+  corridaAlLeer,
+  cuentas,
+  enPalabras,
+  falta,
+  filasDe,
+  hayMas,
+  MINIMO_MS,
+  mmss,
+  olvidarAnterior,
+  primerRenglon,
+  puntaDe,
+  puntosDeCurva,
+  RAYOS,
+  recibir,
+  separarNumero,
+  type Cola,
+  type Fase,
+} from "../src/hilo/logo-trabaja-logica.ts";
+import type { EstadoTrabajo, RenglonTrabajo, Trabajando } from "../src/hilo/trabajando-tipos.ts";
+
+const datos = (estado: EstadoTrabajo, clave: string = estado, mas: Partial<Trabajando> = {}): Trabajando => ({ clave, estado, que: null, desde: 0, renglones: [], punta: null, paginas: [], imagen: null, workers: [], resumen: null, ...mas });
+const renglones = (n: number, k: RenglonTrabajo["k"] = "igual"): RenglonTrabajo[] => Array.from({ length: n }, (_, i) => ({ k, texto: `r${i}` }));
+
+test("cola: una escena que ya cumplió el mínimo se cambia en el acto y la anterior queda para irse", () => {
+  const c = recibir(colaInicial(datos("pensando"), 0), datos("leyendo"), MINIMO_MS);
+  assert.equal(c.visible.estado, "leyendo");
+  assert.equal(c.anterior?.estado, "pensando");
+  assert.equal(c.pendiente, null);
+  assert.equal(olvidarAnterior(c).anterior, null);
+});
+
+test("cola: antes de los 400 ms espera, se queda con la última y saltea las del medio", () => {
+  let c = colaInicial(datos("pensando"), 0);
+  c = recibir(c, datos("leyendo"), 100);
+  c = recibir(c, datos("escribiendo"), 250);
+  assert.equal(c.visible.estado, "pensando");
+  assert.equal(c.pendiente?.estado, "escribiendo");
+  assert.equal(falta(c, 250), MINIMO_MS - 250);
+  assert.equal(avanzar(c, 399), c, "a los 399 ms todavía no");
+  c = avanzar(c, MINIMO_MS);
+  assert.equal(c.visible.estado, "escribiendo");
+  assert.equal(c.entro, MINIMO_MS);
+  assert.equal(falta(c, MINIMO_MS), null);
+});
+
+test("cola: diez estados en 2 segundos nunca muestran una escena menos de 400 ms y terminan en el último", () => {
+  const estados: EstadoTrabajo[] = ["pensando", "leyendo", "escribiendo", "corriendo", "buscando", "mirando", "delegando", "pensando", "leyendo", "esperando"];
+  let c: Cola = colaInicial(datos("pensando", "k0"), 0);
+  const entradas = [0];
+  const paso = (t: number, d?: Trabajando) => {
+    const antes = claveEscena(c.visible);
+    c = d ? recibir(c, d, t) : avanzar(c, t);
+    if (claveEscena(c.visible) !== antes) entradas.push(t);
+  };
+  for (let t = 10; t <= 3000; t += 10) {
+    paso(t);
+    const i = t / 200;
+    if (Number.isInteger(i) && i >= 1 && i <= estados.length) paso(t, datos(estados[i - 1]!, `k${i}`));
+  }
+  assert.equal(c.visible.clave, "k10");
+  assert.ok(entradas.length < estados.length, "se saltean las del medio");
+  entradas.slice(1).forEach((t, i) => assert.ok(t - entradas[i]! >= MINIMO_MS, `${t - entradas[i]!} ms`));
+});
+
+test("cola: más datos de la misma escena entran en el acto; si vuelve la visible, lo pendiente se descarta", () => {
+  let c = colaInicial(datos("escribiendo"), 0);
+  const con = datos("escribiendo", "escribiendo", { renglones: renglones(3) });
+  c = recibir(c, con, 50);
+  assert.equal(c.visible, con);
+  assert.equal(c.entro, 0, "no vuelve a entrar");
+  c = recibir(c, datos("corriendo"), 100);
+  c = recibir(c, con, 120);
+  assert.equal(c.pendiente, null);
+  assert.equal(avanzar(c, 900).visible, con);
+});
+
+test("vuelta a la caja: al terminar se despide, vuela y queda en casa; con trabajo nuevo sale otra vez", () => {
+  let f: Fase = alCambiar("casa", false);
+  assert.equal(f, "sale");
+  f = alLlegar(f);
+  assert.equal(f, "fuera");
+  f = alCambiar(f, true);
+  assert.equal(f, "despide");
+  f = alLlegar(f);
+  assert.equal(f, "vuelve");
+  assert.equal(alLlegar(f), "casa");
+  assert.equal(alCambiar("vuelve", false), "sale", "lo agarran en el aire");
+  assert.equal(alCambiar("despide", false), "fuera", "todavía no se había ido");
+  assert.equal(alCambiar("casa", true), "casa", "un chat que ya había terminado no lo hace salir");
+  assert.equal(alCambiar("sale", true), "casa");
+});
+
+test("la ventana de renglones: sin punta van los últimos; con punta, la deja adentro", () => {
+  assert.equal(primerRenglon(16, 6, null), 10);
+  assert.equal(primerRenglon(16, 6, 2), 0);
+  assert.equal(primerRenglon(16, 6, 9), 4);
+  assert.equal(primerRenglon(16, 6, 15), 10);
+  assert.equal(primerRenglon(3, 6, 2), 0);
+});
+
+test("la punta: la del dato; si no vale, el último renglón agregado", () => {
+  const r: RenglonTrabajo[] = [...renglones(2), ...renglones(1, "mas"), ...renglones(2)];
+  assert.equal(puntaDe(r, 1), 1);
+  assert.equal(puntaDe(r, null), 2);
+  assert.equal(puntaDe(r, 99), 2);
+  assert.equal(puntaDe(renglones(2), null), null);
+});
+
+test("leer: la ventana acompaña al ojo sin pasarse del final", () => {
+  assert.deepEqual([0, 3, 4, 8, 14].map((i) => corridaAlLeer(i, 15, 6)), [0, 0, 0, 4, 9]);
+});
+
+test("el número de línea sólo si el texto lo trae", () => {
+  assert.deepEqual(separarNumero("    12\t  const a = 1"), { n: 12, texto: "  const a = 1" });
+  assert.deepEqual(separarNumero("3→x"), { n: 3, texto: "x" });
+  assert.deepEqual(separarNumero("  return 2"), { n: null, texto: "  return 2" });
+});
+
+test("las palabras conservan la sangría y los espacios", () => {
+  const p = enPalabras("  a =  b");
+  assert.equal(p.sangria + p.palabras.join(""), "  a =  b");
+  assert.equal(p.palabras.length, 3);
+});
+
+test("«Ver más»: 6 renglones, hasta 14 y sin hueco si hay menos", () => {
+  const con = (n: number) => datos("corriendo", "x", { renglones: renglones(n, "bien") });
+  assert.equal(hayMas(con(6)), false);
+  assert.equal(filasDe(con(6), true), 6);
+  assert.equal(filasDe(con(9), false), 6);
+  assert.equal(filasDe(con(9), true), 9);
+  assert.equal(filasDe(con(40), true), 14);
+  assert.equal(filasDe(datos("pensando", "x", { renglones: renglones(30) }), true), 6);
+});
+
+test("el resumen sólo cuenta lo que pasó", () => {
+  assert.deepEqual(cuentas(null), []);
+  assert.deepEqual(cuentas({ lineas: 0, archivos: 0, comandos: 0, workers: 0 }), []);
+  assert.deepEqual(cuentas({ lineas: 6, archivos: 1, comandos: 0, workers: 2 }), [{ que: "lineas", n: 6 }, { que: "workers", n: 2 }]);
+  assert.deepEqual(cuentas({ lineas: 6, archivos: 3, comandos: 1, workers: 0 }), [{ que: "lineas", n: 6, en: 3 }, { que: "comandos", n: 1 }]);
+  assert.deepEqual(cuentas({ lineas: 0, archivos: 2, comandos: 0, workers: 0 }), [{ que: "archivos", n: 2 }]);
+});
+
+test("el reloj, los hilos y los rayos", () => {
+  assert.equal(mmss(-5), "0:00");
+  assert.equal(mmss(72_400), "1:12");
+  const ps = puntosDeCurva({ x: 0, y: 10 }, { x: 100, y: 60 });
+  assert.deepEqual([ps[0], ps.at(-1), ps.length], [{ x: 0, y: 10 }, { x: 100, y: 60 }, 13]);
+  assert.equal(RAYOS.length, 12);
+  assert.ok(RAYOS.every((r) => r.startsWith("polygon(50% 50%, ")));
+});

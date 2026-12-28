@@ -25,8 +25,8 @@ import {
   DESPEDIDA,
   enPalabras,
   falta,
-  FILAS_ABIERTO,
   FILAS_CERRADO,
+  filasDe,
   hayMas,
   mmss,
   olvidarAnterior,
@@ -670,7 +670,7 @@ export function LogoTrabaja({ datos, modelo, casa }: { datos: Trabajando; modelo
   const d = cola.visible;
   const clave = claveEscena(d);
   const termino = d.estado === "termino";
-  const filas = abierto && hayMas(d) ? FILAS_ABIERTO : FILAS_CERRADO;
+  const filas = filasDe(d, abierto);
   const px = rem();
   const m: Medidas = { angosto, lh: ALTO_RENGLON * px, tam: (angosto ? 2.625 : 3.125) * px, filas };
 
@@ -813,7 +813,7 @@ export function LogoTrabaja({ datos, modelo, casa }: { datos: Trabajando; modelo
   const hayReloj = d.estado !== "esperando" && !termino;
   const cara: Cara = termino ? (caraFin ? "check" : null) : caraDe(d);
   return (
-    <div className="lt" ref={raiz} data-estado={d.estado} data-fase={fase} data-abierto={filas > FILAS_CERRADO ? "" : undefined}>
+    <div className="lt" ref={raiz} data-estado={d.estado} data-fase={fase} data-abierto={abierto && hayMas(d) ? "" : undefined}>
       <span className="lt-oculto" role="status">
         {t(VERBO[d.estado])} {d.que}
       </span>

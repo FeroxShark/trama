@@ -780,6 +780,8 @@
   text-wrap: pretty;
 }
 .lt-pie {
+  /* Entra cuando el logo ya arrancó para la caja: antes está parado justo ahí. */
+  animation: lt-aparece 0.3s 1.4s both;
   color: var(--inactivo);
   font-size: 0.875rem;
   line-height: 1.375rem;
