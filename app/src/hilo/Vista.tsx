@@ -340,7 +340,6 @@ export function Vista({
             </div>
             {lider ? <ResumenLiderCab lider={lider} soloAnillo={angosto} /> : null}
             {angosto ? null : estadoLider}
-            {lider && !angosto ? <LogoCabecera l={lider} /> : null}
             {lider && !angosto ? <BotonEstado sid={lider.id} /> : null}
             {lider?.origen === "app" && !angosto && !lider.caido ? <BotonDormir sid={lider.id} /> : null}
             {flujo?.disponible && !(angosto && lider) ? (

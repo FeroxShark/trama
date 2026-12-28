@@ -108,6 +108,7 @@
 .lch-cabecera {
   display: grid;
   flex: none;
+  align-self: center;
   place-items: center;
 }
 .lch-cabecera .lch-marca {

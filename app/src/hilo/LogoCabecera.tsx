@@ -1,5 +1,5 @@
 // Con el teclado del celular abierto la escena del chat se pliega (LogoTrabaja.tsx) y el logo sigue trabajando, chico, arriba: en la cabecera,
-// con su lugar propio, sin pisar nada. Sin teclado no se dibuja.
+// con su lugar propio antes del título, sin pisar nada. Sin teclado no se dibuja (y con teclado la ventana siempre es angosta).
 import { useCallback, useSyncExternalStore } from "react";
 import { Dibujito } from "../barra/Dibujito";
 import { LogoChat, textoFrase, useGesto } from "../barra/LogoChat";

@@ -50,11 +50,13 @@ function logoDeCabecera() {
     if ([...rango.getClientRects()].some(cruza)) pisa.push(n.textContent.trim());
   }
   for (const b of cab.querySelectorAll("button")) if (!logo.contains(b) && b.getClientRects().length && cruza(b.getBoundingClientRect())) pisa.push(`botón ${b.getAttribute("aria-label") ?? b.className}`);
-  // Los renglones de la cabecera quedan como sin el logo: el de abajo del título no se estira ni se parte.
-  const sub = cab.querySelector(".ruta-sub");
-  const partes = sub ? [...sub.children].filter((e) => e.getBoundingClientRect().width > 2).map((e) => e.getBoundingClientRect()) : [];
-  const renglon = !partes.length || Math.max(...partes.map((t) => t.top)) < Math.min(...partes.map((t) => t.bottom));
-  return { pisa, renglon, adentro: r.top >= h.top - 1 && r.bottom <= h.bottom + 1 && r.left >= h.left - 1 && r.right <= h.right + 1 };
+  // La cabecera y sus renglones miden lo mismo que sin el logo: nada se estira ni se parte.
+  const altos = () => [cab, cab.querySelector(".ruta-tit"), cab.querySelector(".ruta-sub")].map((e) => Math.round(e?.getBoundingClientRect().height ?? 0)).join("/");
+  const con = altos();
+  logo.style.display = "none";
+  const sin = altos();
+  logo.style.display = "";
+  return { pisa, altos: `${con} (sin el logo, ${sin})`, igual: con === sin, adentro: r.top >= h.top - 1 && r.bottom <= h.bottom + 1 && r.left >= h.left - 1 && r.right <= h.right + 1 };
 }
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1209,7 +1211,7 @@ try {
       }, "Parar");
       ok(parar >= DEDO, `mientras responde hay un Parar para el dedo (${parar} px)`);
       const logo = await a.hasta(logoDeCabecera, "el logo en la cabecera");
-      ok(!!logo && logo.adentro && logo.renglon && logo.pisa.length === 0, `con el teclado abierto el logo que trabaja tiene su lugar en la cabecera y no pisa nada (${JSON.stringify(logo)})`);
+      ok(!!logo && logo.adentro && logo.igual && logo.pisa.length === 0, `con el teclado abierto el logo que trabaja tiene su lugar en la cabecera y no pisa nada (${JSON.stringify(logo)})`);
       let f = await a.en(filaCaja);
       ok(f.ok, `400: respondiendo (con Parar), la fila sigue siendo una sola y el enviar a la derecha (${f.que})`);
       // Lo que se manda mientras responde queda en cola, a la vista, y se lo puede sacar con el dedo.
