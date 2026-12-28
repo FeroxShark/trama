@@ -90,10 +90,10 @@ export function Respuesta({ paso, nombre, srcDe, dicho, deshacible, elegidas, al
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => tocar(o.etiqueta)}
             >
-              {src ? <img src={src} alt="" draggable={false} /> : null}
+              {src ? <img className="rc-op-img" src={src} alt="" draggable={false} /> : null}
               <span className="rc-op-t">
                 <b>{o.etiqueta}</b>
-                {o.sugerida ? <small>{t("recorrido.recomendado")}</small> : o.detalle ? <small title={o.detalle}>{o.detalle}</small> : null}
+                {o.sugerida ? <small className="rc-op-sub">{t("recorrido.recomendado")}</small> : o.detalle ? <small className="rc-op-sub" title={o.detalle}>{o.detalle}</small> : null}
               </span>
               {paso.varias && elegidas.includes(o.etiqueta) ? <Check className="rc-op-ok" size={18} strokeWidth={2.6} aria-hidden /> : null}
             </button>

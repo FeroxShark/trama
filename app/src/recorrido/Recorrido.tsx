@@ -20,7 +20,7 @@ import { Parada } from "./Parada";
 import type { Paso, Recorrido as Datos } from "./pasos";
 import { nombreDe, Pedido, type Elegido, type Vista } from "./Pedido";
 import { Respuesta, type SrcDe } from "./Respuesta";
-import "./recorrido.css";
+import "./pantalla.css";
 
 /** Lo que dura «Deshacer» antes de que la respuesta salga. */
 export const DESHACER_MS = 2000;

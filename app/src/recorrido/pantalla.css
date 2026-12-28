@@ -87,14 +87,14 @@
 .rc .rc-op:hover { background: var(--control-realce); }
 .rc .rc-op:active { transform: scale(0.97); }
 .rc .rc-op[aria-pressed="true"] { background: var(--acento-tinte); box-shadow: inset 0 0 0 2px var(--acento); }
-.rc-op img { flex: none; align-self: stretch; width: min(6.5rem, 36%); height: 5.25rem; object-fit: cover; object-position: 0 50%; }
+.rc-op .rc-op-img { flex: none; align-self: stretch; width: min(6.5rem, 36%); height: 5.25rem; object-fit: cover; object-position: 0 50%; }
 .rc-op-t { flex: 1; min-width: 0; padding: 0.5rem 0.75rem; overflow-wrap: break-word; }
 .rc-op-t b { display: block; font-size: 1.0625rem; font-weight: 600; line-height: 1.2; }
-.rc-op-t small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--apagado); font-size: 0.84375rem; }
+.rc-op-t .rc-op-sub { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--apagado); font-size: 0.84375rem; }
 .rc-op-ok { flex: none; margin-right: 0.75rem; color: var(--acento); }
-.rc-ops:is([data-propia], :has(.rc-otro:focus-within)) .rc-op img { width: 3.25rem; }
+.rc-ops:is([data-propia], :has(.rc-otro:focus-within)) .rc-op .rc-op-img { width: 3.25rem; }
 .rc-ops:is([data-propia], :has(.rc-otro:focus-within)) .rc-op-t { padding: 0.5rem 0.5625rem; }
-.rc-ops:is([data-propia], :has(.rc-otro:focus-within)) .rc-op-t small { display: none; }
+.rc-ops:is([data-propia], :has(.rc-otro:focus-within)) .rc-op-t .rc-op-sub { display: none; }
 
 /* «Otro»: una opción más, pero hundida, porque ahí se escribe. */
 .rc-otro { display: flex; align-items: center; min-width: 0; min-height: 5.25rem; border-radius: var(--r-md); background: var(--rc-hundido); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--texto) 26%, transparent); cursor: text; }
@@ -220,7 +220,7 @@
   .rc-hoja { min-height: 0; }
   .rc-ops[data-n]:is([data-propia], :has(.rc-otro:focus-within), :has(.dic-b[data-fase="grabando"])) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rc-ops[data-n="1"]:is([data-propia], :has(.rc-otro:focus-within), :has(.dic-b[data-fase="grabando"])) { grid-template-columns: minmax(0, 1fr); }
-  .rc .rc-ops[data-n] .rc-op img { width: min(4.75rem, 24%); }
+  .rc .rc-ops[data-n] .rc-op .rc-op-img { width: min(4.75rem, 24%); }
   .rc .rc-ops[data-n] .rc-op-t { padding: 0.375rem; }
   .rc-caminos { flex-wrap: wrap; }
   .rc .rc-puerta { flex-basis: 12rem; }
@@ -255,10 +255,10 @@
   .rc-ops[data-n="1"]:is([data-propia], :has(.rc-otro:focus-within), :has(.dic-b[data-fase="grabando"])) { grid-template-columns: 1fr; }
   .rc-ops .rc-otro { grid-column: 1 / -1; min-height: 4.125rem; }
   .rc .rc-op { min-height: 4.125rem; }
-  .rc .rc-op img { width: min(4.75rem, 34%); height: 4.125rem; }
+  .rc .rc-op .rc-op-img { width: min(4.75rem, 34%); height: 4.125rem; }
   .rc-op-t { padding: 0.375rem 0.6875rem; }
   .rc-op-t b { font-size: 1rem; }
-  .rc-op-t small { font-size: 0.8125rem; }
+  .rc-op-t .rc-op-sub { font-size: 0.8125rem; }
   .rc-otro-t { padding-left: 0.875rem; }
   .rc .rc-otro .dic, .rc .rc-otro .rc-mandar { margin: 0 0.625rem 0 0.375rem; }
   .rc-dije { min-height: 4.5rem; padding-right: 0.625rem; }
