@@ -59,8 +59,9 @@
     box-shadow: none;
     font-size: inherit;
   }
+  /* Con un proyecto de nombre corto el renglón es angosto: el 60 % solo cortaba «Trabajando». */
   .app .hilo > .migas .ruta-sub > .estado {
-    max-width: 60%;
+    max-width: max(60%, 9rem);
   }
   .app .hilo > .migas .ruta-sub .estado-t {
     overflow: hidden;
