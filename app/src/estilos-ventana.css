@@ -219,6 +219,11 @@
       --texto-6: var(--texto);
       --txt-3: var(--texto);
     }
+    /* En la lista por proyecto el chat abierto ya tiene el borde de su tarjeta: otro adentro la partiría en dos. */
+    & .lista .gl .cal-isla > .cal-abrir[aria-current="true"] {
+      border-radius: 0;
+      box-shadow: none;
+    }
   }
 
   /* ---------- «Una sola ventana» e «Islas»: chat negro y el elegido invertido ---------- */
@@ -277,6 +282,11 @@
       --atencion: var(--estilo-sel-atencion);
       --ok: var(--estilo-sel-ok);
       --critico: var(--estilo-sel-critico);
+    }
+    /* En la tarjeta, el relleno invertido llega hasta sus bordes: una sola pieza. */
+    & .lista .gl .cal-isla > .cal-abrir[aria-current="true"] {
+      border-radius: 0;
+      box-shadow: none;
     }
     /* El logo del modelo conserva su color. */
     & .lista :is(.cal-abrir[aria-current="true"], .isla-elegida) *:not(.mm-logo, .mm-logo *) {

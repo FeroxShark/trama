@@ -370,6 +370,9 @@ try {
   const estado = () => a.en(() => ({ moviendo: !!document.querySelector(".app[data-moviendo]"), destino: document.querySelector(".gl-proy[data-destino]")?.dataset.proyecto ?? null, dice: getComputedStyle(document.querySelector(".gl-proy[data-destino] .gl-nom") ?? document.body, "::after").content, linea: !!document.querySelector(".cae[data-ve]") }));
   const chat = (sid) => `.gl [data-lider="${sid}"]`;
   const mover = async (sid, proy, etiqueta) => {
+    // Con la lista más alta, el chat puede haber quedado corrido fuera de la vista: se lo trae, como haría la persona.
+    await a.en((s) => document.querySelector(s).scrollIntoView({ block: "nearest" }), chat(sid));
+    await espera(200);
     await a.llevar(centro(await a.caja(chat(sid))), centro(await a.caja(cab(proy))));
     const v = await estado();
     ok(v.moviendo && v.destino === proy && /Mover a esta carpeta/.test(v.dice), `${etiqueta}: el proyecto se marca y lo dice (${JSON.stringify(v)})`);

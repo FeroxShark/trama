@@ -439,9 +439,10 @@
   .gl .cal-cuerpo {
     flex: 1;
   }
+  /* La tarjeta abierta es una sola pieza: la marca es su borde; la cabecera no suma relleno ni anillo propio. */
   .gl .cal-isla > .cal-abrir[aria-current="true"] {
     padding-block: 0.5rem;
-    background-color: var(--barra-abierta);
+    background-color: transparent;
     box-shadow: none;
   }
   .gl .cal-r1 {
@@ -675,13 +676,12 @@
   }
 }
 @media (min-width: 35.01rem) and (hover: hover) and (pointer: fine) {
-  .gl .cal-isla > .cal-abrir:hover {
+  .gl .cal-isla > .cal-abrir:not([aria-current="true"]):hover {
     background-color: color-mix(in srgb, var(--texto) 6%, transparent);
   }
   .gl .lp-fila > .lp-chat:hover {
     background-color: var(--capa-hover);
   }
-  .gl .cal-isla > .cal-abrir[aria-current="true"]:hover,
   .gl .lp-fila > .lp-chat.isla-elegida:hover {
     background-color: var(--barra-abierta);
   }
