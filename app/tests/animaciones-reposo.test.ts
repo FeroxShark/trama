@@ -31,6 +31,7 @@ const PERMITIDAS: Record<string, string> = {
   "hilo/escena-trabaja.css:lt-late": "el logo entero al pensar, sólo mientras el modelo trabaja: en escalones (hasta 30 por segundo) y quieta sin foco",
   "hilo/escena-trabaja.css:lt-parpadeo": "el ojo al leer, sólo mientras el modelo trabaja: en escalones (hasta 30 por segundo) y quieta sin foco",
   "hilo/escena-trabaja.css:lt-recorre": "la pupila al leer, sólo mientras el modelo trabaja: en escalones (hasta 30 por segundo) y quieta sin foco",
+  "hilo/necesita.css:lt-respira": "gesto lento del logo mientras espera una respuesta en «Te necesita»: en escalones (6,25 por segundo) y quieto sin foco",
   "paneles/ramas-tarjetas.css:pn-gira": "aplicando ramas, mientras dura lo pedido",
   "paneles/contexto-panel.css:cp-au-gira": "revisando la auditoría, mientras dura lo pedido",
   "paneles/paneles.css:pn-brillo": "un panel cargando",
