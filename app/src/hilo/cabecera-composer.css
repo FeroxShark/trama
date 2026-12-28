@@ -276,6 +276,31 @@ html .migas:has(.ruta-sub) .estado :where(.estado-punto) {
   }
 }
 
+/* Cuando la cabecera del líder no da para la palabra entera de «Cerrar líder» junto al resto (estado, «Cómo va», «Flujo» y el botón del
+   panel), el botón pasa a su ícono: el nombre queda para el lector de pantalla y el ⓘ de la ayuda. Lo decide el ancho real de la cabecera
+   (su container query), no el de la ventana. */
+@container cab (max-width: 48rem) {
+  .migas .btn2[data-cerrar-lider]:not([aria-pressed="true"]) {
+    position: relative;
+    display: inline-grid;
+    width: 1.875rem;
+    flex: none;
+    place-items: center;
+    padding: 0;
+  }
+  .migas .btn2:not([aria-pressed="true"]) .cab-ico {
+    display: block;
+  }
+  .migas .btn2:not([aria-pressed="true"]) .btn2-t {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 /* ---- Worker: el pie lleva sólo la duración; puesto y rama, en el ⓘ ---- */
 .meta .pie-dur {
   display: inline-flex;
