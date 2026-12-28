@@ -1,5 +1,18 @@
 # Cambios
 
+## Sin publicar
+
+- **Mientras el modelo trabaja, su logo sale de la caja de escribir y muestra qué está haciendo:** pensar, leer, escribir código, correr comandos o repartir tareas. Las claves que aparezcan ahí van tapadas.
+- **Cuando terminó todo, se nota.** El logo vuelve a la caja, se convierte en un tilde y queda «Listo, ya está todo» con lo que se hizo. Si todavía hay trabajos en marcha, dice cuántos quedan y que sigue solo.
+- **La lista de chats dice qué le pasa a cada uno:** te necesita, se cortó, terminó, está corriendo o sigue solo. Lo urgente va arriba.
+- **Los chats activos ya no se confunden con los viejos.** Los activos van en tarjetas, y sus workers cuelgan de cada uno con su estado y lo que están haciendo.
+- **Abrir un chat enorme ya no da tirones**, y al volver a abrirlo aparece al instante.
+- **Las imágenes de un chat de otra computadora aparecen mucho más rápido**, y el texto ya no salta cuando llegan.
+- **Un GIF ya no se convierte en una foto quieta** al adjuntarlo o copiarlo. Desde el celular se comparte y se baja entero.
+- **En el celular se puede buscar al mover un chat a otro proyecto.** Antes, al tocar el buscador salía el teclado y el menú se cerraba.
+- **Arriba del chat ningún botón tapa a otro**, tampoco con la letra grande.
+- **Al retomar un trabajo con otro modelo, Trama le avisa qué archivos de claves apartó.**
+
 ## 0.4.8
 
 - **Los chats largos abren enseguida**, también desde otra computadora o el celular: primero aparecen los últimos mensajes y después las fotos. Al volver a un chat ves al instante lo último que habías visto, con un aviso chico mientras se pone al día.

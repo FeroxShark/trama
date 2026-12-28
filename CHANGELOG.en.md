@@ -1,5 +1,18 @@
 # Changes
 
+## Unreleased
+
+- **While the model works, its logo steps out of the text box and shows what it's doing:** thinking, reading, writing code, running commands or handing out tasks. Any keys that show up there are covered.
+- **You can tell when everything is done.** The logo goes back to the box, turns into a check mark and leaves “All done” with what was done. If some jobs are still running, it says how many are left and that it will continue on its own.
+- **The chat list says what's going on with each one:** needs you, stopped, done, running or continuing on its own. The most urgent goes first.
+- **Active chats no longer blend in with old ones.** Active chats are shown as cards, and their workers hang from each one with their status and what they're doing.
+- **Opening a huge chat no longer stutters**, and reopening it is instant.
+- **Images from a chat on another computer show up much faster**, and the text no longer jumps when they arrive.
+- **A GIF no longer turns into a still photo** when you attach or copy it. From your phone it's shared and saved in full.
+- **On your phone you can search when moving a chat to another project.** Before, tapping the search box brought up the keyboard and the menu closed.
+- **At the top of the chat no button covers another**, even with large text.
+- **When a job resumes with another model, Trama tells it which key files were set aside.**
+
 ## 0.4.8
 
 - **Long chats open right away**, also from another computer or your phone: the latest messages show up first and the photos follow. When you go back to a chat you instantly see what you last saw, with a small note while it catches up.
