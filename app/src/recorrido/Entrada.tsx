@@ -7,7 +7,7 @@ import { locale } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { abrirRecorrido, useRecorridoEstado } from "./control";
 import { pasosNuevos } from "./nuevos";
-import "./entrada.css";
+import "./barra-recorrido.css";
 
 export function EntradaRecorrido({ lideres, celular }: { lideres: readonly Lider[]; celular: boolean }) {
   useIdioma();

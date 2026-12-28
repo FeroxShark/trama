@@ -171,7 +171,7 @@ import { cerrarRecorrido, useRecorridoEstado, verChat } from "../recorrido/contr
 import { EntradaRecorrido } from "../recorrido/Entrada";
 import { entrarRecorrido } from "../recorrido/entrar";
 import { pasosNuevos } from "../recorrido/nuevos";
-import type { PedidoNuevo } from "../recorrido/Pantalla";
+import type { PedidoNuevo } from "../recorrido/Conectado";
 import { ColaSudoHost } from "../hilo/ColaSudo";
 import { es } from "../atajos";
 import { abrirSalir } from "../paneles/Salir";
@@ -216,7 +216,7 @@ import "../hilo/flujo/flujo.css";
 // El panel de contexto va en un chunk aparte: se carga al abrirlo.
 // La vista del hilo (chat del líder, worker, subagente) va en un chunk aparte.
 const Vista = lazy(() => traer("Vista", () => import("../hilo/Vista")).then((m) => ({ default: m.Vista })));
-const PantallaRecorrido = lazy(() => traer("Recorrido", () => import("../recorrido/Pantalla")).then((m) => ({ default: m.PantallaRecorrido })));
+const PantallaRecorrido = lazy(() => traer("Recorrido", () => import("../recorrido/Conectado")).then((m) => ({ default: m.PantallaRecorrido })));
 const CompartirHoja = lazy(() => traer("CompartirHoja", () => import("../compartir/CompartirHoja")));
 const PanelContexto = lazy(() => traer("PanelContexto", () => import("../paneles/PanelContexto")).then((m) => ({ default: m.PanelContexto })));
 const PanelMision = lazy(() => traer("PanelMision", () => import("../paneles/PanelMision")).then((m) => ({ default: m.PanelMision })));
