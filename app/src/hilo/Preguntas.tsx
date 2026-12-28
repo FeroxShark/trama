@@ -60,16 +60,20 @@ function lanzarVueloRespuesta(origen: HTMLElement | null | undefined, texto: str
   if (!texto || quietoVuelo()) return;
   const compo = origen?.closest(".compo") ?? document.querySelector(".compo");
   if (!compo) return;
-  const logoEl =
-    compo.querySelector(".lt-nec-sede") ??
-    compo.querySelector('.lt[data-fase="fuera"] .lt-as-caja') ??
-    compo.querySelector(".caja .marca-modelo .mm-logo");
   const de = centro(origen) ?? centro(compo.querySelector(".lt-nec-zona"));
-  const a = centro(logoEl);
-  if (!de || !a) return;
+  if (!de) return;
   const img = origen?.closest(".fp-op")?.querySelector<HTMLImageElement>(".fp-ver img");
   const fotoSrc = img && img.complete && img.naturalWidth > 0 ? (img.currentSrc || img.src) : null;
-  volarOpcionAlLogo({ texto, fotoSrc, de, a, alLlegar: () => pulsoLogoEn(compo) });
+  // El destino se mide dos cuadros después: la respuesta ya salió y el logo ya volvió a su lugar de trabajo (si no, apuntaría al aire).
+  const despegar = () => {
+    const logoEl =
+      compo.querySelector('.lt[data-fase="fuera"]:not(.lt-necesita) .lt-as-caja') ??
+      compo.querySelector(".lt-nec-sede") ??
+      compo.querySelector(".caja .marca-modelo .mm-logo");
+    const a = centro(logoEl);
+    if (a) volarOpcionAlLogo({ texto, fotoSrc, de, a, alLlegar: () => pulsoLogoEn(compo) });
+  };
+  requestAnimationFrame(() => requestAnimationFrame(despegar));
 }
 
 const LugaresPregunta = createContext<ReadonlyMap<string, ReactNode[]>>(new Map());

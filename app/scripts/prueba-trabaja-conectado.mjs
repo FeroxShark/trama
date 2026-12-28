@@ -884,6 +884,7 @@ async function correrNecesita(celu) {
     if (celu) {
       await a.nuevoChat();
       await a.mandar("tres preguntas en un rato");
+      await a.hasta("chat de tres preguntas montado", () => document.body.innerText.includes("tres preguntas en un rato"));
       await espera(200);
       await a.en(() => {
         const ta = document.querySelector(".caja-zona textarea");

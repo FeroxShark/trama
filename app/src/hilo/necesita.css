@@ -135,6 +135,7 @@
 .lt-nec-zona {
   position: relative;
   min-width: 0;
+  transform-origin: 0 0;
 }
 /* Aviso discreto cuando llega plegada en el celular (mientras se escribe o dicta): se apaga solo, no mueve nada. */
 .lt-nec-aviso {

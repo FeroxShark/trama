@@ -137,9 +137,10 @@ export function emergerDesdeLogo(el: HTMLElement, desde: { x: number; y: number 
   if (!el.animate) return null;
   const a = el.getBoundingClientRect();
   if (!a.width || !a.height) return null;
-  const dx = desde.x - (a.left + a.width / 2);
-  const dy = desde.y - (a.top + a.height / 2);
-  return el.animate(cuadrosDesdeLogo(dx, dy), { duration: ms, easing: "linear", fill: "backwards" });
+  // Con `transform-origin: 0 0` (necesita.css), la esquina superior izquierda arranca en el logo y nunca se recorta afuera.
+  const dx = desde.x - a.left;
+  const dy = desde.y - a.top;
+  return el.animate(cuadrosDesdeLogo(dx, dy, 0.25), { duration: ms, easing: "linear", fill: "backwards" });
 }
 
 /**
