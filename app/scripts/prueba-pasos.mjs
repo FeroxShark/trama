@@ -153,7 +153,7 @@ try {
     ok(!(await app.cortados()).length, `${vista}: ningún texto cortado corriendo`);
 
     // Terminar leyendo arriba: espera a que vuelva; abajo queda un renglón.
-    await app.en(() => (document.querySelector(".conv-zona").scrollTop -= 200));
+    await app.en(() => (document.querySelector(".conv-zona").scrollTop -= 700));
     await espera(200);
     await app.en(() => window.__turno({ tipo: "estado", ocupado: false, vivo: true }));
     await espera(400);
@@ -172,7 +172,7 @@ try {
     await espera(200);
     e = await app.estado();
     const alto = await app.en(() => Math.round(document.querySelector(".hp-todo").getBoundingClientRect().height));
-    ok(e.filas >= 40 && alto <= 420 && !e.anims, `${vista}: abierto muestra la lista entera (${e.filas} nudos) con scroll propio (${alto} px)`);
+    ok(e.filas >= 40 && alto <= 420 && !e.nuevas && !e.infinitas, `${vista}: abierto muestra la lista entera (${e.filas} nudos) con scroll propio (${alto} px)`);
     ok(!(await app.cortados()).length, `${vista}: ningún texto cortado en la lista`);
   }
 
