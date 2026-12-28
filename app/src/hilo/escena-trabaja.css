@@ -574,10 +574,12 @@ button.lt-quien-n:focus-visible {
 }
 /* Trabado: se queda caído, sin gesto. */
 .lt[data-reaccion="trabado"] .lt-reacciona {
-  transform: translateY(12%) rotate(-14deg);
+  transform: rotate(-14deg) scale(0.86);
 }
-.lt-voz {
-  transition: transform 0.11s linear;
+/* Mirándote, la pupila no recorre renglones: se queda en vos (y no pide un layout por paso). */
+.lt[data-mira] .lt-ojo-n {
+  animation: none;
+  transform: translate(2px, 1.5px);
 }
 [data-estado="trabado"] > .lt-ic,
 [data-estado="nota"][data-nota="fallo"] > .lt-ic {

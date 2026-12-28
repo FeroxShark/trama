@@ -338,13 +338,13 @@ function useUmbrales(novedad: number) {
 
 /** «Trabado · nada nuevo hace 2:10»: la palabra, el ícono y el tiempo que corre. */
 function TituloQuieto({ tipo, desde, que, plegado }: { tipo: "esperando" | "trabado"; desde: number; que: string; plegado: boolean }) {
-  const [ahora, setAhora] = useState(() => Date.now());
+  const [, setVez] = useState(0);
   useEffect(() => {
-    const i = window.setInterval(() => setAhora(Date.now()), 1000);
+    const i = window.setInterval(() => setVez((v) => v + 1), 1000);
     return () => window.clearInterval(i);
   }, []);
   const I = tipo === "trabado" ? TriangleAlert : Hourglass;
-  const tiempo = mmss(ahora - desde);
+  const tiempo = mmss(Date.now() - desde);
   return (
     <div className="lt-t" data-estado={tipo}>
       {plegado || tipo === "trabado" ? <I className="lt-ic" strokeWidth={2} aria-hidden="true" /> : null}
@@ -1337,7 +1337,7 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
     const reloj = window.setInterval(() => {
       const v = nivel();
       n.style.transform = v === null || !document.hasFocus() ? "" : `scale(${escalaVoz(v)})`;
-    }, 110);
+    }, 110); // En escalones: con una transición entre valores, el estilo se recalculaba en cada cuadro (46 por segundo).
     return () => {
       window.clearInterval(reloj);
       n.style.transform = "";
@@ -1380,7 +1380,7 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   const cara: Cara = !trabajando ? null : mira ? "ojo" : caraDe(d);
   const tituloVivo = d.vivo ? tituloSigueDe(d) : null;
   const nota = rea.nota ? textoNota(rea.nota) : null;
-  const paso = d.dicho ? decir(d.dicho) : t(VERBO[d.estado]);
+  const paso = fraseDe(d);
   // Plegada no hay renglón de abajo: la reacción va en el del título.
   const enTitulo = plegada && nota ? nota : null;
   const dicho = tituloVivo ?? (rea.titulo ? t(`trabaja.r.${rea.titulo}`) : [t(VERBO[d.estado]), d.que].filter(Boolean).join(" "));
@@ -1408,9 +1408,9 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
       ))}
     </div>
   );
-  const estilo = conVar({ "--lt-cab": `${talle.cab}rem`, "--lt-lh": `${talle.lh}rem`, "--lt-tam": `${talle.logo}rem`, "--lt-filas": filas });
+  const estilo = conVar({ "--lt-cab": `${talle.cab}rem`, "--lt-lh": `${talle.lh}rem`, "--lt-tam": `${talle.logo}rem`, "--lt-filas": todas });
   return (
-    <div className="lt" ref={raiz} style={estilo} data-estado={d.estado} data-fase={fase} data-abierto={abierto ? "" : undefined} data-plegada={plegada ? "" : undefined} data-vivo={d.vivo ? "" : undefined} data-nota={nota && !plegada ? "" : undefined} data-reaccion={rea.titulo ?? undefined}>
+    <div className="lt" ref={raiz} style={estilo} data-estado={d.estado} data-fase={fase} data-abierto={abierto ? "" : undefined} data-plegada={plegada ? "" : undefined} data-vivo={d.vivo ? "" : undefined} data-nota={nota && !plegada ? "" : undefined} data-reaccion={rea.titulo ?? undefined} data-mira={mira ? "" : undefined}>
       <span className="lt-oculto" role="status">
         {nota ? `${dicho}. ${nota.titulo}: ${nota.detalle}` : dicho}
       </span>
@@ -1454,7 +1454,7 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
             className="lt-hueco"
             id={id}
             initial={{ height: 0, opacity: 0 }}
-            animate={{ height: m.alto + (d.vivo ? talle.quien : talle.pie) * px, opacity: 1 }}
+            animate={{ height: todas * m.lh + (d.vivo ? talle.quien : talle.pie) * px, opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={pliegue}
           >

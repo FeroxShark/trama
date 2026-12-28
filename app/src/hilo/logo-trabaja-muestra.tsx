@@ -4,6 +4,7 @@ import { escenaTecho } from "../datos/fuente";
 import { MODO } from "../modo";
 import { LogoTrabaja } from "./LogoTrabaja";
 import { SidDelChat } from "./maquina-chat";
+import type { Senales } from "./reacciones-logica";
 import type { EstadoTrabajo, RenglonTrabajo, Trabajando } from "./trabajando-tipos";
 
 const ESTADOS: EstadoTrabajo[] = ["pensando", "leyendo", "escribiendo", "corriendo", "buscando", "mirando", "delegando", "sigue", "esperando", "termino"];
@@ -82,7 +83,7 @@ const MUCHOS: Partial<Record<EstadoTrabajo, Partial<Trabajando>>> = {
   },
 };
 
-export type OpcionesMuestra = { vacio?: boolean; muchos?: boolean; clave?: string; con?: Partial<Trabajando> };
+export type OpcionesMuestra = { vacio?: boolean; muchos?: boolean; clave?: string; con?: Partial<Trabajando>; senales?: Senales; /** El volumen que «oye». */ nivel?: number };
 
 function armar(estado: EstadoTrabajo, o: OpcionesMuestra = {}): Trabajando {
   const seg = SEGUNDOS[estado] ?? 0;
@@ -106,6 +107,7 @@ export function TrabajaMuestra({ sid }: { sid: string }) {
   const modelo = partes.includes("gemini") ? "gemini-4-argon" : partes.includes("gpt") ? "codex:gpt-6.2-sol" : "claude-opus-5-5";
   // Como en la app: el chat ya está dibujado y el trabajo empieza después, así se ve crecer el panel.
   const [datos, setDatos] = useState<Trabajando | null>(null);
+  const [oye, setOye] = useState<{ senales: Senales | null; nivel: () => number | null }>({ senales: null, nivel: () => null });
   useEffect(() => {
     escenaTecho(sid);
     const o = { vacio: partes.includes("vacio"), muchos: partes.includes("muchos") };
@@ -118,12 +120,17 @@ export function TrabajaMuestra({ sid }: { sid: string }) {
     if (partes.includes("abierto")) luego(700, () => tocar("[data-lt-mas]"));
     if (partes.includes("plegado")) luego(700, () => tocar('[data-lt-plegar][aria-expanded="true"]'));
     // scripts/prueba-escena-trabaja.mjs maneja el turno desde acá.
-    (globalThis as { __trabaja?: (e: EstadoTrabajo | null, o?: OpcionesMuestra) => void }).__trabaja = (e, o) => setDatos(e && armar(e, { clave: e, ...o }));
+    (globalThis as { __trabaja?: (e: EstadoTrabajo | null, o?: OpcionesMuestra) => void }).__trabaja = (e, o) => {
+      // Sube y baja como una voz.
+      let vez = 0;
+      setOye({ senales: o?.senales ?? null, nivel: () => (o?.nivel === undefined ? null : o.nivel * [0.3, 1, 0.6, 0.9][vez++ % 4]!) });
+      setDatos(e && armar(e, { clave: e, ...o }));
+    };
     return () => ids.forEach((id) => window.clearTimeout(id));
   }, [partes, final, sid]);
   return (
     <SidDelChat.Provider value={sid}>
-      <LogoTrabaja datos={datos} modelo={modelo} casa={casa} alAbrirWorker={(id) => ((globalThis as { __abrio?: string }).__abrio = id)} />
+      <LogoTrabaja datos={datos} senales={oye.senales} nivel={oye.nivel} modelo={modelo} casa={casa} alAbrirWorker={(id) => ((globalThis as { __abrio?: string }).__abrio = id)} />
     </SidDelChat.Provider>
   );
 }

@@ -540,10 +540,154 @@ async function probarVivo(vista, idioma) {
   }
 }
 
+// --- Las reacciones (reacciones-logica.ts): nada tapa ni mueve la caja, el panel mide lo mismo y cada una se mueve una sola vez ---
+async function probarVida(vista, idioma) {
+  const v = VISTAS[vista];
+  const celu = vista === "celu";
+  const q = `${vista}, reacciones, ${idioma}:`;
+  const a = await abrir(idioma);
+  const { en } = a;
+  const nombre = (n) => fotos && a.foto(`${vista}-${idioma}-${n}`);
+  const es = idioma === "es";
+  try {
+    await a.medida(v.tam, v.escala, celu);
+    await a.quieto(false);
+    await a.cargar("pensando");
+    await a.hasta("el logo afuera", () => document.querySelector('.lt[data-fase="fuera"]'));
+    await a.asentado();
+    const base = await en(() => window.__medir());
+    const senales = (mas = {}) => ({ novedad: Date.now(), ritmo: null, escucha: null, ...mas });
+    const golpe = (tipo, id, prueba = true) => ({ id, tipo, prueba, que: { d: es ? "Probar el dictado" : "Test dictation" } });
+    const poner = async (estado, mas = {}, extra = {}) => a.poner(estado, { senales: senales(), ...mas, ...extra });
+    const ver = () =>
+      en(() => {
+        const n = document.querySelector(".lt-nota");
+        const t = document.querySelector(".lt-cab .lt-sw:not([data-sale]) .lt-t, .lt-cab .lt-tit > .lt-t");
+        const logo = document.querySelector(".lt-reacciona");
+        const anims = (logo?.getAnimations() ?? []).filter((x) => !(x instanceof CSSTransition));
+        return {
+          nota: n?.textContent ?? null,
+          titulo: t?.textContent ?? "",
+          rapido: document.querySelector(".lt-rapido")?.textContent ?? null,
+          anims: anims.map((x) => x.effect.getComputedTiming().activeDuration),
+          caido: getComputedStyle(logo ?? document.body).transform,
+          voz: document.querySelector(".lt-voz")?.style.transform ?? "",
+          cortada: n ? ((s, r) => (r.selectNodeContents(s), r.getBoundingClientRect().width > s.getBoundingClientRect().width + 0.5))(n.querySelector("span"), document.createRange()) : false,
+          encimada: n ? [...document.querySelectorAll(".lt-cuerpo > .lt-sw:not([data-sale]) > *")].some((h) => h.getBoundingClientRect().bottom > n.getBoundingClientRect().top + 1) : false,
+          desborda: document.documentElement.scrollWidth > innerWidth,
+        };
+      });
+    const igual = async (que) => {
+      const m = await en(() => window.__medir());
+      ok(m.caja === base.caja && m.escena === base.escena, `${q} ${que}: la caja y el alto no se mueven (${m.escena} px)`);
+    };
+
+    await poner("corriendo");
+    await espera(900);
+    await poner("corriendo", { con: { golpe: golpe("fallo", `f1-${vista}`) } });
+    await espera(120);
+    let x = await ver();
+    ok(x.anims.length === 1 && x.anims[0] <= 1000, `${q} al fallar el logo se sacude una vez (${x.anims.join()} ms)`);
+    ok(x.nota === (es ? "Falló una pruebaProbar el dictado" : "A test failedTest dictation"), `${q} queda dicho qué falló («${x.nota}»)`);
+    await espera(1000);
+    x = await ver();
+    ok(x.anims.length === 0 && x.nota !== null && !x.encimada && !x.desborda, `${q} después queda quieto, sin encimar nada`);
+    await igual("con la falla");
+    await nombre("vida-1-fallo");
+    await poner("pensando", { con: { golpe: golpe("fallo", `f1-${vista}`) } });
+    await espera(900);
+    ok((await ver()).anims.length === 0, `${q} la misma falla en otra escena no vuelve a sacudir`);
+
+    await poner("corriendo", { con: { golpe: golpe("pasa", `p1-${vista}`) } });
+    await espera(150);
+    x = await ver();
+    ok(x.anims.length === 1 && x.anims[0] <= 1000 && x.nota.startsWith(es ? "Ahora sí, la prueba pasó" : "There it goes"), `${q} cuando sale: «${x.nota}», un salto`);
+    await espera(850);
+    await nombre("vida-2-pasa");
+
+    await poner("escribiendo", { senales: senales({ ritmo: 130 }) });
+    await espera(900);
+    x = await ver();
+    ok(x.rapido === (es ? "va rápido" : "going fast") && x.nota === null, `${q} con un ritmo alto: «${x.rapido}»`);
+    await igual("rápido");
+    await nombre("vida-3-rapido");
+
+    await poner("corriendo", { senales: senales({ novedad: Date.now() - 45_000 }) });
+    await espera(900);
+    x = await ver();
+    ok(x.titulo.startsWith(es ? "Esperando0:4" : "Waiting0:4"), `${q} 45 s sin nada: «${x.titulo}»`);
+    await nombre("vida-4-esperando");
+    await poner("corriendo", { senales: senales({ novedad: Date.now() - 130_000 }) });
+    await espera(900);
+    x = await ver();
+    ok(x.titulo.startsWith(es ? "Trabadonada nuevo hace 2:1" : "Stuckno news for 2:1") && x.caido !== "none", `${q} a los 2 min: «${x.titulo}», el logo caído`);
+    await igual("trabado");
+    await nombre("vida-5-trabado");
+
+    const escucha = { como: "escribe", canal: "turno", trabada: false };
+    await poner("corriendo", { senales: senales({ escucha }) });
+    await espera(900);
+    x = await ver();
+    ok(x.nota?.startsWith(es ? "Te mirasi lo mandás" : "Watching yousend it") && !x.cortada && !x.encimada, `${q} escribiendo: «${x.nota}», entero`);
+    ok((await en(() => !!document.querySelector('.lt-cara[data-cara="ojo"]'))), `${q} el logo te mira`);
+    await igual("escribiendo");
+    await nombre("vida-6-mira");
+    await poner("corriendo", { senales: senales({ escucha: { ...escucha, como: "habla" } }), nivel: 0.1 });
+    await espera(400);
+    x = await ver();
+    ok(x.voz.startsWith("scale(1.") && x.nota?.startsWith(es ? "Te escucha" : "Listening") && !x.cortada, `${q} hablando late con la voz (${x.voz})`);
+    await igual("hablando");
+    await nombre("vida-7-escucha");
+    await poner("corriendo");
+    await espera(400);
+    ok((await ver()).voz === "", `${q} al callar vuelve a su tamaño`);
+
+    // Plegada y con el teclado del celular abierto, lo dice el renglón.
+    if (celu) {
+      await a.medida([412, 460], v.escala, true);
+      await poner("corriendo", { senales: senales({ escucha }) });
+      await espera(700);
+      const t = await en(() => ({ texto: document.querySelector(".lt-t")?.textContent, alto: document.querySelector(".lt-panel").offsetHeight, caja: document.querySelector(".compo > .caja").getBoundingClientRect().bottom }));
+      ok(t.texto.startsWith(es ? "Te mira" : "Watching") && t.alto <= 44 && t.caja <= 460, `${q} con el teclado abierto: «${t.texto}» en ${t.alto} px`);
+      await nombre("vida-8-teclado");
+      await a.medida(v.tam, v.escala, celu);
+    }
+
+    await a.quieto(true);
+    await poner("corriendo", { con: { golpe: golpe("fallo", `q1-${vista}`) } });
+    await espera(150);
+    x = await ver();
+    ok(x.anims.length === 0 && x.nota !== null, `${q} con movimiento reducido se dice y no se mueve`);
+    await a.quieto(false);
+
+    // El chat de un worker: la falla y la vuelta salen de sus pasos.
+    const u = new URL(await en(() => location.href));
+    u.searchParams.set("captura", "worker-vista-vivo");
+    u.searchParams.delete("variante");
+    await en(() => (window.__vieja = true));
+    await a.cdp("Page.navigate", { url: u.href });
+    await a.hasta("el chat del worker", () => !window.__vieja && !!document.querySelector(".lt-worker"));
+    const paso = (id, error) => ({ id, nombre: "Bash", detalle: "npm test", entrada: { command: "npm test", description: es ? "Probar el dictado" : "Test dictation" }, resultado: { texto: "", error }, evento: { tipo: "salida", id, lineas: [error ? "1 fail" : "8 pass"], error } });
+    const dar = (sello, p) => en((sello, p) => (window.__workerVivo = (id) => ({ id, sello, t: Date.now(), paso: p })), sello, p);
+    await dar("1", paso(`w1-${vista}`, true));
+    await a.hasta("la falla en el worker", () => document.querySelector('.lt-worker .lt-nota[data-tipo="fallo"]'));
+    await espera(1100);
+    await nombre("vida-9-worker-fallo");
+    await dar("2", paso(`w2-${vista}`, false));
+    await a.hasta("la vuelta en el worker", () => document.querySelector('.lt-worker .lt-nota[data-tipo="pasa"]'));
+    ok(true, `${q} en el chat del worker también: falla y «Ahora sí»`);
+    await espera(900);
+    await nombre("vida-9-worker-pasa");
+  } finally {
+    await a.cerrar();
+  }
+}
+
 const vistas = process.env.VISTA ? [process.env.VISTA] : Object.keys(VISTAS);
 for (const vista of vistas)
-  for (const combo of process.env.COMBO ? [process.env.COMBO] : ["solo", "junto", "vivo"]) {
-    if (combo !== "vivo") await probar(vista, combo);
+  for (const combo of process.env.COMBO ? [process.env.COMBO] : ["solo", "junto", "vivo", "vida"]) {
+    if (combo === "vida") for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarVida(vista, idioma);
+    else if (combo !== "vivo") await probar(vista, combo);
     else for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarVivo(vista, idioma);
   }
 console.log(fallas ? `${fallas} falla(s)` : "todo ok");

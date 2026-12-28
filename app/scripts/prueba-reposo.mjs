@@ -304,6 +304,28 @@ try {
     const solto = await hasta(() => document.getAnimations().filter((a) => a.id === "latido-compositor").length === 0, 3);
     ok(solto, "sin piezas animadas, el compositor suelta todas las animaciones (0 activas)");
   }
+  // Las reacciones del logo que trabaja en marcha (hablando: late con la voz; trabado: el reloj que cuenta), con el mismo techo.
+  await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
+  const url = new URL(await en(() => location.href));
+  url.searchParams.set("captura", "lider-trabaja");
+  url.searchParams.set("variante", "corriendo");
+  await en(() => (window.__vieja = true));
+  await cdp("Page.enable");
+  await cdp("Page.navigate", { url: url.href });
+  if (!(await hasta(() => !window.__vieja && !!window.__trabaja && !!document.querySelector('.lt[data-fase="fuera"]'), 20))) throw new Error("no apareció la escena");
+  for (const [caso, pide] of [
+    ["hablando", { escucha: { como: "habla", canal: "turno", trabada: false } }],
+    ["trabado", { escucha: null, hace: 130_000 }],
+  ]) {
+    await en(`() => window.__trabaja("corriendo", { senales: { novedad: Date.now() - ${pide.hace ?? 0}, ritmo: null, escucha: ${JSON.stringify(pide.escucha)} }, nivel: ${pide.escucha ? 0.1 : undefined} })`);
+    const sel = caso === "hablando" ? '.lt-nota[data-tipo="escucha"]' : '.lt[data-reaccion="trabado"]';
+    if (!(await hasta(`() => !!document.querySelector(${JSON.stringify(sel)})`, 5))) throw new Error(`no apareció: ${caso}`);
+    // espera-justificada: se mide el régimen, no la entrada.
+    await espera(1500);
+    const r = await medir();
+    ok(r.estilo_s <= TECHOS["con foco"].estilo, `reacción ${caso}: ${r.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
+    ok(r.layout_s <= TECHOS["con foco"].layout, `reacción ${caso}: ${r.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
+  }
 } catch (e) {
   console.error(`FALLA: ${e.message}`);
   codigo = 1;
