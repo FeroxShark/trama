@@ -468,7 +468,7 @@ async function paginaEnMovimiento() {
           if (++k < 150) requestAnimationFrame(paso);
         };
         paso();
-        return { n, x: r.x + r.width / 2, y: r.y + r.height / 2, top: z.scrollTop };
+        return { n, x: r.x + r.width / 2, y: r.y + r.height / 2, top: z.scrollTop, alto: z.clientHeight };
       });
       if (como === "suave") await a.en(() => document.querySelector(".conv-zona").scrollBy({ top: -600, behavior: "smooth" }));
       if (como === "tecla") {
@@ -490,7 +490,9 @@ async function paginaEnMovimiento() {
       if (process.env.VER) console.log(como, JSON.stringify(pasos.slice(0, 60)));
       ok(llego > 0, `${como}: la página anterior llegó durante el movimiento (cuadro ${llego}, ${antes.n} → ${pasos.at(-1)[1]} elementos)`);
       ok(atras <= 2, `${como}: el recorrido no retrocede (mayor paso atrás: ${atras} px)`);
-      ok(Math.abs(recorrido - 600) <= 30, `${como}: el recorrido no se corta (se movió ${recorrido} de 600 px)`);
+      // RePág salta el 87,5 % de lo que se ve: con la escena pegada a la caja el chat mide menos que sin ella.
+      const esperado = como === "tecla" ? Math.round(antes.alto * 0.875) : 600;
+      ok(Math.abs(recorrido - esperado) <= 30, `${como}: el recorrido no se corta (se movió ${recorrido} de ${esperado} px)`);
     } finally {
       a.cerrar();
     }
