@@ -2,9 +2,13 @@
 // actividad-logica.ts; la escena de trabajo, trabajando.ts) y el main antes de mandar lo que escribe el modelo (trabajo-stream.ts).
 
 const OCULTO = "••••";
-// `max_tokens` es una cuenta; `author`, `authPage` y `authSep` no son claves.
-const NOMBRE_SECRETO =
-  "(?:(?:api|access|private|secret)[-_]?key|token(?<!(?:max|min|num|total|input|output|prompt|completion)[-_]?token)|secret|passw(?:or)?d|passwd|auth(?!or(?!i[sz])|page|sep)(?:orization)?|bearer|credential|cookie)";
+// Una cuenta (`max_tokens: 4096`) no es un valor: sólo en plural, con ese prefijo y con un número (`admin_token` e `input_token` se
+// tapan). `author`, `authPage` y `authSep` no son claves. `pass` cuenta suelta o detrás de `_` (`DB_PASS`, no `compass`); `pwd`, sólo
+// con algo adelante (`DB_PWD`, no `PWD`). Las excepciones se miran después de hallar la palabra: por delante se probaban en cada
+// posición del renglón.
+const CUENTA = "(?<=(?:^|[^a-z])(?:max|min|num|total|input|output|prompt|completion)[-_]?token)s";
+const ES_CUENTA = `${CUENTA}["'\`]?\\]?(?:\\s*:\\s*(?:int|number))?(?:\\s*[:=]\\s*|\\s+)["'\`]?\\d[\\d_]*(?![\\w.-])`;
+const NOMBRE_SECRETO = `(?:(?:api|access|private|secret)[-_]?key|token(?!${ES_CUENTA})|secret|passw(?:or)?d|passwd|pass(?<![a-z]pass)(?![a-z_-])|pwd(?<=[a-z0-9][_-]pwd)(?![a-z])|auth(?!or(?!i[sz])|page|sep)(?:orization)?|bearer|credential|cookie)`;
 const FORMA_CLAVE = /\b(?:sk-ant-|sk-|pk-|rk-|gh[pousr]_|github_pat_|xox[abprs]-|glpat-|AKIA|AIza|nvapi-)[A-Za-z0-9_-]{10,}|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g;
 // Lo que puede haber entre el nombre y el valor. El tipo (`const token: string = "x"`) va primero; con uno que no es de los comunes el
 // valor tiene que venir entre comillas (`password: hunter2=x` no es un tipo). `==` y `=>` piden comillas: `x => x.id` no asigna nada.
@@ -23,18 +27,21 @@ const CIERRE = "(?:\\\\*[\"'`])?\\]?";
 const CON_NOMBRE = `${NOMBRE_SECRETO}[\\w.-]*${CIERRE}`;
 /** Una cadena entre comillas, con sus escapes (o la que ya se tapó sin cerrar). */
 const CADENA = `"(?:[^"\\\\\\r\\n]|\\\\.)*"|'(?:[^'\\\\\\r\\n]|\\\\.)*'|\`(?:[^\`\\\\\\r\\n]|\\\\.)*\`|["'\`]••••`;
-/** Sin comillas. Un `=` o `>` suelto es parte del operador: sin esto, `:= "abc` tapaba el `=` y dejaba el valor. */
-const SUELTO = "(?![=>]+(?:\\s|[\"'`]|$))[^\\s&\"'`\\\\\\],;}]+";
+/**
+ * Sin comillas. Un `=` o `>` suelto es parte del operador: sin esto, `:= "abc` tapaba el `=` y dejaba el valor. Una barra invertida
+ * (menos la que escapa una comilla) y una comilla invertida seguida de texto son parte del valor.
+ */
+const SUELTO = "(?![=>]+(?:\\s|[\"'`]|$))(?:[^\\s&\"'`\\\\\\],;}]|\\\\(?![\"'`\\\\])|(?<=[^\\s=:])`(?=\\w))+";
 // Empiezan en el nombre y no en el principio de la palabra (lo de adelante queda igual): con `\b[\w.-]*` un renglón minificado tardaba decenas de ms.
 const RE_ASIGNACION = new RegExp(`(${CON_NOMBRE})(\\s*(?:${ASIGNA}|[=:])\\s*)((?:(?:bearer|basic)\\s+)?(?:${CADENA}|${SUELTO}))`, "gi");
 // En castellano `clave:` es prosa: sólo cuenta con las formas de asignar.
 const RE_CLAVE_ENV = new RegExp(`(clave[\\w.-]*["'\`]?\\]?)(\\s*(?:${ASIGNA}|=)\\s*)(?:${CADENA}|${SUELTO})`, "gi");
 const BANDERA = `(^|\\s)(--?[\\w-]*(?:${NOMBRE_SECRETO}|clave)[\\w-]*)(\\s+)`;
-const RE_BANDERA = new RegExp(`${BANDERA}(?:${CADENA}|(?!--)[^\\s"'\`&;|]+)`, "gi");
+const RE_BANDERA = new RegExp(`${BANDERA}(?:${CADENA}|(?!--)(?:[^\\s"'\`&;|]|(?<=\\S)\`(?=\\w))+)`, "gi");
 /** Un tipo a secas después de `:` (`token: string`) no es un valor. */
 const SOLO_TIPO = /^(?:string|str|String|number|boolean|bool|int|bytes|any|unknown|never|null|undefined|None)(?:\[\])?[)|>]*$/;
 /** Sin ninguna de estas letras no hay nombre de clave en el renglón, y las reglas por nombre ni se prueban (la mayoría del código). */
-const PINTA = /key|token|secret|passw|auth|bearer|credential|cookie|clave/i;
+const PINTA = /key|token|secret|pass|pwd|auth|bearer|credential|cookie|clave/i;
 const ES_NOMBRE = new RegExp(NOMBRE_SECRETO, "i");
 /** Cada nombre del renglón; el grupo 1 es «clave», que sólo cuenta con las formas de asignar. */
 const NOMBRES = new RegExp(`${NOMBRE_SECRETO}|(clave)`, "gi");
@@ -70,6 +77,21 @@ const ETIQUETA = `<[\\w.:-]*?(?:${NOMBRE_SECRETO}|clave)[\\w.:-]*(?:\\s[^<>\\n]{
 const RE_ETIQUETA = new RegExp(`(${ETIQUETA})[^<\\n]+(?=</)`, "gi");
 /** La misma sin cerrar todavía, abriendo el renglón (`Array<Token>` en código no cuenta). */
 const RE_ETIQUETA_ABIERTA = new RegExp(`^(\\s*${ETIQUETA})(?!\\s*$)(?!••••)[^<\\n]+(?:</?[\\w.:-]*)?$`, "i");
+
+// La salida de `grep -rn` o `rg` trae adelante `ruta:renglón:` (o `ruta-renglón-` en el contexto, o `ruta:` sin número). Esa parte no
+// es una asignación aunque el archivo se llame `auth.yaml`: se aparta y las reglas miran lo que sigue.
+/** Sin espacios, o con ellos si la ruta empieza por una unidad o una barra. Sin `=` ni comillas: eso ya es contenido. */
+const RUTA_DE_GREP = /^(?:(?:[A-Za-z]:|\.{0,2})[\\/][^:\n="'`]*|[^\s:="'`]*)(?::\d+){1,2}:/;
+const RUTA_DE_CONTEXTO = /^[^\s:="'`]*?\.[A-Za-z]\w{0,7}-\d+-/;
+const RUTA_SIN_NUMERO = /^[^\s:="'`]*\.(?:env|ya?ml|json|toml|ini|conf|cfg|properties|txt|md|sh|py|rb|go|rs|java|php|[cm]?[jt]sx?):(?=\s*["']?[\w.-]+["']?\s*[:=])/;
+
+/** Cuánto ocupa la ruta que grep puso adelante del renglón (0 si no hay). */
+function rutaDeGrep(s: string): number {
+  const numerada = RUTA_DE_GREP.exec(s)?.[0];
+  // `password:12:…` no es una ruta: tiene que parecer un archivo.
+  if (numerada && /[./\\]/.test(numerada)) return numerada.length;
+  return (RUTA_DE_CONTEXTO.exec(s) ?? RUTA_SIN_NUMERO.exec(s))?.[0].length ?? 0;
+}
 
 const COMILLAS = `"'\``;
 const LETRA = /\p{L}/u;
@@ -149,7 +171,9 @@ function taparTextos(s: string): string {
 
 /** Enmascara claves, tokens y credenciales antes de mostrarlos en la línea de estado, su tooltip o sus pasos. */
 export function ocultarSecretos(s: string): string {
-  return reglasComunes(PINTA.test(s) ? porNombre(s) : s);
+  if (!PINTA.test(s)) return reglasComunes(s);
+  const n = rutaDeGrep(s);
+  return reglasComunes(s.slice(0, n) + porNombre(s.slice(n)));
 }
 
 // Cada regla, sólo si el renglón tiene lo que ella exige: es más barato preguntarlo que probarla en cada posición.
@@ -190,6 +214,11 @@ const PEM_EN_LINEA = /-----BEGIN [A-Z ]*PRIVATE KEY[\s\S]*?(?:-----END [A-Z ]*PR
  * comilla sin cerrar, la clave privada en un renglón, la contraseña de una URL antes de la `@` y lo que sigue a `bearer`/`basic`.
  */
 export function ocultarSecretosCortado(s: string): string {
+  const n = PINTA.test(s) ? rutaDeGrep(s) : 0;
+  return n ? s.slice(0, n).replace(FORMA_CLAVE, OCULTO) + cortado(s.slice(n)) : cortado(s);
+}
+
+function cortado(s: string): string {
   // Lo sin cerrar primero: después, las reglas comunes podrían tomar el tipo o el operador como si fuera el valor.
   let abierto = s.replace(PEM_EN_LINEA, OCULTO);
   if (PINTA.test(abierto)) {
@@ -234,7 +263,7 @@ export function comillas(s: string, c: string): number {
  */
 export function valorAbajo(renglon: string): string | null {
   if (!PINTA.test(renglon)) return null;
-  const s = renglon.trimEnd();
+  const s = renglon.slice(rutaDeGrep(renglon)).trimEnd();
   const primera = PRIMERA.exec(s);
   if (primera) {
     const [todo, palabra] = primera as unknown as [string, string];

@@ -591,3 +591,121 @@ test("al releer el historial, un enlace relativo se resuelve desde la carpeta de
   linea.linea(escribe);
   sinVer(parsearLinea(escribe), "zzz");
 });
+
+// ---- Lo que encontró la tercera revisión ----
+
+test("un nombre de clave con algo adelante se tapa; una cuenta de `tokens`, no", () => {
+  for (const l of [
+    "ADMIN_TOKEN=hunter2x",
+    "INPUT_TOKEN=hunter2x",
+    "OUTPUT_TOKEN=hunter2x",
+    'const adminToken = "hunter2x";',
+    "x-admin-token: hunter2x",
+    "run --admin-token hunter2x",
+    '"admin_token": "hunter2x"',
+    "admin_tokens = hunter2x",
+    "max_tokens = hunter2x",
+  ]) {
+    sinVer(ocultarSecretos(l));
+    sinVer(ocultarSecretosCortado(l));
+  }
+  for (const l of [
+    "max_tokens: 4096",
+    '{"max_tokens": 4096, "modelo": "x"}',
+    "maxTokens = 4096",
+    "max_tokens: int = 4096",
+    "run --max-tokens 100 --modelo x",
+    "cache_read_input_tokens: 12",
+    "total_tokens=12",
+    'author: "Ana"',
+    'const authPage = "/entrar";',
+    'authSep = ":"',
+    "const x = { token: string };",
+  ])
+    assert.equal(ocultarSecretosCortado(l), l);
+});
+
+test("la salida de grep: la ruta se ve y el valor no, aunque el archivo se llame como una clave", () => {
+  for (const [l, ruta] of [
+    ["conf/auth.yaml:12:password: hunter2x", "conf/auth.yaml:12:"],
+    ["conf/auth.ini:3:password = hunter2x", "conf/auth.ini:3:"],
+    ["conf/auth.yaml:12:5:password: hunter2x", "conf/auth.yaml:12:5:"],
+    ["conf/token.cfg-11-password: hunter2x", "conf/token.cfg-11-"],
+    ["conf/auth.yaml:password: hunter2x", "conf/auth.yaml:"],
+    ["auth.ini:password = hunter2x", "auth.ini:"],
+    [".env:3:DB_PASS=hunter2x", ".env:3:"],
+    ["C:\\Users\\Ana Paz\\secretos\\auth.yaml:7:token: hunter2x", "C:\\Users\\Ana Paz\\secretos\\auth.yaml:7:"],
+  ] as const) {
+    for (const salen of [ocultarSecretos(l), ocultarSecretosCortado(l), colaDeTexto(l)[0]!]) {
+      sinVer(salen);
+      assert.ok(salen.startsWith(ruta), `${l} → ${salen}`);
+    }
+  }
+  // Lo que se parece a una ruta con renglón pero es el valor, se sigue tapando.
+  for (const l of ["password: hunter.x:12:y", "API_KEY=a.hunter:2:x", "spring.datasource.password:hunter2x", "postgres://ana:12345-hunter@db"]) sinVer(ocultarSecretosCortado(l));
+  // Con el renglón que anuncia el valor detrás de la ruta, el de abajo también.
+  sinVer(colaDeTexto("conf/auth.yaml:12:password:\n  hunter2x"));
+});
+
+test("PASS, DB_PASS, PASSWD y DB_PWD son nombres de clave; PWD a secas y `compass`, no", () => {
+  for (const l of ["PASS=hunter2x", "DB_PASS=hunter2x", "pass: hunter2x", '"pass": "hunter2x"', "PASSWD=hunter2x", "DB_PWD=hunter2x", "export MYSQL_PWD='hunter2x'", "PASS2=hunter2x", "run --pass hunter2x"]) {
+    sinVer(ocultarSecretos(l));
+    sinVer(ocultarSecretosCortado(l));
+  }
+  for (const l of ["PWD=/home/x", "OLDPWD=/home/x", "echo $PWD: listo", "bypass=1", "compass: norte", "# pass 35", "ℹ pass 35", "pass_rate: 0.9", "passed: 3"]) assert.equal(ocultarSecretosCortado(l), l);
+});
+
+/** La regla que tapaba en main (la de `actividad-logica.ts` antes de esta rama), copiada tal cual para comparar. */
+function reglaDeMain(s: string): string {
+  const NOMBRE = "(?:(?:api|access|private|secret)[-_]?key|token|secret|passw(?:or)?d|passwd|auth(?:orization)?|bearer|credential|cookie)";
+  const FORMA = /\b(?:sk-ant-|sk-|pk-|rk-|gh[pousr]_|github_pat_|xox[abprs]-|glpat-|AKIA|AIza|nvapi-)[A-Za-z0-9_-]{10,}|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g;
+  const ASIGNACION = new RegExp(`(\\b[\\w.-]*${NOMBRE}[\\w.-]*["']?)(\\s*[=:]\\s*)((?:(?:bearer|basic)\\s+)?(?:"[^"\\r\\n]*"|'[^'\\r\\n]*'|[^\\s&"'\\],;}]+))`, "gi");
+  const CLAVE_ENV = /(\b[\w.-]*clave[\w.-]*["']?)(\s*=\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s&"'\],;}]+)/gi;
+  const BANDERA = new RegExp(`(^|\\s)(--?[\\w-]*(?:${NOMBRE}|clave)[\\w-]*)(\\s+)(?:"[^"\\r\\n]*"|'[^'\\r\\n]*'|(?!--)[^\\s"'&;|]+)`, "gi");
+  return s
+    .replace(ASIGNACION, (_m, k: string, sep: string) => `${k}${sep}••••`)
+    .replace(CLAVE_ENV, (_m, k: string, sep: string) => `${k}${sep}••••`)
+    .replace(BANDERA, "$1$2$3••••")
+    .replace(/\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, (_m, k: string) => `${k} ••••`)
+    .replace(/(:\/\/[^/\s:@]+:)[^@\s/]+@/g, "$1••••@")
+    .replace(FORMA, "••••");
+}
+
+test("todo lo que tapaba la regla de main lo tapa también ésta", () => {
+  // Faltan a propósito `author`, `authPage`, `authSep`, las cuentas de `tokens` con un número y los tipos (`token: string`).
+  const nombres = [
+    "token", "TOKEN", "ADMIN_TOKEN", "INPUT_TOKEN", "API_TOKEN", "GITHUB_TOKEN", "adminToken", "admin_token", "x-admin-token",
+    "min_token", "max_token", "num_token", "total_token", "output_token", "prompt_token", "completion_token", "max_tokens", "admin_tokens",
+    "password", "PASSWORD", "DB_PASSWORD", "passwd", "secret", "client_secret", "SECRET_KEY", "secretKey", "apiKey", "api_key", "access_key",
+    "private-key", "auth", "AUTH_TOKEN", "auth_key", "authHeader", "authorization", "authorizationUrl", "oauth", "bearer", "credential",
+    "credentials", "cookie", "Set-Cookie", "clave", "mi_clave", "app.token.value",
+  ];
+  const valores = ["hunter2x", "abc\\hunter2x", "abc`hunter2x", "abc|hunter2x", "abc(hunter2x", "$hunter2x", "=hunter2x", ">hunter2x", "!hunter2x", "abc=>hunter2x", "abc:hunter2x", "123hunter"];
+  const formas: ((n: string, v: string) => string)[] = [
+    (n, v) => `${n}=${v}`,
+    (n, v) => `${n} = ${v}`,
+    (n, v) => `${n}: ${v}`,
+    (n, v) => `${n}="${v}"`,
+    (n, v) => `${n} = '${v}'`,
+    (n, v) => `"${n}": "${v}",`,
+    (n, v) => `run --${n} ${v}`,
+    (n, v) => `run --${n}=${v}`,
+    (n, v) => `export ${n}=${v} && make`,
+    (n, v) => `curl -H "${n}: ${v}" https://ejemplo.org`,
+    (n, v) => `env["${n}"] = "${v}"`,
+    (n, v) => `{${n}: ${v}}`,
+    (n, v) => `conf/app.yaml:3:${n}: ${v}`,
+    (n, v) => `?a=1&${n}=${v}`,
+  ];
+  const sueltos = ["postgres://ana:hunter2x@db", "Authorization: Bearer hunter2xhunter", "usá basic hunter2xhunter", "sk-hunter2xhunter2x"];
+  const renglones = [...sueltos, ...nombres.flatMap((n) => valores.flatMap((v) => formas.map((f) => f(n, v))))];
+  let tapaba = 0;
+  const escapan: string[] = [];
+  for (const l of renglones) {
+    if (reglaDeMain(l).includes("hunter")) continue;
+    tapaba++;
+    for (const salen of [ocultarSecretos(l), ocultarSecretosCortado(l)]) if (salen.includes("hunter")) escapan.push(`${l}  →  ${salen}`);
+  }
+  assert.ok(tapaba > 3000, `${tapaba}`);
+  assert.deepEqual([escapan.length, escapan.slice(0, 25)], [0, []]);
+});
