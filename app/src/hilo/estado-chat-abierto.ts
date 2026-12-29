@@ -6,11 +6,9 @@ import { esVuelta } from "./estado-chat-logica";
 import { hayAdjuntando } from "./hoja-celular-logica";
 
 export type Abierta = {
-  /** La abrió la vuelta, no la persona: se va sola al mandar un mensaje. */
-  sola: boolean;
-  /** Desde cuándo no estaba (epoch s), si la abrió la vuelta. */
+  /** Desde cuándo no estaba (epoch s), si hay algo que contar de ese rato. */
   ausente: number | null;
-  /** El resumen corto de la vuelta de «Me voy a dormir» en vez de la tarjeta entera. */
+  /** El resumen corto de la vuelta de «Me voy a dormir» en vez de la tarjeta entera: se va solo al mandar un mensaje. */
   noche?: boolean;
   /** En su lugar, «Me voy a dormir» (Dormir.tsx). */
   dormir?: boolean;
@@ -21,15 +19,27 @@ const oyentes = new Set<() => void>();
 const avisar = () => oyentes.forEach((f) => f());
 const suscribir = (f: () => void) => (oyentes.add(f), () => void oyentes.delete(f));
 
-export function abrirEstado(sid: string, a: Abierta = { sola: false, ausente: null }): void {
-  if (a.sola && hayAdjuntando()) return;
-  abiertas.set(sid, a);
+/** Chats con algo nuevo desde que la persona se fue (con desde cuándo): la marca del botón, que se va al abrir la tarjeta. */
+const marcas = new Map<string, number>();
+
+export function abrirEstado(sid: string, a: Abierta = { ausente: null }): void {
+  // El resumen aparece solo al volver: no se le cruza a quien está adjuntando algo.
+  if (a.noche && hayAdjuntando()) return;
+  const desde = a.dormir ? undefined : marcas.get(sid);
+  if (desde !== undefined) marcas.delete(sid);
+  abiertas.set(sid, desde !== undefined && a.ausente === null ? { ...a, ausente: desde } : a);
   avisar();
 }
-export const abrirDormir = (sid: string): void => abrirEstado(sid, { sola: false, ausente: null, dormir: true });
-export function cerrarEstado(sid: string, soloSiSola = false): void {
+export function marcarNovedad(sid: string, desde: number): void {
+  if (marcas.has(sid)) return;
+  marcas.set(sid, desde);
+  avisar();
+}
+export const useNovedad = (sid: string): boolean => useSyncExternalStore(suscribir, () => marcas.has(sid));
+export const abrirDormir = (sid: string): void => abrirEstado(sid, { ausente: null, dormir: true });
+export function cerrarEstado(sid: string, soloSiNoche = false): void {
   const a = abiertas.get(sid);
-  if (!a || (soloSiSola && !a.sola)) return;
+  if (!a || (soloSiNoche && !a.noche)) return;
   abiertas.delete(sid);
   avisar();
 }

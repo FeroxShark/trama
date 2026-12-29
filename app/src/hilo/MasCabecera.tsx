@@ -15,7 +15,7 @@ import { maquinaDe, useMaquinas } from "../maquinas";
 import { MODO } from "../modo";
 import { esperaTexto } from "../tiempo";
 import { IcCelular } from "../ui/iconos";
-import { abrirDormir, abrirEstado } from "./estado-chat-abierto";
+import { abrirDormir, abrirEstado, useNovedad } from "./estado-chat-abierto";
 import { abrirProgramar } from "./programar-abierto";
 import { useCacheLider } from "./flujo/ResumenLiderCab";
 import type { FlujoVista } from "./Vista";
@@ -24,7 +24,8 @@ import { filasPlaza, filasWorker } from "./Worker";
 /** Un dato del menú: su ícono, qué es, cuánto vale y si el valor va en mono. */
 export type DatoCabecera = { clave: string; icono?: ReactNode; texto: ReactNode; valor?: ReactNode; mono?: boolean };
 
-export function MasCabecera({ datos, items }: { datos: DatoCabecera[]; items: ItemMenu[] }) {
+/** `marca`: lo que se dice si adentro hay algo nuevo («Cómo va»): un punto en el botón. */
+export function MasCabecera({ datos, items, marca }: { datos: DatoCabecera[]; items: ItemMenu[]; marca?: string }) {
   useIdioma();
   const boton = useRef<HTMLButtonElement>(null);
   /** Cuándo se cerró: con el mouse, apretar el botón ya lo cerró (tocar afuera) y el clic que sigue no lo reabre. */
@@ -43,7 +44,8 @@ export function MasCabecera({ datos, items }: { datos: DatoCabecera[]; items: It
         ref={boton}
         type="button"
         className="cab-mas"
-        aria-label={t("cab.mas")}
+        data-nuevo={marca ? "" : undefined}
+        aria-label={marca ? `${t("cab.mas")} · ${marca}` : t("cab.mas")}
         aria-haspopup={items.length ? "menu" : "dialog"}
         aria-expanded={abierto}
         onClick={() => performance.now() - cerro.current > 300 && setAbierto(true)}
@@ -110,7 +112,8 @@ export function MasDeLider({ l, flujo, ramas, alSettle, alCerrar }: PropsLider) 
     ...maquina,
     ...(l.remota ? [{ clave: "celular", icono: <IcCelular {...ICO} />, texto: t("lider.celular") }] : []),
   ];
-  const items: ItemMenu[] = [{ clave: "estado", icono: <ListChecks {...ICO} />, texto: t("estadoChat.titulo"), alElegir: () => abrirEstado(l.id) }];
+  const nuevo = useNovedad(l.id) ? t("estadoChat.tituloNuevo") : undefined;
+  const items: ItemMenu[] = [{ clave: "estado", icono: <ListChecks {...ICO} />, texto: nuevo ?? t("estadoChat.titulo"), alElegir: () => abrirEstado(l.id) }];
   if (l.origen === "app" && !l.caido) items.push({ clave: "dormir", icono: <Moon {...ICO} />, texto: t("dormir.titulo"), alElegir: () => abrirDormir(l.id) });
   if (!l.maquina && !l.caido && !l.remota) items.push({ clave: "programar", icono: <CalendarClock {...ICO} />, texto: t("progr.boton"), alElegir: () => abrirProgramar(l.id) });
   if (flujo?.disponible) items.push({ clave: "flujo", icono: <Cpu {...ICO} />, texto: t(flujo.abierto ? "flujo.ocultar" : "flujo.mostrar"), alElegir: flujo.alAlternar });
@@ -131,7 +134,7 @@ export function MasDeLider({ l, flujo, ramas, alSettle, alCerrar }: PropsLider) 
       peligro: true,
       alElegir: () => alCerrar(l.id, "cerrar"),
     });
-  return <MasCabecera datos={datos} items={items} />;
+  return <MasCabecera datos={datos} items={items} marca={nuevo} />;
 }
 
 export function MasDeWorker({ h, vista, vive, cola, remoto }: { h: Hilo; vista: VistaPasos | null; vive: boolean; cola: string; remoto: ReturnType<typeof useRemoto> }) {

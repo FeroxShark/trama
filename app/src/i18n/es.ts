@@ -5941,6 +5941,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "dormir.verTodo": "Ver todo",
   "main.ausenciaDato": "La hora de vuelta no vale: tiene que ser dentro del próximo mes",
   "estadoChat.titulo": "Cómo va",
+  "estadoChat.tituloNuevo": "Cómo va · hay algo nuevo",
   "estadoChat.tip": "Lo hecho, lo que corre y lo que te toca a vos",
   "estadoChat.cerrar": "Cerrar «Cómo va»",
   "estadoChat.ver": "Ver cómo va",

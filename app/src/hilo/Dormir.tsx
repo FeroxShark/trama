@@ -110,7 +110,7 @@ export const TiraAusente = memo(function TiraAusente({ l }: { l: Lider }) {
   const a = l.ausencia;
   if (!a) return null;
   const volver = () => {
-    if (ahoraS() - a.desde >= AUSENCIA_MS / 1000) abrirEstado(l.id, { sola: true, ausente: a.desde, noche: true });
+    if (ahoraS() - a.desde >= AUSENCIA_MS / 1000) abrirEstado(l.id, { ausente: a.desde, noche: true });
     void fuente.liderAusencia(l.id, null).catch(() => {});
   };
   return (

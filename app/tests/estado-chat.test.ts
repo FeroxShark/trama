@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Hilo } from "../src/datos/contrato.ts";
 import type { Item, Tablero } from "../src/datos/tablero.ts";
-import { abreSolaAlVolver, armarEstado, AUSENCIA_MS, esVuelta, estadoFila, fallaronDesde, hayAlgo, loHecho, loTuyo, motivoCola, recortar, resumirNoche, tandaDeWorkers, textoLlano } from "../src/hilo/estado-chat-logica.ts";
+import { armarEstado, AUSENCIA_MS, esVuelta, estadoFila, fallaronDesde, hayAlgo, loHecho, loTuyo, motivoCola, recortar, resumirNoche, tandaDeWorkers, textoLlano } from "../src/hilo/estado-chat-logica.ts";
+import { queHacerAlVolver } from "../src/hilo/estado-chat-vuelta.ts";
 import type { SesionLider } from "../electron/sesion-lider-texto.ts";
 import { cambiarIdioma } from "../src/i18n/index.ts";
 
@@ -116,9 +117,13 @@ test("volver: sólo después de media hora, y nunca la primera vez", () => {
   assert.equal(esVuelta(1e12 - AUSENCIA_MS, 1e12), true);
 });
 
-test("volver: en el celular «Cómo va» no se abre sola encima del chat", () => {
-  assert.equal(abreSolaAlVolver(true), false);
-  assert.equal(abreSolaAlVolver(false), true);
+test("volver: «Cómo va» nunca se abre sola; sólo aparece el resumen de «Me voy a dormir»", () => {
+  const o = { dormido: false, abierta: false, nuevas: 4, fallaron: 1 };
+  assert.equal(queHacerAlVolver(o), "marca");
+  assert.equal(queHacerAlVolver({ ...o, nuevas: 0, fallaron: 0 }), "nada");
+  assert.equal(queHacerAlVolver({ ...o, nuevas: 0 }), "marca");
+  assert.equal(queHacerAlVolver({ ...o, abierta: true }), "nada");
+  assert.equal(queHacerAlVolver({ ...o, dormido: true, nuevas: 0, fallaron: 0 }), "resumen");
 });
 
 test("recortar no esconde un solo renglón", () => {
