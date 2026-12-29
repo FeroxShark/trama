@@ -75,14 +75,11 @@ if (args.includes("-p") && val("--output-format") === "json") {
     await tool(...correr("npm test"), 900 + i * 600, PRUEBAS);
     done(informe());
   }
-  // Las del equipo: cada una en un momento distinto de la misma vuelta, sin terminar.
+  // La del equipo que corre Claude: busca y lee, sin terminar. Las otras dos las corren codex y agy (motores-demo.mjs).
   else if (es(T.equipoTareas) >= 0) {
-    const i = es(T.equipoTareas);
-    const vuelta = [[...leer("src/checkout.ts"), 2200, leido()], [...editar("src/checkout.ts"), 2400], [...correr("npm test"), 2200, PRUEBAS], [null, null, 1800]];
-    for (let j = i; ; j++) {
-      const [name, input, ms, salida] = vuelta[j % vuelta.length];
-      if (name) await tool(name, input, ms, salida); else await sleep(ms);
-    }
+    const buscar = (pattern) => ["Grep", { pattern, path: path.join(process.cwd(), "src") }];
+    const vuelta = [[...buscar("chargeCard"), 2400], [...leer("src/checkout.ts"), 2600, leido()], [...buscar("idempotencyKey"), 2200], [...leer("src/routes/invoices.ts"), 2000, leido()]];
+    for (let j = 0; ; j++) await tool(...vuelta[j % vuelta.length]);
   }
   else if (/pricing|precios/i.test(tarea.split("\n")[0])) { await sleep(2000); done(informe(T.decisionWorker)); }
   else if (tarea.includes(T.upgrade)) { await sleep(1200); process.stderr.write("Error: build failed: incompatible peer dependency\n"); process.exit(1); }
@@ -140,11 +137,11 @@ const leer = (f, o) => herramienta("Read", { file_path: path.join(process.cwd(),
 const editar = (f, o) => herramienta("Edit", { file_path: path.join(process.cwd(), f), old_string: ANTES, new_string: DESPUES }, o);
 const probar = (o) => herramienta("Bash", { command: "npm test", description: T.nombreTests }, { salida: PRUEBAS, ...o });
 /** `pa` de verdad: el worker queda como de este chat. */
-function repartir(tarea, corre) {
+function repartir(tarea, corre, modelo = "sonnet") {
   const proj = path.basename(process.cwd());
-  return herramienta("Bash", { command: `pa ${proj} -m sonnet "${tarea}"`, description: tarea }, {
+  return herramienta("Bash", { command: `pa ${proj} -m ${modelo} "${tarea}"`, description: tarea }, {
     corre, escribe: 250,
-    antes: () => spawn("/opt/bin/pa", [proj, "--tipo", "codigo-acotado", "-m", "sonnet", tarea], { env: { ...process.env, PA_JEFE_ID: sid, PA_JEFE: "lead", PA_RAM_WORKER_MB: "64", PA_RAM_RESERVA_MB: "0", PA_TOPE_VIVOS: "0" }, detached: true, stdio: ["ignore", "ignore", openSync(`/out/pa-lider-${sid.slice(0, 4)}-${tools}.log`, "w")] }).unref(),
+    antes: () => spawn("/opt/bin/pa", [proj, "--tipo", "codigo-acotado", "-m", modelo, tarea], { env: { ...process.env, PA_JEFE_ID: sid, PA_JEFE: "lead", PA_RAM_WORKER_MB: "64", PA_RAM_RESERVA_MB: "0", PA_TOPE_VIVOS: "0" }, detached: true, stdio: ["ignore", "ignore", openSync(`/out/pa-lider-${sid.slice(0, 4)}-${tools}.log`, "w")] }).unref(),
   });
 }
 async function preguntar(question, header, opciones) {
@@ -204,7 +201,9 @@ async function turn(text) {
   if (text === T.equipoPedido) {
     ctx = 41;
     await pensar(T.piensaLargo, 1200);
-    for (const t of T.equipoTareas) await repartir(t, 250);
+    // Uno de cada empresa: busca Claude, escribe Gemini (agy) y prueba ChatGPT (codex).
+    const quien = ["sonnet", "gemini-4-argon-high", "codex:gpt-6.2-sol-medium"];
+    for (const [i, t] of T.equipoTareas.entries()) await repartir(t, 250, quien[i]);
     await herramienta("Bash", { command: "pa --esperar", description: T.esperarEquipo }, { corre: 600000 });
     return fin();
   }

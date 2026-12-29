@@ -19,6 +19,11 @@ VERSION = json.load(open(f"{APP}/package.json"))["version"]
 json.dump({"version": 1, "bienvenida": True, "effort": {}, "novedades": "99.0.0", "queCambio": "99.0.0", "guias": {"off": True},
            "limpieza": {"auto": False, "dias": 7, "comprimir": False, "contestado": True}}, open(f"{H}/.local/state/hilos/preferencias.json", "w"))
 for b in ("claude", "pa"): os.symlink(f"/opt/bin/{b}", f"{H}/.local/bin/{b}")
+if PIEZA == "equipo":   # ayudantes de otras empresas: sólo en esta pieza, las demás no cambian
+    for b in ("codex", "agy"):
+        with open(f"{H}/.local/bin/{b}", "w") as f: f.write(f'#!/bin/sh\nexec node /opt/portada/motores-demo.mjs {b} "$@"\n')
+        os.chmod(f"{H}/.local/bin/{b}", 0o755)
+    os.environ["PATH"] = f"{H}/.local/bin:" + os.environ["PATH"]
 
 # Cada pieza pide su ventana: tamaño en px y zoom (el ancho CSS es tamaño/zoom). Las fotos de paneles usan los datos de ejemplo.
 VENTANA = {"hero": ("1920 1200", 1.25), "recorrido": ("1800 1125", 1.5), "equipo": ("840 1300", 2), "logos": ("840 1300", 2),
