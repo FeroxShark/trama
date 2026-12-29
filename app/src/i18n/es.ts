@@ -1123,6 +1123,10 @@ export const es: { [K in keyof typeof en]: string } = {
   "esfuerzo.ultracodeNo": "No se pudo activar Ultracode: este modelo no lo soporta o los flujos de agentes están apagados. Queda apagado.",
   "esfuerzo.ultracodeNoMotivo": "Claude Code no activó Ultracode: {motivo}. Queda apagado.",
   "esfuerzo.fastNo": "No se pudo cambiar Fast. Queda como estaba.",
+
+  // Modos en el logo.
+  "modosLogo.noPermite": "{modo}: este modelo no lo permite",
+
   "esfuerzo.fastNoMotivo": "Claude Code no cambió Fast: {motivo}. Queda como estaba.",
   "main.extrasDato": "Falta decir qué cambiar: Ultracode o Fast (verdadero o falso)",
   "main.extrasNoClaude": "Ultracode y Fast son sólo de los modelos de Claude de Anthropic",

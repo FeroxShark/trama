@@ -686,3 +686,7 @@ body .menu.cm-lista {
   border-color: var(--borde-2);
   color: var(--texto-3);
 }
+/* Un modo que este modelo no permite: apagado, con su ícono de prohibido y el porqué al tocarlo. */
+.cm-tog[aria-disabled="true"] {
+  color: var(--inactivo);
+}

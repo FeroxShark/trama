@@ -4,7 +4,7 @@
 // botón; en el celular es una hoja (HojaCelular.tsx). La rueda sobre el botón sube o baja el esfuerzo sin abrir.
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Ban, CalendarClock, Check, ChevronRight, CircleUserRound, Clock, Columns2, FastForward, Hand, Layers, Plug, Undo2, Workflow, Zap } from "lucide-react";
+import { Ban, CalendarClock, Check, ChevronRight, CircleUserRound, Clock, Columns2, FastForward, Hand, Layers, Plug, Undo2 } from "lucide-react";
 import { acumularRueda, indiceDe, nivelEn, nivelPorPasos } from "../../electron/esfuerzo-extras";
 import { useAngosto } from "../angosto";
 import type { ResultadoExtras } from "../datos/fuente";
@@ -17,6 +17,8 @@ import { claveDe, type Combinacion } from "./combinaciones";
 import type { EstadoCupo } from "./cupo-modelos.ts";
 import { DialogoCambio, type DatosCambio } from "./DialogoCambio";
 import { HojaCelular } from "./HojaCelular";
+import { ModosLogo } from "./ModosLogo";
+import { MODOS_LOGO } from "./modos-logo";
 import { ASPECTO, MODOS, type Modo } from "./modos";
 import { nombreModelo } from "./opciones";
 import { conectarEmpresa } from "./conectar";
@@ -32,6 +34,8 @@ export function IconoModo({ modo, size = 15 }: { modo: Modo; size?: number }) {
 }
 
 type Props = {
+  /** El chat: al cambiar, los modos se muestran ya puestos, sin entrada. */
+  chat?: string;
   modelo: string;
   effort: string;
   niveles: Opcion[];
@@ -306,16 +310,20 @@ export function MenuModelo(p: Props) {
           ) : null}
           {p.alUltracode || p.alFast ? (
             <div className="cm-dos">
-              {(["ultracode", "fast"] as const).map((x) =>
-                (x === "ultracode" ? p.alUltracode : p.alFast) ? (
-                  <Tooltip key={x} texto={t(x === "ultracode" ? "esfuerzo.ultracodeTip" : "esfuerzo.fastTip")}>
-                    <button type="button" className="cm-tog" data-tipo={x} aria-pressed={p[x]} aria-busy={ocupado || undefined} onClick={() => void extra(x)}>
-                      {p[x] ? <Check size={16} strokeWidth={2.2} aria-hidden="true" /> : x === "ultracode" ? <Workflow size={16} strokeWidth={1.9} aria-hidden="true" /> : <Zap size={16} strokeWidth={1.9} aria-hidden="true" />}
-                      {t(x === "ultracode" ? "esfuerzo.ultracode" : "esfuerzo.fast")}
+              {MODOS_LOGO.filter((d) => d.interruptor).map((d) => {
+                const x = d.id as "ultracode" | "fast";
+                const puede = !!(x === "ultracode" ? p.alUltracode : p.alFast);
+                const no = puede ? null : t("modosLogo.noPermite", { modo: t(d.palabra) });
+                const Icono = puede ? (p[x] ? Check : d.icono) : Ban;
+                return (
+                  <Tooltip key={x} texto={no ?? t(x === "ultracode" ? "esfuerzo.ultracodeTip" : "esfuerzo.fastTip")}>
+                    <button type="button" className="cm-tog" data-tipo={x} aria-pressed={puede && p[x]} aria-disabled={puede ? undefined : true} aria-busy={ocupado || undefined} onClick={() => (no ? setAviso(no) : void extra(x))}>
+                      <Icono size={16} strokeWidth={p[x] ? 2.2 : 1.9} aria-hidden="true" />
+                      {t(d.palabra)}
                     </button>
                   </Tooltip>
-                ) : null,
-              )}
+                );
+              })}
             </div>
           ) : null}
           {aviso ? (
@@ -465,12 +473,12 @@ export function MenuModelo(p: Props) {
       >
         <span className="cm-casa">
           <span className="cm-hueco" aria-hidden="true" />
-          <MarcaModelo modelo={modelo} tam="normal" parte="logo" />
+          <ModosLogo chat={p.chat ?? ""} tapado={abierto && angosto} estado={{ ultracode: p.ultracode, fast: p.fast, plan: modo === "plan" && !modoFijo }}>
+            <MarcaModelo modelo={modelo} tam="normal" parte="logo" />
+          </ModosLogo>
         </span>
         <span className="cm-n">{nombre}</span>
         {nivel ? <span className="cm-e">{nivel}</span> : null}
-        {p.ultracode ? <Workflow size={14} strokeWidth={2} aria-hidden="true" /> : null}
-        {p.fast ? <Zap size={14} strokeWidth={2} aria-hidden="true" /> : null}
         {cupo?.sin ? <Ban className="pbtn-cupo" size={13} strokeWidth={2.2} aria-hidden="true" /> : null}
         {p.pendiente ? <Clock className="cm-reloj" size={13} strokeWidth={2.2} aria-hidden="true" /> : null}
       </button>

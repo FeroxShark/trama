@@ -2566,6 +2566,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                 {esLocal(modelo) ? <ContextoLocal modelo={modelo} abierto={MODO.captura === "local-ctx"} /> : null}
                 {l && !enCabecera ? <Contexto sid={sid} modelo={modelo} vence={l.cache_vence ?? null} abierto={MODO.captura === "contexto-abierto"} /> : null}
                 <MenuModelo
+                  chat={sid}
                   inicio={inicioModelo}
                   modelo={modelo}
                   effort={effort}
