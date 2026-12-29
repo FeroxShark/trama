@@ -7,7 +7,7 @@ import path from "node:path";
 import { git } from "../base/git.ts";
 import { hayTranscriptSync, leerTranscriptSync } from "../../transcript-zst.ts";
 import { esCarpeta, leerCampo, listar } from "./corridas.ts";
-import { avisoReparto } from "./resultado-lanzar.ts";
+import { avisoMedias, avisoReparto, avisoSiguio } from "./resultado-lanzar.ts";
 import { type Pa } from "./entorno.ts";
 
 const ENCABEZADO = /^[*#> \t-]*(RESULTADO|ARCHIVOS|DECISI[^:*]{1,2}N|SIGUE|PROBAR|PREGUNTA|FREN(O|Ó)|HALLAZGO|FALTA|CAMBIO)[*]*:/i;
@@ -173,6 +173,8 @@ export async function lineaRama(pa: Pa, json: string): Promise<string> {
 
 /** `mostrar_resultado`: todo lo que se imprime de una corrida terminada (por stdout). */
 export async function mostrarResultado(pa: Pa, json: string): Promise<void> {
+  const siguio = avisoSiguio(json);
+  if (siguio) return pa.io.out(siguio);
   const j = leerSalida(json);
   if (!j) return;
   const res = j.result;
@@ -184,6 +186,7 @@ export async function mostrarResultado(pa: Pa, json: string): Promise<void> {
       `— SIN VERIFICAR: el RESULTADO no trae VERIFICACION (comando + salida). No lo des por bueno: pedile la evidencia con pa '${path.basename(path.dirname(json))}' --seguir --id ${path.basename(base)} 'corré la verificación y pegá la salida'.\n`,
     );
   }
+  pa.io.out(avisoMedias(json));
   pa.io.out(statsResultado(pa, j));
   pa.io.out(avisoReparto(base));
   pa.io.out(await lineaRama(pa, json));

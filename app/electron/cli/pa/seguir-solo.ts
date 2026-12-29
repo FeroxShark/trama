@@ -178,7 +178,7 @@ export async function seguirSolo(pa: Pa, llamada: Llamada, l: Lanzamiento, rc: n
   const plata = tope > 0 ? Math.round((tope - (Number(j.total_cost_usd) || 0)) * 10_000) / 10_000 : 0;
   if (tope > 0 && plata <= 0) return no("gastó su tope de plata");
   const extra = pedidoDeSeguir(k.causa, sigueDe(texto, true));
-  const t = await armarSeguirCon(pa, { slug: c.slug, dir }, c.ts, c.modelo, extra, COMO[k.causa]);
+  const t = await armarSeguirCon(pa, { slug: c.slug, dir }, c.ts, c.modelo, extra, COMO[k.causa], true);
   if (!t.ok) return no(t.mensaje.replace(/^pa: /, "").trim());
   const secreto = secretoDelResumen(c.motor ?? "claude", c.modelo, t.tarea, llamada.localModelo ?? "");
   if (secreto) return no(secreto);

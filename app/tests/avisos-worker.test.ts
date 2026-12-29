@@ -32,6 +32,16 @@ test("terminó pidiendo una decisión", async () => {
   assert.match(textoParaLider(avisos[0]), /terminó pidiendo una decisión/);
 });
 
+test("quedó a medias: no dice «terminó»; si siguió solo va sólo la línea, sin su resultado", async () => {
+  const { av, avisos } = armar();
+  await av.hilos([fila("a", "trabajando"), fila("b", "trabajando")]);
+  await av.hilos([fila("a", "listo", { a_medias: "contexto" }), fila("b", "listo", { a_medias: "contexto", continua: "c" })]);
+  const de = (id: string) => avisos.find((x) => x.id === id && x.tipo === "fin")!;
+  assert.match(textoParaLider(de("a")), /quedó a medias\./);
+  assert.equal(de("b").siguioCon, "c");
+  assert.equal(de("b").resumen, undefined);
+});
+
 test("frenó por falta de información: estado propio, no «terminó»; el aviso al líder dice «frenó: le falta información»", async () => {
   const { av, avisos } = armar();
   await av.hilos([fila("a", "trabajando")]);
