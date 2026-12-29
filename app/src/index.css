@@ -4712,32 +4712,24 @@ summary.sis-div-t:hover,
   overflow-wrap: anywhere;
   animation: entra 0.16s ease-out;
 }
-/* Un aviso de Trama (Sistema.tsx, `Aviso`): tarjeta calma con la campana. Cada worker es UNA fila, de la misma altura para todas:
-   ícono y palabra de su estado, la tarea y «Abrir» (el id va en su tooltip). Sin fondo ni borde por fila: lo que pide decisión
-   (ámbar) o falló (coral) se distingue sólo por su ícono, su palabra y su color. */
+/* Un aviso de Trama (Sistema.tsx, `Aviso`): sin caja. Cada worker es UNA fila: la marca de quién avisa con lo que pasó, la palabra
+   de su estado, la tarea y sus botones (el id va en el tooltip de «Abrir»). La forma del renglón, común a todos los avisos, está en
+   src/hilo/avisos-llegada.css. Lo que pide decisión (ámbar) o falló (coral) se distingue por su chapa, su palabra y su color. */
 .sis-aviso {
-  align-self: center;
-  display: flex;
-  flex-direction: column;
-  gap: var(--esp-1);
-  min-width: min(100%, 22rem);
-  max-width: 100%;
-  padding: var(--esp-1-5) var(--esp-2-5);
-  border: 1px solid var(--borde-2);
-  border-radius: var(--r-md);
-  background: var(--capa-card);
+  display: grid;
+  min-width: 0;
   color: var(--texto-6);
-  font-size: var(--letra-4);
+  font-size: var(--letra-5);
   line-height: 1.45;
 }
 .sis-aviso-h {
   display: flex;
   align-items: center;
-  gap: var(--esp-1-5);
-  color: var(--txt-3);
+  gap: var(--esp-2);
+  min-height: var(--alto-capsula);
+  color: var(--texto);
+  font-weight: 600;
 }
-.sis-aviso-h svg,
-.sis-aviso-e svg,
 .sis-aviso-r svg,
 .sis-aviso-i svg,
 .sis-aviso-flecha {
@@ -4763,24 +4755,17 @@ summary.sis-div-t:hover,
   padding: 0;
   list-style: none;
 }
-.sis-aviso-fila {
-  min-height: var(--alto-boton);
-}
-/* La línea de una fila: una sola, sin partirse; el título se corta con elipsis y lo entero va en su tooltip. */
-.sis-aviso-linea {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: var(--esp-2);
-  min-height: var(--alto-boton);
-}
+/* La palabra del estado, con mayúscula; la tarea se corta con elipsis y entera va en su tooltip. */
 .sis-aviso-e {
-  display: inline-flex;
   flex: none;
-  align-items: center;
-  gap: var(--esp-1);
   font-weight: 600;
   white-space: nowrap;
+}
+.sis-aviso-e > span {
+  display: inline-block;
+}
+.sis-aviso-e > span::first-letter {
+  text-transform: uppercase;
 }
 /* Cada fila lleva el tono de su worker (no el de la tarjeta): verde si terminó, ámbar si pide una decisión, rojo si falló. */
 .sis-aviso-e[data-tono="ok"] {
@@ -4799,34 +4784,32 @@ summary.sis-div-t:hover,
   color: var(--azul);
 }
 .sis-aviso-tarea {
-  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
-  color: var(--texto-5);
+  color: var(--texto-2);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sis-aviso-fila[data-estado="decision"] .sis-aviso-tarea,
-.sis-aviso-fila[data-estado="faltaInfo"] .sis-aviso-tarea,
-.sis-aviso-fila[data-estado="probar"] .sis-aviso-tarea,
-.sis-aviso-fila[data-estado="falla"] .sis-aviso-tarea {
-  color: var(--texto);
-}
-/* Relanzar (sólo un worker que falló): contorno del tono de su estado, sin relleno. */
+/* Relanzar (sólo un worker que falló): el ícono, del tono de la falla; mientras relanza, además la palabra. */
 .sis-aviso-r {
   flex: none;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--esp-1);
-  min-height: var(--alto-boton);
-  padding: 0 var(--esp-2);
-  border: 1px solid var(--fallo-borde);
+  min-width: var(--alto-capsula);
+  height: var(--alto-capsula);
+  padding: 0;
+  border: 0;
   border-radius: var(--r-cap);
   background: none;
-  color: var(--fallo-texto);
+  color: var(--critico);
   font: inherit;
-  font-size: var(--letra-5);
+  font-size: var(--letra-4);
   cursor: pointer;
+}
+.sis-aviso-r[data-estado] {
+  padding: 0 var(--esp-1-5);
 }
 .sis-aviso-r:hover {
   color: var(--texto);
@@ -4867,21 +4850,20 @@ summary.sis-div-t:hover,
   color: var(--ok);
   opacity: 1;
 }
-/* «Abrir»: un link de texto subrayado, sin relleno. */
+/* «Abrir»: texto en el color de las acciones, sin relleno. */
 .sis-aviso-ver {
   flex: none;
-  min-height: var(--alto-boton);
-  padding: 0 var(--esp-1);
+  min-height: var(--alto-capsula);
+  padding: 0 var(--esp-1-5);
   border: 0;
   background: none;
-  color: var(--txt-3);
+  color: var(--acento);
   font: inherit;
-  text-decoration: underline;
-  text-decoration-color: var(--enlace-subrayado);
+  font-weight: 500;
   cursor: pointer;
 }
 .sis-aviso-ver:hover {
-  color: var(--texto-6);
+  color: var(--texto);
 }
 .sis-aviso-r:focus-visible,
 .sis-aviso-i:focus-visible,

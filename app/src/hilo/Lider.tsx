@@ -145,6 +145,7 @@ import { aLaVista, anclarFondo, anotar, bajar, noLlena, seguir } from "./seguir"
 import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, saltarA, soltarScroll, medirArriba, volverAlAncla, anclaCorrida, anclaDe, type Ancla } from "./scrollGuardado";
 import { useCompactando } from "./compactando";
 import { useSeguir } from "./useSeguir";
+import { AvisosNuevos, useLlegadas, type DatosLlegada } from "./avisos-llegada";
 import { useChatEscritorio } from "./rueda-chat";
 import { cola, comandoCrudo, comandosAgy, comandosClaude, confirmar, contestado, correrBase, enCurso, enviado, escuchar, estilosClaude, fallo, mensajesVistos, paralelasDelTurno, parando, ponerEstilos, ponerFoto, ponerPedidosAlDia, ponerModo, suscribir, suscribirComandos, suscribirEstilos, type FinTurno, type Pedido } from "./vivo";
 import { ASPECTO, esModo, MODO_DEFAULT, siguienteModo, type Modo } from "./modos";
@@ -1020,6 +1021,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     const k = todos.findIndex((x) => (x.tipo === "yo" || x.tipo === "turno") && x.punto?.uuid === volver.uuid);
     return k < 0 ? todos : todos.slice(0, k + 1);
   }, [todos, volver]);
+  const llegan = useLlegadas(sid, items, mensajes, zona);
   // Lo que el chat dejó en el tablero para la persona: sus preguntas se contestan en la tarjeta sobre la caja (sin nada dejado no se lee el tablero).
   const refsChat = useMemo(() => refsDelChat(items), [items]);
   const tableroChat = useTableroDejado(app && !!sid && refsChat.length > 0);
@@ -2182,6 +2184,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
               <SidDelChat.Provider value={sid ?? null}>
                 <Mensajes
                   items={items}
+                  llegan={llegan}
                   registro={registro}
                   ultimoTurno={ultimoTurno}
                   ultimoLimite={ultimoLimite}
@@ -2237,6 +2240,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
             </div>
           ) : null}
         </div>
+        <AvisosNuevos sid={sid} />
       </div>
 
       {conCabecera && sid ? <Rayitas key={sid} sid={sid} clave={clave} zona={zona} datos={datosRayitas} desde={pag ? pag.desde : null} parcial={pag?.parcial} alIr={irAMensaje} /> : null}
@@ -2824,6 +2828,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
  */
 type PropsMensajes = {
   items: Item[];
+  /** Los avisos que llegaron con el chat abierto, por `key` (avisos-llegada.ts). */
+  llegan: ReadonlyMap<string, DatosLlegada>;
   /** Lo que se integró de los workers de este chat, por el item al que sigue (RegistroRenglon.tsx). */
   registro: ReadonlyMap<string, RenglonChat[]>;
   ultimoTurno: number;
@@ -2861,7 +2867,7 @@ const cuentaFallo = (a: AvisoVisto) => a.clase === "error" || a.clase === "salio
  * La conversación. Aparte de la caja para que cada tecla no la recorra entera: lo que se escribe es estado de `ChatLider`, y con
  * 3000 mensajes volver a armarlos en cada letra tardaba más de 50 ms. Sólo se repinta cuando cambian los mensajes o el turno.
  */
-const Mensajes = memo(function Mensajes({ items, registro, ultimoTurno, ultimoLimite, alSeguir, app, ocupado, pasando, razon, fin, relevo, sigue, nombre, alAbrirLider, alAbrirHilo, integrar, acciones, editar, guardar, sid, puntos, alVolverPunto }: PropsMensajes) {
+const Mensajes = memo(function Mensajes({ items, llegan, registro, ultimoTurno, ultimoLimite, alSeguir, app, ocupado, pasando, razon, fin, relevo, sigue, nombre, alAbrirLider, alAbrirHilo, integrar, acciones, editar, guardar, sid, puntos, alVolverPunto }: PropsMensajes) {
   // Entre el pedido y la primera respuesta, el último turno del historial ya terminó.
   const ultimoPedido = items.findLastIndex((x) => x.tipo === "yo");
   const enCurso = ocupado && ultimoTurno > ultimoPedido ? ultimoTurno : -1;
@@ -2882,7 +2888,7 @@ const Mensajes = memo(function Mensajes({ items, registro, ultimoTurno, ultimoLi
         ) : x.tipo === "sistema" ? (
           <Fragment key={x.key}>
             <Marca k={x.key} />
-            <Sistema s={x.s} nombre={nombre} alAbrirHilo={alAbrirHilo} alSeguir={i === ultimoLimite ? alSeguir : undefined} integrar={integrar} alAbrirLider={alAbrirLider} />
+            <Sistema s={x.s} nombre={nombre} alAbrirHilo={alAbrirHilo} alSeguir={i === ultimoLimite ? alSeguir : undefined} integrar={integrar} alAbrirLider={alAbrirLider} llega={llegan.get(x.key)} />
             {/* Un worker suyo que terminó puede haber dejado una DECISION o un PROBAR en el tablero. */}
             {x.s.tipo === "linea" && x.s.clase === "aviso" ? <DejadoTablero refs={dejadosDeAviso(x.s.aviso)} conTarjeta={app && !!sid} /> : null}
             <PreguntasEnLugar lugar={x.key} />

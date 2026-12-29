@@ -1921,7 +1921,8 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
         <span ref={ax} className="lt-ax">
           <span ref={ay} className="lt-ay">
             <span ref={as} className="lt-as">
-              <span className="lt-as-caja">
+              {/* `data-lt-agarra`: de acá lo agarra y reacciona un aviso que llega (avisos-llegada.ts). */}
+              <span className="lt-as-caja" data-lt-agarra="">
                 <span ref={reacciona} className="lt-reacciona">
                   <span ref={voz} className="lt-voz">
                     <LogoVivo modelo={modelo} mov={trabajando && !mira && !d.faltan && rea.titulo !== "trabado" ? movDe(d.estado) : "quieto"} />
