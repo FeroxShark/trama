@@ -17,11 +17,9 @@ export function AjustesAyudantes({ b, cambiar }: { b: Borrador; cambiar: (b: Bor
   useIdioma();
   return (
     <section className="pn-sec mdl-ayu" aria-labelledby="mdl-ayu-t">
-      <div className="mdl-cab">
-        <span className="mdl-cab-t" id="mdl-ayu-t">
-          {t("ajustes.ayuTitulo")}
-        </span>
-      </div>
+      <h2 className="pn-h" id="mdl-ayu-t">
+        {t("ajustes.ayuTitulo")}
+      </h2>
       {AYUDANTES.map((k) => {
         const { nombre, que } = TEXTO[k];
         return (
