@@ -6513,6 +6513,8 @@ export const en = {
   "qc.e.rayitas.espera": "Waiting for you",
   "qc.e.rayitas.yo": "A message of yours",
   "qc.e.rayitas.lista": "A decision already made",
+  "qc.e.compactar.frase": "When a chat fills up, the logo squeezes it into a summary.",
+  "qc.e.compactar.ayuda": "It happens on its own. You can also ask for it by typing /compact.",
   "qc.e.modos.frase": "Ultracode and Fast now show up on the logo.",
   "qc.e.modos.ayuda": "You turn them on where you pick a Claude chat's model.",
   "qc.e.modos.ultracode": "Several helpers at once.",

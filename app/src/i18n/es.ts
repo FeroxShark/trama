@@ -6499,6 +6499,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "qc.e.rayitas.espera": "Te espera a vos",
   "qc.e.rayitas.yo": "Un mensaje tuyo",
   "qc.e.rayitas.lista": "Una decisión ya elegida",
+  "qc.e.compactar.frase": "Cuando un chat se llena, el logo aprieta la charla y la resume.",
+  "qc.e.compactar.ayuda": "Pasa solo. También podés pedirlo escribiendo /compact.",
   "qc.e.modos.frase": "Ultracode y Fast ahora se ven en el logo.",
   "qc.e.modos.ayuda": "Se prenden donde elegís el modelo de un chat de Claude.",
   "qc.e.modos.ultracode": "Varios ayudantes a la vez.",
