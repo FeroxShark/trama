@@ -127,7 +127,7 @@ function guardarPlegada(si: boolean) {
  * cuestan lo que uno (medido con tres ayudantes: de 19 a 15 recálculos de estilo por segundo). Lo frenado no se toca: ponerle hora
  * de arranque lo echaría a andar.
  */
-function enFase(anims: readonly Animation[]) {
+export function enFase(anims: readonly Animation[]) {
   for (const a of anims) if ("animationName" in a && a.playState === "running" && a.effect?.getComputedTiming().iterations === Infinity) a.startTime = 0;
 }
 const alArrancar = (e: { target: EventTarget }) => enFase((e.target as Element).getAnimations?.() ?? []);
@@ -1921,7 +1921,8 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
         <span ref={ax} className="lt-ax">
           <span ref={ay} className="lt-ay">
             <span ref={as} className="lt-as">
-              <span className="lt-as-caja">
+              {/* `data-lt-agarra`: de acá lo agarra y reacciona un aviso que llega (avisos-llegada.ts). */}
+              <span className="lt-as-caja" data-lt-agarra="">
                 <span ref={reacciona} className="lt-reacciona">
                   <span ref={voz} className="lt-voz">
                     <LogoVivo modelo={modelo} mov={trabajando && !mira && !d.faltan && rea.titulo !== "trabado" ? movDe(d.estado) : "quieto"} />

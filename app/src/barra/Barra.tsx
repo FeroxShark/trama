@@ -959,7 +959,7 @@ export function Barra() {
   );
   // «Calientes» (arriba de la lista): los chats que esperan, corren o tienen el caché tibio, con lo que dejan los filtros. Buscando no hay
   // bloque (la búsqueda muestra todo en la lista). Cada chat va sólo ahí: la lista de abajo parte del árbol sin ellos.
-  const ticCalientes = useVencimiento(lideresVistos);
+  const ticCalientes = useVencimiento(lideresVistos, arbolVisto.carpetas);
   const calientes = useMemo(() => (buscando ? [] : calientesDe(arbolVisto.carpetas, Math.floor(Date.now() / 1000))), [arbolVisto, buscando, ticCalientes]);
   // Y los chats sueltos (sin líder) que esperan una decisión o corren: también arriba, con los calientes.
   const sueltos = useMemo(() => (buscando ? [] : sueltosCalientes(arbolVisto.carpetas, resueltosParaFilas)), [arbolVisto, buscando, resueltosParaFilas]);
@@ -2193,9 +2193,11 @@ export function Barra() {
     alMostrarChat: abierta ? cerrarChats : misionAdelante ? cerrarMision : undefined,
     alMostrarMision: hayMision && !abierta && !misionAdelante ? alternarConsumo : undefined,
     // Mantener apretado y después mover es arrastrar: si en el medio salió el menú de la fila, se va.
-    alTomar: (hacia) => {
+    alTomar: () => {
       cancelarToqueLargo();
       setMenu(null);
+    },
+    alAsomar: (hacia) => {
       if (hacia === -1) misionCerca.despertar();
       // Con la lista todavía escondida, que entre con el dedo ya ubicada en el chat abierto.
       else if (!abierta) ubicarAbierto(lista.current);

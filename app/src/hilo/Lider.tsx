@@ -40,7 +40,7 @@ import { MODO } from "../modo";
 import { LogoTrabaja } from "./LogoTrabaja";
 import { anunciarEnvio } from "./manos";
 import { BotonRepeticion } from "./Repeticion";
-import { escucharFases, faseDe, nivelVoz } from "./dictado-chat";
+import { escucharFases, faseDe } from "./dictado-chat";
 import { canalDe } from "./bandeja-logica";
 import type { Senales } from "./reacciones-logica";
 import { esTrabajando } from "./logo-trabaja-logica";
@@ -145,6 +145,7 @@ import { aLaVista, anclarFondo, anotar, bajar, noLlena, seguir } from "./seguir"
 import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, saltarA, soltarScroll, medirArriba, volverAlAncla, anclaCorrida, anclaDe, type Ancla } from "./scrollGuardado";
 import { useCompactando } from "./compactando";
 import { useSeguir } from "./useSeguir";
+import { AvisosNuevos, useLlegadas, type DatosLlegada } from "./avisos-llegada";
 import { useChatEscritorio } from "./rueda-chat";
 import { cola, comandoCrudo, comandosAgy, comandosClaude, confirmar, contestado, correrBase, enCurso, enviado, escuchar, estilosClaude, fallo, mensajesVistos, paralelasDelTurno, parando, ponerEstilos, ponerFoto, ponerPedidosAlDia, ponerModo, suscribir, suscribirComandos, suscribirEstilos, type FinTurno, type Pedido } from "./vivo";
 import { ASPECTO, esModo, MODO_DEFAULT, siguienteModo, type Modo } from "./modos";
@@ -164,6 +165,7 @@ import { FichasSubida, subidas, TiraAdjuntos, useAdjuntar, useCelular, useSubida
 import { tareaDeCaja } from "./subidas";
 import { falta, medida, preparando } from "./adjuntar-logica";
 import { Dictar } from "./Dictar";
+import { DictadoEnCaja } from "./DictadoEnCaja";
 import { Logo } from "./Logos";
 import { PreguntasDelChat, PreguntasEnLugar, type PreguntaEscena } from "./Preguntas";
 import { abiertasDelChat, esPreguntaDeHilo, sigueAbierta, tandasPendientes } from "./preguntas-logica";
@@ -286,6 +288,8 @@ function estadoInicialCambio(): EstadoCambioCompactado {
 
 /** Lo mínimo que se le deja al texto en el renglón (px) antes de que ceda el botón del modelo. */
 const RENGLON_MIN = 104;
+/** Dictando, en el renglón sólo va el logo del modelo: el nombre no cede por tan poco. */
+const RENGLON_DICTANDO = 32;
 /** El texto de ejemplo de la caja y el corto, para cuando el entero no entra (el celular, la letra grande). */
 const GUIA_CORTA = {
   "lider.ph": "lider.phCorto",
@@ -369,9 +373,15 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   // Dónde está el cursor en la caja: el menú de "/" mira el token que tiene al lado.
   const [caret, setCaret] = useState(() => texto.length);
   const [errorCaja, setErrorCaja] = useState<string | null>(borrador.error);
-  // El dictado: el error flota sobre el chat y el aviso va adentro de la caja (Dictar.tsx), así no empujan nada.
+  // El dictado: el error flota sobre el chat; el estado en curso vive adentro del campo (`DictadoEnCaja`).
   const [errorDictado, setErrorDictado] = useState<string | null>(null);
+  // «Muy corta: no se grabó nada»: flota como el error, sin empujar la caja, y se va sola.
   const [avisoDictado, setAvisoDictado] = useState<string | null>(null);
+  useEffect(() => {
+    if (!avisoDictado) return;
+    const t = setTimeout(() => setAvisoDictado(null), 4000);
+    return () => clearTimeout(t);
+  }, [avisoDictado]);
   const [enviando, setEnviando] = useState(false);
   // Su ventana: el botón de ir sólo si se la pudo ubicar.
   const [ventana, setVentana] = useState(false);
@@ -738,13 +748,15 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       }
       b.dataset.nivel = "2";
     };
-    ceder(RENGLON_MIN);
+    const dictando = !!der.querySelector('[data-fase="grabando"]');
+    ceder(dictando && c.value === "" ? RENGLON_DICTANDO : RENGLON_MIN);
     const v = c.value;
     const { entera, corta } = guias.current;
     const entra = (t: string, ancho: number) => anchoTexto(t, fuenteDe(c)) <= ancho - 10;
     const sinLugar = v === "" && !entra(entera, libre()) && !entra(corta, libre());
-    const dictando = !!der.querySelector('[data-fase="grabando"]');
-    const alta = v.includes("\n") || v.length > 400 || (v !== "" && !entra(v, libre())) || (sinLugar && !dictando);
+    // Dictando (Programar se va en angosto) la caja no vuelve a un renglón: no cambia de alto a mitad del dictado.
+    const siguePorDictado = b.hasAttribute("data-alta") && !!der.querySelector('.dic:is([data-fase="grabando"], [data-fase="transcribiendo"])');
+    const alta = siguePorDictado || v.includes("\n") || v.length > 400 || (v !== "" && !entra(v, libre())) || (sinLugar && !dictando);
     if (v === "") setGuia(sinLugar && dictando ? "nada" : entra(entera, alta ? b.clientWidth : libre()) ? "entera" : "corta");
     b.toggleAttribute("data-alta", alta);
     if (alta) ceder(0);
@@ -1020,6 +1032,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     const k = todos.findIndex((x) => (x.tipo === "yo" || x.tipo === "turno") && x.punto?.uuid === volver.uuid);
     return k < 0 ? todos : todos.slice(0, k + 1);
   }, [todos, volver]);
+  const llegan = useLlegadas(sid, items, mensajes, zona);
   // Lo que el chat dejó en el tablero para la persona: sus preguntas se contestan en la tarjeta sobre la caja (sin nada dejado no se lee el tablero).
   const refsChat = useMemo(() => refsDelChat(items), [items]);
   const tableroChat = useTableroDejado(app && !!sid && refsChat.length > 0);
@@ -2093,7 +2106,6 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     (): Senales => ({ novedad: vivo.ind.hace?.que === "compactando" ? 0 : vivo.novedad, ritmo: vivo.ritmo, escucha: comoHabla ? { como: comoHabla, canal: canalMio, trabada: !!errorCola } : null }),
     [vivo.ind.hace?.que, vivo.novedad, vivo.ritmo, comoHabla, canalMio, errorCola],
   );
-  const nivel = useCallback(() => nivelVoz(clave), [clave]);
   // Si el chat se vio quieto antes de que apareciera la escena, el logo vuela desde la caja; si ya estaba trabajando o terminado al entrar, aparece de una.
   const vioQuieto = useRef<string | null>(null);
   if (sid && pag !== null && !ocupado && !datosTrabajando) vioQuieto.current = sid;
@@ -2182,6 +2194,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
               <SidDelChat.Provider value={sid ?? null}>
                 <Mensajes
                   items={items}
+                  llegan={llegan}
                   registro={registro}
                   ultimoTurno={ultimoTurno}
                   ultimoLimite={ultimoLimite}
@@ -2237,6 +2250,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
             </div>
           ) : null}
         </div>
+        <AvisosNuevos sid={sid} />
       </div>
 
       {conCabecera && sid ? <Rayitas key={sid} sid={sid} clave={clave} zona={zona} datos={datosRayitas} desde={pag ? pag.desde : null} parcial={pag?.parcial} alIr={irAMensaje} /> : null}
@@ -2383,7 +2397,6 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
             key={sid}
             datos={datosTrabajando}
             senales={senales}
-            nivel={nivel}
             modelo={modeloDe(l?.modelo) ?? modelo}
             casa={casaLogo}
             deEntrada={deEntrada}
@@ -2508,10 +2521,9 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
               {tr("lider.label")}
             </label>
             {clip.piezas}
-            {errorDictado ? <div className="dic-flota" role="alert">{errorDictado}</div> : null}
+            {errorDictado ? <div className="dic-flota" role="alert">{errorDictado}</div> : avisoDictado ? <div className="dic-flota" data-nota="" role="status">{avisoDictado}</div> : null}
             <div ref={barra} className="barra-c">
               {clip.boton(18, 1.75)}
-              {avisoDictado ? <span className="dic-aviso" role="status">{avisoDictado}</span> : null}
             <textarea
               id={id}
               ref={caja}
@@ -2617,7 +2629,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                     abierto={MODO.captura === "programar"}
                   />
                 ) : null}
-                <Dictar clave={clave} alError={setErrorDictado} alNota={setNota} alAviso={setAvisoDictado} alListo={(c) => c === clave && !esTactil() && caja.current?.focus()} />
+                <Dictar clave={clave} enCaja alError={setErrorDictado} alNota={setNota} alAviso={setAvisoDictado} alListo={(c) => c === clave && !esTactil() && caja.current?.focus()} />
                 {/* Respondiendo y sin nada escrito, Parar ocupa el lugar de Enviar; con texto queda al lado. */}
                 {app && ocupado ? (
                   <button
@@ -2651,6 +2663,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                   </button>
                 )}
               </div>
+              <DictadoEnCaja clave={clave} modelo={modelo} texto={texto} cajaRef={caja} casaLogo={casaLogo} />
             </div>
           </div>
         ) : l?.caido ? (
@@ -2824,6 +2837,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
  */
 type PropsMensajes = {
   items: Item[];
+  /** Los avisos que llegaron con el chat abierto, por `key` (avisos-llegada.ts). */
+  llegan: ReadonlyMap<string, DatosLlegada>;
   /** Lo que se integró de los workers de este chat, por el item al que sigue (RegistroRenglon.tsx). */
   registro: ReadonlyMap<string, RenglonChat[]>;
   ultimoTurno: number;
@@ -2861,7 +2876,7 @@ const cuentaFallo = (a: AvisoVisto) => a.clase === "error" || a.clase === "salio
  * La conversación. Aparte de la caja para que cada tecla no la recorra entera: lo que se escribe es estado de `ChatLider`, y con
  * 3000 mensajes volver a armarlos en cada letra tardaba más de 50 ms. Sólo se repinta cuando cambian los mensajes o el turno.
  */
-const Mensajes = memo(function Mensajes({ items, registro, ultimoTurno, ultimoLimite, alSeguir, app, ocupado, pasando, razon, fin, relevo, sigue, nombre, alAbrirLider, alAbrirHilo, integrar, acciones, editar, guardar, sid, puntos, alVolverPunto }: PropsMensajes) {
+const Mensajes = memo(function Mensajes({ items, llegan, registro, ultimoTurno, ultimoLimite, alSeguir, app, ocupado, pasando, razon, fin, relevo, sigue, nombre, alAbrirLider, alAbrirHilo, integrar, acciones, editar, guardar, sid, puntos, alVolverPunto }: PropsMensajes) {
   // Entre el pedido y la primera respuesta, el último turno del historial ya terminó.
   const ultimoPedido = items.findLastIndex((x) => x.tipo === "yo");
   const enCurso = ocupado && ultimoTurno > ultimoPedido ? ultimoTurno : -1;
@@ -2882,7 +2897,7 @@ const Mensajes = memo(function Mensajes({ items, registro, ultimoTurno, ultimoLi
         ) : x.tipo === "sistema" ? (
           <Fragment key={x.key}>
             <Marca k={x.key} />
-            <Sistema s={x.s} nombre={nombre} alAbrirHilo={alAbrirHilo} alSeguir={i === ultimoLimite ? alSeguir : undefined} integrar={integrar} alAbrirLider={alAbrirLider} />
+            <Sistema s={x.s} nombre={nombre} alAbrirHilo={alAbrirHilo} alSeguir={i === ultimoLimite ? alSeguir : undefined} integrar={integrar} alAbrirLider={alAbrirLider} llega={llegan.get(x.key)} />
             {/* Un worker suyo que terminó puede haber dejado una DECISION o un PROBAR en el tablero. */}
             {x.s.tipo === "linea" && x.s.clase === "aviso" ? <DejadoTablero refs={dejadosDeAviso(x.s.aviso)} conTarjeta={app && !!sid} /> : null}
             <PreguntasEnLugar lugar={x.key} />

@@ -70,6 +70,9 @@ const GESTOS: Pieza[] = [
   gesto("reparte", 960, (p) => `scale(${n2(1 + 0.18 * onda(p))}) rotate(${n2(30 * Math.max(0, onda(p)))}deg)`),
 ];
 
+/** El cursor de la consola en sus 15 cuadros: nueve prendido, uno a medias, cuatro apagado y uno a medias. */
+const parpadeo = (i: number) => (i < 9 ? 1 : i === 9 || i === 14 ? 0.55 : 0.18);
+
 const PIEZAS: Pieza[] = [
   {
     clase: "recorre-canto",
@@ -92,6 +95,11 @@ const PIEZAS: Pieza[] = [
     },
   },
   ...GESTOS,
+  // El cerebro que piensa (src/hilo/cerebro): una tira de 48 cuadros que sólo se corre, un cuadro cada 80 ms.
+  { clase: "cb-vida-mueve", vivas: de("cb-vida-mueve"), ms: 3840, pasos: PASOS_GESTO, lineal: true, pose: (p) => ({ transform: `translateX(${n2(-100 * p)}%)` }) },
+  // La consola que corre un comando (LogoConsola.tsx): los renglones son una tira de 30 cuadros y el cursor parpadea.
+  { clase: "co-lineas-mueve", vivas: de("co-lineas-mueve"), ms: 2400, pasos: PASOS_GESTO, lineal: true, pose: (p) => ({ transform: `translateX(${n2(-100 * p)}%)` }) },
+  { clase: "co-cursor-mueve", vivas: de("co-cursor-mueve"), ms: 1200, pasos: PASOS_GESTO, pose: (p) => ({ opacity: parpadeo(Math.round(p * 15) % 15) }) },
 ];
 
 const quieto = matchMedia("(prefers-reduced-motion: reduce)");

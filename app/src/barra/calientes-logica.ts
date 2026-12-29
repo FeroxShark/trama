@@ -65,14 +65,31 @@ function comparar(a: Caliente, b: Caliente): number {
   return d || porId(a, b);
 }
 
-/** Los workers de la tanda en curso: los vivos más los que terminaron bien desde que arrancó el más viejo de los que siguen en marcha. */
+/** Cuánto queda a la vista un worker que terminó bien mientras otros de su tanda siguen: alcanza para verlo llegar y después se va solo. */
+export const TERMINADO_A_LA_VISTA_S = 5 * 60;
+
+/** Los workers de la tanda en curso: los vivos más los que terminaron bien hace un rato, desde que arrancó el más viejo de los que siguen en marcha. */
 function workersDeIsla(vivas: readonly Item[], viejas: readonly Item[], ahora: number): readonly Item[] {
   const marcha = vivas.filter((it) => (it.estado === "trabajando" || it.estado === "colgado" || it.h.en_cola) && typeof it.h.espera_cupo !== "number");
   if (!marcha.length || !viejas.length) return vivas;
-  const desde = Math.min(...marcha.map((it) => it.h.inicio || ahora));
+  const desde = Math.max(ahora - TERMINADO_A_LA_VISTA_S, Math.min(...marcha.map((it) => it.h.inicio || ahora)));
   const retomados = new Set([...vivas, ...viejas].flatMap((it) => (it.h.sigue_de ? [it.h.sigue_de] : [])));
   const hechos = viejas.filter((it) => (it.estado === "listo" || it.estado === "entregado") && !it.h.fallo && !retomados.has(it.h.id) && fin(it.h) >= desde);
   return hechos.length ? [...vivas, ...hechos] : vivas;
+}
+
+/** Cuándo deja de verse el próximo worker que terminó hace poco (epoch s), o null: la lista se rehace sola en ese momento. */
+export function proximoEnIrse(carpetas: readonly Carpeta[], ahora: number): number | null {
+  let min: number | null = null;
+  for (const c of carpetas) {
+    for (const r of [...c.ramas, ...c.espera, ...c.dormidos]) {
+      for (const it of r.viejas) {
+        const se = fin(it.h) + TERMINADO_A_LA_VISTA_S + 1;
+        if (se > ahora && fin(it.h) <= ahora && (min === null || se < min)) min = se;
+      }
+    }
+  }
+  return min;
 }
 
 /**

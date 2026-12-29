@@ -61,6 +61,18 @@ export type Tarjeta = { tipo: "tarjeta"; clase: ClaseTarjeta; dato: string | nul
 
 export type Sistema = Linea | Tarjeta;
 
+/** Lo que llega al chat como aviso (avisos-llegada.ts): los de Trama, los mensajes de otros chats y las tareas de fondo. */
+export const esAviso = (s: Sistema): boolean =>
+  s.tipo === "tarjeta" ? s.clase === "tarea" || s.clase === "mensaje" : s.clase === "aviso" || s.clase === "remitente";
+
+/** Cuánto antes de abrir el chat puede estar escrito algo que igual cuenta como recién llegado (ms). */
+export const MARGEN_LLEGADA = 5_000;
+/** `ts` (ISO) es de después de abrir el chat (`desde`, ms); sin fecha, vale: apareció con el chat abierto. */
+export function llegoAhora(ts: string | null, desde: number): boolean {
+  const ms = ts ? Date.parse(ts) : NaN;
+  return !Number.isFinite(ms) || ms >= desde - MARGEN_LLEGADA;
+}
+
 const SINTETICO = "<synthetic>";
 
 /** Lo que es de sistema, o `null` si es del usuario o del modelo. */
@@ -137,9 +149,9 @@ function deUsuario(m: Mensaje): Sistema | null {
   const s = t.trimStart();
   if (m.resumen || s.startsWith("This session is being continued from a previous conversation")) return tarjeta("resumen", t);
   if (m.origen === "task-notification" || s.startsWith("<task-notification>")) {
-    // 'Agent "Wait for the worker" finished' → lo de entre comillas.
+    // 'Agent "Wait for the worker" finished' o 'Background command "Armar la app" failed with exit code 1' → lo de entre comillas.
     const r = etiqueta(t, "summary");
-    return tarjeta("tarea", t, r?.match(/^\w+ "(.+)" \w+\.?$/)?.[1] ?? r, etiqueta(t, "status"));
+    return tarjeta("tarea", t, r?.match(/^(?:\w+|Background command) "(.+)" (?:was )?\w+(?:(?: with)? \(?exit code \d+\)?)?\.?$/)?.[1] ?? r, etiqueta(t, "status"));
   }
   if (m.origen === "peer" || s.startsWith("Another Claude session sent a message:") || s.startsWith("<cross-session-message"))
     return { ...tarjeta("mensaje", t, t.match(/<cross-session-message\b[^>]*\bfrom-name="([^"]+)"/)?.[1] ?? null), texto: textoDeOtraSesion(t) };

@@ -20,8 +20,8 @@ import { juntar } from "./sin-terminar";
 import { IcCelular } from "../ui/iconos";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { proximoVencimiento } from "./activas";
-import type { Item } from "./arbol";
-import { quedan, type Caliente, type EstadoCaliente, type Suelto } from "./calientes-logica";
+import type { Carpeta, Item } from "./arbol";
+import { proximoEnIrse, quedan, type Caliente, type EstadoCaliente, type Suelto } from "./calientes-logica";
 import { ICONO_ESTADO, PALABRA_ESTADO, pintorSigue } from "./Espera";
 import { EtiquetaMaquina } from "./Maquina";
 import { Dibujito } from "./Dibujito";
@@ -60,9 +60,14 @@ type Props = {
  * La vuelta a mirar: cuando vence un caché o se cumple la hora de un chat reciente, el bloque se pone al día justo ahí (un timeout al vencimiento, no un
  * intervalo). Devuelve un contador que sube en ese momento; quien lo lee recalcula con la hora de ahora.
  */
-export function useVencimiento(lideres: readonly Lider[]): number {
+export function useVencimiento(lideres: readonly Lider[], carpetas: readonly Carpeta[]): number {
   const [tic, setTic] = useState(0);
-  const proximo = useMemo(() => proximoVencimiento(lideres, Math.floor(Date.now() / 1000)), [lideres, tic]);
+  const proximo = useMemo(() => {
+    const ahora = Math.floor(Date.now() / 1000);
+    const a = proximoVencimiento(lideres, ahora);
+    const b = proximoEnIrse(carpetas, ahora);
+    return a === null ? b : b === null ? a : Math.min(a, b);
+  }, [lideres, carpetas, tic]);
   useEffect(() => {
     if (proximo === null) return;
     // Al vencer se recalcula también el próximo, aunque la lista de líderes siga igual.

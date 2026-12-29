@@ -4,18 +4,35 @@ import { useEffect, useRef, type RefObject } from "react";
 // 1 la lista entera, 0 lo abierto, −1 Misión. La lista está en (p − 1)·ancho, lo abierto en p·ancho y Misión en (p + 1)·ancho, pegados.
 // Esta parte es pura (la prueba `tests/deslizar.test.ts`); el DOM va más abajo.
 
-/** Lo que hay que mover el dedo, en horizontal, para tomar el gesto. */
+/** Desde acá (px de costado) el panel ya sigue al dedo, de prestado: no se le quita nada al navegador y si era scroll, vuelve. */
+export const ASOMA = 4;
+export const DOMINIO_ASOMA = 1.2;
+/** En cuánto (ms) el panel alcanza al dedo desde que empieza a seguirlo: sin salto y, pasado eso, sin atraso. */
+export const ALCANCE_MS = 90;
+/** Lo que hay que mover el dedo, en horizontal, para tomar el gesto (ahí el navegador se queda sin él). */
 export const UMBRAL_TOMA = 12;
 /** Cuánto tiene que pesar un eje sobre el otro para decidir: en diagonal el dedo sigue su camino. */
 export const DOMINIO_TOMA = 1.5;
 /** Velocidad (px/ms) desde la que lo del final cuenta como un envión. */
 export const VELOCIDAD_ENVION = 0.2;
-/** Lo que la página tiene que haberse corrido (px) para que la velocidad del final cuente. */
-export const RECORRIDO_ENVION = 32;
+/** Desde esta velocidad (px/ms) el dedo no está quieto: si va volviendo, gana la vuelta. */
+export const VELOCIDAD_VUELTA = 0.08;
+/** Lo que el dedo tiene que haber recorrido (px) para que la velocidad del final cuente. */
+export const RECORRIDO_ENVION = 40;
 /** Proporción de la pantalla que hay que recorrer, sin envión, para cambiar de lugar. */
 export const UMBRAL_FINAL = 0.5;
+/** Cuánto más adelante (ms, a la velocidad que trae) se mira dónde iba a quedar un dedo lento. */
+export const PROYECCION_MS = 120;
+/** Lo más (px) que cede un tope, por mucho que se tire. */
+export const GOMA_MAX = 56;
+/** Cuánto cede al empezar a tirar de un tope. */
+const GOMA_BLANDURA = 0.35;
 /** Ventana (ms) del final del gesto con la que se mide la velocidad. */
-const VENTANA_VELOCIDAD = 100;
+const VENTANA_VELOCIDAD = 80;
+/** Dentro de la ventana, desde cuántos px hacia atrás es una vuelta y no el temblor de levantar el dedo. */
+const VUELTA_MINIMA = 6;
+/** Cuántas veces el tiempo que faltaba a esa velocidad dura el frenado. */
+const FRENADO = 2.5;
 export const DURACION_MIN = 110;
 export const DURACION_MAX = 300;
 
@@ -36,10 +53,34 @@ export function tomarGesto(dx: number, dy: number, umbral = UMBRAL_TOMA, dominio
   return "esperar";
 }
 
-/** Cuánto sigue la lista al dedo (px con signo): nada durante el despegue y, desde el umbral, 1 a 1 con el dedo. */
-export function desplazamientoGesto(dx: number, umbral = UMBRAL_TOMA): number {
-  const h = Math.abs(dx);
-  return h <= umbral ? 0 : Math.sign(dx) * (h - umbral);
+/** Si el dedo ya se mueve lo bastante de costado como para que el panel lo acompañe (todavía sin tomar el gesto). */
+export function asomaGesto(dx: number, dy: number): boolean {
+  return Math.abs(dx) >= ASOMA && Math.abs(dx) >= Math.abs(dy) * DOMINIO_ASOMA;
+}
+
+/**
+ * Lo que el panel todavía le debe al dedo, `ms` después de empezar a seguirlo: arranca en todo lo que el dedo ya llevaba
+ * (`deuda`, así no salta) y en `ALCANCE_MS` queda en nada.
+ */
+export function atraso(deuda: number, ms: number): number {
+  const falta = 1 - Math.min(1, Math.max(0, ms / ALCANCE_MS));
+  return deuda * falta * falta || 0;
+}
+
+const goma = (px: number) => (GOMA_MAX * px) / (px + GOMA_MAX / GOMA_BLANDURA);
+const sinGomaPx = (px: number) => (px * (GOMA_MAX / GOMA_BLANDURA)) / Math.max(1, GOMA_MAX - px);
+
+/** Pasado un tope (`min` o `max`) lo que se ve cede cada vez menos. `p` y los topes van en anchos de pantalla. */
+export function conGoma(p: number, ancho: number, min: number, max: number): number {
+  if (ancho <= 0 || (p >= min && p <= max)) return p;
+  const tope = p > max ? max : min;
+  return tope + (Math.sign(p - tope) * goma(Math.abs(p - tope) * ancho)) / ancho;
+}
+
+/** La inversa de `conGoma` para agarrar en el aire lo que está pasado de −1 o de 1: dónde tendría que estar el dedo. */
+export function sinGoma(p: number, ancho: number): number {
+  const sobra = Math.abs(p) - 1;
+  return ancho <= 0 || sobra <= 0 ? p : Math.sign(p) * (1 + sinGomaPx(sobra * ancho) / ancho);
 }
 
 /** Dónde queda (−1 a 1) con el dedo `desplazamiento` px desde `p0`. No pasa de `min` ni de `max`: los lugares a los que se puede ir. */
@@ -60,34 +101,49 @@ export function cajaSeLoQueda(caja: { scrollLeft: number; scrollWidth: number; c
 }
 
 /**
- * Velocidad horizontal (px/ms, con signo) de los últimos 100 ms: 0 si el dedo estuvo quieto. Con la página ocupada el navegador junta
- * varios movimientos en uno y en la ventana queda uno solo: se mide desde el anterior, que si no el envión se pierde.
+ * Velocidad horizontal (px/ms, con signo) de los últimos 80 ms: 0 si el dedo estuvo quieto. Con la página ocupada el navegador junta
+ * varios movimientos en uno y en la ventana queda uno solo: se mide desde el anterior, que si no el envión se pierde. Si el dedo
+ * dio la vuelta adentro de la ventana, cuenta sólo la vuelta.
  */
 export function velocidadFinal(muestras: readonly Muestra[], fin: number): number {
   let desde = muestras.findIndex((m) => fin - m.t <= VENTANA_VELOCIDAD);
   if (desde < 0) return 0;
   if (desde === muestras.length - 1) desde = Math.max(0, desde - 1);
   const recientes = muestras.slice(desde);
-  const a = recientes[0];
   const b = recientes[recientes.length - 1];
+  // El último extremo (máximo o mínimo) antes del final: ahí dio la vuelta.
+  let max = 0;
+  let min = 0;
+  for (let i = 1; i < recientes.length - 1; i++) {
+    if (recientes[i].x >= recientes[max].x) max = i;
+    if (recientes[i].x <= recientes[min].x) min = i;
+  }
+  const giro = recientes[Math.max(max, min)];
+  const a = Math.abs(b.x - giro.x) >= VUELTA_MINIMA ? giro : recientes[0];
   return b.t > a.t ? (b.x - a.x) / (b.t - a.t) : 0;
 }
 
-/** A dónde termina: un envión decide por su sentido (hacia afuera el costado entra, hacia adentro se va); si no, la mitad. */
-export function destinoAlSoltar(p: number, velocidad: number): Lugar {
+/**
+ * A dónde termina un gesto que salió de `p0` y se suelta en `p`: un envión decide por su sentido (hacia afuera el costado
+ * entra, hacia adentro se va), y también una vuelta lenta; si no, la mitad, mirando un poco más adelante de donde quedó.
+ */
+export function destinoAlSoltar(p: number, velocidad: number, ancho = 0, p0 = 0): Lugar {
   const lado = p < 0 ? -1 : 1;
-  const afuera = velocidad * lado;
-  const entra = Math.abs(velocidad) >= VELOCIDAD_ENVION ? afuera > 0 : Math.abs(p) > UMBRAL_FINAL;
+  const rapidez = Math.abs(velocidad);
+  const vuelve = rapidez >= VELOCIDAD_VUELTA && velocidad * (p - p0) < 0;
+  let entra: boolean;
+  if (rapidez >= VELOCIDAD_ENVION || vuelve) entra = velocidad * lado > 0;
+  else entra = Math.abs(p + (rapidez >= VELOCIDAD_VUELTA && ancho > 0 ? (velocidad * PROYECCION_MS) / ancho : 0)) > UMBRAL_FINAL;
   return p !== 0 && entra ? lado : 0;
 }
 
-/** Cuánto dura lo que falta (110 a 300 ms): lo que el dedo venía a esa velocidad si iba hacia el destino, o según lo que resta. */
+/** Cuánto dura lo que falta (110 a 300 ms): según lo que resta y, si el dedo iba rápido hacia el destino, lo que dura frenar desde ahí. */
 export function duracionFinal(p: number, destino: Lugar, velocidad: number, ancho: number): number {
   const falta = Math.abs(destino - p);
   const distancia = falta * Math.max(0, ancho);
   const hacia = destino > p ? velocidad : -velocidad;
-  let ms = DURACION_MIN + (DURACION_MAX - DURACION_MIN) * Math.sqrt(falta);
-  if (hacia > 0.05 && distancia > 0) ms = Math.min(ms, distancia / hacia);
+  let ms = DURACION_MIN + (DURACION_MAX - DURACION_MIN) * Math.sqrt(Math.min(1, falta));
+  if (hacia > 0.05 && distancia > 0) ms = Math.min(ms, (FRENADO * distancia) / hacia);
   return Math.round(Math.min(DURACION_MAX, Math.max(DURACION_MIN, ms)));
 }
 
@@ -96,7 +152,7 @@ export function curvaFinal(p: number, destino: Lugar, velocidad: number, ancho: 
   const cambio = (destino - p) * Math.max(0, ancho);
   if (Math.abs(cambio) < 0.5 || duracion <= 0) return "cubic-bezier(0.2, 0.8, 0.2, 1)";
   const pendiente = (velocidad * duracion) / cambio;
-  const y1 = Math.min(0.9, Math.max(0.02, pendiente * 0.2));
+  const y1 = Math.min(1, Math.max(0.02, pendiente * 0.2));
   return `cubic-bezier(0.2, ${Number(y1.toFixed(3))}, 0.2, 1)`;
 }
 
@@ -137,8 +193,10 @@ type Opciones = {
   alMostrarChat?: () => void;
   /** Pasar de lo abierto a Misión (sin función, de ese lado no hay nada). */
   alMostrarMision?: () => void;
-  /** Se tomó el gesto: que nada más reaccione al mismo dedo (el toque largo, por ejemplo). `hacia`: qué costado empieza a verse. */
-  alTomar?: (hacia: Lugar) => void;
+  /** Empieza a verse un costado (`hacia`): que esté listo. Todavía puede resultar que era scroll. */
+  alAsomar?: (hacia: Lugar) => void;
+  /** Se tomó el gesto: que nada más reaccione al mismo dedo (el toque largo, por ejemplo). */
+  alTomar?: () => void;
 };
 
 type Fase = "reposo" | "pendiente" | "arrastre" | "suelta" | "asentando";
@@ -161,6 +219,12 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
     /** Dónde estaba (−1 a 1) al apoyar el dedo (o al agarrarlo en pleno movimiento). */
     let p0 = 0;
     let p = 0;
+    /** Lo que lleva el dedo en horizontal desde que apoyó, y lo que el panel le debe desde que empezó a seguirlo. */
+    let dx = 0;
+    let deuda = 0;
+    let desdeSigue = 0;
+    /** El panel ya acompaña al dedo (tomado o todavía de prestado). */
+    let siguiendo = false;
     let seleccion = "";
     let agarrado = false;
     let destinoEnCurso: Lugar = 0;
@@ -230,9 +294,27 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
     /** Entre qué lugares se mueve este gesto. */
     // El costado que ya se ve cuenta aunque falte su función: agarrado en el aire, ya se la llamó.
     const alcance = () => alcanceGesto(p0, { lista: p0 > 0 || !!op.current.alMostrarLista, mision: p0 < 0 || !!op.current.alMostrarMision });
+    /** Dónde va el panel ahora: el dedo menos lo que falta alcanzar, cediendo en los topes. */
+    const calcular = () => {
+      const w = ancho();
+      if (w <= 0) return;
+      const { min, max } = alcance();
+      p = conGoma(p0 + (dx - atraso(deuda, performance.now() - desdeSigue)) / w, w, min, max);
+    };
     const comoSigue = () => {
       cuadro = 0;
+      calcular();
       poner(p);
+      // Con el dedo quieto a mitad del alcance, se sigue dibujando hasta llegar.
+      if (deuda && performance.now() - desdeSigue < ALCANCE_MS) cuadro = requestAnimationFrame(comoSigue);
+    };
+    /** El panel empieza a acompañar: desde donde está, debiéndole al dedo lo que ya se movió. */
+    const seguir = () => {
+      siguiendo = true;
+      deuda = dx;
+      desdeSigue = performance.now();
+      op.current.alAsomar?.(p0 !== 0 ? (p0 > 0 ? 1 : -1) : dx > 0 ? 1 : -1);
+      preparar();
     };
 
     /** Termina el movimiento en `destino` desde donde esté: con animación, o de golpe si se pidió menos movimiento. */
@@ -316,6 +398,7 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
 
     const soltarTodo = () => {
       id = -1;
+      siguiendo = false;
       cajas = [];
       muestras = [];
     };
@@ -333,11 +416,17 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
     const alRedimensionar = () => {
       if (fase !== "reposo") descartar();
     };
+    /** El dedo nunca se llegó a tomar (un recorrido corto, o era scroll): lo que acompañó vuelve suave. */
+    const devolver = () => {
+      const habia = siguiendo;
+      if (habia) calcular();
+      fase = "reposo";
+      soltarTodo();
+      if (habia) terminarEn(estadoActual(), 0);
+    };
     const cancelar = () => {
-      if (fase === "pendiente") {
-        fase = "reposo";
-        soltarTodo();
-      } else if (fase === "arrastre") {
+      if (fase === "pendiente") devolver();
+      else if (fase === "arrastre") {
         tragarClic();
         const vuelve = agarrado ? destinoEnCurso : estadoActual();
         soltarTodo();
@@ -362,6 +451,8 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       // Sólo mientras se mueve. Asentando ya llegó y el cambio está pedido: abrir la lista es un `history.back()`, que avisa
       // después; agarrarla ahí dejaría que ese aviso pise lo que se decida ahora.
       if (fase === "suelta" && revision.current !== revisionInicial) descartar();
+      // Lo poco que se había corrido y ya está volviendo no se agarra: este dedo puede ser de scroll.
+      if (fase === "suelta" && destinoEnCurso === estadoActual() && Math.abs(leerProgreso() - destinoEnCurso) * ancho() <= RECORRIDO_ENVION) descartar();
       // Lo que se abrió con un toque todavía se está deslizando por CSS: también se agarra en el aire.
       const enVuelo = fase === "reposo" && Math.abs(leerProgreso() - estadoActual()) > 0.02;
       if (enVuelo) {
@@ -385,13 +476,17 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       id = e.pointerId;
       x0 = e.clientX;
       y0 = e.clientY;
-      p0 = p;
+      p0 = sinGoma(p, ancho());
+      dx = 0;
+      deuda = 0;
+      siguiendo = agarrado;
       cajas = cajasHorizontales(e.target, raiz);
       seleccion = String(getSelection() ?? "");
       muestras = [{ t: e.timeStamp, x: e.clientX }];
       if (agarrado) {
         fase = "arrastre";
-        op.current.alTomar?.(p < 0 ? -1 : 1);
+        op.current.alAsomar?.(p < 0 ? -1 : 1);
+        op.current.alTomar?.();
         raiz.setPointerCapture(e.pointerId);
       } else fase = "pendiente";
     };
@@ -402,52 +497,55 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
         descartar();
         return;
       }
-      const dx = e.clientX - x0;
+      dx = e.clientX - x0;
       const dy = e.clientY - y0;
-      if (fase === "pendiente") {
-        const toma = tomarGesto(dx, dy);
-        if (toma === "esperar") return;
-        // La lista entra con el dedo a la derecha y Misión con el dedo a la izquierda; al revés se van. Sólo si hay a dónde ir.
-        const { min, max } = alcance();
-        const hay = dx > 0 ? p0 < max : p0 > min;
-        // Mantener apretado seleccionó texto: el dedo está eligiendo hasta dónde.
-        const eligiendo = String(getSelection() ?? "") !== seleccion;
-        if (toma === "ceder" || !hay || eligiendo || cajas.some((c) => cajaSeLoQueda(c, dx))) {
-          fase = "reposo";
-          soltarTodo();
-          return;
-        }
-        fase = "arrastre";
-        op.current.alTomar?.(p0 !== 0 ? (p0 as Lugar) : dx > 0 ? 1 : -1);
-        preparar();
-        try {
-          raiz.setPointerCapture(e.pointerId);
-        } catch {
-          // El puntero ya terminó: el gesto se cancela solo.
-        }
-      }
-      if (fase !== "arrastre") return;
       muestras.push({ t: e.timeStamp, x: e.clientX });
       if (muestras.length > 24) muestras.shift();
-      const { min, max } = alcance();
-      p = progresoLista(p0, agarrado ? dx : desplazamientoGesto(dx), ancho(), min, max);
+      if (fase === "pendiente") {
+        const toma = tomarGesto(dx, dy);
+        if (toma === "ceder") {
+          devolver();
+          return;
+        }
+        if (toma === "esperar" && !siguiendo && !asomaGesto(dx, dy)) return;
+        // Mantener apretado seleccionó texto: el dedo está eligiendo hasta dónde. Y una caja de costado con lugar se lo queda.
+        const eligiendo = String(getSelection() ?? "") !== seleccion;
+        if (eligiendo || (!siguiendo && cajas.some((c) => cajaSeLoQueda(c, dx)))) {
+          devolver();
+          return;
+        }
+        if (!siguiendo) seguir();
+        if (toma === "tomar") {
+          fase = "arrastre";
+          op.current.alTomar?.();
+          try {
+            raiz.setPointerCapture(e.pointerId);
+          } catch {
+            // El puntero ya terminó: el gesto se cancela solo.
+          }
+        }
+      }
       if (!cuadro) cuadro = requestAnimationFrame(comoSigue);
     };
 
     const subir = (e: PointerEvent) => {
       if (e.pointerId !== id) return;
       if (fase === "pendiente") {
-        fase = "reposo";
-        soltarTodo();
+        devolver();
         return;
       }
       if (fase !== "arrastre") return;
       tragarClic();
+      calcular();
+      const w = ancho();
+      const { min, max } = alcance();
+      // Decide por donde está el dedo, no por lo que el panel todavía no alcanzó.
+      const donde = progresoLista(p0, dx, w, min, max);
       // Un toquecito rápido no es un envión: sin un mínimo corrido, «mueve un poco y aparece la otra».
-      const v = agarrado || Math.abs(p - p0) * ancho() >= RECORRIDO_ENVION ? velocidadFinal(muestras, e.timeStamp) : 0;
+      const v = agarrado || Math.abs(dx) >= RECORRIDO_ENVION ? velocidadFinal(muestras, e.timeStamp) : 0;
       // Agarrado y sin moverlo (un toque): sigue a donde iba.
-      const quieto = agarrado && Math.abs(e.clientX - x0) < 4 && Math.abs(e.clientY - y0) < 4;
-      const destino = quieto ? destinoEnCurso : destinoAlSoltar(p, v);
+      const quieto = agarrado && Math.abs(dx) < 4 && Math.abs(e.clientY - y0) < 4;
+      const destino = quieto ? destinoEnCurso : (Math.min(max, Math.max(min, destinoAlSoltar(donde, v, w, p0))) as Lugar);
       soltarTodo();
       terminarEn(destino, quieto ? 0 : v);
     };

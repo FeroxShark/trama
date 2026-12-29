@@ -2,6 +2,7 @@
 // Prueba del celular con el dedo (CDP, sin ventana, datos inventados): los filos del chat, los tres lugares (lista, chat y Misión), la fila que
 // abre el chat con su pregunta arriba, y el Atrás en orden: hoja, Misión, chat, lista. Las cuentas puras están en tests/deslizar.test.ts y filos.test.ts.
 //   npm run build && node scripts/prueba-filos.mjs
+//   SOLO=dedo         sólo el panel pegado al dedo: lento, envión, ida y vuelta, diagonal, frenar, agarrar en el aire, topes y scroll vertical
 //   SOLO=fria         sólo la lista con todo quieto (HILOS_VARIANTE=fria); con FOTOS, sus fotos: con y sin fondo, clara, en inglés, al final y con calientes
 //   FOTOS=<carpeta>   en vez de probar, deja las fotos: lista, chat, izquierda y derecha a mitad, Misión y pregunta, en dos tamaños y dos temas
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -73,7 +74,8 @@ async function abrir(env, W = 412, H = 915) {
   for (let i = 0; i < 10 && !(await hasta(() => !!document.querySelector(".app"))); i++);
   await espera(900);
   await en(() => document.querySelector(".app").classList.remove("pointer-events-none"));
-  const t = (type, x, y) => cdp("Input.dispatchTouchEvent", { type, touchPoints: x === undefined ? [] : [{ x, y }] });
+  // Cada evento lleva la hora en que el dedo lo hizo, como en un teléfono: sin eso CDP le pone la hora en que la página lo atiende.
+  const t = (type, x, y) => cdp("Input.dispatchTouchEvent", { type, touchPoints: x === undefined ? [] : [{ x, y }], timestamp: (performance.timeOrigin + performance.now()) / 1000 });
   const dedo = { apoyar: (x, y) => t("touchStart", x, y), mover: (x, y) => t("touchMove", x, y), levantar: () => t("touchEnd"), cancelar: () => t("touchCancel") };
   const tocar = async (x, y, ms = 0) => {
     await dedo.apoyar(x, y);
@@ -192,8 +194,7 @@ const lugares = (W, H, extra = {}) =>
     // Derecha a mitad, devolver, y pasada la mitad.
     await a.llevar(W * 0.8, y, -W * 0.4, 0, { soltar: false });
     l = await a.lugar();
-    // Los primeros 12 px despegan el gesto: desde ahí sigue al dedo 1 a 1, sin saltar.
-    ok(l.mano && Math.abs(l.h + (W * 0.4 - 12)) < 3 && Math.abs(l.m - (l.h + W)) < 1, q + `Misión sigue al dedo pegada al chat (${l.h.toFixed(0)}, ${l.m?.toFixed(0)})`);
+    ok(l.mano && Math.abs(l.h + W * 0.4) < 3 && Math.abs(l.m - (l.h + W)) < 1, q + `Misión sigue al dedo pegada al chat (${l.h.toFixed(0)}, ${l.m?.toFixed(0)})`);
     await espera(130);
     await a.dedo.levantar();
     ok(await a.queda("chat"), q + "soltada antes de la mitad, vuelve al chat");
@@ -437,6 +438,211 @@ const fria = (W, H, extra = {}, fondo = false) =>
     ok(fin >= 24, q + `al final el último proyecto se ve entero y con aire (${fin.toFixed(0)} px hasta la barra)`);
   });
 
+// --- El panel pegado al dedo ------------------------------------------------------------------------------------------------------------------
+/** Lo que tarda el panel en alcanzar al dedo cuando empieza a seguirlo (ALCANCE_MS de deslizar.ts, con aire para un cuadro). */
+const ALCANCE = 130;
+const pegado = () =>
+  con({ HILOS_CAPTURA: "lista-celular", HILOS_VARIANTE: "tres" }, 412, 915, async (a) => {
+    const W = 412;
+    const y = 420;
+    await a.tocarSel(QUE_ESPERA);
+    await a.queda("chat");
+    await a.hasta(() => !!document.querySelector(".app > .cs .ms-franja"));
+    await espera(600);
+    // Lo que dice el dedo (el último pointermove) contra lo que se escribe en el chat, cada vez que se escribe.
+    await a.en(() => {
+      const d = (window.__dedo = { x0: 0, x: 0, abajo: false, log: [], clics: 0 });
+      addEventListener("pointerdown", (e) => Object.assign(d, { x0: e.clientX, x: e.clientX, abajo: true, log: [] }), true);
+      addEventListener("pointermove", (e) => (d.x = e.clientX), true);
+      addEventListener("pointerup", () => (d.abajo = false), true);
+      addEventListener("pointercancel", () => (d.abajo = false), true);
+      const h = document.querySelector(".app > .hilo");
+      new MutationObserver(() => {
+        const m = /translate3d\((-?[\d.]+)px/.exec(h.style.transform);
+        if (m && d.abajo) d.log.push({ t: performance.now(), dx: d.x - d.x0, p: Number(m[1]) });
+      }).observe(h, { attributes: true, attributeFilter: ["style"] });
+    });
+    const volver = async () => {
+      await espera(380);
+      if ((await a.lugar()).donde !== "chat") {
+        await a.atras();
+        await a.queda("chat");
+      }
+      await espera(120);
+    };
+    const donde = async () => {
+      await espera(450);
+      return (await a.lugar()).donde;
+    };
+    /** Recorre `tramos` [{dx, dy?, ms}] (posición del dedo desde donde apoyó) a paso de cuadro; `quieto`: ms sin moverse antes de soltar. */
+    const trazo = async (x, yy, tramos, { quieto = 0, soltar = true } = {}) => {
+      await a.dedo.apoyar(x, yy);
+      let de = { dx: 0, dy: 0 };
+      const enviados = [];
+      for (const t of tramos) {
+        const a1 = { dx: t.dx, dy: t.dy ?? de.dy };
+        const n = Math.max(1, Math.round(t.ms / 16));
+        const t0 = performance.now();
+        for (let i = 1; i <= n; i++) {
+          const falta = (i * t.ms) / n - (performance.now() - t0);
+          if (falta > 0) await espera(falta);
+          enviados.push(a.dedo.mover(x + de.dx + ((a1.dx - de.dx) * i) / n, yy + de.dy + ((a1.dy - de.dy) * i) / n));
+        }
+        de = a1;
+      }
+      await Promise.all(enviados);
+      if (quieto) await espera(quieto);
+      if (soltar) await a.dedo.levantar();
+    };
+    /** El desvío entre el dedo y el panel: `tomado` (pasado el alcance) y `alEntrar` (el primer cuadro que se mueve). */
+    const desvio = (base = 0) =>
+      a.en(
+        (base, ALCANCE) => {
+          const l = window.__dedo.log;
+          if (!l.length) return { n: 0, tomado: null, maximo: null, corrido: 0, salto: 0 };
+          const t0 = l[0].t;
+          const de = (e) => Math.abs(e.p - base - e.dx);
+          const despues = l.filter((e) => e.t - t0 >= ALCANCE);
+          let salto = 0;
+          for (let i = 1; i < l.length; i++) salto = Math.max(salto, Math.abs(l[i].p - l[i - 1].p - (l[i].dx - l[i - 1].dx)));
+          return { n: l.length, // Un gesto más corto que el alcance: cuenta dónde quedó.
+            tomado: despues.length ? Math.max(...despues.map(de)) : de(l[l.length - 1]), maximo: Math.max(...l.map(de)), corrido: Math.max(...l.map((e) => Math.abs(e.p - base))), salto };
+        },
+        base,
+        ALCANCE,
+      );
+    const num = (v) => (v === null || v === undefined ? "—" : v.toFixed(1));
+    const caso = async (nombre, tramos, { quiere = "chat", x = W * 0.75, yy = y, quieto = 0, visible = null } = {}) => {
+      await volver();
+      await trazo(x, yy, tramos, { quieto });
+      const d = await desvio();
+      const fue = await donde();
+      const pegadoBien = d.n > 0 && d.tomado <= 2 && (visible === null || d.corrido >= visible - 2);
+      ok(pegadoBien && fue === quiere, `dedo: ${nombre}: desvío ${num(d.tomado)} px (al entrar ${num(d.maximo)}), corrido ${num(d.corrido)}, termina en ${fue}`);
+    };
+
+    for (const px of [20, 40, 80]) await caso(`arrastre lento de ${px} px`, [{ dx: -px, ms: px * 9 }], { visible: px });
+    // 0,12 px/ms hasta el final, sin parar.
+    await caso("lento hasta 45 % y soltar", [{ dx: -W * 0.45, ms: (W * 0.45) / 0.12 }], { visible: W * 0.45 });
+    await caso("lento hasta 60 % y soltar", [{ dx: -W * 0.6, ms: (W * 0.6) / 0.12 }], { quiere: "mision", x: W * 0.85, visible: W * 0.6 });
+    await caso("envión corto (60 px en 90 ms)", [{ dx: -60, ms: 90 }], { quiere: "mision" });
+    await caso("ir y volver sin soltar (250 y de vuelta a 20)", [{ dx: -250, ms: 500 }, { dx: -250, ms: 80 }, { dx: -20, ms: 500 }], { visible: 250 });
+    await caso("ir, pasar de largo el arranque hacia la lista y volver", [{ dx: -150, ms: 300 }, { dx: 60, ms: 420 }, { dx: 0, ms: 200 }], { x: W * 0.55, visible: 150 });
+    await caso("pasada la mitad, el dedo vuelve rápido: gana la vuelta", [{ dx: -300, ms: 500 }, { dx: -240, ms: 150 }], { x: W * 0.85 });
+    await caso("pasada la mitad, el dedo vuelve despacio: gana la vuelta", [{ dx: -300, ms: 500 }, { dx: -260, ms: 340 }], { x: W * 0.85 });
+    await caso("arrancar en diagonal", [{ dx: -12, dy: -9, ms: 80 }, { dx: -20, dy: -13, ms: 80 }, { dx: -150, dy: -16, ms: 500 }], { quiere: "mision", visible: 150 });
+    await caso("frenar 300 ms a 30 % y soltar", [{ dx: -W * 0.3, ms: 250 }], { quieto: 300 });
+    await caso("frenar 300 ms a 70 % y soltar", [{ dx: -W * 0.7, ms: 350 }], { quiere: "mision", x: W * 0.9, quieto: 300 });
+
+    // Encima de lo que se apoya: un bloque de código en su final, una imagen y un botón.
+    await volver();
+    const puestos = await a.en(() => {
+      const caja = document.createElement("div");
+      caja.id = "__puestos";
+      caja.style.cssText = "position:absolute;z-index:4;left:40px;right:40px;top:30%;display:grid;gap:12px;background:var(--sup-2);padding:8px";
+      caja.innerHTML = '<pre style="overflow-x:auto;white-space:pre;margin:0;height:48px">' + "const algoLargo = 1; ".repeat(12) + '</pre><img alt="" style="width:100%;height:60px" src="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2710%27 height=%2710%27%3E%3Crect width=%2710%27 height=%2710%27 fill=%27gray%27/%3E%3C/svg%3E"><button type="button" style="height:48px">Botón</button>';
+      document.querySelector(".app > .hilo").append(caja);
+      caja.querySelector("button").addEventListener("click", () => window.__dedo.clics++);
+      const pre = caja.querySelector("pre");
+      pre.scrollLeft = 1e5;
+      return [...caja.children].map((c) => { const r = c.getBoundingClientRect(); return { x: r.right - 30, y: r.top + r.height / 2 }; });
+    });
+    const sobre = ["un bloque de código (en su final)", "una imagen", "un botón"];
+    for (let i = 0; i < 3; i++) await caso(`empezar sobre ${sobre[i]}`, [{ dx: -150, ms: 400 }], { quiere: "mision", x: puestos[i].x, yy: puestos[i].y, visible: 150 });
+    ok((await a.en(() => window.__dedo.clics)) === 0, "dedo: arrastrar desde el botón no lo aprieta");
+    await volver();
+    await trazo(puestos[2].x - 40, puestos[2].y, [{ dx: -5, ms: 50 }]);
+    await espera(400);
+    ok((await a.en(() => window.__dedo.clics)) === 1, "dedo: un toque con 5 px de temblor sí aprieta el botón");
+    await a.en(() => document.querySelector("#__puestos").remove());
+
+    // Mantener apretado eligió texto: el dedo está extendiendo la selección, no corre nada.
+    await volver();
+    await a.dedo.apoyar(W / 2, y);
+    const elegido = await a.en(() => (getSelection().selectAllChildren(document.querySelector(".conv > *:not(.k)")), String(getSelection()).length));
+    for (let i = 1; i < 8; i++) await a.dedo.mover(W / 2 - i * 14, y);
+    await espera(60);
+    const conTexto = await a.lugar();
+    await a.dedo.levantar();
+    await a.en(() => getSelection().removeAllRanges());
+    ok(elegido > 0 && !conTexto.mano && conTexto.h === 0, `dedo: con texto recién elegido no arrastra (${elegido} letras, ${conTexto.h.toFixed(0)} px)`);
+
+    // Agarrar el panel a mitad de su animación.
+    await volver();
+    await a.en(() => document.querySelector('.filo[data-lado="mision"]').click());
+    await espera(70);
+    await a.dedo.apoyar(W * 0.5, y);
+    const h1 = (await a.lugar()).h;
+    for (let i = 1; i <= 8; i++) {
+      await a.dedo.mover(W * 0.5 + i * 5, y);
+      await espera(16);
+    }
+    await espera(60);
+    const d = await desvio(h1);
+    ok(h1 < -5 && h1 > -W + 5 && d.n > 0 && d.maximo <= 2, `dedo: agarrar a mitad de la animación: desvío ${num(d.maximo)} px desde ${h1.toFixed(0)}`);
+    await a.dedo.levantar();
+
+    // Soltar a mitad del recorrido y volver a agarrarlo mientras termina.
+    await volver();
+    await trazo(W * 0.85, y, [{ dx: -260, ms: 300 }], { quieto: 200 });
+    await espera(60);
+    await a.dedo.apoyar(W * 0.5, y);
+    const h2 = (await a.lugar()).h;
+    for (let i = 1; i <= 8; i++) {
+      await a.dedo.mover(W * 0.5 + i * 8, y);
+      await espera(16);
+    }
+    await espera(60);
+    const d2 = await desvio(h2);
+    ok(h2 < -5 && h2 > -W + 5 && d2.n > 0 && d2.maximo <= 2, `dedo: se vuelve a agarrar mientras termina: desvío ${num(d2.maximo)} px desde ${h2.toFixed(0)}`);
+    await a.dedo.levantar();
+
+    // En el tope (la lista, hacia la derecha) cede un poco, con resistencia, y vuelve.
+    await volver();
+    await a.atras();
+    await a.queda("lista");
+    await espera(400);
+    await a.dedo.apoyar(W * 0.3, y);
+    for (let i = 1; i <= 12; i++) {
+      await a.dedo.mover(W * 0.3 + i * 20, y);
+      await espera(16);
+    }
+    await espera(80);
+    const tope = await a.en(() => document.querySelector(".barra-cuerpo").getBoundingClientRect().left);
+    await a.dedo.levantar();
+    await espera(450);
+    const vuelta = await a.en(() => document.querySelector(".barra-cuerpo").getBoundingClientRect().left);
+    ok(tope > 8 && tope < 80 && Math.abs(vuelta) < 1 && (await a.lugar()).donde === "lista", `dedo: en el tope de la lista cede ${tope.toFixed(0)} px de 240 y vuelve (${vuelta.toFixed(0)})`);
+    await a.tocarSel(FILA);
+    await a.queda("chat");
+    await espera(600);
+    if ((await a.lugar()).hoja) await a.atras();
+    await a.hoja(false);
+
+    // El scroll vertical, sin robos: diagonales y arranques de costado.
+    const recta = (dx, dy) => [{ dx, dy, ms: 300 }];
+    const verticales = [
+      ["derecho con deriva (−18, −200)", recta(-18, -200)],
+      ["diagonal (−60, −200)", recta(-60, -200)],
+      ["diagonal (−110, −190), 30° de la vertical", recta(-110, -190)],
+      ["diagonal (−140, −170), 40° de la vertical", recta(-140, -170)],
+      ["3 px de costado y después vertical", [{ dx: -3, dy: 0, ms: 40 }, { dx: -3, dy: -190, ms: 260 }]],
+      ["10 px de costado y después vertical", [{ dx: -10.2, dy: 0, ms: 240 }, { dx: -10, dy: -190, ms: 260 }]],
+      ["arco que arranca 40° y se endereza", [{ dx: -9, dy: -7, ms: 40 }, { dx: -16, dy: -40, ms: 60 }, { dx: -30, dy: -190, ms: 220 }]],
+    ];
+    for (const [nombre, tramos] of verticales) {
+      await volver();
+      await a.en(() => (document.querySelector(".conv-zona").scrollTop = 300));
+      await espera(150);
+      const antes = await a.en(() => document.querySelector(".conv-zona").scrollTop);
+      await trazo(W * 0.6, 520, tramos, { quieto: 130 });
+      await espera(300);
+      const despues = await a.en(() => document.querySelector(".conv-zona").scrollTop);
+      const l = await a.lugar();
+      ok(despues - antes > 40 && l.donde === "chat" && !l.mano && Math.abs(l.h) < 0.5, `dedo: vertical, ${nombre}: scrollTop ${antes}→${despues}, ${l.donde}`);
+    }
+  });
+
 // --- Lo que se desplaza de costado ------------------------------------------------------------------------------------------------------------
 const codigo = () =>
   con({ HILOS_CAPTURA: "lider-formato" }, 412, 915, async (a) => {
@@ -490,8 +696,10 @@ const sinMision = () =>
     await a.queda("chat");
     ok((await a.en(() => [...document.querySelectorAll(".filo")].map((f) => f.dataset.lado).join())) === "lista", "en un chat nuevo sólo asoma la lista");
     await a.llevar(360, 300, -250, 0, { soltar: false });
-    ok(!(await a.lugar()).mano, "y hacia ese lado no se arrastra nada");
+    await espera(100);
+    const cede = (await a.lugar()).h;
     await a.dedo.levantar();
+    ok(cede < -8 && cede > -60 && (await a.queda("chat")), `y hacia ese lado cede apenas (${cede.toFixed(0)} px de 250) y vuelve`);
   });
 
 const quietas = () => [fria(412, 915), fria(360, 640), fria(360, 740, { HILOS_LETRA: "18", HILOS_IDIOMA: "en" }), fria(412, 915, {}, true)];
@@ -553,7 +761,12 @@ else if (fotos) {
       await f("5-mision");
     });
   await Promise.all([una("oscuro", 412, 915), una("claro", 412, 915), una("oscuro", 360, 740), una("claro", 360, 740)]);
-} else await Promise.all([lugares(412, 915), lugares(360, 740, { HILOS_LETRA: "18" }), codigo(), sinMision(), lista(), cola(), ...quietas()]);
+} else if (process.env.SOLO === "dedo") await pegado();
+else {
+  await Promise.all([lugares(412, 915), lugares(360, 740, { HILOS_LETRA: "18" }), codigo(), sinMision(), lista(), cola(), ...quietas()]);
+  // Sola: las velocidades del dedo se miden con la máquina sin las otras ventanas.
+  await pegado();
+}
 console.log(lineas.join("\n"));
 console.log(fallas ? `\n${fallas} fallas` : "\ntodo bien");
 process.exit(fallas ? 1 : 0);

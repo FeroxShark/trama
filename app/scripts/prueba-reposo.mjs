@@ -41,7 +41,7 @@ const camino = (process.env.PATH ?? "").split(":").filter((d) => !(d === os.home
 const env = { ...process.env };
 for (const k of ["CLAUDE_CONFIG_DIR", "PA_STATE", "PROYECTOS_REGISTRY", "TABLERO_DIR", "TABLERO_VISTA"]) delete env[k];
 
-const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
+const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`, "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"], {
   env: {
     ...env,
     HOME: casa,
@@ -57,9 +57,8 @@ const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
     // Con dos tareas de fondo: la línea de la caja las cuenta («+2 de fondo») y su señal gira.
     HILOS_VARIANTE: process.env.VARIANTE ?? "fondo",
     HILOS_PANTALLA: path.join(tmp, "pantalla"),
-    HILOS_PANTALLA_MS: String((SEG + 85) * 1000),
     // La app de prueba se apaga sola: tiene que durar más que todas las mediciones juntas.
-    HILOS_PANTALLA_MS: String((SEG * 12 + 90) * 1000),
+    HILOS_PANTALLA_MS: String((SEG * 14 + 120) * 1000),
     // Con los cinco chats que trabajan (`gestos`), ventana más alta: que todas sus filas queden a la vista y animadas.
     HILOS_TAM: /gestos/.test(process.env.VARIANTE ?? "") ? "1600 1300" : "1600 1000",
     HILOS_ESCALA: "1",
@@ -353,6 +352,21 @@ try {
   const necesita = await medir();
   ok(necesita.estilo_s <= TECHOS["con foco"].estilo, `te necesita esperando: ${necesita.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
   ok(necesita.layout_s <= TECHOS["con foco"].layout, `te necesita esperando: ${necesita.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
+  // Dictando con la escena de un turno corriendo (con tres ayudantes en pantalla grabando queda entre 19 y 23): el logo en la caja sigue la voz (micrófono falso de Chromium) y después escribe.
+  await en(() => window.__trabaja("corriendo"));
+  // espera-justificada: que se vaya el equipo antes de dictar.
+  await espera(2000);
+  const tocarMic = () => en(() => (window.__dictarFalso = () => new Promise(() => {}), document.querySelector(".caja-zona .dic .dic-b").click(), true));
+  for (const fase of ["grabando", "transcribiendo"]) {
+    await tocarMic();
+    if (!(await hasta(() => !!document.querySelector(".caja-zona .dic-slot"), 8))) throw new Error(`no apareció el logo en la caja: ${fase}`);
+    if (!(await en(() => document.querySelector(".caja-zona .dic-slot").dataset.fase))?.startsWith(fase)) throw new Error(`no quedó en ${fase}`);
+    // espera-justificada: se mide el régimen, no el vuelo del logo.
+    await espera(1500);
+    const r = await medir();
+    ok(r.estilo_s <= TECHOS["con foco"].estilo, `dictado ${fase}: ${r.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
+    ok(r.layout_s <= TECHOS["con foco"].layout, `dictado ${fase}: ${r.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
+  }
   // La repetición de un turno en marcha: la barra del momento avanza sola y las entradas son de una vez.
   url.searchParams.set("captura", "lider-pasos");
   url.searchParams.set("variante", "terminado");
@@ -366,6 +380,20 @@ try {
   const repe = await medir();
   ok(repe.estilo_s <= TECHOS["con foco"].estilo, `repetición andando: ${repe.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
   ok(repe.layout_s <= TECHOS["con foco"].layout, `repetición andando: ${repe.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
+  // Un aviso llegando: vuela al logo, el logo lo agarra y lo deja en el chat. Todo transform y opacity, una vez.
+  url.searchParams.set("captura", "lider-trabajando");
+  url.searchParams.set("variante", "turno");
+  await en(() => (window.__vieja = true));
+  await cdp("Page.navigate", { url: url.href });
+  if (!(await hasta(() => !window.__vieja && !!window.__llega && !!document.querySelector(".conv") && !!document.querySelector("[data-lt-agarra]"), 20))) throw new Error("no apareció el chat para el aviso");
+  // espera-justificada: la línea de base de los avisos se toma con el chat ya pintado y la escena puesta.
+  await espera(1500);
+  await en(() => window.__llega('<task-notification><status>completed</status><summary>Background command "Armar la app" completed (exit code 0)</summary></task-notification>'));
+  if (!(await hasta(() => !!document.querySelector(".av-ficha"), 5))) throw new Error("no apareció: el aviso volando");
+  const llegando = await medir();
+  ok(llegando.estilo_s <= TECHOS["con foco"].estilo, `un aviso llegando: ${llegando.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
+  ok(llegando.layout_s <= TECHOS["con foco"].layout, `un aviso llegando: ${llegando.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
+  ok(await en(() => !document.querySelector(".av-ficha, .av-gesto, .av-llevo")), "terminada la llegada no queda nada volando");
 } catch (e) {
   console.error(`FALLA: ${e.message}`);
   codigo = 1;

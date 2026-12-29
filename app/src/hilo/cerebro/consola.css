@@ -1,0 +1,80 @@
+/* El logo que corre un comando en una consola. Todo se mueve con `transform` y `opacity`: las tiras de entrar y volver, el
+   empujón de cada renglón y el tilde o la cruz los anima LogoConsola.tsx una vez; los renglones y el cursor van con el reloj
+   común (src/barra/latido-compositor.ts). */
+.co {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 100%;
+  height: 100%;
+  contain: strict;
+}
+.co.co > svg.logo-motor {
+  width: 100%;
+  height: 100%;
+}
+.co-cuerpo {
+  position: absolute;
+  inset: 0;
+}
+.co-cuerpo > i {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  visibility: hidden;
+}
+.co-cuerpo > .co-ent {
+  width: 900%;
+}
+.co-cuerpo > .co-lineas {
+  width: 3000%;
+  /* Quieto (terminado o con menos movimiento): un cuadro con los renglones enteros. */
+  transform: translateX(-10%);
+}
+.co-cuerpo > i::before,
+.co-cuerpo > i::after {
+  position: absolute;
+  inset: 0;
+}
+/* Los colores de la marca. */
+.co-cuerpo > .co-color::before {
+  content: "";
+  background: var(--co-color) 0 0 / 100% 100% no-repeat;
+}
+/* Lo que sigue el color del texto del tema: de la imagen sólo se usa la transparencia. */
+.co-cuerpo > .co-tinta::after {
+  content: "";
+  background-color: currentColor;
+  -webkit-mask: var(--co-tinta) 0 0 / 100% 100% no-repeat;
+  mask: var(--co-tinta) 0 0 / 100% 100% no-repeat;
+}
+.co[data-marca="agy"] .co-tinta::after {
+  background-color: var(--texto);
+}
+.co-cuerpo > .co-res {
+  -webkit-mask: var(--co-res) 0 0 / 100% 100% no-repeat;
+  mask: var(--co-res) 0 0 / 100% 100% no-repeat;
+  background-color: var(--ok);
+}
+.co[data-e="falla"] .co-res {
+  background-color: var(--critico);
+}
+
+.co:is([data-e="entra"], [data-e="vuelve"]) .co-ent,
+.co:is([data-e="corre"], [data-e="bien"], [data-e="falla"]) :is(.co-lineas, .co-base),
+.co[data-e="corre"] .co-cursor,
+.co:is([data-e="bien"], [data-e="falla"]) .co-res {
+  visibility: visible;
+}
+/* Terminado, el cursor se apaga mientras aparece el tilde o la cruz (la animación lo muestra). */
+.co:is([data-e="bien"], [data-e="falla"]) .co-cursor {
+  visibility: visible;
+  opacity: 0;
+}
+/* Volviendo al logo, los renglones se van rápido (los anima LogoConsola.tsx). */
+.co[data-e="vuelve"] .co-lineas {
+  visibility: visible;
+  opacity: 0;
+}

@@ -1,0 +1,379 @@
+/* Los avisos en la conversación y cómo llegan (avisos-llegada.ts; boceto A): un renglón sin caja con la marca de quién avisa, lo
+   que pasó colgado abajo, la palabra y sus acciones. Sólo tokens; lo que se mueve, sólo `transform` y `opacity`. */
+.av-lugar {
+  align-self: flex-start;
+  width: min(100%, 36rem);
+  min-width: 0;
+}
+/* Avisos seguidos, más juntos que un mensaje y otro. */
+.conv > .av-lugar + .k + .av-lugar {
+  margin-top: calc(var(--esp-2-5) - var(--gap-conv));
+}
+/* El aviso tiene su propia llegada (o aparece quieto): no la de cualquier mensaje nuevo (movimiento-estilos.css). */
+.conv > .av-lugar[data-entra] {
+  animation: none;
+}
+/* Mientras se espera que el logo salga a la escena. */
+.av-lugar[data-llega="espera"] {
+  opacity: 0;
+}
+.av-oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- el renglón ---- */
+.av {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2-5);
+  min-width: 0;
+  min-height: var(--alto-boton);
+  padding: 0 var(--esp-1);
+  color: var(--texto-2);
+  font-size: var(--letra-5);
+  line-height: 1.45;
+}
+.av-tx {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.av-l1 {
+  display: flex;
+  align-items: baseline;
+  gap: var(--esp-1-5);
+  min-width: 0;
+  white-space: nowrap;
+}
+.av-l1 > .av-pal,
+.av-tit {
+  font-weight: 600;
+}
+.av-l1 > .av-que {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.av[data-n="ok"] .av-l1 > .av-pal {
+  color: var(--ok);
+}
+.av[data-n="mal"] .av-l1 > .av-pal {
+  color: var(--critico);
+}
+.av-msg .av-pal {
+  color: var(--texto);
+}
+.av-l2 {
+  margin: 0;
+  color: var(--texto);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.av-botones {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-0-5);
+}
+
+/* La marca: quién avisa (la terminal o el logo de su modelo) y la chapa de lo que pasó, con forma propia para verse sin color. */
+.av-marca {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin: 0 var(--esp-1) 0 var(--esp-0-5);
+}
+.av-marca > .av-quien,
+.av-marca > .av-quien .mm-logo,
+.av-marca > .av-quien svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.av-marca > .av-quien[data-generico] {
+  color: var(--texto-2);
+}
+.av-chapa {
+  position: absolute;
+  right: -0.3125rem;
+  bottom: -0.25rem;
+  display: grid;
+  place-items: center;
+  width: 0.8125rem;
+  height: 0.8125rem;
+  border-radius: 50%;
+  background: var(--texto-4);
+  box-shadow: 0 0 0 2px var(--fondo);
+  color: var(--fondo);
+}
+.av-chapa svg {
+  width: 0.5625rem;
+  height: 0.5625rem;
+}
+.av-chapa[data-n="ok"] {
+  background: var(--ok);
+}
+.av-chapa[data-n="mal"] {
+  border-radius: 3px;
+  background: var(--critico);
+}
+.av-chapa[data-n="msg"] {
+  width: 0.9375rem;
+  height: 0.75rem;
+  border-radius: 3px;
+  background: var(--acento);
+}
+.av-chapa[data-n="msg"] svg {
+  width: 0.6875rem;
+  height: 0.6875rem;
+}
+.av-chapa[data-n="aviso"] {
+  background: var(--aviso);
+}
+.av-chapa[data-n="probar"] {
+  background: var(--probar);
+}
+.av-chapa[data-n="corre"] {
+  background: var(--azul);
+}
+
+/* La tarea de fondo y el mensaje ajeno se abren al texto crudo. La flecha sólo aparece al apuntar, con el foco o abierto. */
+.av-d > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.av-d > summary::-webkit-details-marker {
+  display: none;
+}
+.av-d > summary:focus-visible,
+.av-crudo:focus-visible {
+  outline: 2px solid var(--txt-3);
+  outline-offset: 2px;
+}
+.av-d[open] .av-l1 {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+.av-d[open] .av-que {
+  overflow-wrap: anywhere;
+}
+.av-crudo {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--esp-1);
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.av-flecha {
+  flex: none;
+  color: var(--txt-3);
+  opacity: 0;
+}
+.av-d > summary:hover .av-flecha,
+.av-d > summary:focus-visible .av-flecha,
+.av-crudo:hover .av-flecha,
+.av-crudo:focus-visible .av-flecha,
+.av-d[open] .av-flecha,
+.av-crudo[aria-expanded="true"] .av-flecha {
+  opacity: 1;
+}
+.av-d[open] .av-flecha,
+.av-crudo[aria-expanded="true"] .av-flecha {
+  transform: rotate(90deg);
+}
+.av-lugar pre {
+  max-height: 20rem;
+  margin: var(--esp-1) 0 0;
+  padding: var(--esp-2) var(--esp-2-5);
+  overflow: auto;
+  border: 1px solid var(--borde-2);
+  border-radius: var(--radio-3);
+  color: var(--texto-4);
+  font-family: var(--font-mono);
+  font-size: var(--letra-4);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---- varios juntos ---- */
+/* La columna no crece con la tarea más larga: el texto lleva «…» y los botones quedan adentro. */
+.sis-aviso {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sis-aviso-h {
+  padding: 0 var(--esp-1);
+}
+.sis-aviso-h .av-tit {
+  flex: 1;
+  min-width: 0;
+}
+.sis-aviso-h .sis-aviso-cont {
+  margin-left: 0;
+}
+.sis-aviso-h .sis-aviso-cont .apoyo-pastilla {
+  padding-inline: var(--esp-0-5);
+  border: 0;
+  background: none;
+}
+.sis-aviso[data-varios] .av-fila {
+  min-height: var(--alto-capsula);
+  margin-left: var(--esp-3-5);
+  padding-left: 0;
+}
+.sis-aviso-pliegue {
+  margin-left: var(--esp-3-5);
+}
+.av-pila {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 1.625rem;
+  height: 1.5rem;
+  margin-right: var(--esp-1);
+}
+.av-pila > .av-marca {
+  position: absolute;
+  width: 0.9375rem;
+  height: 0.9375rem;
+  margin: 0;
+}
+.av-pila > .av-marca:nth-child(1) {
+  top: 0;
+  left: 0;
+}
+.av-pila > .av-marca:nth-child(2) {
+  top: 1px;
+  left: 0.6875rem;
+}
+.av-pila > .av-marca:nth-child(3) {
+  top: 0.5625rem;
+  left: 0.3125rem;
+}
+
+/* ---- lo que vuela y lo que hace el logo ---- */
+.av-ficha {
+  position: fixed;
+  z-index: 70;
+  top: 0;
+  left: 0;
+  display: block;
+  width: 2.125rem;
+  height: 2.125rem;
+  opacity: 0;
+  pointer-events: none;
+}
+.av-ficha > i {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-sm);
+  background: var(--sup-3);
+}
+.av-ficha > .av-marca {
+  position: absolute;
+  top: 0.375rem;
+  left: 0.375rem;
+  margin: 0;
+}
+.av-ficha .av-chapa {
+  box-shadow: 0 0 0 2px var(--sup-3);
+}
+.av-gesto {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+}
+.av-gesto::before {
+  position: absolute;
+  inset: 17%;
+  border-radius: 50%;
+  background: var(--fondo);
+  content: "";
+}
+.av-gesto svg {
+  position: relative;
+  width: 56%;
+  height: 56%;
+  stroke-width: 3;
+}
+.av-gesto[data-n="ok"] {
+  color: var(--ok);
+}
+.av-gesto[data-n="mal"] {
+  color: var(--critico);
+}
+.av-gesto[data-n="msg"] {
+  color: var(--acento);
+}
+/* Mientras muestra la cara del aviso, la del paso que hace no. */
+.lt-reacciona:has(> .av-gesto) > .lt-cara {
+  visibility: hidden;
+}
+.av-llevo {
+  position: absolute;
+  top: -0.5rem;
+  left: 75%;
+  min-width: 1rem;
+  border-radius: var(--r-cap);
+  background: var(--texto);
+  color: var(--fondo);
+  font-size: var(--letra-3);
+  font-weight: 600;
+  line-height: 1rem;
+  text-align: center;
+  opacity: 0;
+}
+
+/* ---- leyendo más arriba ---- */
+.av-nuevos {
+  position: sticky;
+  z-index: 6;
+  bottom: 0;
+  height: 0;
+}
+.av-nuevos > button {
+  position: absolute;
+  bottom: var(--esp-2);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  min-height: var(--alto-boton);
+  padding: 0 var(--esp-3-5);
+  border: 0;
+  border-radius: var(--r-cap);
+  background: var(--texto);
+  color: var(--fondo);
+  font: inherit;
+  font-size: var(--letra-5);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translateX(-50%);
+}
+.av-nuevos > button:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}

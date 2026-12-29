@@ -12,6 +12,9 @@ import { borrar, dejadas, guardar } from "./dictado-almacen";
 
 export type Fase = "libre" | "pidiendo" | "grabando" | "transcribiendo" | "error";
 
+/** Lo recién llegado a la caja: la animación encima usa esto sin demorar la entrada al borrador. */
+export type EntregaDictado = { id: number; clave: string; antes: string; nuevo: string; agregado: string };
+
 /** El botón montado: a quién se le avisa. */
 export type Oyente = { pintar(): void; error(m: string | null): void; nota(m: string | null): void; aviso(m: string | null): void; listo(): void };
 
@@ -44,6 +47,10 @@ type Dictado = {
   entregadas: number;
   ultimo: string;
   trabajando: boolean;
+  /** Cuánto duró lo grabado (en segundos) para estimar el largo de los trazos al transcribir. */
+  duracion: number;
+  /** Cuándo empezó la espera de transcripción (`ahora()`), o `null` si no está transcribiendo. */
+  transDesde: number | null;
   /** Se fue del chat con esto en marcha. */
   ido: boolean;
 };
@@ -62,14 +69,34 @@ const vigente = (d: Dictado) => dictados.get(d.clave) === d;
 const ahora = () => performance.now();
 
 export const faseDe = (clave: string): Fase => dictados.get(clave)?.fase ?? "libre";
-/** Cuánto lleva grabando, en segundos. */
+/** Cuánto lleva grabando, en segundos; mientras transcribe o queda en error, cuánto duró lo hablado. */
 export const segundosDe = (clave: string): number => {
   const d = dictados.get(clave);
-  return d?.g ? (ahora() - d.desde) / 1000 : 0;
+  if (!d) return 0;
+  if (d.g) return (ahora() - d.desde) / 1000;
+  return d.fase === "transcribiendo" || d.fase === "error" ? d.duracion : 0;
+};
+/** Cuándo empezó la transcripción en curso (`performance.now()`), o `null` si no está transcribiendo. */
+export const transcribiendoDesde = (clave: string): number | null => {
+  const d = dictados.get(clave);
+  return d?.fase === "transcribiendo" ? d.transDesde : null;
 };
 
 /** El volumen de lo que se está oyendo en `clave` (RMS), o `null` si no graba o no se puede saber. */
 export const nivelVoz = (clave: string): number | null => dictados.get(clave)?.g?.nivel() ?? null;
+
+/** Avisa en el mismo cuadro en que un texto dictado entra al borrador de `clave`. */
+let entregaSeq = 0;
+const oyentesEntrega = new Map<string, Set<(e: EntregaDictado) => void>>();
+export function escucharEntregas(clave: string, fn: (e: EntregaDictado) => void): () => void {
+  const s = oyentesEntrega.get(clave) ?? new Set();
+  oyentesEntrega.set(clave, s.add(fn));
+  return () => {
+    s.delete(fn);
+    if (!s.size) oyentesEntrega.delete(clave);
+  };
+}
+const avisarEntrega = (e: EntregaDictado) => oyentesEntrega.get(e.clave)?.forEach((fn) => fn(e));
 
 /** Para quien sólo quiere saber si se está dictando: no cuenta como botón montado. */
 const enFases = new Set<() => void>();
@@ -123,7 +150,7 @@ export async function grabar(clave: string): Promise<void> {
   if (dictados.has(clave)) return;
   const d: Dictado = {
     clave, dictado: Date.now(), fase: "pidiendo", g: null, desde: 0, parteDesde: 0, noAntes: 0, media: 0, cortando: null, reloj: null,
-    partes: [], entregadas: 0, ultimo: "", trabajando: false, ido: false,
+    partes: [], entregadas: 0, ultimo: "", trabajando: false, duracion: 0, transDesde: null, ido: false,
   };
   dictados.set(clave, d);
   fase(d, "pidiendo");
@@ -191,6 +218,8 @@ export async function parar(clave: string): Promise<void> {
   if (d.reloj) clearInterval(d.reloj);
   d.reloj = null;
   const ultimaParte = ahora() - d.parteDesde;
+  d.duracion = Math.max(0, ultimaParte / 1000);
+  d.transDesde = ahora();
   fase(d, "transcribiendo");
   // Angosto: el botón sólo tiene el aro, el aviso va adentro de la caja (Lider.tsx), sin empujar nada.
   if (esAngosto()) a(clave, (o) => o.aviso(tr("dictado.transcribiendo")));
@@ -213,6 +242,7 @@ export async function reintentar(clave: string): Promise<void> {
   if (d?.fase !== "error") return;
   d.partes.forEach((p) => (p.fallo = null));
   a(clave, (o) => o.error(null));
+  d.transDesde = ahora();
   fase(d, "transcribiendo");
   if (esAngosto()) a(clave, (o) => o.aviso(tr("dictado.transcribiendo")));
   await transcribir(d);
@@ -277,6 +307,7 @@ async function transcribir(d: Dictado): Promise<void> {
   a(clave, (o) => o.nota(null));
   a(clave, (o) => o.aviso(null));
   if (d.entregadas < d.partes.length) {
+    d.transDesde = null;
     fase(d, "error");
     a(clave, (o) => o.error(falloDe(d)));
     if (ido) aOtros(clave, tr("dictado.fallaOtro"));
@@ -295,8 +326,11 @@ function entregar(d: Dictado) {
     const texto = p.solape ? sinSolape(d.ultimo, p.texto) : p.texto;
     if (texto.trim()) {
       const b = leerBorrador(d.clave);
-      llenarBorrador(d.clave, agregarDictado(b.texto, texto), b.error);
+      const antes = b.texto;
+      const nuevo = agregarDictado(antes, texto);
+      llenarBorrador(d.clave, nuevo, b.error);
       d.ultimo = texto;
+      avisarEntrega({ id: ++entregaSeq, clave: d.clave, antes, nuevo, agregado: texto.trim() });
     }
     borrar(p.id);
   }
@@ -320,7 +354,7 @@ export async function recuperar(): Promise<void> {
     if (!d) {
       d = {
         clave: x.clave, dictado: x.dictado, fase: "error", g: null, desde: 0, parteDesde: 0, noAntes: 0, media: 0, cortando: null, reloj: null,
-        partes: [], entregadas: 0, ultimo: "", trabajando: false, ido: false,
+        partes: [], entregadas: 0, ultimo: "", trabajando: false, duracion: 0, transDesde: null, ido: false,
       };
       dictados.set(x.clave, d);
     }
