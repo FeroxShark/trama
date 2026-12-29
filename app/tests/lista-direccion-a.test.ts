@@ -173,13 +173,14 @@ test("ListaGrupos: muestra tarjeta viva con árbol de workers, «Anteriores N» 
   assert.match(html, /class="cal-est" data-estado="listo">Terminó</);
 });
 
-test("calientesDe conserva los workers que terminaron en la tanda en curso y deja afuera los viejos", () => {
+test("calientesDe conserva los que terminaron hace menos de cinco minutos y deja afuera los de antes, aunque sean de la tanda", () => {
   const l = lider("c1", "Buscador", { ocupado: true });
   const wCorre = worker("w1", "c1", "Corre", { inicio: AHORA - 30 * MIN });
   const wCola = worker("w2", "c1", "Cola", { en_cola: true, inicio: AHORA - 4 * MIN });
-  const wHecho = worker("w3", "c1", "Recién terminado", { estado: "listo", inicio: AHORA - 22 * MIN, duracion_s: 10 * MIN });
+  const wHecho = worker("w3", "c1", "Recién terminado", { estado: "listo", inicio: AHORA - 13 * MIN, duracion_s: 10 * MIN });
+  const wTanda = worker("w5", "c1", "Terminado hace rato, de la tanda", { estado: "listo", inicio: AHORA - 22 * MIN, duracion_s: 10 * MIN });
   const wViejo = worker("w4", "c1", "De ayer", { estado: "listo", inicio: AHORA - DIA, duracion_s: 5 * MIN });
-  const arbol = aRiel(plegarTerminados(armarArbol([wCorre, wCola, wHecho, wViejo], { lideres: [l], ahora: AHORA })));
+  const arbol = aRiel(plegarTerminados(armarArbol([wCorre, wCola, wHecho, wTanda, wViejo], { lideres: [l], ahora: AHORA })));
   const cals = calientesDe(arbol.carpetas, AHORA);
   assert.deepEqual(cals[0]!.workers.map((it) => it.h.id).sort(), ["w1", "w2", "w3"]);
 });

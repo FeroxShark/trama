@@ -169,6 +169,15 @@
   border-radius: var(--r-cap);
   background: var(--borde-4);
   transform-origin: left center;
+  /* Fase quieta; cada trazo pone las suyas en línea (dictado-caja-logica.ts). */
+  --p0: 0.5;
+  --p1: 0.5;
+  --p2: 0.5;
+  --p3: 0.5;
+  --x0: 1;
+  --x1: 1;
+  --x2: 1;
+  --x3: 1;
   opacity: var(--p0);
   transform: scaleX(var(--x0));
   animation: dic-trazo-espera 0.96s steps(3) infinite;
