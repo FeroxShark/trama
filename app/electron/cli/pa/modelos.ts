@@ -7,7 +7,7 @@
 // principal todavía no lo leyó, así que un archivo roto avisa una vez por cada consulta hasta la primera lectura «de verdad»
 // (`cargar(false)`). Las consultas de acá llaman `cargar(true)` (las del bash van siempre dentro de `$(…)`).
 import { CLAVE_ENTRENAN, filtrado } from "../../opencode-entrenan.ts";
-import { ayudantesValidos } from "../../modelos-tipos.ts";
+import { ayudantesValidos, opcionesDe, type Eleccion, type Local } from "../../modelos-tipos.ts";
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { configTrama, homeDe, plataformaActual, type Plataforma } from "../../rutas.ts";
@@ -274,6 +274,20 @@ export class Modelos {
     const todos = this.conf()?.workers;
     const x = w && esObjeto(todos) ? todos[w.clave] : null;
     return w?.modelo && esObjeto(x) && x.fijo === true ? w : null;
+  }
+
+  /**
+   * Los modelos que la persona eligió para ese tipo (o para `default`), si son dos o más (`workers.<tipo>.opciones`); null si no.
+   * No avisa de un archivo que no va: de eso se encargan las lecturas de siempre.
+   */
+  lista(t: string): { clave: string; opciones: Eleccion[] } | null {
+    const c = this.leer().conf;
+    const todos = c?.workers;
+    if (!esObjeto(todos)) return null;
+    const clave = t && t in todos ? t : "default";
+    const locales = Array.isArray(c!.locales) ? (c!.locales.filter(esObjeto) as unknown as Local[]) : [];
+    const opciones = opcionesDe(todos[clave], locales);
+    return opciones.length ? { clave, opciones } : null;
   }
 
   /** `orquestacion.modo` de modelos.json, sin validar. */

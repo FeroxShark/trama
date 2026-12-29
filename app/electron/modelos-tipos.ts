@@ -160,8 +160,15 @@ export type AutocompactConfig = { defecto: TopeCompactar; por_modelo: Record<str
 
 /** Un modelo y, si es de Claude, su esfuerzo. */
 export type Eleccion = { modelo: string; effort?: string };
-/** La de un tipo de worker. `fijo`: elegida en la pantalla, gana también con el reparto automático (sin la marca, ahí queda dormida). */
-export type EleccionTarea = Eleccion & { fijo?: true };
+/**
+ * La de un tipo de worker. `fijo`: elegida en la pantalla, gana también con el reparto automático (sin la marca, ahí queda dormida).
+ * `opciones` (sólo con `fijo` y dos o más, sin repetidos): los modelos que la persona eligió para la tarea; Trama elige entre ésos según
+ * lo que pide la tarea y el cupo. `modelo` y `effort` son siempre los de la primera: una Trama que no las conoce anda con esa sola.
+ * El `effort` de una opción es el que fijó la persona; sin él lo elige Trama.
+ */
+export type EleccionTarea = Eleccion & { fijo?: true; opciones?: Eleccion[] };
+/** Cuántos modelos se pueden elegir para una misma tarea. */
+export const OPCIONES_MAX = 6;
 /** Modo líder conversacional + orquestador potente con revisión previa (`orquestacion` de modelos.json). */
 export type ConfigOrquestacion = { activo: boolean; modelo?: Eleccion; revision_previa?: boolean; preset_contexto?: PresetContextoOrq } & OrquestacionEstilo;
 
@@ -436,8 +443,17 @@ export function leerConfig(j: Record<string, unknown>): ConfigModelos {
   c.lider = eleccionDe(j.lider);
   if (!c.lider) delete c.lider;
   if (j.reparto === "auto" || j.reparto === "fijo") c.reparto = j.reparto;
-  if (esObj(j.workers)) for (const t of TIPOS) { const e = eleccionDe(j.workers[t]); if (e?.modelo === "auto") c.reparto = "auto"; else if (e) c.workers[t] = (j.workers[t] as Record<string, unknown>).fijo === true ? { ...e, fijo: true } : e; }
+  // Antes que los workers: una opción local vale sólo si está en `locales`.
   if (Array.isArray(j.locales)) for (const l of j.locales) { const x = localDe(l); if (x) c.locales.push(x); }
+  if (esObj(j.workers)) for (const t of TIPOS) {
+    const e = eleccionDe(j.workers[t]);
+    if (e?.modelo === "auto") c.reparto = "auto";
+    else if (e) {
+      const crudo = j.workers[t] as Record<string, unknown>;
+      const opciones = opcionesDe(crudo, c.locales);
+      c.workers[t] = crudo.fijo === true ? { ...e, fijo: true, ...(opciones.length ? { opciones } : {}) } : e;
+    }
+  }
   if (Array.isArray(j.excluir)) for (const x of j.excluir) if (typeof x === "string" && FORMA_EXCLUIR.test(x.trim()) && !c.excluir.includes(x.trim()) && c.excluir.length < EXCLUIR_MAX) c.excluir.push(x.trim());
   if (esObj(j.calidad)) for (const [k, v] of Object.entries(j.calidad)) if (FORMA_CALIDAD.test(k) && calidadValida(v) && Object.keys(c.calidad).length < CALIDAD_MAX) c.calidad[k] = migrarValor(v, j);
   c.permitir_max = j.permitir_max === true;
@@ -528,6 +544,38 @@ export function validarEleccion(x: unknown, donde: string, locales: Local[]): El
     e.effort = x.effort;
   }
   return e;
+}
+
+/** La primera opción es la de `modelo`/`effort`: si no, la elección la cambió después una Trama que no conoce `opciones`. */
+const primeraVigente = (p: Eleccion, entrada: { modelo?: unknown; effort?: unknown }): boolean =>
+  p.modelo === entrada.modelo && (p.effort ?? "") === (esClaude(p.modelo) && typeof entrada.effort === "string" ? entrada.effort : "");
+
+/**
+ * Las opciones de la entrada de un tipo tal como está en el archivo; vacío si no hay dos o más que valgan o si quedaron viejas. Lo que está
+ * roto se saltea sin tirar. La usan la pantalla (vía `leerConfig`), `pa` y `reparto`.
+ */
+export function opcionesDe(entrada: unknown, locales: Local[] = []): Eleccion[] {
+  if (!esObj(entrada) || entrada.fijo !== true || !Array.isArray(entrada.opciones)) return [];
+  const out: Eleccion[] = [];
+  for (const x of entrada.opciones) {
+    let e: Eleccion;
+    try {
+      e = validarEleccion(x, "worker", locales);
+    } catch {
+      continue;
+    }
+    if (out.length < OPCIONES_MAX && !out.some((o) => o.modelo === e.modelo)) out.push(e);
+  }
+  return out.length > 1 && primeraVigente(out[0]!, entrada) ? out : [];
+}
+
+/** Las que llegan a guardar: una mal armada o repetida tira; con menos de dos, sin `fijo` o ya viejas, no se guardan. */
+function validarOpciones(x: unknown, entrada: Eleccion, fijo: boolean, donde: string, locales: Local[]): Eleccion[] | undefined {
+  if (x === undefined || x === null) return undefined;
+  if (!Array.isArray(x) || x.length > OPCIONES_MAX) throw errorT("main.modelosForma");
+  const out = x.map((o) => validarEleccion(o, donde, locales));
+  if (new Set(out.map((o) => o.modelo)).size !== out.length) throw errorT("main.modelosForma");
+  return fijo && out.length > 1 && primeraVigente(out[0]!, entrada) ? out : undefined;
 }
 
 /** Lo que llega a guardar, revisado: tira con el motivo si algo no vale (y entonces no se escribe nada). */
@@ -716,7 +764,9 @@ export function validarConfig(x: unknown): ConfigModelos {
       }
       const fijo = (e as Record<string, unknown>).fijo;
       if (fijo !== undefined && fijo !== null && typeof fijo !== "boolean") throw errorT("main.modelosForma");
-      c.workers[tipo as Tipo] = { ...validarEleccion(e, tipo, c.locales), ...(fijo === true ? { fijo: true } : {}) };
+      const eleccion = validarEleccion(e, tipo, c.locales);
+      const opciones = validarOpciones((e as Record<string, unknown>).opciones, eleccion, fijo === true, tipo, c.locales);
+      c.workers[tipo as Tipo] = { ...eleccion, ...(fijo === true ? { fijo: true } : {}), ...(opciones ? { opciones } : {}) };
     }
   }
   if (x.gemini !== undefined) {
@@ -809,8 +859,15 @@ export function unir(antes: Record<string, unknown> | null, c: ConfigModelos): R
   const w: Record<string, unknown> = esObj(base.workers) ? { ...base.workers } : {};
   for (const t of TIPOS) {
     const e = c.workers[t];
-    if (e) w[t] = sobre(w[t], { ...e }, ["effort", "fijo"]);
-    else delete w[t];
+    if (!e) {
+      delete w[t];
+      continue;
+    }
+    // Lo desconocido de adentro de una opción sigue con su modelo.
+    const previa = w[t];
+    const viejas: unknown[] = esObj(previa) && Array.isArray(previa.opciones) ? previa.opciones : [];
+    const opciones = e.opciones?.map((o) => sobre(viejas.find((v) => esObj(v) && v.modelo === o.modelo), { ...o }, ["effort"]));
+    w[t] = sobre(previa, { ...e, ...(opciones ? { opciones } : {}) }, ["effort", "fijo", "opciones"]);
   }
   if (Object.keys(w).length) base.workers = w;
   else delete base.workers;

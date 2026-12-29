@@ -52,6 +52,7 @@ import { compararVersionGrok, EFFORTS_GROK_PA, grokListo, leerCatalogoGrokSync, 
 import { CODEX_RESPALDO, EFFORTS_CODEX_PA, aliasMasNuevosCodex, effortsCodexSoportados, familiaCodexDeId, leerCodexModelos, type CodexModelo } from "./codex-modelos.ts";
 import { modelosClaudeCuenta } from "../claude-catalogo.ts";
 import { claudeActual } from "../claude-actual.ts";
+import { opcionesDe, type Eleccion as Opcion } from "../modelos-tipos.ts";
 import { anterioresClaude, CLAUDE_FIJO, esFamiliaClaude, nombreClaudeDeId } from "../claude-familias.ts";
 import { familiaClaude, reglaDeExcluir } from "../reparto-claude.ts";
 import { canonico } from "./pa/modelo-canonico.ts";
@@ -3452,6 +3453,7 @@ function prudenciaGrok(out: Obj[], tipo: string, rinde: Map<string, [number, num
     if (tipo === "lectura" && plataformaActual() === "win32") {
       c.descartado_por = "en Windows Grok no se ofrece para leer: no se le puede impedir que escriba";
       c.duro = true;
+      oculto(c, "_no_sirve", true);
       continue;
     }
     if (TIPOS_GRATIS_SIN_DATOS.includes(tipo)) continue;
@@ -3636,7 +3638,11 @@ const utilDe = (q: number, minimo: number) => PTS_POR_AA * (q <= minimo + MARGEN
 const tipoEn = (tipo: string, pats: string[]) => pats.some((p) => fnmatchcase(tipo, p));
 const nombreVentana = (wid: string) => (({ "5h": "de 5 h", "7d": "semanal" }) as Obj)[wid] ?? wid;
 
-function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: string | null = null): [Obj[], number, unknown] {
+/**
+ * `lista`: lo que la persona eligió para la tarea (`workers.<tipo>.opciones`). Salen candidatos sólo de ésos y no se les aplican las reglas
+ * de «no conviene» (calidad, sin dato, uso_por_modelo, sólo a pedido, de pago); sí el cupo, lo apagado y lo que no sirve.
+ */
+function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: string | null = null, lista: Opcion[] | null = null): [Obj[], number, unknown] {
   const subs: Obj[] = get(cupos, "suscripciones", []);
   let claudes = subs.filter((s) => provDe(s) === "claude");
   if (!claudes.length) claudes = [{ id: "claude" }];
@@ -3694,7 +3700,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
   // El costo real medido (medicion.tsv): null si no hay medición.
   const ctxCosto = contextoCosto(tipo, now);
 
-  const hacer = (c: Familia, cuentaS: Obj) => {
+  const hacer = (c: Familia, cuentaS: Obj, fijado: string | null = null) => {
     const [base, fam, nombre0, sus, gid, agyBase, efs0] = c;
     let nombre = nombre0;
     let efs = efs0;
@@ -3767,6 +3773,10 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
       [ePerm, notaEffort] = effortPermitido(cfg, base, fam, eModo, disp.length ? disp : EFFORTS_AA);
       [modelo, effortC] = [base, ePerm || eModo];
       eCal = effortC;
+      // el esfuerzo que fijó la persona, mientras el modelo lo tenga prendido; si no, el de la tarea
+      if (fijado && (effortsDe(cfg, base, fam)?.includes(fijado) ?? true)) {
+        [effortC, eCal, ePerm, notaEffort, eModo] = [fijado, fijado === "max" ? "xhigh" : fijado, fijado, null, eTipo];
+      }
     } else if (fijoAgy) {
       // Sin sufijo de esfuerzo: si AA lo midió directo vale su dato; si no, estimación conservadora con el esfuerzo low de su familia.
       [ePerm, notaEffort] = aaModelo ? [null, null] : [null, `calidad estimada: la de ${fam} al esfuerzo low (sin dato propio de este modelo)`];
@@ -3825,18 +3835,18 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
       if (!vents.length) vents = [ventana("7d", null, null)];
     }
     // Un modelo sin dato de AA (familia nueva o no medida) queda visible en --tabla, pero reparto no lo elige solo para código.
-    if (cand.estimada && !cand.duro && !cfg.tipos_poco_importantes.includes(tipo)) {
+    if (!lista && cand.estimada && !cand.duro && !cfg.tipos_poco_importantes.includes(tipo)) {
       cand.descartado_por = "sin dato de Artificial Analysis (calidad estimada: no se elige solo para código)";
       cand.duro = true;
     }
-    if (calidad < minimo && !cand.duro) {
+    if (!lista && calidad < minimo && !cand.duro) {
       cand.descartado_por = `calidad ${fn(calidad)} menor que la ${fn(minimo)} que pide ${tipo}`;
       cand.duro = true;
     } else if (!cand.duro && fam in cfg.solo_en && !cfg.solo_en[fam].includes(tipo)) {
       cand.descartado_por = `${nombre} sólo sirve para ${cfg.solo_en[fam].join(" y ")}`;
       cand.duro = true;
     }
-    const [u, regla] = usoDe(modelo, cfg.uso_por_modelo, fam);
+    const [u, regla] = lista ? ["libre", null] : usoDe(modelo, cfg.uso_por_modelo, fam);
     if (!cand.duro && u === "poco_importante" && !cfg.tipos_poco_importantes.includes(tipo)) {
       cand.descartado_por = `${nombre} sólo sirve para tareas poco importantes (${cfg.tipos_poco_importantes.join(" y ")}); ${tipo} no lo es (modelos.json uso_por_modelo: ${regla})`;
       cand.duro = true;
@@ -3845,7 +3855,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
       cand.duro = true;
     }
     // Sólo a pedido (`pa -m`): reparto nunca lo elige solo, aunque modelos.json no lo excluya.
-    if (!cand.duro && SOLO_A_PEDIDO.includes(String(base).toLowerCase())) {
+    if (!lista && !cand.duro && SOLO_A_PEDIDO.includes(String(base).toLowerCase())) {
       cand.descartado_por = "sólo a pedido con -m (reparto no lo elige solo)";
       cand.duro = true;
     }
@@ -3863,6 +3873,8 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
       cand.descartado_por = `agy lo rechazó (modelo que esta cuenta no ofrece): no es candidato hasta ${enfriadosAgy[modelo.toLowerCase()]}`;
       cand.duro = true;
     }
+    // Hasta acá, lo que no es cupo: con la lista de la persona separa «no se puede usar» de «sin cupo».
+    if (cand.descartado_por) oculto(cand, "_no_sirve", true);
     // Lo que frena por cupo, por ventana: la semanal descarta; la de 5 h hace esperar su reinicio con el mismo modelo si vuelve en
     // ESPERA_MAX_H o menos (cupo-ventana.ts) y si no descarta como siempre. El poco cupo de 5 h de agy para código cuenta como 5 h llena.
     type Freno = { ventana: string; vuelve: unknown; texto: string; duro?: boolean; agotado?: boolean };
@@ -4039,11 +4051,24 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
     conFloat(cand, "urgencia", "puntaje", "ritmo_pts");
     out.push(cand);
   };
+  const poner = (c: Familia, cs: Obj) => {
+    if (!lista) return hacer(c, cs);
+    const [base, fam, nombre, sus, gid, agyBase, efs] = c;
+    for (const o of lista) {
+      if (sus === "claude" || !efs?.length) {
+        if (o.modelo === base) hacer(c, cs, o.effort ?? null);
+        continue;
+      }
+      // en los demás el esfuerzo va en el nombre
+      const ef = efs.find((e) => o.modelo === `${base}-${e}`);
+      if (ef) hacer([base, fam, nombre, sus, gid, agyBase, [ef]], cs);
+    }
+  };
   // Fable es un candidato más (calidad 93, costo 2,5× Opus): entra por calidad y cupo y sólo sale si Ajustes lo excluye (`excluir: ["fable"]`).
   const familias = familiasTodas().filter((c) => c[3] !== "grok");
   if (groks.length) familias.push(...filasGrok());
   for (const c of familias) {
-    for (const cs of c[3] === "claude" ? claudes : c[3] === "openai" ? openais : c[3] === "grok" ? groks : googles) hacer(filaClaude(c, cs), cs);
+    for (const cs of c[3] === "claude" ? claudes : c[3] === "openai" ? openais : c[3] === "grok" ? groks : googles) poner(filaClaude(c, cs), cs);
   }
   // Familias nuevas de Claude que ofrece el catálogo de esta cuenta y FAMILIAS_BASE no conoce: entran solas con sus efforts y AA (o estimadas).
   if (miraCatalogo()) {
@@ -4056,7 +4081,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
         if (esFamiliaClaude(fam)) continue;
         const nom = /^claude/i.test(m.nombre) ? m.nombre : `Claude ${m.nombre}`;
         const efs = m.efforts.length ? m.efforts.filter((e) => EFFORTS_AA.includes(e)) : null;
-        hacer([m.id, fam, nom, "claude", null, null, efs && efs.length ? efs : null], cs);
+        poner([m.id, fam, nom, "claude", null, null, efs && efs.length ? efs : null], cs);
       }
     }
   }
@@ -4101,16 +4126,23 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
       const fam = familiaAgyNueva(baseAgy, mid);
       const nom = nombreAgyNuevo(baseAgy, g.nombre, baseAgy.startsWith("gemini-"));
       const efs = EFFORTS_AA.filter((e) => g.efforts.includes(e));
-      hacer([mid, fam, nom, "google", idGrupo(nom || baseAgy), baseAgy, efs], cs);
+      poner([mid, fam, nom, "google", idGrupo(nom || baseAgy), baseAgy, efs], cs);
     }
     for (const m of sueltos) {
       const mid = agyIdReparto(m.id);
       const fam = familiaDe(mid);
-      hacer([mid, fam || "agy", `${m.nombre} (por Google)`, "google", idGrupo(m.nombre || m.id), m.id, []], cs);
+      poner([mid, fam || "agy", `${m.nombre} (por Google)`, "google", idGrupo(m.nombre || m.id), m.id, []], cs);
     }
   }
+  // Un Claude elegido que no es el actual de su familia (el catálogo ya no lo ofrece como fila).
+  for (const o of lista ?? []) {
+    if (!o.modelo.startsWith("claude-") || out.some((c) => c.modelo === o.modelo)) continue;
+    const fam = familiaClaude(o.modelo) || familiaDe(o.modelo) || o.modelo;
+    for (const cs of claudes) hacer([o.modelo, fam, nombreClaudeDeId(o.modelo), "claude", null, null, null], cs, o.effort ?? null);
+  }
   for (const loc of cfg.locales as Obj[]) {
-    if (loc.id === QWEN4_LOCAL) continue; // Qwen 4 sólo entra como último recurso para mecánico.
+    // Qwen 4 sólo entra como último recurso para mecánico, o si la persona lo eligió.
+    if (lista ? !lista.some((o) => o.modelo === loc.id) : loc.id === QWEN4_LOCAL) continue;
     let [calidad, origen] = calidadOrigen(cfg, loc.id, false);
     if (origen === "estimada") calidad = viejaAAa(35);
     const cand: Obj = {
@@ -4118,7 +4150,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
       calidad, cupo_libre: 1.0, vuelve: null, puntaje: null, descartado_por: null,
       aviso: null, grupo: "local", urgencia: 0.0, cuenta: null, proveedor: "local", clave: "local",
     };
-    if (calidad < minimo) {
+    if (!lista && calidad < minimo) {
       cand.descartado_por = `calidad ${fn(calidad)} menor que la ${fn(minimo)} que pide ${tipo}`;
       cand.duro = true;
       // un local sin calidad medida (la 35 es una estimación) no puede dejar a la persona sin worker si es lo único que hay: si no queda
@@ -4131,6 +4163,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
       cand.descartado_por = `no disponible ahora según pa (${excluidoPor(loc.id, noDisponibles(), "local")})`;
       cand.duro = true;
     }
+    if (cand.descartado_por) oculto(cand, "_no_sirve", true);
     cand.puntaje = pyRound(utilDe(Number(calidad), minimo) + 0.5 * cfg.peso_urgencia, 2);
     conFloat(cand, "cupo_libre", "urgencia", "puntaje");
     aplicarCostoCandidato(cand, costoDeCandidato(ctxCosto, tipo, cand, cfg));
@@ -4139,7 +4172,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
   const agot = ofertasDsh.length ? leerAgotados(stateDir(), now) : {};
   const enfr = ofertasDsh.length ? leerEnfriados(stateDir(), now) : {};
   for (const [mid, nombre, prov, gratis] of ofertasDsh) {
-    if (mid === QWEN4_DSH) continue;
+    if (lista ? !lista.some((o) => o.modelo === mid) : mid === QWEN4_DSH) continue;
     let [calidad, origen] = calidadOrigen(cfg, mid);
     const estimada = origen === "estimada";
     const esGo = prov === "opencode-go";
@@ -4164,7 +4197,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
     if (hayMapa && eDsh === null) {
       cand.descartado_por = `excluido en modelos.json (${notaEffort})`;
       cand.duro = true;
-    } else if (calidad < minimo) {
+    } else if (!lista && calidad < minimo) {
       cand.descartado_por = `calidad ${fn(calidad)} menor que la ${fn(minimo)} que pide ${tipo}`;
       cand.duro = true;
       // sólo la calidad se puede relajar al final (`elegir`): un excluido, no disponible, enfriado o agotado no revive por eso
@@ -4192,7 +4225,8 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
       cand.agotado_grupo = true;
     }
     // Se paga por uso, fuera de una suscripción: sólo con -m. `duro` sin `duro_calidad` ni `duro_historial`: nada lo hace volver.
-    if (!gratis && !esGo) {
+    if ((hayMapa && eDsh === null) || x || filtrado(mid, cfg.sin_entrenar) || nd) oculto(cand, "_no_sirve", true);
+    if (!lista && !gratis && !esGo) {
       if (!cand.descartado_por) {
         cand.descartado_por = "se paga aparte con tu key de DeepSeek: sólo con -m";
         oculto(cand, "_solo_m", true);
@@ -4213,7 +4247,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
   pesarObediencia(out, leerObediencia(), cfg.peso_obediencia);
   if (perfil.costo_primero) aplicarAgresivo(out, tipo, cfg, now);
   else if (cfg.perfil === "ahorro") aplicarAhorro(out, tipo, now);
-  sinOpusDeCero(out, tipo, cfg._modo);
+  if (!lista) sinOpusDeCero(out, tipo, cfg._modo);
   if (groks.length) prudenciaGrok(out, tipo, rinde);
   cupoQueSePierde(out, cfg, !sinRitmo);
   return [out, minimo, minimoFam];
@@ -4309,8 +4343,174 @@ function sinGratisPeores(pool: Obj[]): Obj[] {
 
 type Eleccion = Obj & { _reservar?: string };
 
-function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: string | null = null, soloCuenta: string | null = null, contra = false): Eleccion {
-  const tipo = (tipo0 || "").toLowerCase().replace(/ñ/g, "n");
+const normTipo = (t: string) => (t || "").toLowerCase().replace(/ñ/g, "n");
+
+/** Los nombres de las tareas como los dice Ajustes. */
+const NOMBRE_TAREA: Obj = {
+  default: "las demás tareas", "codigo-acotado": "código", "codigo-multi": "cambios grandes", frontend: "pantallas", debug: "arreglar fallas",
+  diseno: "diseño", lectura: "buscar y leer", mecanico: "tareas repetidas",
+};
+
+/** La lista que vale para ese tipo (la suya o, si no tiene entrada, la de `default`), o null. */
+function listaDeTipo(cfg: Obj, tipo: string): { clave: string; opciones: Opcion[] } | null {
+  const w: Obj = cfg.workers || {};
+  const clave = tipo && tipo in w ? tipo : "default" in w ? "default" : null;
+  if (clave === null) return null;
+  const opciones = opcionesDe(w[clave], cfg.locales);
+  return opciones.length ? { clave, opciones } : null;
+}
+
+/** «a, b y c». */
+const juntar = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} y ${xs[xs.length - 1]}` : (xs[0] ?? ""));
+
+/** El cierre por cupo (Ajustes > cierre) sobre los candidatos que seguían en pie. */
+function aplicarCierres(cands: Obj[], now: Date): void {
+  const cierres = cierresVigentes(estadoPaPlat(), Math.floor(now.getTime() / 1000));
+  if (!cierres.length) return;
+  for (const c of cands) {
+    const e = c.descartado_por ? null : cierreDe(cierres, suscripcionDeProveedor(get(c, "proveedor")), get(c, "cuenta"), get(c, "proveedor") === "google" ? get(c, "grupo") : null, pyStr(get(c, "modelo", "")));
+    if (!e) continue;
+    c.descartado_por = textoSinCupo(e, now.getTime() / 1000);
+    if (e.vuelve !== null) c.vuelve = iso(new Date(e.vuelve * 1000));
+  }
+}
+
+/** El que gana entre los que quedaron en pie: por el costo en `agresivo` y `ahorro`, por puntaje en los demás. */
+function ganadorDe(pool: Obj[], cfg: Obj): Obj {
+  let gana: Obj;
+  if (PERFILES[cfg.perfil]!.costo_primero) {
+    gana = minPor(pool, (c) => [c.costo, -c.puntaje, -c.calidad]);
+  } else if (cfg.perfil === "ahorro") {
+    // En ahorro: gratis primero (Nivel 0), luego suscripciones con la semanal sana (Nivel 1) y con la semanal apretada (Nivel 2); la de 5 h no cuenta.
+    // Dentro de cada suscripción nunca gana uno caro sobre el más barato de su grupo; entre Nivel 1 con mucha diferencia de holgura
+    // (MARGEN_HOLGURA_AHORRO), la suscripción que sobra no queda tapada por el peso de API.
+    const holgurasN1 = pool
+      .filter((c) => nivelCuotaAhorro(c, cfg) === 1 && esSuscripcion(c) && c._mas_barato !== false && holguraDe(c) !== null)
+      .map((c) => holguraDe(c)!);
+    const maxHolguraN1 = holgurasN1.length ? Math.max(...holgurasN1) : null;
+    gana = minPor(pool, (c) => {
+      const nivel = nivelCuotaAhorro(c, cfg);
+      const caroEnGrupo = esSuscripcion(c) && c._mas_barato === false ? 1 : 0;
+      const hc = holguraDe(c);
+      const relegado =
+        nivel === 1 && caroEnGrupo === 0 && esSuscripcion(c) && !seVaAPerder(c) && maxHolguraN1 !== null && hc !== null && maxHolguraN1 - hc >= MARGEN_HOLGURA_AHORRO ? 1 : 0;
+      return [nivel, caroEnGrupo, relegado, costoAhorro(c, cfg), -c.puntaje, -c.calidad];
+    });
+  } else {
+    gana = maxPor(pool, (c) => [c.puntaje, c.calidad]);
+  }
+  // empate por lo medido: si gana Claude con ok% medido, uno que no gasta cupo de Claude con ok% medido igual o mayor gana
+  const okG = okMedido(gana);
+  if (gana.proveedor === "claude" && okG !== null) {
+    const otros = pool.filter((c) => sinCupoClaude(c) && (okMedido(c) ?? -1) >= okG);
+    if (otros.length) {
+      const g1 = maxPor(otros, (c) => [okMedido(c)!, c.puntaje, c.calidad]);
+      oculto(g1, "_empate_medido", gana);
+      gana = g1;
+    }
+  }
+  const g0 = gana;
+  return maxPor(pool.filter((c) => c.modelo === g0.modelo), (c) => [c.cupo_libre !== null ? c.cupo_libre : -1.0, !suf(get(c, "cuenta")), c.puntaje]);
+}
+
+/**
+ * Elegir sólo entre lo que la persona marcó para la tarea. `r` null: no hay ninguna que sirva ahora (o sin cupo ninguna y `sin_cupo` es
+ * «otro»): elige el reparto libre y `aparte` dice por qué se sale de la lista.
+ */
+function elegirEntre(
+  tipo: string, lista: { clave: string; opciones: Opcion[] }, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: string | null, soloCuenta: string | null,
+): { r: Eleccion | null; aparte: string; opciones: Obj[] } {
+  const avisos: string[] = [];
+  let [cands, minimo] = armarCandidatos(tipo, cfg, cupos, now, null, lista.opciones);
+  aplicarCierres(cands, now);
+  // no tener historial es un «no conviene»: en la lista de la persona no descarta
+  for (const c of cands) if (c.duro_historial) [c.descartado_por, c.duro] = [null, false];
+  cands = soloCuenta ? cands.filter((c) => get(c, "cuenta") === soloCuenta) : soloLaPreferida(cands, cupos);
+  let vivos = cands.filter((c) => !c.descartado_por);
+  const mp = mismoProveedor ? vivos.filter((c) => get(c, "proveedor") === (mismoProveedor === "chatgpt" ? "openai" : mismoProveedor)) : [];
+  if (mp.length) vivos = mp;
+
+  const opciones: Obj[] = lista.opciones.map((o) => {
+    const suyos = cands.filter((c) => c.modelo === o.modelo);
+    const c = suyos.find((x) => !x.descartado_por && !x.espera) ?? suyos.find((x) => !x.descartado_por) ?? suyos.find((x) => !x._no_sirve) ?? suyos[0];
+    const estado = !c ? "no_sirve" : !c.descartado_por ? (c.espera ? "espera" : "con_cupo") : c._no_sirve ? "no_sirve" : "sin_cupo";
+    return {
+      modelo: o.modelo, effort: o.effort ?? null, nombre: c ? pyStr(c.nombre) : o.modelo, estado,
+      detalle: !c ? "no está instalado, no tiene sesión o no se ofrece para esto" : (c.descartado_por ?? c.espera?.texto ?? null),
+      cupo_libre: c?.cupo_libre ?? null, vuelve: c ? (c._freno?.vuelve ?? c._no_entra?.vuelve ?? c.vuelve ?? null) : null, elegida: false,
+    };
+  });
+  const nombres = (estado: string) => opciones.filter((o) => o.estado === estado).map((o) => o.nombre as string);
+  const deTus = `tus ${lista.opciones.length} para ${NOMBRE_TAREA[lista.clave === "default" ? "default" : tipo] ?? tipo}`;
+  const porQueNo = () => opciones.filter((o) => o.estado === "sin_cupo" || o.estado === "no_sirve").map((o) => `${o.nombre}: ${o.detalle}`).join("; ");
+
+  let gana: Obj;
+  let motivo: string;
+  const todoLleno = !vivos.length;
+  let vuelveAntes: string | null = null;
+  if (todoLleno) {
+    const sinCupo = cands.filter((c) => c.descartado_por && !c._no_sirve);
+    if (!sinCupo.length) return { r: null, aparte: `Ninguna de ${deTus} se puede usar ahora (${porQueNo()}): elijo fuera de tu lista.`, opciones };
+    if (cfg.sin_cupo === "otro") return { r: null, aparte: `Ninguna de ${deTus} tiene cupo ahora (${porQueNo()}): elijo fuera de tu lista.`, opciones };
+    const cuando = (c: Obj) => c._freno?.vuelve ?? c._no_entra?.vuelve ?? c.vuelve;
+    gana = minPor(sinCupo, (c) => [verdad(cuando(c)) ? horasHasta(cuando(c), now) : 1e9, -c.puntaje]);
+    vuelveAntes = parseIso(cuando(gana)) ? iso(parseIso(cuando(gana))!) : null;
+    motivo = `Ninguna de ${deTus} tiene cupo ahora (${porQueNo()}). La primera en volver es ${gana.nombre}${vuelveAntes ? `, en ${humano(horasHasta(vuelveAntes, now))}` : ""}.`;
+  } else {
+    // primero las que tienen cupo ya; entre ésas, las que llegan a la calidad que pide la tarea
+    const ya = vivos.filter((c) => !c.espera);
+    const conCupo = ya.length ? ya : vivos;
+    const llegan = conCupo.filter((c) => c.calidad >= minimo);
+    let pool = llegan.length ? llegan : conCupo;
+    if (cfg._modo === "gastar" && !cfg.tipos_poco_importantes.includes(tipo)) {
+      const tope = Math.max(...pool.map((c) => Number(c.calidad)));
+      pool = pool.filter((c) => Number(c.calidad) >= tope - MARGEN);
+    }
+    gana = ganadorDe(pool, cfg);
+    const porque: string[] = [];
+    const sin = nombres("sin_cupo");
+    const no = nombres("no_sirve");
+    if (sin.length) porque.push(`${juntar(sin)} ${sin.length > 1 ? "están" : "está"} sin cupo`);
+    if (no.length) porque.push(`${juntar(no)} no se ${no.length > 1 ? "pueden" : "puede"} usar`);
+    const quedan = nombres("con_cupo").length > 1;
+    motivo = `De ${deTus}: ${gana.nombre}${porque.length ? `, porque ${porque.join(" y ")}` : ""}${quedan ? `${porque.length ? " y, de las que quedan," : ", porque"} es la que más conviene para esta tarea por calidad, costo y cupo` : ""}.`;
+    if (gana.effort) motivo += ` Effort ${gana.effort}${lista.opciones.some((o) => o.modelo === gana.modelo && o.effort === gana.effort) ? " (el que fijaste)" : ""}.`;
+    if (gana.calidad < minimo) motivo += ` Ninguna de las que tienen cupo llega a la calidad que pide ${tipo}.`;
+    if (gana.espera) motivo += ` ${gana.espera.texto}, queda en cola con ${gana.nombre}.`;
+  }
+  for (const o of opciones) o.elegida = o.modelo === gana.modelo;
+  for (const c of cands) if (c.aviso && !c.descartado_por) avisos.push(`${c.modelo}: ${c.aviso}`);
+  avisos.push(...avisosDeUso(cupos, now));
+  const pf = PERFILES[cfg.perfil]!;
+  const r: Eleccion = {
+    version: VERSION, modelo: gana.modelo, effort: gana.effort, cuenta: get(gana, "cuenta"), motivo, opciones,
+    candidatos: ordenarPor(cands, (c) => [c.descartado_por !== null, -(c.puntaje || 0)]).map(limpio),
+    avisos, tipo, perfil: cfg.perfil, ritmo: resumenRitmo(cfg, cupos, now), todo_lleno: todoLleno, sin_cupo: cfg.sin_cupo, vuelve_antes: vuelveAntes,
+    perfil_info: { id: cfg.perfil, costo_primero: pf.costo_primero, reserva_lider_pct: pyRound(100 * reservaLiderDe(cfg), 0), relaja: pf.relaja },
+  };
+  if (!todoLleno && esDict(gana.espera)) r.espera = { ...gana.espera };
+  if (E.REPARTO_RESERVAR === "1" && !todoLleno && !gana.espera?.por_estimacion) Object.defineProperty(r, "_reservar", { value: get(gana, "clave", gana.grupo), enumerable: false });
+  return { r, aparte: "", opciones };
+}
+
+function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: string | null = null, soloCuenta: string | null = null): Eleccion {
+  const tipo = normTipo(tipo0);
+  const lista = listaDeTipo(cfg, tipo);
+  if (!lista) return elegirLibre(tipo0, cfg, cupos, now, mismoProveedor, soloCuenta);
+  const x = elegirEntre(tipo, lista, cfg, cupos, now, mismoProveedor, soloCuenta);
+  if (x.r) return x.r;
+  // fuera de la lista se elige como en automático (la «fija» del archivo es la primera, que acá ya no sirve), y se dice
+  const libre: Obj = { ...cfg, reparto: "auto" };
+  copiarMarcas(cfg, libre);
+  const r = elegirLibre(tipo0, libre, cupos, now, mismoProveedor, soloCuenta);
+  r.motivo = `${x.aparte} ${r.motivo}`;
+  r.opciones = x.opciones;
+  r.fuera_de_lista = true;
+  return r;
+}
+
+function elegirLibre(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: string | null = null, soloCuenta: string | null = null, contra = false): Eleccion {
+  const tipo = normTipo(tipo0);
   const avisos: string[] = [];
   if (!(tipo in cfg.minimo_por_tipo)) avisos.push(`tipo "${tipo}" desconocido: pido calidad de Sonnet`);
   if (cfg.reparto === "fijo") {
@@ -4338,15 +4538,7 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
   let [cands, minimo, minimoFam] = armarCandidatos(tipo, cfg, cupos, now);
   // Cierre por cupo (Ajustes > cierre, `$PA_STATE/cierre-cupo.json`): una suscripción bajo el umbral no se elige; si no queda ninguna con cupo
   // sale `todo_lleno` con `vuelve_antes` y `pa` hace cola hasta entonces (cupo.ts).
-  const cierres = cierresVigentes(estadoPaPlat(), Math.floor(now.getTime() / 1000));
-  if (cierres.length) {
-    for (const c of cands) {
-      const e = c.descartado_por ? null : cierreDe(cierres, suscripcionDeProveedor(get(c, "proveedor")), get(c, "cuenta"), get(c, "proveedor") === "google" ? get(c, "grupo") : null, pyStr(get(c, "modelo", "")));
-      if (!e) continue;
-      c.descartado_por = textoSinCupo(e, now.getTime() / 1000);
-      if (e.vuelve !== null) c.vuelve = iso(new Date(e.vuelve * 1000));
-    }
-  }
+  aplicarCierres(cands, now);
   // Lo medido que rinde menos de MEDIDO_FUERA_OK en este tipo queda fuera (sólo si nada más lo descartó: un apagado en Ajustes sigue apagado)
   for (const c of cands) {
     const ok = okMedido(c);
@@ -4502,41 +4694,7 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
     gana = minPor(pool, (c) => [c._no_entra && c.descartado_por === c._no_entra.texto ? 0 : 1, typeof c._costo_exito === "number" ? (c._costo_exito as number) : c.familia !== "local" ? get(cfg.costo, c.familia, 0.3) : 0.0, verdad(c.vuelve) ? horasHasta(c.vuelve, now) : 1e9, -c.calidad]);
     const vs = pool.filter((c) => parseIso(get(c, "vuelve"))).map((c) => parseIso(c.vuelve)!);
     extra.vuelve_antes = vs.length ? iso(new Date(Math.min(...vs.map((d) => d.getTime())))) : null;
-  } else {
-    if (PERFILES[cfg.perfil]!.costo_primero) {
-      gana = minPor(pool, (c) => [c.costo, -c.puntaje, -c.calidad]);
-    } else if (cfg.perfil === "ahorro") {
-      // En ahorro: gratis primero (Nivel 0), luego suscripciones con la semanal sana (Nivel 1) y con la semanal apretada (Nivel 2); la de 5 h no cuenta.
-      // Dentro de cada suscripción nunca gana uno caro sobre el más barato de su grupo; entre Nivel 1 con mucha diferencia de holgura
-      // (MARGEN_HOLGURA_AHORRO), la suscripción que sobra no queda tapada por el peso de API.
-      const holgurasN1 = pool
-        .filter((c) => nivelCuotaAhorro(c, cfg) === 1 && esSuscripcion(c) && c._mas_barato !== false && holguraDe(c) !== null)
-        .map((c) => holguraDe(c)!);
-      const maxHolguraN1 = holgurasN1.length ? Math.max(...holgurasN1) : null;
-      gana = minPor(pool, (c) => {
-        const nivel = nivelCuotaAhorro(c, cfg);
-        const caroEnGrupo = esSuscripcion(c) && c._mas_barato === false ? 1 : 0;
-        const hc = holguraDe(c);
-        const relegado =
-          nivel === 1 && caroEnGrupo === 0 && esSuscripcion(c) && !seVaAPerder(c) && maxHolguraN1 !== null && hc !== null && maxHolguraN1 - hc >= MARGEN_HOLGURA_AHORRO ? 1 : 0;
-        return [nivel, caroEnGrupo, relegado, costoAhorro(c, cfg), -c.puntaje, -c.calidad];
-      });
-    } else {
-      gana = maxPor(pool, (c) => [c.puntaje, c.calidad]);
-    }
-    // empate por lo medido: si gana Claude con ok% medido, uno que no gasta cupo de Claude con ok% medido igual o mayor gana
-    const okG = okMedido(gana);
-    if (gana.proveedor === "claude" && okG !== null) {
-      const otros = pool.filter((c) => sinCupoClaude(c) && (okMedido(c) ?? -1) >= okG);
-      if (otros.length) {
-        const g1 = maxPor(otros, (c) => [okMedido(c)!, c.puntaje, c.calidad]);
-        oculto(g1, "_empate_medido", gana);
-        gana = g1;
-      }
-    }
-    const g0 = gana;
-    gana = maxPor(pool.filter((c) => c.modelo === g0.modelo), (c) => [c.cupo_libre !== null ? c.cupo_libre : -1.0, !suf(get(c, "cuenta")), c.puntaje]);
-  }
+  } else gana = ganadorDe(pool, cfg);
   let motivo = motivoDe(gana, pool, tipo, minimo, minimoFam, todoLleno, now, cands);
   motivo += soloConM;
   if (gana._effort_modo) motivo += cfg._modo === "ahorrar" ? ` Modo ahorro: con effort ${gana._effort_modo} ya alcanza para ${tipo}.` : ` Modo gastar: effort ${gana._effort_modo}, el que mejor mide.`;
@@ -4646,7 +4804,7 @@ function cambioPorRitmo(tipo: string, cfg: Obj, cupos: Obj, now: Date, gana: Obj
   if (cfg.perfil === "equilibrado" && !plan.ausente.length && !plan.hoy && !cands.some((c) => verdad(c.ritmo_pts))) return "";
   const base: Obj = { ...cfg, perfil: "equilibrado", _sin_ritmo: true, _modo: "normal", plan: { ausente: [], hoy: null, actualizado: null } };
   copiarMarcas(cfg, base);
-  const r0 = elegir(tipo, base, cupos, now, mismoProveedor, soloCuenta, true);
+  const r0 = elegirLibre(tipo, base, cupos, now, mismoProveedor, soloCuenta, true);
   if (!r0.modelo || (r0.modelo === gana.modelo && get(r0, "cuenta") === get(gana, "cuenta"))) return "";
   const antes = (r0.candidatos as Obj[]).find((c) => c.modelo === r0.modelo && get(c, "cuenta") === get(r0, "cuenta")) ?? {};
   // el mismo modelo con otro effort (lo cambia el modo): eso ya lo dijo el motivo
@@ -5177,6 +5335,19 @@ function textoMedido(m: ReturnType<typeof medidoPorTipo>): string[] {
   ];
 }
 
+/** Lo que la persona eligió por tarea, para el líder; "" si no hay ninguna lista. */
+function textoListas(cfg: Obj): string {
+  const partes = Object.keys(cfg.workers || {}).flatMap((k) => {
+    const l = listaDeTipo(cfg, k);
+    if (!l || l.clave !== k) return [];
+    return [`${k === "default" ? "las demás tareas" : k}: ${l.opciones.map((o) => `${o.modelo}${o.effort ? ` (effort ${o.effort})` : ""}`).join(", ")}`];
+  });
+  return partes.length ? `La persona eligió estos modelos por tarea (con --tipo y sin -m elijo entre ésos; con -m sólo valen ésos): ${partes.join("; ")}.` : "";
+}
+
+/** Lo que va arriba del resumen: las listas por tarea y el camino de hoy. */
+const encabezadoResumen = (cfg: Obj, cupos: Obj, now: Date) => [textoListas(cfg), caminosHoy(cfg, cupos, now)].filter(Boolean).join("\n");
+
 function textoResumen(filas: Obj[], now: Date, caminos = ""): string {
   const L = [
     ...(caminos ? [caminos] : []),
@@ -5644,7 +5815,7 @@ async function mainDe(argv: string[], inyectado: { ejecutor?: Ejecutor }): Promi
     soloCaché = true;
     const d = cupos();
     if (!d) return 1;
-    console.log(textoResumenCorto(resumen(cfg, d, now), caminosHoy(cfg, d, now)));
+    console.log(textoResumenCorto(resumen(cfg, d, now), encabezadoResumen(cfg, d, now)));
     return 0;
   }
   if (a[0] === "--resumen" && a.length === 1) {
@@ -5658,7 +5829,7 @@ async function mainDe(argv: string[], inyectado: { ejecutor?: Ejecutor }): Promi
         return copiarMarcas(r, { ...r, intel });
       });
       salidaJson({ version: VERSION, leido: get(d, "leido"), modelos, medido: medidoPorTipo(now) });
-    } else console.log(textoResumen(filas, now, caminosHoy(cfg, d, now)));
+    } else console.log(textoResumen(filas, now, encabezadoResumen(cfg, d, now)));
     return 0;
   }
   if (a[0] === "--aa-diag" && a.length === 1) {

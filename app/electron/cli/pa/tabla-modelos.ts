@@ -119,6 +119,8 @@ const modeloDePa = (t: string, pa: Pa): [string, string] =>
   t === "mecanico" ? [claudeActual("haiku", pa.env, pa.home), "xhigh"] : [claudeActual("sonnet", pa.env, pa.home), "high"];
 
 interface FilaTipo {
+  /** Lo elegido en Trama para el tipo, si son dos o más. */
+  opciones?: { modelo: string; effort?: string }[];
   t: string;
   m: string;
   e: string;
@@ -202,16 +204,18 @@ export async function cmdModelos(pa: Pa, args: string[]): Promise<number> {
     let repM = "";
     let repE = "";
     let repMot = "";
-    const fijado = auto ? modelos.fijado(t === "default" ? "" : t) : null;
+    // con varios elegidos, cuál sale hoy lo dice reparto (con cualquier `reparto`)
+    const lista = modelos.lista(t === "default" ? "" : t);
+    const fijado = auto && !lista ? modelos.fijado(t === "default" ? "" : t) : null;
     if (fijado) [repM, repE, repMot] = [fijado.modelo, fijado.effort, "lo elegiste en Trama"];
-    else if (auto) {
-      const x = await reparto.elegir(t === "default" ? "codigo-acotado" : t);
+    else if (auto || (lista && reparto.ejecutable())) {
+      const x = await reparto.elegir(t === "default" && !lista ? "codigo-acotado" : t);
       if (x.salida) {
         const l = lecturaReparto(x.salida);
         [repM, repE, repMot] = [l.m, l.e, l.mot];
       }
     }
-    filas.push({ t, m, e: e || "-", de, repM, repE: repE || "-", repMot });
+    filas.push({ t, m, e: e || "-", de, repM, repE: repE || "-", repMot, ...(lista ? { opciones: lista.opciones } : {}) });
   }
   const tab = auto ? tablaInteligencia(await reparto.tabla()) : [];
 
@@ -261,6 +265,7 @@ export async function cmdModelos(pa: Pa, args: string[]): Promise<number> {
         effort: f.e === "-" ? null : f.e,
         motor: motor(f.m),
         origen: f.de,
+        ...(f.opciones ? { opciones: f.opciones.map((o) => ({ modelo: o.modelo, effort: o.effort ?? null })) } : {}),
         ...(f.repM === ""
           ? { reparto: null }
           : { reparto: { modelo: f.repM, effort: f.repE === "-" || f.repE === "" ? null : f.repE, motor: motor(f.repM), motivo: f.repMot } }),
@@ -303,6 +308,7 @@ export async function cmdModelos(pa: Pa, args: string[]): Promise<number> {
   for (const f of filas) {
     const rep = f.repM !== "" ? `  (reparto hoy: ${f.repM}${f.repE !== "-" && f.repE !== "" ? ` ${f.repE}` : ""})` : "";
     o(`${f.t.padEnd(15)} ${f.m.padEnd(26)} ${f.e.padEnd(8)} ${f.de}${rep}`);
+    if (f.opciones) o(`${"".padEnd(15)} elegidos en Trama: ${f.opciones.map((x) => `${x.modelo}${x.effort ? ` (effort ${x.effort})` : ""}`).join(", ")}`);
   }
   o(`reparto: modo ${repModo} (el cupo lo elige reparto)`);
   let excl = "";
