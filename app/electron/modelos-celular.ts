@@ -66,7 +66,8 @@ export const TOPES_CELULAR: readonly number[] = [100_000, 200_000, AUTOCOMPACT_H
 const esObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const esCampo = (x: unknown): x is CampoCelular => (CAMPOS_CELULAR as readonly unknown[]).includes(x);
 const esFamilia = (k: string) => (AUTOCOMPACT_FAMILIAS as readonly string[]).includes(k);
-const tipoDeWorker = (campo: CampoCelular): Tipo | null => (campo.startsWith("worker:") ? (campo.slice("worker:".length) as Tipo) : null);
+const esWorker = (campo: CampoCelular): campo is Extract<CampoCelular, CampoWorkerCelular> => campo.startsWith("worker:");
+const tipoDe = (campo: CampoWorkerCelular) => campo.slice("worker:".length) as Tipo;
 
 const CLAVES_ORQ: Partial<Record<CampoCelular, "modo" | "estilo" | "cuando" | "cuando_texto" | "ayudantes">> = {
   orq_modo: "modo",
@@ -84,12 +85,12 @@ export function valorDe(c: ConfigModelos, campo: CampoCelular): unknown {
     const v = c.orquestacion?.[orq];
     return orq === "cuando_texto" ? (typeof v === "string" && v.trim() ? v.trim() : null) : (v ?? null);
   }
-  const tipo = tipoDeWorker(campo);
-  if (tipo) return c.workers[tipo] ?? null;
+  if (esWorker(campo)) return c.workers[tipoDe(campo)] ?? null;
   if (campo === "avances_vivo") return c.avances_vivo ?? true;
   if (campo === "excluir") return c.excluir;
   if (campo === "efforts_permitidos") return c.efforts_permitidos && Object.keys(c.efforts_permitidos).length ? c.efforts_permitidos : null;
-  return c[campo] ?? null;
+  // Lo que queda es una clave de la raíz del archivo, con el mismo nombre.
+  return c[campo as Extract<CampoCelular, keyof ConfigModelos>] ?? null;
 }
 
 /** El mismo valor da el mismo texto, sin importar el orden de las claves. */
@@ -97,9 +98,12 @@ const huella = (x: unknown): string =>
   JSON.stringify(x ?? null, (_k, v: unknown) => (esObj(v) ? Object.fromEntries(Object.entries(v).sort(([a], [z]) => (a < z ? -1 : 1))) : v));
 export const mismoValor = (a: unknown, b: unknown): boolean => huella(a) === huella(b);
 
-/** Lo que cambió entre lo leído y lo que se quiere guardar, sólo en los campos abiertos. */
+/**
+ * Lo que cambió entre lo leído y lo que se quiere guardar, sólo en los campos abiertos. «No entrenar» tiene su propio botón y el
+ * borrador de la pantalla no lo lleva: que falte no es un cambio (si no, con el ajuste puesto, el celular no podría guardar nada).
+ */
 export const cambiosCelular = (antes: ConfigModelos, ahora: ConfigModelos): CambioCelular[] =>
-  CAMPOS_CELULAR.map((campo) => ({ campo, antes: valorDe(antes, campo), valor: valorDe(ahora, campo) })).filter((x) => !mismoValor(x.antes, x.valor));
+  CAMPOS_CELULAR.filter((campo) => campo !== "evitar_modelos_que_entrenan" || ahora[campo] !== undefined).map((campo) => ({ campo, antes: valorDe(antes, campo), valor: valorDe(ahora, campo) })).filter((x) => !mismoValor(x.antes, x.valor));
 
 /** La forma del pedido, o qué tiene de malo: `cerrado` (un campo que no se abre desde el celular) o `forma`. */
 export function leerCambios(x: unknown): CambioCelular[] | "cerrado" | "forma" {
@@ -151,8 +155,7 @@ function eleccionValida(v: unknown, donde: string, hoy: ConfigModelos, permiteFi
 /** ¿Vale ese valor para ese campo, con lo que el archivo dice ahora? Mismos chequeos que `modelos:guardar`. */
 export function valorValido(campo: CampoCelular, v: unknown, hoy: ConfigModelos): boolean {
   if (campo === "lider") return eleccionValida(v, "lider", hoy, false);
-  const tipo = tipoDeWorker(campo);
-  if (tipo) return eleccionValida(v, tipo, hoy, true);
+  if (esWorker(campo)) return eleccionValida(v, tipoDe(campo), hoy, true);
   if (campo === "orq_modo") return v === null || esModoOrq(v);
   if (campo === "orq_estilo") return v === null || esEstiloOrq(v);
   if (campo === "orq_cuando") return v === null || esCuandoOrq(v);
@@ -197,8 +200,8 @@ export function ponerCampo(obj: Record<string, unknown>, campo: CampoCelular, va
     }
     return o;
   }
-  const tipo = tipoDeWorker(campo);
-  if (tipo) {
+  if (esWorker(campo)) {
+    const tipo = tipoDe(campo);
     const w: Record<string, unknown> = esObj(o.workers) ? { ...o.workers } : {};
     if (valor === null) delete w[tipo];
     else {

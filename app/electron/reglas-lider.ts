@@ -196,6 +196,8 @@ export async function guardarReglas(
   const c = validarCambio(x);
   const fabrica: Record<IdFabrica, string> = { cache: lineaCache(plat), avances: LINEA_AVANCES };
   const vista = leerBase(base, fabrica);
+  // Desde el celular, sin lo que se veía no se sabe qué se tocó: se pisaría lo ajeno.
+  if (esCelular && !vista) throw errorT("main.modelosForma");
   const choque = () => errorT(esCelular ? "main.modelosCambioEnPc" : "main.modelosCambioOtro");
   const avances = c.fabrica?.avances?.activa;
   const tocaArchivo = c.mias !== undefined || c.fabrica?.cache !== undefined || c.fabrica?.avances?.texto !== undefined;

@@ -14,7 +14,6 @@ export function muestraOrquestacion(): CanalOrquestacion {
       { id: "avances", texto: "En tareas de varios pasos, escribí una línea corta con cada hallazgo apenas ocurra.", textoFabrica: "En tareas de varios pasos, escribí una línea corta con cada hallazgo apenas ocurra.", activa: true, mia: false },
       { id: "mia-1", titulo: "Probar antes de dar por listo", texto: "No digas que algo quedó listo sin haberlo probado. Si algo falla, decime qué falló.", activa: true, mia: true },
     ],
-    soloPc: false,
   };
   return {
     estado: async () => structuredClone(estado),

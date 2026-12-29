@@ -2636,7 +2636,7 @@ export function armarNucleo() {
   // La orquestación de la pantalla «Modelos»: lo que la persona ya tiene en Claude Code (sólo nombres) y las reglas de sus líderes.
   const estadoOrquestacion = async (): Promise<EstadoOrquestacion> => {
     const plat = plataformaActual();
-    return { detectada: await detectarOrquestacion({ home: os.homedir(), plat }), reglas: reglasActuales(plat), soloPc: false };
+    return { detectada: await detectarOrquestacion({ home: os.homedir(), plat }), reglas: reglasActuales(plat) };
   };
   manejar("orquestacion:estado", estadoOrquestacion);
   // Las reglas se cambian desde la PC y también desde el celular (esquema cerrado validado en reglas-lider.ts, y mezcla con `base`).
