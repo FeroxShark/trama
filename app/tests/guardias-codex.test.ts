@@ -171,6 +171,12 @@ test("conShims en Windows: los .cmd primero en el PATH (con ;) y PA_NODE con el 
   assert.equal(env.PATH, "C:\\Windows", "no toca el entorno recibido");
 });
 
+test("conShims en Windows: con `Path` (como en una copia del entorno) no pierde las carpetas ni deja dos variables", () => {
+  const r = conShims({ Path: "C:\\Windows;C:\\git", PA_CODEX_SHIMS: "C:\\t" }, "win32");
+  assert.equal(r.PATH, "C:\\t;C:\\Windows;C:\\git");
+  assert.deepEqual(Object.keys(r).filter((k) => k.toUpperCase() === "PATH"), ["PATH"]);
+});
+
 test("conShims en Linux: la carpeta de los scripts primero en el PATH, sin PA_NODE", () => {
   const r = conShims({ PATH: "/usr/bin", PA_CODEX_SHIMS: "/m/codex/bin" }, "linux");
   assert.equal(r.PATH, "/m/codex/bin:/usr/bin");

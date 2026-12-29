@@ -259,15 +259,27 @@ await hastaFines(antes + 27);
 ok((await cuantas("corre")) === 27, "entrar estando en consola no repite la entrada: sigue corriendo");
 // Un comando más corto que la entrada: termina de entrar y muestra cómo salió.
 await cargar();
-// Todo adentro de la página: con la máquina cargada, entre dos pedidos de afuera la entrada ya terminó.
+// Cada consola arranca cuando su dibujo está armado: se frena la entrada de cada una apenas aparece, para tener las 27 a medias a la vez.
 const cortas = await en(async () => {
   const boton = (e) => document.querySelector(`[data-consola="${e}"]`).click();
   const entrando = () => document.querySelectorAll(".cbdemo-fila-consola .co[data-e=entra] > .co-cuerpo").length;
-  boton("entra");
-  for (let i = 0; i < 400 && entrando() < 27; i++) await new Promise((r) => setTimeout(r, 5));
+  const frenadas = new Set();
+  const frenar = () => {
+    for (const n of document.querySelectorAll(".cbdemo-fila-consola .co[data-e=entra] .co-ent"))
+      for (const a of n.getAnimations()) if (!frenadas.has(a)) (a.pause(), frenadas.add(a));
+    return frenadas.size === 27;
+  };
+  await new Promise((r) => {
+    const mira = new MutationObserver(() => frenar() && (mira.disconnect(), r()));
+    mira.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-e"] });
+    setTimeout(() => (mira.disconnect(), r()), 8000);
+    boton("entra");
+  });
   boton("falla");
-  await new Promise((r) => setTimeout(r, 0));
-  return entrando();
+  await new Promise((r) => setTimeout(r, 50));
+  const n = entrando();
+  frenadas.forEach((a) => a.play());
+  return n;
 });
 ok(cortas === 27, `un comando más corto que la entrada la deja terminar (${cortas} de 27 siguen entrando)`);
 await todas("falla");

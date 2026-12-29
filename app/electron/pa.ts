@@ -14,6 +14,7 @@ import { completarCola } from "./cola-pa.ts";
 import { conLosResultados } from "./hilo-resultados.ts";
 import { crearHilos } from "./hilo-motor.ts";
 import { errorT } from "./errores.ts";
+import { dichoPorStderr } from "./pa-error.ts";
 import { ESTADO } from "./estado.ts";
 import { silencio } from "./log.ts";
 import { eventosDe, podarFrenados, sumarFrenados, type EventoPa, type Frenados } from "./eventos-pa.ts";
@@ -43,13 +44,13 @@ const TOPE_LECTURA_MS = 120_000;
 /** Cerrar / integrar corre los tests del proyecto: más margen, pero con tope. */
 const TOPE_CERRAR_MS = 20 * 60_000;
 
-/** Corre `pa` y devuelve su stdout; si falla (o se pasa de `tope`, y entonces lo mata), rechaza con lo último que dijo por stderr. */
+/** Corre `pa` y devuelve su stdout; si falla (o se pasa de `tope`, y entonces lo mata), rechaza con lo que dijo por stderr (pa-error.ts). */
 function correr(args: string[], env: NodeJS.ProcessEnv = ENV, tope = TOPE_LECTURA_MS): Promise<string> {
   return new Promise((ok, mal) => {
     lanzarCmd(PA_CMD, args, { maxBuffer: MAX_BUFFER, env, timeout: tope, killSignal: "SIGKILL" }, (err, stdout, stderr) => {
       if (!err) return ok(stdout);
       if (err.killed) return mal(new Error(`${path.basename(PA)} ${args[0]}: sin respuesta en ${Math.round(tope / 1000)} s`));
-      const dijo = String(stderr).trim().split("\n").filter(Boolean).slice(-2).join(" · ");
+      const dijo = dichoPorStderr(stderr, PA);
       mal(new Error(dijo || `${path.basename(PA)} ${args[0]}: ${err.message}`));
     });
   });

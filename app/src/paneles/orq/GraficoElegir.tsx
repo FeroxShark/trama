@@ -11,7 +11,7 @@ import { cantidad, veces } from "./formato";
 export const FORMAS = ["circulo", "anillo", "cuadrado", "rombo", "triangulo", "cruz"] as const;
 export type Forma = (typeof FORMAS)[number];
 
-export type LineaDibujo = { linea: Linea; nombre: string; empresa: string; forma: Forma; /** La segunda de una empresa va más clara. */ tono: number; fija: boolean };
+export type LineaDibujo = { linea: Linea; nombre: string; empresa: string; forma: Forma; /** La segunda de una empresa va más clara. */ tono: number; fija: boolean; /** El esfuerzo con el que se compara. */ effort: string };
 
 export function Marca({ forma, x = 0, y = 0, r = 4 }: { forma: Forma; x?: number; y?: number; r?: number }) {
   if (forma === "cuadrado") return <rect x={x - r * 0.9} y={y - r * 0.9} width={r * 1.8} height={r * 1.8} rx={1} />;
@@ -93,11 +93,11 @@ export function GraficoElegir({
   const marcasX = marcasGasto(e.dominio.x0, e.dominio.x1, medida, minimo);
   const marcasY = marcasCalidad(e.dominio.y0, e.dominio.y1);
 
-  // Los rótulos: el del punto elegido y, de cada otra línea fija, el de su esfuerzo más conveniente a la vista.
+  // Los rótulos: el del punto elegido y, de cada otra línea fija, el del esfuerzo con el que se compara.
   const circulos: Circulo[] = puntos.map((q) => ({ x: q.x, y: q.y, r: q.d.fija ? 5 : 3, fuerte: q.d.fija }));
   const limites: Caja = { x: margen.izq, y: margen.arriba - letra, w: Math.max(0, ancho - margen.izq - margen.der), h: alto - margen.arriba - margen.abajo + letra * 1.6 };
   const rotulos: { texto: string; caja: Caja; fuerte: boolean }[] = [];
-  const otros = fijas.filter((l) => l[0]!.d.linea.base !== activo.base).map((l) => l.reduce((a, q) => (q.p.inteligencia! > a.p.inteligencia! ? q : a), l[0]!));
+  const otros = fijas.filter((l) => l[0]!.d.linea.base !== activo.base).map((l) => l.find((q) => q.p.effort === q.d.effort) ?? l.at(-1)!);
   for (const [q, fuerte] of [...(elegido ? [[elegido, true] as const] : []), ...otros.map((q) => [q, false] as const)]) {
     const texto = rotulo(q.d.linea.base, q.p.effort);
     const caja = ubicarRotulo(

@@ -99,6 +99,7 @@ const APOYO = [
   "recortar-salida.mjs", // corre los tests y acorta su salida (hooks-mjs.test.ts)
   "clave-creditos.mjs", // `apiKeyHelper` de los créditos, no es una guardia (pa-creditos-claude.test.ts)
   "registrar-guardia-codex.mjs", // instalador (reglas-worker.test.ts)
+  "clave-creditos.mjs", // da la clave de los créditos a una corrida de pa (pa-creditos-claude.test.ts)
 ];
 
 function correr(carpeta: string, archivo: string, g: Pick<Guardia, "args" | "env">, entrada: Entrada) {

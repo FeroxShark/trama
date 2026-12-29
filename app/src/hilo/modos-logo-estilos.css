@@ -1,156 +1,145 @@
-/* Los modos en el logo del botón del modelo (ModosLogo.tsx). Sólo transform y opacity; lo que se repite va en escalones de 80 ms;
-   quieto con movimiento reducido. La caja no cambia de tamaño: todo va posicionado. */
+/* Los modos en el logo del botón del modelo (ModosLogo.tsx). El logo se ve siempre entero y derecho; los modos son marcas chicas
+   alrededor, medidas en % de su tamaño. Sólo transform y opacity; lo que se repite (el giro y las rayas) lo mueve
+   src/barra/latido-compositor.ts en escalones de 80 ms, no una animación CSS. Quieto con movimiento reducido. */
 .ml {
   position: relative;
   display: inline-flex;
 }
-.ml-centro {
+.ml-centro,
+.ml-socio {
   display: inline-flex;
+}
+.ml-centro {
   transition: transform var(--t-snappy);
 }
-.ml[data-gestos~="equipo"] .ml-centro {
-  transform: scale(0.66);
-}
-.ml[data-gestos~="estela"] .ml-centro {
-  transform: translateX(2px) skewX(-18deg) rotate(10deg);
-}
-.ml[data-gestos="equipo estela"] .ml-centro {
-  transform: skewX(-18deg) scale(0.66);
-}
-.ml-orbita {
+/* Ultracode: el logo un poco más chico y dos chiquitos a sus costados en diagonal, que dan vueltas alrededor. */
+.ml-rueda,
+.ml-socio {
   position: absolute;
   inset: 0;
-  animation: ml-orbita 7.68s steps(96) infinite;
 }
-.ml-orbita > span {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  display: inline-flex;
-  margin: -50% 0 0 -50%;
-  transform: translateY(-0.8rem) scale(0.4);
+.ml[data-gestos~="equipo"] .ml-centro {
+  transform: scale(0.86);
 }
-.ml-orbita > span:nth-child(2) {
-  transform: rotate(120deg) translateY(-0.8rem) scale(0.4);
+.ml-rueda > .ml-socio:first-child {
+  transform: translate(48%, -48%) scale(0.42);
 }
-.ml-orbita > span:nth-child(3) {
-  transform: rotate(240deg) translateY(-0.8rem) scale(0.4);
+.ml-rueda > .ml-socio:last-child {
+  transform: translate(-48%, 48%) scale(0.42);
+}
+/* Fast: dos rayas de distinto largo a la izquierda, sin tocar el logo, que se corre apenas para hacerles lugar. */
+.ml[data-gestos~="estela"] :is(.ml-centro, .ml-rueda) {
+  translate: 14% 0;
 }
 .ml-estela {
   position: absolute;
   top: 0;
-  right: 85%;
+  right: 96%;
   bottom: 0;
-  width: 0.5rem;
-  animation: ml-estela 0.96s steps(12) infinite;
+  width: 50%;
+  transform-origin: right;
 }
-.ml-estela i,
-.ml-plan i {
+.ml-estela::before,
+.ml-estela::after {
+  content: "";
   position: absolute;
-  height: 2px;
-  border-radius: 1px;
+  right: 0;
+  height: 14%;
+  border-radius: var(--r-cap);
   background: var(--ambar);
 }
-.ml-estela i {
-  right: 0;
+.ml-estela::before {
+  top: 28%;
   width: 100%;
-  top: 15%;
 }
-.ml-estela i:nth-child(2) {
-  top: 46%;
-  width: 70%;
+.ml-estela::after {
+  top: 60%;
+  width: 66%;
 }
-.ml-estela i:nth-child(3) {
-  top: 77%;
+/* Los dos juntos: el equipo a la derecha, quieto, y las rayas a la izquierda. */
+.ml[data-gestos~="equipo"][data-gestos~="estela"] .ml-socio:first-child {
+  transform: translate(50%, -46%) scale(0.4);
 }
-/* Plan: el logo quieto y su lista al costado. */
+.ml[data-gestos~="equipo"][data-gestos~="estela"] .ml-socio:last-child {
+  transform: translate(50%, 46%) scale(0.4);
+}
+/* Plan: el logo quieto y la lista tildada en la esquina, sobre una chapa para que no se confunda con él. */
 .ml[data-gestos~="plan"] .ml-centro {
-  transform: translateX(-3px) scale(0.72);
+  transform: translate(-8%, -8%) scale(0.86);
 }
 .ml-plan {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 80%;
-  width: 0.4rem;
+  right: -36%;
+  bottom: -32%;
+  display: inline-flex;
+  width: 70%;
+  height: 70%;
+  padding: 1px;
+  border-radius: 3px;
+  background: var(--sup-2);
+  color: var(--texto-1);
 }
-.ml-plan i {
-  left: 0;
+.ml-plan > svg {
   width: 100%;
-  top: 18%;
-  background: var(--texto-3);
-  transform-origin: left;
+  height: 100%;
 }
-.ml-plan i:nth-child(2) {
-  top: 46%;
+/* En plan todo está detenido: sin rayas. */
+.ml[data-gestos~="plan"] .ml-estela {
+  display: none;
 }
-.ml-plan i:nth-child(3) {
-  top: 74%;
-  width: 65%;
+/* El renglón del botón y, abajo, las palabras de los modos: entran en el alto del botón, sin salirse de la caja. */
+.ml-texto {
+  display: inline-flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.2;
+}
+.ml-linea {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--esp-1-5);
 }
 .ml-palabras {
-  position: absolute;
-  z-index: 2;
-  bottom: calc(100% + 0.3rem);
-  left: var(--esp-1);
   display: flex;
-  gap: var(--esp-1);
+  gap: var(--esp-1-5);
   pointer-events: none;
+}
+/* Con dos, sólo las palabras: con sus íconos pasaban el ancho del nombre y le comían lugar al campo. */
+.ml-texto .ml-palabra:first-child:nth-last-child(2) > svg,
+.ml-texto .ml-palabra:first-child:nth-last-child(2) ~ .ml-palabra > svg {
+  display: none;
 }
 .ml-palabra {
   display: inline-flex;
   align-items: center;
   gap: var(--esp-0-5);
-  padding: 0 var(--esp-1);
-  border: 1px solid var(--borde-2);
-  border-radius: var(--r-cap);
-  background: var(--sup-2);
   color: var(--texto-1);
   font-size: var(--letra-3);
   font-weight: 600;
-  line-height: 1.35;
+  line-height: 1.2;
   white-space: nowrap;
 }
 .ml-palabra > svg {
   color: var(--ambar);
 }
-/* Un solo logo: mientras el dictado se lo lleva a la caja, sus copias y marcas se van con él. */
-.barra-c[data-dic-logo] .cm-casa :is(.ml-orbita, .ml-estela, .ml-plan) {
-  opacity: 0;
+/* Un solo logo: mientras está afuera (en la caja por el dictado, o en la escena de trabajo), sus copias y marcas se van con él y
+   queda la palabra. `visibility` y no `opacity`: las animaciones pisan la opacidad. */
+.barra-c[data-dic-logo] .cm-casa :is(.ml-socio, .ml-estela, .ml-plan),
+.ml[data-prestado] :is(.ml-socio, .ml-estela, .ml-plan) {
+  visibility: hidden;
 }
-.ml[data-entra~="ultracode"] .ml-orbita > span {
+.ml[data-entra~="ultracode"] .ml-socio {
   animation: ml-sale 0.48s steps(6) both;
 }
 .ml[data-entra~="fast"] .ml-centro > * {
   animation: ml-arranca 0.48s steps(6) both;
 }
-.ml[data-entra~="plan"] .ml-plan i {
+.ml[data-entra~="plan"] .ml-plan {
   animation: ml-anota 0.48s steps(6) both;
 }
 .ml-palabra[data-entra] {
   animation: ml-palabra 0.32s steps(4) both;
-}
-@keyframes ml-orbita {
-  0% {
-    transform: rotate(0deg);
-  }
-  100% {
-    transform: rotate(360deg);
-  }
-}
-@keyframes ml-estela {
-  0% {
-    transform: translateX(0);
-    opacity: 1;
-  }
-  50% {
-    transform: translateX(-3px);
-    opacity: 0.5;
-  }
-  100% {
-    transform: translateX(0);
-    opacity: 1;
-  }
 }
 /* `scale` y `translate` sueltos: se suman al transform que ya ubica cada pieza. */
 @keyframes ml-sale {
@@ -190,13 +179,9 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ml :is(*, .ml-centro),
+  .ml *,
   .ml-palabra {
     animation: none !important;
     transition: none !important;
   }
-}
-/* Igual cuando el logo está afuera, en la escena de trabajo: queda la palabra y el gesto vuelve con él. */
-.ml:has(.ml-centro [style*="opacity: 0"]) :is(.ml-orbita, .ml-estela, .ml-plan) {
-  opacity: 0;
 }

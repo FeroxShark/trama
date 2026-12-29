@@ -105,6 +105,7 @@ export function settingsCierreCupo(hooks: string, o: OpcionesSettingsHooks = {})
       umbral: conUmbral ? o.umbralNota : null,
       umbralTarea: conUmbral ? o.umbralTareaNota : null,
       base: conUmbral ? o.baseNota : null,
+      deTrama: true,
     });
     for (const e of EVENTOS_NOTA_COMPACTAR) {
       const matcher = "matcher" in e ? { matcher: e.matcher } : {};

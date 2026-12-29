@@ -1,7 +1,7 @@
 // Los datos de los tres paneles del pie (Ajustes, Ramas, Estadísticas): de
 // `pa` y sus archivos por el main o, en bench y capturas, de los fixtures.
 import { MODO } from "../modo";
-import { fraseError, t } from "../i18n";
+import { fraseError, t, textoMain } from "../i18n";
 import { ErrorPa, RC_CONFLICTO } from "./errorpa";
 import { main, mensaje } from "../puente";
 import { textoT } from "../../electron/errores";
@@ -647,6 +647,8 @@ const fija: FuentePaneles = {
   async curva() {
     await espera(60);
     // `mdl-curva-vacio`: sin caché de AA ni foto; `mdl-curva-viejo`: hace 4 días que no se actualiza.
+    // `mdl-comparar-sindato`: la hoja sin datos de ningún plan.
+    if (MODO.variante === "mdl-comparar-sindato") return { ...VISTA_CURVA(Date.now()), planes: { datos: null, claude: null, agy: false } };
     if (MODO.variante === "mdl-curva-vacio") return { aa: null, planes: { datos: null, claude: null, agy: false } };
     return VISTA_CURVA(Date.now() - (MODO.variante === "mdl-curva-viejo" ? 4 * 24 : 2) * 3_600_000);
   },
@@ -969,7 +971,7 @@ const conPa = (m: NonNullable<typeof main>): FuentePaneles => ({
     throw new ErrorPa(
       accion === "integrar" && r.rc === RC_TESTS_ROJOS
         ? t("error.testsRojos")
-        : r.dijo || fraseError(t("error.paSalio", { accion, rc: r.rc }), r.rc),
+        : textoMain(r.dijo) || fraseError(t("error.paSalio", { accion, rc: r.rc }), r.rc),
       r.rc,
     );
   },
@@ -978,7 +980,7 @@ const conPa = (m: NonNullable<typeof main>): FuentePaneles => ({
       throw new Error(mensaje(e));
     });
     if (r.rc === 0) return;
-    throw new ErrorPa(r.dijo || fraseError(t("error.paSalio", { accion: x.accion, rc: r.rc }), r.rc), r.rc);
+    throw new ErrorPa(textoMain(r.dijo) || fraseError(t("error.paSalio", { accion: x.accion, rc: r.rc }), r.rc), r.rc);
   },
   async leccionesPendientes() {
     const r = await m.paneles.leccionesPendientes().catch(() => []);
@@ -1004,7 +1006,7 @@ const conPa = (m: NonNullable<typeof main>): FuentePaneles => ({
       throw new Error(mensaje(e));
     });
     if (r.rc === 0) return;
-    throw new ErrorPa(r.dijo || fraseError(t("error.paSalio", { accion: "auditar", rc: r.rc }), r.rc), r.rc);
+    throw new ErrorPa(textoMain(r.dijo) || fraseError(t("error.paSalio", { accion: "auditar", rc: r.rc }), r.rc), r.rc);
   },
   async agentsMd(proyecto) {
     return (await m.paneles.agentsMd(proyecto).catch((e) => {

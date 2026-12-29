@@ -3,7 +3,7 @@
 // Los tiempos se miden y se imprimen sólo acá (en los tests); en producción no hay logs de tiempo.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { crearLectorTabla, type TablaReparto } from "../electron/reparto-tabla.ts";
 import { efectivoDePa, leerModelos, type CorrerPa } from "../electron/modelos-config.ts";
@@ -82,12 +82,38 @@ test("modelos: leerModelos sin `pa` no espera a la tabla efectiva; efectivoDePa 
   }
 });
 
+test("modelos: la otra forma de trabajo se calcula con una copia temporal, sin tocar modelos.json", async () => {
+  const dir = carpetaTemporal("forma-");
+  try {
+    const ruta = path.join(dir, "modelos.json");
+    const texto = JSON.stringify({ version: 1, excluir: ["fable"] });
+    writeFileSync(ruta, texto);
+    const dice = (modelo: string) => ({ rc: 0, out: JSON.stringify({ lider: { modelo: "claude-opus-5-5" }, workers: { lectura: { modelo, reparto: { modelo } } } }), dijo: "" });
+    let copia = "";
+    const ef = await efectivoDePa(
+      async () => dice("claude-haiku-5-5"),
+      async (_args, extra) => {
+        copia = extra.TRAMA_MODELOS!;
+        assert.deepEqual(JSON.parse(readFileSync(copia, "utf8")), { version: 1, excluir: ["fable"], perfil: "rendimiento" });
+        return dice("claude-sonnet-5-5");
+      },
+      ruta,
+    );
+    assert.equal(ef?.reparto?.lectura?.modelo, "claude-haiku-5-5");
+    assert.equal(ef?.otro?.perfil, "rendimiento");
+    assert.equal(ef?.otro?.reparto.lectura?.modelo, "claude-sonnet-5-5");
+    assert.equal(readFileSync(ruta, "utf8"), texto);
+    assert.equal(existsSync(copia), false, "la copia se borra");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("cableado: leer y guardar no corren pa; el efectivo y el aviso de tabla nueva tienen su canal", async () => {
-  const { readFileSync } = await import("node:fs");
   const nucleo = readFileSync(path.join(import.meta.dirname, "..", "electron", "nucleo.ts"), "utf8");
   assert.match(nucleo, /manejar\("modelos:leer", async \(e\) => \(\{ \.\.\.\(await leerModelos\(\)\), \.\.\.grokParaWorkers\(\), soloPc: tailnet\(e\) \}\)\)/);
   assert.match(nucleo, /const grokParaWorkers = \(\) => \{\s+const g = grokSinLanzar\(\);/, "Grok sale del disco, sin lanzar nada");
-  assert.match(nucleo, /manejar\("modelos:efectivo", \(\) => efectivoDePa\(ejecutar\)\)/);
+  assert.match(nucleo, /manejar\("modelos:efectivo", \(\) => efectivoDePa\(ejecutar, \(args, extra\) => ejecutar\(args, \{ \.\.\.ENV, \.\.\.extra \}\)\)\)/);
   assert.match(nucleo, /= await guardarModelos\(config, undefined, undefined, base\);/);
   assert.match(nucleo, /manejar\("reparto:tabla", \(\) => tablaReparto\(\)\)/);
   assert.doesNotMatch(nucleo, /await refrescarAA\(await claveAA\(\), \{ baseUrl: process\.env\.AA_URL \}\)\.catch/);

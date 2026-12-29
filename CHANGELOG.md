@@ -6,7 +6,7 @@
 - **Mientras corre un comando, el logo es la consola.** Ves el comando, lo que va saliendo y si terminó bien o mal, sin abrir nada.
 - **La pantalla de un ayudante es nueva.** Arriba lo que le pidieron, en el medio el logo con lo que tiene entre manos, y abajo cada paso en una línea de tiempo.
 - **El equipo se mueve de verdad.** Al repartir, cada ayudante muestra lo que está haciendo, y el logo grande ya no se corre cuando llegan o se van.
-- **Ultracode, Fast y el modo plan se ven en el logo.** Cada uno con su movimiento y su nombre a la vista.
+- **Ultracode, Fast y el modo plan se ven en el logo.** Cada uno con su movimiento, y su nombre bajo el del modelo. ChatGPT ahora también tiene Fast.
 - **Elegir modelos es más fácil, y también se puede desde el celular.** Un gráfico compara cuánto rinde cada uno y cuánto gasta de tu plan. Las tres formas de trabajar dicen qué usan.
 - **Podés elegir varios modelos para una misma tarea.** Trama usa el que mejor va según lo que te queda del plan y lo difícil del encargo.
 - **Antigravity se actualiza con un botón en Linux,** sin contraseña ni terminal.
@@ -14,6 +14,9 @@
 - **La barra para saltar por el chat ya está en el celular, y en las dos marca las decisiones.** Apoyás el dedo en el borde derecho, corrés y soltás donde querés ir. Tocás un rombo y ves la pregunta, las opciones que había y cuál elegiste; si una te espera, queda avisada arriba.
 - **La pantalla de uso que se abre desde Misión ahora baja hasta el final.** Con la ventana baja quedaba cortada. Si falla la lectura, el motivo también se lee entero.
 - **Los chats respetan la cuenta de Claude que elegís como principal.** También los que ya estaban abiertos, desde el próximo mensaje, y no la pierden al reiniciar. Si una cuenta venció, lo dice.
+- **Lo que escribís mientras un chat compacta llega una sola vez.** Antes el modelo lo recibía repetido al terminar.
+- **En Windows los ayudantes andan mejor.** Encuentran sus programas, los de Gemini pueden correr pruebas y leer los límites ya no se corta por tardar.
+- **Los errores se entienden.** Dicen qué pasó y cómo se arregla, y si falta un archivo de Trama lo avisan. El panel Flujo ahora muestra también los agentes que lanza un flujo de trabajo.
 
 ## 0.4.17
 

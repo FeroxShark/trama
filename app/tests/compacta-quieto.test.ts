@@ -118,3 +118,11 @@ test("lo que se escribe en el celular o en otra máquina frena hasta que esa mis
   ahora = ESCRIBIENDO_MS;
   assert.equal(e.hay("s"), false);
 });
+
+test("ya compactó: se vuelve a compactar sólo si creció a 1,5 veces lo que dejó, aunque nadie le haya escrito", () => {
+  const de = (o: Partial<Quieto>) => decidirQuieto({ ...base, yaCompacto: true, dejo: 60_000, ...o }, true, VISTO + 3300);
+  assert.deepEqual(de({ tokens: 89_000 }), { que: "no", por: "ya-compacto" });
+  assert.deepEqual(de({ tokens: 200_000 }), { que: "compactar" });
+  assert.deepEqual(de({ tokens: null }), { que: "no", por: "ya-compacto" }, "recién compactado, sin respuesta todavía");
+  assert.deepEqual(de({ tokens: 100_000, dejo: null }), { que: "no", por: "ya-compacto" }, "sin saber cuánto dejó, no se repite");
+});

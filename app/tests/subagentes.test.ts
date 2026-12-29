@@ -217,3 +217,36 @@ test("en_vuelo: el último mensaje pidió una herramienta y no volvió; si volvi
   assert.equal(leerSubagente("s", "a", meta, "", vuelo + vuelta("2026-10-24T10:00:23.000Z"), 0).en_vuelo, false);
   assert.equal(leerSubagente("s", "a", meta, "", vuelo + cierra("2026-10-24T10:00:25.000Z", "x"), 0).en_vuelo, false);
 });
+
+test("los agentes de un workflow (un nivel más adentro) se ven, avanzan con su journal y su informe se puede pedir", async () => {
+  const base = temporal();
+  const { sid, transcript, dir } = sesion(base);
+  const wf = path.join(dir, "workflows", "wf_abc-123");
+  const vistos: Subagentes[] = [];
+  const s = crearSubagentes({ transcript: async () => transcript, alCambiar: (t) => vistos.push(t) });
+  mkdirSync(dir, { recursive: true });
+  await s.sincronizar([sid]);
+
+  // La carpeta del workflow nace después de que ya se mira `subagents/`.
+  mkdirSync(wf, { recursive: true });
+  const del = (id: string, extra = "") => {
+    writeFileSync(path.join(wf, `agent-${id}.meta.json`), JSON.stringify({ agentType: "workflow-subagent", description: `leer:${id}`, requestShape: "foreground" }));
+    writeFileSync(path.join(wf, `agent-${id}.jsonl`), pedido("2026-10-24T10:00:00.000Z") + usa("2026-10-24T10:00:03.000Z") + extra);
+  };
+  del("w1");
+  del("w2", linea({ type: "user", timestamp: "2026-10-24T10:00:05.000Z", message: { role: "user", content: [{ type: "text", text: "[Request interrupted by user]" }] } }));
+  // El líder cerró su turno después: no para a los de un workflow.
+  appendFileSync(transcript, cierra("2026-10-24T10:00:30.000Z", "lancé el workflow"));
+  const de = (id: string) => vistos.at(-1)?.[sid]?.find((u) => u.id === id);
+  assert.ok(await hasta(() => de("w1")?.estado === "corriendo" && de("w2")?.estado === "parado"), "aparecen");
+  assert.equal(de("w1")?.descripcion, "leer:w1");
+
+  writeFileSync(path.join(wf, "journal.jsonl"), linea({ type: "started", agentId: "w1", key: "k" }) + linea({ type: "result", agentId: "w1", key: "k" }));
+  assert.ok(await hasta(() => de("w1")?.estado === "terminado"), "el journal dice que terminó");
+
+  appendFileSync(path.join(wf, "agent-w1.jsonl"), cierra("2026-10-24T10:00:25.000Z", "tres, dos, uno"));
+  assert.ok(await hasta(() => de("w1")?.resultado === "tres, dos, uno"), "lo que se escribe adentro de wf_ también avisa");
+  assert.equal(await s.informe(sid, "w1"), "tres, dos, uno");
+  s.cerrar();
+  rmSync(base, { recursive: true });
+});

@@ -6,7 +6,7 @@
 - **While it runs a command, the logo is the console.** You see the command, what comes out and whether it ended well or badly, without opening anything.
 - **A helper's screen is new.** At the top what it was asked, in the middle the logo with what it has in its hands, and below every step on a timeline.
 - **The team really moves.** When work is handed out, each helper shows what it is doing, and the big logo no longer shifts when they come and go.
-- **Ultracode, Fast and plan mode show on the logo.** Each with its own movement and its name in sight.
+- **Ultracode, Fast and plan mode show on the logo.** Each with its own movement, and its name under the model's. ChatGPT now has Fast too.
 - **Choosing models is easier, and you can do it from your phone too.** A chart compares how well each one does and how much of your plan it uses. The three ways of working say what they use.
 - **You can choose several models for the same task.** Trama uses the one that fits best, going by what is left of your plan and how hard the job is.
 - **Antigravity updates with one button on Linux,** with no password and no terminal.
@@ -14,6 +14,9 @@
 - **The bar for jumping around a chat is now on the phone too, and on both it marks the decisions.** Rest your finger on the right edge, slide and let go where you want to be. Tap a diamond to see the question, the options there were and which one you chose; if one is waiting for you, it stays flagged at the top.
 - **The usage screen you open from Mission now scrolls all the way down.** In a short window it was cut off. If the reading fails, you can also read the whole reason.
 - **Chats respect the Claude account you choose as the main one.** The ones already open do too, from the next message, and they keep it after a restart. If an account has expired, it says so.
+- **What you write while a chat is compacting arrives only once.** Before, the model got it again when it finished.
+- **Helpers work better on Windows.** They find their programs, the Gemini ones can run tests, and reading your limits no longer gives up for taking too long.
+- **Errors make sense.** They say what happened and how to fix it, and if a Trama file is missing they tell you. The Flow panel now also shows the agents a workflow launches.
 
 ## 0.4.17
 

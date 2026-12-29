@@ -667,14 +667,14 @@ test("workers (settingsWorker y armarLanzamiento): usa umbralesNota (tope 75% na
   // Nativo 1M (claude-sonnet-5-5) -> 750 000 y --umbral-tarea 600 000
   const s1 = JSON.parse(armarLanzamiento(paBase(), corrida()).settings);
   const cmd1 = s1.hooks.PreCompact[0].hooks[0].command as string;
-  assert.match(cmd1, /nota-compactar\.mjs' --umbral 750000 --umbral-tarea 600000 --base 1000000$/);
+  assert.match(cmd1, /nota-compactar\.mjs' --umbral 750000 --umbral-tarea 600000 --base 1000000 --de-trama$/);
   assert.equal(s1.hooks.SessionStart[0].matcher, "compact");
   assert.ok(s1.hooks.PostToolUse.some((g: { hooks: { command: string }[] }) => g.hooks[0]!.command.includes("nota-compactar.mjs")));
   assert.ok(s1.hooks.UserPromptSubmit.some((g: { hooks: { command: string }[] }) => g.hooks[0]!.command.includes("nota-compactar.mjs")));
 
   // Con autocompact 300 000 -> 255 000 y 180 000
   const s2 = JSON.parse(armarLanzamiento(paBase(), corrida({ modelo: "claude-haiku-5-5", autocompact: "300000" })).settings);
-  assert.match(s2.hooks.PreCompact[0].hooks[0].command, /--umbral 255000 --umbral-tarea 180000 --base 300000$/);
+  assert.match(s2.hooks.PreCompact[0].hooks[0].command, /--umbral 255000 --umbral-tarea 180000 --base 300000 --de-trama$/);
 
   // Ollama: sin nota-compactar
   const sOllama = JSON.parse(armarLanzamiento(paBase(), corrida({ motor: "ollama", local: { url: "http://127.0.0.1:11434", modelo: "qwen3" } })).settings);
@@ -690,17 +690,17 @@ test("workers (settingsWorker y armarLanzamiento): usa umbralesNota (tope 75% na
 
   // Llamada directa a settingsWorker con opciones explícitas (claude-opus-4-6 200k nativo -> 150k / 120k)
   const sw = JSON.parse(settingsWorker(paBase(), { hb: "/tmp/hb", leer: false, modelo: "claude-opus-4-6", autocompact: "" }));
-  assert.match(sw.hooks.PreCompact[0].hooks[0].command, /--umbral 150000 --umbral-tarea 120000 --base 200000$/);
+  assert.match(sw.hooks.PreCompact[0].hooks[0].command, /--umbral 150000 --umbral-tarea 120000 --base 200000 --de-trama$/);
   // Sin tope de Trama pero con `autoCompactWindow` en el settings de Claude Code (ventana de 1 M): los umbrales del worker salen de 200 000,
   // igual que los del líder, y el aviso mide la ocupación contra esos 200 000.
   const carpetaClaude = path.join(dir, "cuenta-claude");
   mkdirSync(carpetaClaude, { recursive: true });
   writeFileSync(path.join(carpetaClaude, "settings.json"), JSON.stringify({ autoCompactWindow: 200_000 }));
   const swSettings = JSON.parse(settingsWorker(paBase(), { hb: "/tmp/hb", leer: false, modelo: "claude-sonnet-5-5", autocompact: "", configClaude: carpetaClaude }));
-  assert.match(swSettings.hooks.PreCompact[0].hooks[0].command, /--umbral 170000 --umbral-tarea 120000 --base 200000$/);
+  assert.match(swSettings.hooks.PreCompact[0].hooks[0].command, /--umbral 170000 --umbral-tarea 120000 --base 200000 --de-trama$/);
   // El tope de Trama (`--autocompact`) le gana al del settings; un worker local no lee el de Claude Code.
   const swTope = JSON.parse(settingsWorker(paBase(), { hb: "/tmp/hb", leer: false, modelo: "claude-sonnet-5-5", autocompact: "300000", configClaude: carpetaClaude }));
-  assert.match(swTope.hooks.PreCompact[0].hooks[0].command, /--umbral 255000 --umbral-tarea 180000 --base 300000$/);
+  assert.match(swTope.hooks.PreCompact[0].hooks[0].command, /--umbral 255000 --umbral-tarea 180000 --base 300000 --de-trama$/);
   assert.equal(comandoNotaCompactar("/h", { umbral: 170000, umbralTarea: 120000, base: 200000, plataforma: "linux" }), "node '/h/nota-compactar.mjs' --umbral 170000 --umbral-tarea 120000 --base 200000");
   assert.deepEqual(ARCHIVOS_NOTA_COMPACTAR, ["nota-compactar.mjs", "nota-compactar-textos.mjs"]);
   assert.equal(EVENTOS_NOTA_COMPACTAR.length, 4);
@@ -750,16 +750,16 @@ test("líderes (settingsCierreCupo y lider.nuevo): un solo JSON con cierre-cupo 
     assert.ok(hooks1);
     assert.equal(hooks1.PostToolUse!.length, 3);
     assert.match(hooks1.PostToolUse![0]!.hooks[0]!.command, /cierre-cupo\.mjs/);
-    assert.match(hooks1.PostToolUse![1]!.hooks[0]!.command, /nota-compactar\.mjs' --umbral 340000 --umbral-tarea 240000 --base 400000$/);
+    assert.match(hooks1.PostToolUse![1]!.hooks[0]!.command, /nota-compactar\.mjs' --umbral 340000 --umbral-tarea 240000 --base 400000 --de-trama$/);
     assert.match(hooks1.PostToolUse![2]!.hooks[0]!.command, /salida-larga\.mjs/);
     assert.equal(hooks1.SessionStart![0]!.matcher, "compact");
-    assert.match(hooks1.PreCompact![0]!.hooks[0]!.command, /--umbral 340000 --umbral-tarea 240000 --base 400000$/);
+    assert.match(hooks1.PreCompact![0]!.hooks[0]!.command, /--umbral 340000 --umbral-tarea 240000 --base 400000 --de-trama$/);
 
     // 2. Con tope nativo null en Sonnet 5.5 -> 75 % de 1 000 000 = 750 000 (nunca supera 75 %), suave 600 000
     const s2 = await lider.nuevo({ modelo: "claude-sonnet-5-5", effort: "high", texto: "hola" });
     await esperarHasta(() => readFileSync(log, "utf8").includes(s2), { tope: 8000 });
     const hooks2 = settingsDe(s2).find((x) => x.hooks)?.hooks as Record<string, { hooks: { command: string }[] }[]>;
-    assert.match(hooks2.PreCompact![0]!.hooks[0]!.command, /--umbral 750000 --umbral-tarea 600000 --base 1000000$/);
+    assert.match(hooks2.PreCompact![0]!.hooks[0]!.command, /--umbral 750000 --umbral-tarea 600000 --base 1000000 --de-trama$/);
 
     // 2b. Sin tope de Trama pero con `autoCompactWindow` en el settings de Claude Code: la nota se pide antes de ESA compactación.
     mkdirSync(path.join(dir, "claude"), { recursive: true });
@@ -767,13 +767,13 @@ test("líderes (settingsCierreCupo y lider.nuevo): un solo JSON con cierre-cupo 
     const s2b = await lider.nuevo({ modelo: "claude-sonnet-5-5", effort: "high", texto: "hola" });
     await esperarHasta(() => readFileSync(log, "utf8").includes(s2b), { tope: 8000 });
     const hooks2b = settingsDe(s2b).find((x) => x.hooks)?.hooks as Record<string, { hooks: { command: string }[] }[]>;
-    assert.match(hooks2b.PreCompact![0]!.hooks[0]!.command, /--umbral 170000 --umbral-tarea 120000 --base 200000$/);
+    assert.match(hooks2b.PreCompact![0]!.hooks[0]!.command, /--umbral 170000 --umbral-tarea 120000 --base 200000 --de-trama$/);
     // El tope de Trama le gana al del settings.
     writeFileSync(modelosF, JSON.stringify({ version: 1, autocompact_lider: { defecto: null, por_modelo: { sonnet: 400_000 } } }));
     const s2c = await lider.nuevo({ modelo: "claude-sonnet-5-5", effort: "high", texto: "hola" });
     await esperarHasta(() => readFileSync(log, "utf8").includes(s2c), { tope: 8000 });
     const hooks2c = settingsDe(s2c).find((x) => x.hooks)?.hooks as Record<string, { hooks: { command: string }[] }[]>;
-    assert.match(hooks2c.PreCompact![0]!.hooks[0]!.command, /--umbral 340000 --umbral-tarea 240000 --base 400000$/);
+    assert.match(hooks2c.PreCompact![0]!.hooks[0]!.command, /--umbral 340000 --umbral-tarea 240000 --base 400000 --de-trama$/);
 
     // 3. Con nota_compactar: false -> cierre-cupo y el recorte de salidas largas, sin la nota
     writeFileSync(modelosF, JSON.stringify({ version: 1, nota_compactar: false }));
@@ -796,6 +796,10 @@ test("líderes (settingsCierreCupo y lider.nuevo): un solo JSON con cierre-cupo 
     const s4 = await lider.nuevo({ modelo: "claude-opus-5-5", effort: "high", texto: "hola" });
     await esperarHasta(() => readFileSync(log, "utf8").includes(s4), { tope: 8000 });
     const hooks4 = settingsDe(s4).find((x) => x.hooks)?.hooks as Record<string, { hooks: { command: string }[] }[]>;
+    // La copia del líder va marcada y su entorno dice de qué sesión es: la registrada por la persona se corre a un lado.
+    assert.ok(hooks4.PreCompact![0]!.hooks[0]!.command.endsWith(" --de-trama"));
+    const nacido = readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { args?: string[]; env?: string[] }).find((l) => l.args?.includes(s4));
+    assert.ok(nacido?.env?.includes("TRAMA_NOTA_SESION"));
     assert.equal(hooks4.PostToolUse!.length, 2);
     assert.match(hooks4.PostToolUse![0]!.hooks[0]!.command, /nota-compactar\.mjs/);
     const todos4 = Object.values(hooks4).flatMap((gs) => gs.flatMap((g) => g.hooks.map((h) => h.command)));
@@ -1515,4 +1519,22 @@ test("al volver de compactar avisa los pedidos abiertos, cada uno en su línea (
   const grande = await volver();
   assert.ok(grande.length <= 8000, String(grande.length));
   for (let i = 1; i <= 30; i++) assert.match(grande, new RegExp(`^- \\[ \\] k${i} · .*pedido ${i} `, "m"));
+});
+
+test("registrado dos veces (la persona y Trama): en la sesión que lanzó Trama corre sólo la copia de Trama", () => {
+  const dir = nuevoDir();
+  const sid = "sid-doble";
+  mkdirSync(path.join(dir, "sesiones"), { recursive: true });
+  writeFileSync(path.join(dir, "sesiones", `${sid}.md`), "# Bitácora\n\n## Pendiente\n- algo\n");
+  const correr = (args: string[], sesion?: string) => {
+    const env = { ...process.env, HILOS_STATE: dir, HILOS_SESIONES: path.join(dir, "sesiones"), ...(sesion ? { TRAMA_NOTA_SESION: sesion } : {}) };
+    if (!sesion) delete env.TRAMA_NOTA_SESION;
+    const r = spawnSync(process.execPath, [HOOK, "--umbral", "170000", ...args], { env, encoding: "utf8", input: JSON.stringify({ hook_event_name: "SessionStart", source: "compact", session_id: sid }) });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout.includes("additionalContext");
+  };
+  assert.equal(correr(["--de-trama"], sid), true, "la de Trama");
+  assert.equal(correr([], sid), false, "la de la persona no repite");
+  assert.equal(correr([]), true, "fuera de Trama sigue sirviendo");
+  assert.equal(correr([], "otra-sesion"), true, "un claude abierto desde adentro de un líder hereda la variable y no le toca");
 });

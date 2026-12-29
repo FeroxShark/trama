@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { comandoPropio, entornoPa, lanzarCmd } from "./binario.ts";
 import { errorT } from "./errores.ts";
+import { dichoPorStderr } from "./pa-error.ts";
 import { plataformaActual, vistaTablero, type Plataforma } from "./rutas.ts";
 import { preguntasEsperan } from "./tablero-cuenta.ts";
 
@@ -43,7 +44,7 @@ const LARGO_TITULO = 500;
 /** Lo que contesta la persona se guarda entero (el tope sólo cuida el argv). */
 const LARGO_RESPUESTA = 20_000;
 
-/** Corre `tablero` y devuelve su stdout; si falla, rechaza con lo último que dijo por stderr. */
+/** Corre `tablero` y devuelve su stdout; si falla, rechaza con lo que dijo por stderr (pa-error.ts). */
 const correr = (args: string[]): Promise<string> => correrConAvisos(args).then((r) => r.stdout);
 
 /** Igual, con lo que avisó por stderr. */
@@ -51,7 +52,7 @@ function correrConAvisos(args: string[]): Promise<{ stdout: string; avisos: stri
   return new Promise((ok, mal) => {
     lanzarCmd(TABLERO_CMD, args, { env: ENV, maxBuffer: 32 * 1024 * 1024, timeout: TOPE_MS }, (err, stdout, stderr) => {
       if (!err) return ok({ stdout, avisos: String(stderr) });
-      const dijo = String(stderr).trim().split("\n").filter(Boolean).slice(-2).join(" · ");
+      const dijo = dichoPorStderr(stderr, TABLERO);
       mal(new Error(dijo || `tablero ${args[0]}: ${err.message}`));
     });
   });

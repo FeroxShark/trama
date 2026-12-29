@@ -154,6 +154,12 @@ export function leerSubagente(sid: string, id: string, meta: any, cabeza: string
     if (ultimoMsg.error) estado = "error";
     else if (ultimoMsg.msg.stop_reason === "end_turn" || ultimoMsg.msg.stop_reason === "stop_sequence" || ultimoMsg.msg.stop_reason === "max_tokens") estado = "terminado";
   }
+  // Al que cortaron le queda el aviso como último mensaje: ya no escribe más (los de un workflow no tienen otra señal).
+  if (ultimoMsg?.tipo === "user") {
+    const c = ultimoMsg.msg?.content;
+    const t = typeof c === "string" ? c : Array.isArray(c) ? String(c.find((b: any) => b?.type === "text")?.text ?? "") : "";
+    if (t.startsWith(INTERRUMPIDO)) estado = "parado";
+  }
   // `finished` lo escribe Claude Code al cerrar el subagente: si dice que terminó y el final no se pudo leer, terminó.
   if (estado === "corriendo" && meta?.finished === true && !ultimoMsg) estado = "terminado";
 
@@ -307,14 +313,67 @@ async function cabezaDe(archivo: string): Promise<string> {
   }
 }
 
+/** Las carpetas donde la herramienta Workflow deja a sus agentes: `subagents/workflows/wf_<id>/`, un nivel más adentro que los demás. */
+export async function carpetasDeWorkflow(dir: string): Promise<string[]> {
+  const base = path.join(dir, "workflows");
+  const es = await readdir(base, { withFileTypes: true }).catch(() => []);
+  return es.filter((e) => e.isDirectory() && e.name.startsWith("wf_")).map((e) => path.join(base, e.name));
+}
+
+/** El transcript del subagente `id` de `dir` (la carpeta `subagents/`), suelto o de un workflow; `null` si no está. */
+export async function rutaDeSubagente(dir: string, id: string): Promise<string | null> {
+  if (!ID.test(id)) return null;
+  const esta = (c: string) => stat(path.join(c, `agent-${id}.jsonl`)).then((s) => s.isFile(), () => false);
+  if (await esta(dir)) return path.join(dir, `agent-${id}.jsonl`);
+  for (const c of await carpetasDeWorkflow(dir)) if (await esta(c)) return path.join(c, `agent-${id}.jsonl`);
+  return null;
+}
+
+/** El avance que anota un workflow en su `journal.jsonl`: cómo terminó cada agente que ya cerró. */
+async function diarioDe(carpeta: string): Promise<Map<string, EstadoSubagente>> {
+  const r = new Map<string, EstadoSubagente>();
+  const texto = await readFile(path.join(carpeta, "journal.jsonl"), "utf8").catch(() => "");
+  for (const linea of texto.split("\n")) {
+    try {
+      const o = JSON.parse(linea);
+      if (typeof o?.agentId !== "string") continue;
+      if (o.type === "result") r.set(o.agentId, "terminado");
+      else if (o.type === "failed" || o.type === "error") r.set(o.agentId, "error");
+      // Un agente que se vuelve a lanzar (el workflow retomado) corre de nuevo.
+      else if (o.type === "started") r.delete(o.agentId);
+    } catch {
+      // una línea a medio escribir
+    }
+  }
+  return r;
+}
+
 /**
- * Los subagentes de una carpeta `subagents/`, los más nuevos primero. `cache` evita releer lo que no cambió.
+ * Los subagentes de una carpeta `subagents/` (y los de sus workflows), los más nuevos primero. `cache` evita releer lo que no cambió.
  * `leerLider`: el final del transcript del líder, para lo que el subagente no dice (su modelo y su esfuerzo); se lee una vez.
  */
 export async function leerCarpeta(dir: string, sid: string, cache?: Map<string, { firma: string; sub: Subagente }>, leerLider?: () => Promise<string>): Promise<Subagente[]> {
+  let lider: Promise<string> | null = null;
+  const unaVez = leerLider && (() => (lider ??= leerLider()));
+  const r = await leerSueltos(dir, sid, cache, unaVez);
+  for (const carpeta of await carpetasDeWorkflow(dir)) {
+    const agentes = await leerSueltos(carpeta, sid, cache, unaVez);
+    const diario = await diarioDe(carpeta);
+    for (const u of agentes) {
+      // Corren detrás aunque su meta diga «foreground»: que el líder cierre su turno no los para.
+      const v: Subagente = { ...u, segundo_plano: true };
+      const fin = diario.get(u.id);
+      if (fin && v.estado === "corriendo") Object.assign(v, { estado: fin, en_vuelo: false });
+      r.push(v);
+    }
+  }
+  return r.sort((a, b) => b.inicio - a.inicio || (a.id < b.id ? -1 : 1));
+}
+
+/** Los `agent-<id>.jsonl` que están directamente en `dir`. */
+async function leerSueltos(dir: string, sid: string, cache?: Map<string, { firma: string; sub: Subagente }>, leerLider?: () => Promise<string>): Promise<Subagente[]> {
   const nombres = await readdir(dir).catch(() => [] as string[]);
   const r: Subagente[] = [];
-  let lider: Promise<string> | null = null;
   for (const n of nombres) {
     const m = n.match(/^agent-(.+)\.jsonl$/);
     if (!m || !ID.test(m[1])) continue;
@@ -334,22 +393,21 @@ export async function leerCarpeta(dir: string, sid: string, cache?: Map<string, 
       const cabeza = await cabezaDe(archivo);
       const def = await definicionDe(cwdDe(cabeza), meta?.agentType);
       let sub = leerSubagente(sid, m[1], meta, cabeza, await colaDe(archivo, s.size), Math.floor(s.birthtimeMs / 1000), def);
-      if ((!sub.modelo || !sub.esfuerzo) && leerLider) sub = conHerencia(sub, liderEn(await (lider ??= leerLider()), sub.inicio));
+      if ((!sub.modelo || !sub.esfuerzo) && leerLider) sub = conHerencia(sub, liderEn(await leerLider(), sub.inicio));
       cache?.set(archivo, { firma, sub });
       r.push(sub);
     } catch (e) {
       silencio("subagentes")(e);
     }
   }
-  return r.sort((a, b) => b.inicio - a.inicio || (a.id < b.id ? -1 : 1));
+  return r;
 }
 
 /** El informe entero de un subagente (el texto con el que cerró), con tope. `null` si no terminó o no se encuentra. */
 export async function informeDe(dir: string, id: unknown): Promise<string | null> {
-  if (typeof id !== "string" || !ID.test(id)) return null;
-  const archivo = path.join(dir, `agent-${id}.jsonl`);
-  const s = await stat(archivo).catch(() => null);
-  if (!s?.isFile()) return null;
+  const archivo = typeof id === "string" ? await rutaDeSubagente(dir, id) : null;
+  const s = archivo ? await stat(archivo).catch(() => null) : null;
+  if (!archivo || !s) return null;
   const msgs = mensajesDe(await colaDe(archivo, s.size));
   const ultimo = msgs[msgs.length - 1];
   if (!ultimo || ultimo.tipo !== "assistant") return null;
@@ -407,7 +465,7 @@ type Opciones = {
   alCambiar: (todos: Subagentes) => void;
 };
 
-type Seguida = { sid: string; dir: string; avisos: { firma: string; por: Map<string, { status: string; ts: number }>; cortes: ReturnType<typeof cortesDe> } | null; cache: Map<string, { firma: string; sub: Subagente }>; miradas: Mirada[]; nivel: number; lista: Subagente[] };
+type Seguida = { sid: string; dir: string; avisos: { firma: string; por: Map<string, { status: string; ts: number }>; cortes: ReturnType<typeof cortesDe> } | null; cache: Map<string, { firma: string; sub: Subagente }>; miradas: Mirada[]; mirando: string; lista: Subagente[] };
 
 export function crearSubagentes(o: Opciones) {
   const seguidas = new Map<string, Seguida>();
@@ -450,19 +508,25 @@ export function crearSubagentes(o: Opciones) {
     const ses = sub || (await hay(x.dir));
     const nivel = sub ? 2 : ses ? 1 : 0;
     // Pudo dejar de seguirse (o cerrarse todo) mientras se miraba el disco: no se arma un watcher que nadie va a cerrar.
+    // Cada carpeta de workflow se mira aparte: lo que se escribe adentro no suena en `subagents/`.
+    const adentro = sub ? await carpetasDeWorkflow(dirDe(x)) : [];
+    const flujos = sub && (await hay(path.join(dirDe(x), "workflows"))) ? [path.join(dirDe(x), "workflows"), ...adentro] : [];
     if (cerrado || seguidas.get(x.sid) !== x) return;
-    if (nivel === x.nivel && x.miradas.length > 0) return;
+    const firma = `${nivel}:${flujos.join("|")}`;
+    if (firma === x.mirando && x.miradas.length > 0) return;
     for (const m of x.miradas) m.cerrar();
     x.miradas = [];
-    x.nivel = nivel;
+    x.mirando = firma;
     const objetivo = nivel === 2 ? dirDe(x) : nivel === 1 ? x.dir : path.dirname(x.dir);
     const programar = (_t?: string, nombre?: string | Buffer | null) => {
       // En la carpeta de proyectos suena todo lo que escribe cualquier sesión: sólo importa si nace la de ésta.
       if (nivel === 0 && String(nombre ?? "") !== x.sid) return;
       salir(x);
     };
-    const m = mirarCarpeta(objetivo, programar, { donde: "subagentes", alRearmar: () => salir(x) });
-    if (m) x.miradas.push(m);
+    for (const carpeta of [objetivo, ...flujos]) {
+      const m = mirarCarpeta(carpeta, programar, { donde: "subagentes", alRearmar: () => salir(x) });
+      if (m) x.miradas.push(m);
+    }
   }
 
   function salir(_x?: Seguida) {
@@ -523,7 +587,7 @@ export function crearSubagentes(o: Opciones) {
       if (seguidas.has(sid)) continue;
       const t = await o.transcript(sid).catch(() => null);
       if (!t || cerrado) continue;
-      seguidas.set(sid, { sid, dir: t.replace(/\.jsonl$/, ""), avisos: null, cache: new Map(), miradas: [], nivel: -1, lista: [] });
+      seguidas.set(sid, { sid, dir: t.replace(/\.jsonl$/, ""), avisos: null, cache: new Map(), miradas: [], mirando: "", lista: [] });
       cambio = true;
     }
     if (cambio) await avisar();

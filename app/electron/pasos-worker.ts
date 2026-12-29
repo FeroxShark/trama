@@ -26,6 +26,7 @@ import { ArmadorPasos, encabezadoVacio, type CambioPasos, type VistaPasos } from
 import { ArmadorStream } from "./pasos-stream.ts";
 import { sidDeWorker, transcriptDe } from "./consumo.ts";
 import { mirarCarpeta, type Mirada } from "./mirar.ts";
+import { rutaDeSubagente } from "./subagentes.ts";
 import { tibios } from "./tibios.ts";
 import { silencio } from "./log.ts";
 import { hayTranscript } from "./transcript-zst.ts";
@@ -216,8 +217,8 @@ export function crearPasos(o: { proyectos: string; paState: string; alCambiar: (
     const sub = SUB.exec(m.id);
     if (sub) {
       const sesion = await transcriptDe(o.proyectos, sub[1]);
-      const ruta = sesion ? path.join(sesion.replace(/\.jsonl$/, ""), "subagents", `agent-${sub[2]}.jsonl`) : null;
-      if (!ruta || !(await stat(ruta).then((x) => x.isFile(), () => false))) return false;
+      const ruta = sesion ? await rutaDeSubagente(path.join(sesion.replace(/\.jsonl$/, ""), "subagents"), sub[2]!) : null;
+      if (!ruta) return false;
       m.armador = new ArmadorPasos(ruta, { subagente: true });
       return true;
     }

@@ -285,7 +285,7 @@ export const sandboxDe = (m: string): string => (m === "plan" ? "read-only" : m 
 
 /** Lo que se le pasa a codex: el turno por la entrada estándar (`-`) y, si hay, la conversación que retoma. */
 export function argsCodex(
-  x: { modelo: string; effort: string; sandbox: string; cwd: string; imagenes: string[]; thread: string | null },
+  x: { modelo: string; effort: string; sandbox: string; cwd: string; imagenes: string[]; thread: string | null; fast?: boolean },
   plat: Plataforma = plataformaActual(),
 ): string[] {
   // En Windows `codex.cmd` va por cmd.exe, que no admite `"` en un argumento (`argParaCmd`): sin comillas codex toma el valor como texto.
@@ -303,6 +303,7 @@ export function argsCodex(
     `model_reasoning_effort=${q}${x.effort}${q}`,
     "-c",
     `approval_policy=${q}never${q}`,
+    ...(x.fast ? ["-c", `service_tier=${q}fast${q}`] : []),
     "--sandbox",
     x.sandbox,
     "-C",

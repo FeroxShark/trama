@@ -121,7 +121,7 @@ import { textoSinArranque } from "./falta-programa.ts";
 import { enScope, murioPorMemoria, SLICE_CHATS, unidadNueva, unidadPropia } from "./scope.ts";
 import { ESTADO, escribirAtomico, esperarEscrituras, PA_STATE } from "./pa.js";
 import { asegurarCuenta } from "./cli/cuentas.ts";
-import { argvFast, esClaudeOficial, fastDesfasado } from "./esfuerzo-extras.ts";
+import { admiteFast, argvFast, esClaudeOficial, fastDesfasado, soportaFastCodex } from "./esfuerzo-extras.ts";
 import { archivoUsoCuenta, cuentaConConversacion, cuentaQueToca, cuentasClaude, entornoCuenta, preferidaClaude, usoParaReparto, type CuentaTrabada } from "./uso-cuentas.ts";
 import { esElProceso, sesionesVivas, type Sesion } from "./sesiones.js";
 import { leerMedidaImagen } from "./imagen-local.ts";
@@ -268,7 +268,7 @@ type Proc = {
   fastArgv?: boolean;
   ocupado: boolean;
   /** Los textos de "Mandar ya" que el CLI todavía no entregó (el eco con `isReplay` los saca de acá). */
-  directos: string[];
+  directos: { uuid: string; texto: string; dicho: string }[];
   /** Lo que se le mandó y entró en el turno en curso: si el límite lo rechaza, es lo que quedó sin contestar (cierre-chats.ts). */
   turno: string[];
   /** Cuándo contestó su último pedido (epoch s; 0, ninguno todavía): cada uno renueva el caché, también a mitad de un turno. */
@@ -900,6 +900,8 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
   const hooksBase = carpetaHooksNota();
   if (hooksBase) void cargarTextosNota(hooksBase).catch(() => {});
   let cierreCupo: string | undefined;
+  // Con la copia de `nota-compactar` en sus settings, la registrada por la persona no corre en este líder (ver el hook).
+  let notaPropia: string | undefined;
   try {
     const deVerdad = clase === "claude" && !local && !extra.ollama;
     const hooksCierre = deVerdad ? carpetaHooksCierre() : null;
@@ -924,6 +926,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
         // Si el settings del usuario (el de la cuenta de este líder) ya lo registra, no se repite: correría dos veces por evento.
         conCierre: Boolean(hooksCierre) && !cierreRegistradoEn(cuenta?.dir ?? process.env.CLAUDE_CONFIG_DIR ?? path.join(HOME, ".claude")),
       });
+      if (u) notaPropia = g.sid;
     }
   } catch (e) {
     silencio("cierre-cupo-lanzar")(e);
@@ -971,7 +974,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
     clase === "codex"
       ? nacer(
           process.execPath,
-          [PUENTE_CODEX, "--sid", g.sid, "--nombre", g.nombre, "--modelo", g.modelo, "--effort", g.effort, "--cwd", base.cwd, "--modo", g.modo ?? MODO_DEFAULT],
+          [PUENTE_CODEX, "--sid", g.sid, "--nombre", g.nombre, "--modelo", g.modelo, "--effort", g.effort, "--cwd", base.cwd, "--modo", g.modo ?? MODO_DEFAULT, ...(g.fast ? ["--fast", "1"] : [])],
           // Como el de Gemini: el Electron del motor como Node pelado. Codex usa su login de ChatGPT (el puente saca OPENAI_API_KEY).
           { ...opciones, env: { ...base.env, ...cortesPuente, ELECTRON_RUN_AS_NODE: "1", TRAMA_CODEX_PREFACIO: undefined, TRAMA_CODEX_PREFACIO_ARCHIVO: prefacioArchivo, TRAMA_CODEX_RELEVO: relevo } },
         )
@@ -1004,8 +1007,8 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
           // El mismo Electron/Node que el motor, como Node pelado. Agy no lee CLAUDE.md: lo recibe en el prefacio.
           { ...opciones, env: { ...base.env, ...cortesPuente, ELECTRON_RUN_AS_NODE: "1", TRAMA_AGY_PREFACIO: undefined, TRAMA_AGY_PREFACIO_ARCHIVO: prefacioArchivo, TRAMA_AGY_RELEVO: relevo } },
         )
-      : spawnClaude(argvLider({ modelo: g.modelo, effort: g.effort, sid: g.sid, nombre: g.nombre, resume, modo: g.modo, local, ollama: extra.ollama, desde: extra.desde, rama: g.rama, relevo, mcpConfig: mcpClaude, cierreCupo, autocompact: tope, advisor: asesor, fast: g.fast, permisoAuto: g.permisoAuto, lineaSistema }), { ...opciones, env: { ...opciones.env, ...envTerminalAgentes(plat, terminal) } }, nacer);
-  const x: Proc = { p, etiqueta, modelo: g.modelo, effort: g.effort, clase, local, tope, topeNota, asesor, ...(cuenta ? { cuenta: cuenta.id } : {}), ...(conCuentas ? { conCuentas: true } : {}), ...(g.ultracode && oficial ? { ultracode: true } : {}), ...(g.fast && oficial ? { fast: true } : {}), ...(clase === "claude" && !local && !extra.ollama && argvFast(g.modelo, g.fast).length ? { fastArgv: true } : {}), ocupado: false, directos: [], turno: [], pedido: 0, avisado: 0, resto: "", stderr: "", trabajo: new Trabajo({ cwd: base.cwd }), adrede: false, libre: [], pedidos: new Map(), controles: new Map(), estilo: null, usoContexto: null, compactadoMs: 0, autoCompactEncolado: false, geminiNotaPedidaCiclo: false };
+      : spawnClaude(argvLider({ modelo: g.modelo, effort: g.effort, sid: g.sid, nombre: g.nombre, resume, modo: g.modo, local, ollama: extra.ollama, desde: extra.desde, rama: g.rama, relevo, mcpConfig: mcpClaude, cierreCupo, autocompact: tope, advisor: asesor, fast: g.fast, permisoAuto: g.permisoAuto, lineaSistema }), { ...opciones, env: { ...opciones.env, ...envTerminalAgentes(plat, terminal), TRAMA_NOTA_SESION: notaPropia } }, nacer);
+  const x: Proc = { p, etiqueta, modelo: g.modelo, effort: g.effort, clase, local, tope, topeNota, asesor, ...(cuenta ? { cuenta: cuenta.id } : {}), ...(conCuentas ? { conCuentas: true } : {}), ...(g.ultracode && oficial ? { ultracode: true } : {}), ...(g.fast && (oficial || clase === "codex") ? { fast: true } : {}), ...(clase === "claude" && !local && !extra.ollama && argvFast(g.modelo, g.fast).length ? { fastArgv: true } : {}), ocupado: false, directos: [], turno: [], pedido: 0, avisado: 0, resto: "", stderr: "", trabajo: new Trabajo({ cwd: base.cwd }), adrede: false, libre: [], pedidos: new Map(), controles: new Map(), estilo: null, usoContexto: null, compactadoMs: 0, autoCompactEncolado: false, geminiNotaPedidaCiclo: false };
   procs.set(g.sid, x);
   // Ultracode va tras el arranque, por el mismo canal que el cambio en vivo (el argv no lo lleva): si Claude Code no lo acepta, queda apagado.
   if (x.ultracode)
@@ -1078,12 +1081,15 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
           // El eco de todo mensaje del usuario: sólo importa el de un "Mandar ya" (el resto no es noticia).
           const limpio = sinAviso(e.texto);
           const dicho = cuerpoDe(limpio);
-          const k = x.directos.indexOf(dicho.trim());
+          // Primero por `uuid`: lo que llegó mientras compactaba `claude` lo junta en un solo mensaje, y el eco del último trae todos
+          // los textos pegados. Por texto, los puentes, que no lo devuelven.
+          let k = e.uuid ? x.directos.findIndex((d) => d.uuid === e.uuid) : -1;
+          if (k < 0) k = x.directos.findIndex((d) => d.texto === dicho.trim());
           if (k >= 0) {
-            x.directos.splice(k, 1);
+            const [d] = x.directos.splice(k, 1);
             // Con la marca de quién lo mandó: si el límite rechaza el turno, se reenvía tal cual (cierre-chats.ts).
-            x.turno.push(paraRelevo(limpio));
-            alEv(g.sid, { tipo: "entregado", texto: dicho });
+            x.turno.push(paraRelevo(d.dicho));
+            alEv(g.sid, { tipo: "entregado", texto: d.texto });
           }
         } else if (e.tipo === "fin") {
           x.ocupado = false;
@@ -1482,7 +1488,7 @@ async function ajustarUltracode(x: Proc, valor: boolean): Promise<ResultadoAjust
 }
 
 /**
- * Ultracode y Fast de un líder de la app (modelos oficiales de Anthropic). Con proceso, se aplican en vivo (`apply_flag_settings`) y, si `claude` no los
+ * Ultracode y Fast de un líder de la app (modelos oficiales de Anthropic; Fast también en uno de ChatGPT, desde su próximo turno). Con proceso, se aplican en vivo (`apply_flag_settings`) y, si `claude` no los
  * acepta, no se guarda nada y se devuelve el motivo; sin proceso (dormido), sólo se guardan y valen desde el próximo arranque. Se pueden cambiar a mitad
  * de un turno: valen desde su próximo pedido a la API.
  */
@@ -1493,9 +1499,10 @@ export async function cambiarExtras(sid: string, x: unknown): Promise<{ ok: bool
   if (ultracode === undefined && fast === undefined) throw errorT("main.extrasDato");
   const g = (await lideresApp()).find((l) => l.sid === sid);
   if (!g) throw errorT("main.noEsDeLaApp");
-  if (!esClaudeOficial(g.modelo) || claseDeModelo(g.modelo) !== "claude") throw errorT("main.extrasNoClaude");
+  const codex = soportaFastCodex(g.modelo) && ultracode === undefined;
+  if (!codex && (!esClaudeOficial(g.modelo) || claseDeModelo(g.modelo) !== "claude")) throw errorT("main.extrasNoClaude");
   const p = procs.get(sid);
-  const vivo = !!p && p.clase === "claude" && !p.local && p.p.exitCode === null && p.p.signalCode === null;
+  const vivo = !!p && (p.clase === "codex" || (p.clase === "claude" && !p.local)) && p.p.exitCode === null && p.p.signalCode === null;
   if (ultracode !== undefined && vivo) {
     const r = await ajustarUltracode(p!, ultracode);
     if (!r.ok) return { ok: false, motivo: r.sinRespuesta ? "" : (r.motivo ?? "") };
@@ -1700,7 +1707,7 @@ export async function nuevo(x: { modelo: string; effort: string; texto: string; 
     cuentaFija,
     // Lo que se dejó prendido en la caja antes del primer mensaje (sólo con un modelo oficial de Anthropic).
     ...(x.ultracode === true && esClaudeOficial(modelo) ? { ultracode: true } : {}),
-    ...(x.fast === true && esClaudeOficial(modelo) ? { fast: true } : {}),
+    ...(x.fast === true && admiteFast(modelo) ? { fast: true } : {}),
     ...(x.permisoAuto === true ? { permisoAuto: true as const } : {}),
     ...(x.rol === "analista" ? { rol: "analista" as const } : {}),
   };
@@ -1868,10 +1875,11 @@ export async function mandarDirecto(x: { sid: string; texto: string; imagenes?: 
   const imagenes = imagenesDe(x.imagenes);
   const texto = textoDe(x.texto, imagenes);
   const dicho = await paraModelo(texto, x.remitente);
-  p.directos.push(texto.trim());
+  const uuid = randomUUID();
+  p.directos.push({ uuid, texto: texto.trim(), dicho });
   // El puente de Gemini lo entrega en el próximo límite de paso de agy (corta a agy y sigue en la misma conversación) y devuelve el eco.
   // El de Codex no corta el turno: lo pone primero en el que sigue y ahí devuelve el eco.
-  p.p.stdin!.write(lineaUsuario((x.nota ?? "") + dicho, imagenes, p.clase === "gemini" || p.clase === "dsh" || p.clase === "opencode" || p.clase === "codex" || p.clase === "grok"));
+  p.p.stdin!.write(lineaUsuario((x.nota ?? "") + dicho, imagenes, p.clase === "gemini" || p.clase === "dsh" || p.clase === "opencode" || p.clase === "codex" || p.clase === "grok", uuid));
   // Primero el mensaje y después soltar la pregunta: `claude` lo entrega junto con el resultado de la herramienta que esperaba.
   if (x.persona) soltarPreguntas(sid, p);
 }

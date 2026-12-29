@@ -9,6 +9,7 @@ import path from "node:path";
 import { decisionDeConversacion, resultadoDeConversacion, type DatosPasar, type RamaBrief } from "./asistente.js";
 import { leerUmbral } from "./contexto.js";
 import { errorT, textoT } from "./errores.ts";
+import { dichoPorStderr } from "./pa-error.ts";
 import { lanzarCmd } from "./binario.js";
 import { argvIntegrarPa, ENV, ID, nombrePa, PA, PA_CMD, PA_STATE, PROYECTO, proyectoPa } from "./pa.js";
 import { sinVentanasAbiertas } from "./cli/pa/ventana.js";
@@ -29,7 +30,7 @@ const TOPE_EJECUTAR_MS = 20 * 60_000;
 export function ejecutar(args: string[], env: NodeJS.ProcessEnv = ENV, tope = TOPE_EJECUTAR_MS): Promise<{ rc: number; out: string; dijo: string }> {
   return new Promise((ok) => {
     lanzarCmd(PA_CMD, args, { env, maxBuffer: 8 * 1024 * 1024, timeout: tope, killSignal: "SIGKILL" }, (err, stdout, stderr) => {
-      const dijo = String(stderr).trim().split("\n").filter(Boolean).slice(-2).join(" · ");
+      const dijo = dichoPorStderr(stderr, PA);
       if (!err) return ok({ rc: 0, out: stdout, dijo });
       if (err.killed) return ok({ rc: -1, out: stdout, dijo: `${path.basename(PA)} ${args[0]}: sin respuesta en ${Math.round(tope / 1000)} s` });
       ok({

@@ -170,6 +170,9 @@ export function campos(stat: string): string[] | null {
   return r.length >= 20 ? r : null;
 }
 
+const ejecutarPowershell = (guion: string, ejecutar?: (cmd: string, args: string[]) => string): string =>
+  (ejecutar ?? ((c, a) => execFileSync(c, a, { encoding: "utf8", windowsHide: true, timeout: 10_000, stdio: ["ignore", "pipe", "pipe"] })))("powershell", ["-NoProfile", "-NonInteractive", "-Command", guion]);
+
 /**
  * La hora de arranque del proceso como texto opaco, comparable con la anotada antes. Linux: campo 22 de /proc/<pid>/stat (ticks desde
  * el boot). Windows: `StartTime` por PowerShell (~300 ms, sólo se llama cuando hay un `inicio` anotado que comparar). Otro: undefined.
@@ -182,10 +185,9 @@ export function inicioDe(pid: number, o: { plat?: Plataforma; ejecutar?: (cmd: s
       return c ? c[19] : undefined;
     }
     if (plat === "win32") {
-      const ej = o.ejecutar ?? ((c, a) => execFileSync(c, a, { encoding: "utf8", windowsHide: true, timeout: 10_000, stdio: ["ignore", "pipe", "pipe"] }));
       // Sin error: si el pid ya no existe o Windows no da StartTime (otro usuario o elevado), la salida queda vacía y no hay nada que
       // escribir en stderr (un error de PowerShell caía en la consola de quien lo lanza y aparecía como ventana).
-      const t = ej("powershell", ["-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference='SilentlyContinue'; $p = Get-Process -Id ${pid} -ErrorAction SilentlyContinue; if ($p) { try { $p.StartTime.ToFileTimeUtc() } catch {} }`]).trim();
+      const t = ejecutarPowershell(`$ErrorActionPreference='SilentlyContinue'; $p = Get-Process -Id ${pid} -ErrorAction SilentlyContinue; if ($p) { try { $p.StartTime.ToFileTimeUtc() } catch {} }`, o.ejecutar).trim();
       return /^\d+$/.test(t) ? t : undefined;
     }
   } catch {
@@ -247,6 +249,10 @@ export type OpcionesPidDeCorrida = OpcionesVivo & {
   encerrado?: boolean;
   /** La hora de ahora en ms, inyectable. */
   ahoraMs?: number;
+  /** Cuándo arrancó la máquina, en ms desde 1970 (default: ahora menos `os.uptime()`). */
+  arranqueMs?: number;
+  /** Windows: cómo se corre PowerShell (se cuenta en las pruebas). */
+  ejecutar?: (cmd: string, args: string[]) => string;
 };
 
 /**
@@ -281,6 +287,28 @@ function enColaPorArchivos(archivoPid: string, escritoMs: number, o: OpcionesPid
 // Tambien se recuerda el «no se sabe» (pid ya muerto): cada consulta es un PowerShell de ~300 ms.
 const cacheInicioWin = new Map<number, { ms: number | undefined; en: number }>();
 
+/** FILETIME (100 ns desde 1601) -> ms desde 1970. */
+const msDeFiletime = (t: string) => Number(t) / 10_000 - 11_644_473_600_000;
+
+/** Windows: la hora de arranque (ms desde 1970) de varios pid con UN solo PowerShell. El que no existe o no la da no figura. */
+function iniciosDe(pids: number[], o: OpcionesPidDeCorrida): Map<number, number> {
+  const r = new Map<number, number>();
+  if (!pids.length) return r;
+  try {
+    const salida = ejecutarPowershell(
+      `$ErrorActionPreference='SilentlyContinue'; Get-Process -Id ${pids.join(",")} -ErrorAction SilentlyContinue | ForEach-Object { try { '{0} {1}' -f $_.Id, $_.StartTime.ToFileTimeUtc() } catch {} }`,
+      o.ejecutar,
+    );
+    for (const l of salida.split(/\r?\n/)) {
+      const m = /^(\d+) (\d+)\s*$/.exec(l);
+      if (m) r.set(Number(m[1]), msDeFiletime(m[2]!));
+    }
+  } catch {
+    /* sin dato: no se descarta a nadie */
+  }
+  return r;
+}
+
 /** Hora de arranque en ms desde 1970. Linux: starttime (ticks de 10 ms desde el boot) + el boot sacado de `os.uptime()`. Windows: `StartTime` de `inicioDe`. */
 export function inicioMsDe(pid: number, o: OpcionesPidDeCorrida = {}): number | undefined {
   const plat = o.plat ?? plataformaActual();
@@ -294,8 +322,8 @@ export function inicioMsDe(pid: number, o: OpcionesPidDeCorrida = {}): number | 
       // PowerShell cuesta ~300 ms: sin inyección se recuerda un minuto (la hora de arranque de un pid vivo no cambia)
       const hit = o.inicioDe ? undefined : cacheInicioWin.get(pid);
       if (hit && Date.now() - hit.en < 60_000) return hit.ms;
-      const t = (o.inicioDe ?? ((p) => inicioDe(p, { plat })))(pid);
-      const ms = t && /^\d+$/.test(t) ? Number(t) / 10_000 - 11_644_473_600_000 : undefined; // FILETIME (100 ns desde 1601) -> ms desde 1970
+      const t = (o.inicioDe ?? ((p) => inicioDe(p, { plat, ejecutar: o.ejecutar })))(pid);
+      const ms = t && /^\d+$/.test(t) ? msDeFiletime(t) : undefined;
       if (!o.inicioDe) cacheInicioWin.set(pid, { ms, en: Date.now() });
       return ms;
     }
@@ -340,11 +368,20 @@ export function pidDeCorrida(archivoPid: string, o: OpcionesPidDeCorrida = {}): 
   return pidValido(Number(texto), mtime, o);
 }
 
+/**
+ * Lo que descarta un pid sin lanzar nada. Uno anotado antes de que arrancara la máquina no puede ser esa corrida: no se pregunta
+ * (en Windows cada pregunta por su hora de arranque es un PowerShell, y quedan cientos de `.pid` viejos).
+ */
+function puedeSer(pid: number, escritoMs: number, o: OpcionesPidDeCorrida): boolean {
+  if (escritoMs + MARGEN_PID_MS < (o.arranqueMs ?? (o.ahoraMs ?? Date.now()) - os.uptime() * 1000)) return false;
+  return vivo(pid, undefined, o) && esProceso(pid, o);
+}
+
 /** ¿`pid` es un proceso real (vivo, no zombie, no un hilo) que arrancó a más tardar `MARGEN_PID_MS` después de `escritoMs`? Si sí, el pid; si no, null. */
 function pidValido(pid: number, escritoMs: number, o: OpcionesPidDeCorrida): number | null {
   // Encerrado sólo llega acá un `.running`, que `pa` borra al terminar: se le cree. Si quedó huérfano, el latido viejo lo muestra colgado.
   if (estaEncerrado(o)) return pid > 0 ? pid : null;
-  if (!vivo(pid, undefined, o) || !esProceso(pid, o)) return null;
+  if (!puedeSer(pid, escritoMs, o)) return null;
   const ini = (o.inicioMs ?? ((p) => inicioMsDe(p, o)))(pid);
   if (ini !== undefined && ini > escritoMs + MARGEN_PID_MS) return null;
   return pid;
@@ -383,6 +420,43 @@ export function pidDeCampoRunning(archivoRunning: string, campo: "pid" | "pa_pid
   }
   const pid = campoNumerico(texto, campo);
   return pid ? pidValido(Number(pid), mtime, o) : null;
+}
+
+/**
+ * `pidDeCorrida` (los `.pid`) y `pidDeRunning` (los `.running`) de muchos archivos a la vez, para quien recorre todas las corridas.
+ * Un `.pid` con `.listo` o `.entregado` ya terminó: null sin preguntar. En Windows las horas de arranque de todos los que quedan se
+ * piden en una sola consulta.
+ */
+export function pidsDeCorridas(archivos: string[], o: OpcionesPidDeCorrida = {}): Map<string, number | null> {
+  const r = new Map<string, number | null>();
+  const mtimeMs = o.mtimeMs ?? ((a: string) => statSync(a).mtimeMs);
+  const leer = o.leerArchivo ?? ((a: string) => readFileSync(a, "utf8"));
+  const porPreguntar: { archivo: string; pid: number; escritoMs: number }[] = [];
+  const encerrado = estaEncerrado(o);
+  for (const archivo of archivos) {
+    const esPid = archivo.endsWith(".pid");
+    r.set(archivo, null);
+    if (esPid && [".listo", ".entregado"].some((e) => existsSync(archivo.slice(0, -4) + e))) continue;
+    if (encerrado) {
+      r.set(archivo, esPid ? pidDeCorrida(archivo, o) : pidDeRunning(archivo, o));
+      continue;
+    }
+    try {
+      const texto = leer(archivo);
+      const pid = Number(esPid ? (/^\d+$/.test(texto.trim()) ? texto.trim() : 0) : (campoNumerico(texto, "pid") ?? campoNumerico(texto, "pa_pid") ?? 0));
+      const escritoMs = mtimeMs(archivo);
+      if (puedeSer(pid, escritoMs, o)) porPreguntar.push({ archivo, pid, escritoMs });
+    } catch {
+      /* desapareció mientras se leía */
+    }
+  }
+  const juntos = (o.plat ?? plataformaActual()) === "win32" && !o.inicioMs && !o.inicioDe ? iniciosDe([...new Set(porPreguntar.map((c) => c.pid))], o) : null;
+  const inicioMs = o.inicioMs ?? (juntos ? (p: number) => juntos.get(p) : (p: number) => inicioMsDe(p, o));
+  for (const { archivo, pid, escritoMs } of porPreguntar) {
+    const ini = inicioMs(pid);
+    if (ini === undefined || ini <= escritoMs + MARGEN_PID_MS) r.set(archivo, pid);
+  }
+  return r;
 }
 
 /** Cierra un árbol: TERM a todos (el árbol se lista ANTES de señalar: un hijo con setsid ya no está en el grupo), espera `graceMs` y KILL a los que sigan. Windows: `taskkill /T /F` directo. */

@@ -47,6 +47,8 @@ type Pieza = {
   lineal?: boolean;
   /** Menos escalones que el resto (los gestos van cada 80 ms, como la escena del chat). */
   pasos?: number;
+  /** Adentro de algo así no se mueve: la pieza está a la vista para el navegador pero no se ve. */
+  salvo?: string;
 };
 
 /** Los gestos del logo de un chat en la lista (LogoChat.tsx): los mismos que en la escena del chat (escena-trabaja.css), una pieza por logo. */
@@ -73,6 +75,10 @@ const GESTOS: Pieza[] = [
 /** El cursor de la consola en sus 15 cuadros: nueve prendido, uno a medias, cuatro apagado y uno a medias. */
 const parpadeo = (i: number) => (i < 9 ? 1 : i === 9 || i === 14 ? 0.55 : 0.18);
 
+/** El logo del botón del modelo mientras está afuera (dictado o escena de trabajo) no gira en vacío; tampoco en la escena de
+ *  «Qué cambió» que está en pausa. */
+const LOGO_AFUERA = '.ml[data-prestado], .barra-c[data-dic-logo] .cm-casa, .qce-e-modos:not([data-cuadro="corre"])';
+
 const PIEZAS: Pieza[] = [
   {
     clase: "recorre-canto",
@@ -95,6 +101,19 @@ const PIEZAS: Pieza[] = [
     },
   },
   ...GESTOS,
+  // Los modos en el logo del botón del modelo (src/hilo/ModosLogo.tsx): el equipo de Ultracode gira y las estelas de Fast laten.
+  { clase: "ml-orbita-mueve", vivas: de("ml-orbita-mueve"), ms: 7680, pasos: PASOS_GESTO, lineal: true, salvo: LOGO_AFUERA, pose: (p) => ({ transform: `rotate(${p * 360}deg)` }) },
+  {
+    clase: "ml-estela-mueve",
+    vivas: de("ml-estela-mueve"),
+    ms: 960,
+    pasos: PASOS_GESTO,
+    salvo: LOGO_AFUERA,
+    pose: (p) => {
+      const k = 1 - Math.abs(2 * p - 1);
+      return { transform: `scaleX(${n2(1 - 0.3 * k)})`, opacity: String(n2(1 - 0.35 * k)) };
+    },
+  },
   // El cerebro que piensa (src/hilo/cerebro): una tira de 48 cuadros que sólo se corre, un cuadro cada 80 ms.
   { clase: "cb-vida-mueve", vivas: de("cb-vida-mueve"), ms: 3840, pasos: PASOS_GESTO, lineal: true, pose: (p) => ({ transform: `translateX(${n2(-100 * p)}%)` }) },
   // La consola que corre un comando (LogoConsola.tsx): los renglones son una tira de 30 cuadros y el cursor parpadea.
@@ -201,7 +220,7 @@ export function sincronizarCompositor(): boolean {
   suscribirAhorro(sincronizarCompositor);
   const vivas = new Set<HTMLElement>();
   if (!document.hidden && !quieto.matches) {
-    for (const pieza of PIEZAS) for (const n of pieza.vivas) if (visible(n)) vivas.add(n);
+    for (const pieza of PIEZAS) for (const n of pieza.vivas) if (!(pieza.salvo && n.closest(pieza.salvo)) && visible(n)) vivas.add(n);
   }
   for (const n of [...registro.keys()]) if (!vivas.has(n)) soltar(n);
   const maximos = pasosCompositor(enBateria);

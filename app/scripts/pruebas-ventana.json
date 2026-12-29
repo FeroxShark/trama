@@ -152,6 +152,11 @@
    "ci": "linux-ventana",
    "mira": ["src/hilo/compositor.css", "src/hilo/cabecera-composer.css", "src/hilo/Dictar.tsx", "src/hilo/Adjuntar.tsx", "src/hilo/Lider.tsx", "src/hilo/celular-chat.css", "src/hilo/filos-celular.css", "src/hilo/Filos.tsx", "src/hilo/HojaCelular.tsx", "src/hilo/EstadoCelular.tsx", "src/barra/celular-lista.css", "src/paneles/celular.css", "src/paneles/celular-paneles.css", "src/deslizar.ts", "src/angosto.ts", "electron/dictado.ts"]
   },
+  "worker-escenario": {
+   "s": 60,
+   "ci": "linux-ventana",
+   "mira": ["src/hilo/worker-escenario/", "src/hilo/Worker.tsx"]
+  },
   "escena-trabaja": {
    "s": 320,
    "ci": "linux-ventana",

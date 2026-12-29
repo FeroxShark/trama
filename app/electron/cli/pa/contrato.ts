@@ -19,6 +19,17 @@ export const FRASE_PRUEBAS =
   "Tests que peguen texto, toquen audio, ventanas o datos del dueño: nunca contra la sesión real; corrélos con `python3 \"$PA_GUARDIA\" -- <comando>` (HOME y XDG_RUNTIME_DIR de prueba) o hacé que llamen a `guardia_pruebas.exigir()`. Lo que dejes corriendo, pa lo baja al terminar.";
 
 /**
+ * La frase de las pruebas tal como le sirve a ESTE worker. Sin el guion de la guardia instalado no va (mandaría a correr algo que no
+ * está). En Windows es `python` (`python3` suele ser el alias de la tienda de Microsoft y falla) y, en PowerShell, `$env:PA_GUARDIA`.
+ */
+export function conFrasePruebas(contrato: string, o: { plat: string; guardia: boolean; powershell: boolean }): string {
+  if (!o.guardia) return contrato.replace(`\n${FRASE_PRUEBAS}`, "");
+  if (o.plat !== "win32") return contrato;
+  const comando = `python "${o.powershell ? "$env:PA_GUARDIA" : "$PA_GUARDIA"}"`;
+  return contrato.replace(FRASE_PRUEBAS, () => FRASE_PRUEBAS.replace('python3 "$PA_GUARDIA"', () => comando));
+}
+
+/**
  * Sólo-TS (el bash está congelado): lo que la guardia de borrado (motor/hooks/destructive-guard) frena y lo que deja pasar, y la firma de los commits. Medido
  * el 2026-11-25: 244 de 1282 corridas perdieron turnos contra un hook, 85 por un `rm` de temporales; al 2026-12-21, 195 por la firma en 30 días. Va antes de FRASE_COMPACTA;
  * tests/cli-pa.test.ts y la paridad la sacan para comparar. Una sola línea.

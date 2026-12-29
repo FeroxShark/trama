@@ -399,8 +399,8 @@ export const nombreNuevo = (azar: () => number = Math.random) =>
  * Una línea de usuario para el stdin; con imágenes (B26), `content` va en bloques. `directo` (sólo el puente de Gemini): marca un
  * «Mandar ya», que el puente entrega en el próximo límite de paso de agy en vez de dejarlo en su cola (`trama_directo`).
  */
-export const lineaUsuario = (texto: string, imagenes: readonly Imagen[] = [], directo = false) =>
-  JSON.stringify({ type: "user", ...(directo ? { trama_directo: true } : {}), message: { role: "user", content: contenidoUsuario(texto, imagenes) } }) + "\n";
+export const lineaUsuario = (texto: string, imagenes: readonly Imagen[] = [], directo = false, uuid?: string) =>
+  JSON.stringify({ type: "user", ...(directo ? { trama_directo: true } : {}), ...(uuid ? { uuid } : {}), message: { role: "user", content: contenidoUsuario(texto, imagenes) } }) + "\n";
 
 const pedido = (id: string, request: object) => JSON.stringify({ type: "control_request", request_id: id, request }) + "\n";
 
@@ -629,7 +629,7 @@ export type Evento =
   /** `limite`: el turno terminó rechazado por el límite de uso de Claude. */
   | { tipo: "fin"; error: string | null; ttl: number | null; limite?: true }
   /** El eco de un mensaje del usuario (`--replay-user-messages`): el CLI lo entregó al modelo. Sólo el texto; lo cruza `lider.ts` con lo que mandó. */
-  | { tipo: "replay"; texto: string }
+  | { tipo: "replay"; texto: string; uuid?: string }
   /** La respuesta a un `control_request` de la app; `error`: el motivo, si no salió. */
   | { tipo: "control"; id: string; ok: boolean; error?: string; contexto?: unknown; /** La respuesta a `get_settings`: `true`/`false` si Ultracode está en vigor; `null` si no lo dice. */ ultracode?: boolean | null }
   | { tipo: "hace"; hace: Hace }
@@ -950,7 +950,7 @@ export function parsearLinea(linea: string, { sinDisco = false }: { sinDisco?: b
   if (o.parent_tool_use_id) return [];
   if (o.type === "stream_event") return deStream(o.event);
   if (o.type === "system") return deSistema(o);
-  if (o.type === "user" && o.isReplay === true) return [{ tipo: "replay", texto: textoDeContenido(o.message?.content) }];
+  if (o.type === "user" && o.isReplay === true) return [{ tipo: "replay", texto: textoDeContenido(o.message?.content), ...(typeof o.uuid === "string" ? { uuid: o.uuid } : {}) }];
   if (o.type === "user") {
     const ts = typeof o.timestamp === "string" ? o.timestamp : null;
     return resultadosDe(o.message?.content).map((r) => ({ tipo: "resultado" as const, ...r, ...(ts ? { ts } : {}) }));

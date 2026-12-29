@@ -114,11 +114,11 @@ test("el --settings del líder registra el hook en los dos eventos y suma nota-c
   assert.deepEqual(Object.keys(ambos.hooks).sort(), ["PostToolUse", "PreCompact", "SessionStart", "UserPromptSubmit"]);
   assert.equal(ambos.hooks.PostToolUse!.length, 2);
   assert.equal(ambos.hooks.PostToolUse![0]!.hooks[0]!.command, "node '/m/hooks/cierre-cupo.mjs'");
-  assert.equal(ambos.hooks.PostToolUse![1]!.hooks[0]!.command, "node '/m/hooks/nota-compactar.mjs' --umbral 255000");
+  assert.equal(ambos.hooks.PostToolUse![1]!.hooks[0]!.command, "node '/m/hooks/nota-compactar.mjs' --umbral 255000 --de-trama");
   assert.equal(ambos.hooks.UserPromptSubmit!.length, 2);
-  assert.equal(ambos.hooks.PreCompact![0]!.hooks[0]!.command, "node '/m/hooks/nota-compactar.mjs' --umbral 255000");
+  assert.equal(ambos.hooks.PreCompact![0]!.hooks[0]!.command, "node '/m/hooks/nota-compactar.mjs' --umbral 255000 --de-trama");
   assert.equal(ambos.hooks.SessionStart![0]!.matcher, "compact");
-  assert.equal(ambos.hooks.SessionStart![0]!.hooks[0]!.command, "node '/m/hooks/nota-compactar.mjs' --umbral 255000");
+  assert.equal(ambos.hooks.SessionStart![0]!.hooks[0]!.command, "node '/m/hooks/nota-compactar.mjs' --umbral 255000 --de-trama");
 });
 
 test("pa y reparto: lectura de la señal, suscripción de un modelo y mensaje", () => {

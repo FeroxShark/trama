@@ -308,8 +308,9 @@ if (fase === "pre" && esShell && cmd) {
     !cmd.includes("\n")
   ) {
     // Bash: awk con pipefail (el .sh). PowerShell no tiene ni uno ni otro: lo recorta `recortar-salida.mjs` (Node), que devuelve el código del comando.
+    // agy-pa pasa su `run_command` como `Bash`, pero la terminal de agy en Windows es PowerShell.
     cambios.command =
-      herramienta === "PowerShell"
+      herramienta === "PowerShell" || (motor === "agy" && process.platform === "win32")
         ? `& ${comillasPS(process.execPath)} ${comillasPS(path.join(path.dirname(fileURLToPath(import.meta.url)), "recortar-salida.mjs"))} ${recorte} ${comillasPS(cmd)}`
         : `set -o pipefail; ( ${cmd} ) 2>&1 | awk -v n=${recorte} '{a[NR%n]=$0} END{if(NR>n) print "[recortado por el hook: se omitieron las primeras " NR-n " líneas; si te falta algo, volvé a correr filtrando con grep]"; s=(NR>n)?NR-n+1:1; for(i=s;i<=NR;i++) print a[i%n]}'`;
   }

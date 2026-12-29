@@ -625,7 +625,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
           />
 
           <div className="orq-plegables">
-            <Plegable titulo={t("orq.reglas")} resumen={t("orq.prendidas", { n: prendidas })} abiertoInicial={VARIANTE === "mdl-auto-reglas"}>
+            <Plegable titulo={t("orq.reglas")} resumen={prendidas === 1 ? t("orq.unaPrendida") : t("orq.prendidas", { n: prendidas })} abiertoInicial={VARIANTE === "mdl-auto-reglas"}>
               <ReglasLider reglas={reglasVista} cambiar={(r) => { setReglas(r); setReglasEstado({ guardando: false, ok: false, error: null }); }} avances={b.avancesVivo} alAvances={(v) => cambiar(ponerAvancesVivo(b, v))} />
               {reglasEstado.error && !orq ? <p className="pn-error" role="alert">{textoMain(reglasEstado.error)}</p> : null}
             </Plegable>

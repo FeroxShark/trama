@@ -363,8 +363,9 @@ export function crearCola(d: Deps) {
 
   // --- Lo que está en camino ---------------------------------------------------------------------------------------
   const sacarCamino = (sid: string, c: Camino) => ponerCamino(sid, caminoDe(sid).filter((x) => x !== c));
-  /** Vuelve al principio de la cola, con lo elegido cuando salió. */
-  const alFrente = (sid: string, c: Camino) => colas.set(sid, [...c.lote.map((y) => conSeleccion(y, { modelo: c.item.modelo, effort: c.item.effort })), ...lista(sid)]);
+  /** Vuelve al principio de la cola (detrás de los `tras` que ya volvieron), con lo elegido cuando salió. */
+  const alFrente = (sid: string, c: Camino, tras = 0) =>
+    colas.set(sid, [...lista(sid).slice(0, tras), ...c.lote.map((y) => conSeleccion(y, { modelo: c.item.modelo, effort: c.item.effort })), ...lista(sid).slice(tras)]);
 
   /** Entró de verdad: deja la bandeja y el disco. A mitad de un turno, recién ahora va a la conversación. */
   function adentro(sid: string, c: Camino) {
@@ -393,6 +394,9 @@ export function crearCola(d: Deps) {
   /** El líder quedó libre y lo que estaba en camino no dio señales: el transcript dice si entró. Lo que no entró vuelve a la cola, sin perderse. */
   async function resolver(sid: string) {
     if ((await d.disponible(sid)) === "ocupado") return;
+    // Cuántos ya volvieron: cada uno va detrás del anterior, para que queden en el orden en que se escribieron.
+    let vueltos = 0;
+    let primero: number | null = null;
     for (const c of caminoDe(sid)) {
       const hay = d.verificar ? await d.verificar(sid, c.item.texto, c.total).catch(() => null) : true;
       if (!caminoDe(sid).includes(c)) continue; // llegó el eco mientras se miraba
@@ -401,11 +405,13 @@ export function crearCola(d: Deps) {
         continue;
       }
       sacarCamino(sid, c);
-      alFrente(sid, c);
+      alFrente(sid, c, vueltos);
+      vueltos += c.lote.length;
+      primero ??= c.lote[0]?.id ?? null;
       // A mitad de un turno es lo que se soltó al cortar: sale como uno propio. Uno que iba solo y se cayó no se reintenta por su cuenta (sería un bucle).
       if (c.enTurno && hay === false) d.avisar(foto(sid));
       // Sin poder saber si entró no sale solo, y el aviso lo dice: que se mire el chat antes de reintentar.
-      else fallar(sid, d.textoError({ motivo: hay === null ? "noSeSabe" : "noEntro" }), c.lote[0]?.id ?? null, !c.enTurno);
+      else fallar(sid, d.textoError({ motivo: hay === null ? "noSeSabe" : "noEntro" }), primero, !c.enTurno);
       void guardar();
     }
     await libre(sid);

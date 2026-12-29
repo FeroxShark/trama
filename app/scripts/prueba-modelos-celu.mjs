@@ -322,8 +322,11 @@ try {
   if (hayFilas) {
     await tocar(".wk-fila [role=switch], .wk-fila > button", 0);
     await guardar("apagar un modelo queda guardado", () => (leer().excluir ?? []).length === 1);
-    await tocar(".wk-fila:not([data-off]) .wk-chip", 0);
-    await guardar("sacar un esfuerzo queda guardado", () => Object.keys(leer().efforts_permitidos ?? {}).length === 1);
+    // Los botones de esfuerzo sólo existen con datos de Artificial Analysis, y este motor de prueba puede no tenerlos.
+    if (await en(() => !!document.querySelector(".wk-fila:not([data-off]) .wk-chip"))) {
+      await tocar(".wk-fila:not([data-off]) .wk-chip", 0);
+      await guardar("sacar un esfuerzo queda guardado", () => Object.keys(leer().efforts_permitidos ?? {}).length === 1);
+    } else console.log("salteo sacar un esfuerzo: sin datos de Artificial Analysis no hay botones de esfuerzo");
     await en(() => document.querySelector(".wk-fila").scrollIntoView({ block: "start" }));
     await foto("6-permitidos");
   }
@@ -376,8 +379,21 @@ try {
 
   // --- Lo que sigue siendo sólo de la PC, con su cartel al lado -----------------------------------------------------------
   for (const [cat, nombre] of [["locales", "11-locales"], ["cupos", "12-cupos"]]) {
-    await en(() => [...document.querySelectorAll("button")].find((b) => b.getClientRects().length && /^(Ajustes|Settings)$/.test((b.getAttribute("aria-label") ?? b.textContent).trim()) && !b.classList.contains("aj-it"))?.click());
-    if (!(await en((c) => !!document.querySelector(`.aj-it[data-cat="${c}"]`)?.getClientRects().length, cat))) await en(() => history.back());
+    // Desde cero, como al principio: así no depende de cuántos pasos atrás haya hasta la lista de Ajustes.
+    await cdp("Page.navigate", { url });
+    await espera(2000);
+    const aLaVista = (c) => !!document.querySelector(`.aj-it[data-cat="${c}"]`)?.getClientRects().length;
+    await hasta(() => {
+      const b = [...document.querySelectorAll("button")].find((b) => b.getClientRects().length && /^(Ajustes|Settings)$/.test((b.getAttribute("aria-label") ?? b.textContent).trim()));
+      // Al recargar, el celular reabre lo que estaba abierto: con Ajustes ya abierto, tocar el botón lo cerraría.
+      if (b && b.getAttribute("aria-pressed") !== "true") b.click();
+      return !!b;
+    }, "el botón de Ajustes");
+    // Ajustes se baja al abrirlo: ir atrás antes de que esté saca de Ajustes en vez de volver a la lista de categorías.
+    await hasta(() => [...document.querySelectorAll(".aj-it, .pn-ajustes [data-modelos]")].some((e) => e.getClientRects().length), "Ajustes abierto");
+    await espera(400);
+    if (!(await en(aLaVista, cat))) await en(() => history.back());
+    await hasta(aLaVista, `la categoría ${cat} en la lista`, cat);
     await tocar(`.aj-it[data-cat="${cat}"]`);
     await espera(800);
     ok(await en(() => [...document.querySelectorAll("[data-modelos] .pn-solo-pc")].some((e) => e.getClientRects().length)), `${cat}: lo de la PC tiene su cartel`);

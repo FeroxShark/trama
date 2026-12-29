@@ -221,7 +221,8 @@ exit 1`;
 const CONSIGNA_ATLAS = "Auditá los índices de la tabla rutas en la base de atlas. Buscá las consultas que hacen seq scan, proponé los índices que faltan en una migración nueva y corré todos los tests. No toques el esquema de envíos. Si un índice nuevo pide reescribir una consulta, reescribila vos y dejalo dicho en el resultado.";
 const CWD_ATLAS = "/home/usuario/proy/atlas";
 
-export type VarianteHilo = "trabajando" | "trabado" | "termino" | "fallo";
+/** `pensando`: el último paso es un pensamiento sin terminar; `muchos`: la de `trabajando` con 300 pasos más (la línea de tiempo no se amontona). */
+export type VarianteHilo = "trabajando" | "trabado" | "termino" | "fallo" | "pensando" | "muchos";
 
 /** Una corrida con cada cosa que la vista sabe contar: pensamientos cortos y largos, búsquedas y lecturas seguidas, ediciones, un commit y, según `variante`, cómo termina. */
 export function pasosHiloFijos(id: string, variante: VarianteHilo): VistaPasos {
@@ -268,6 +269,12 @@ export function pasosHiloFijos(id: string, variante: VarianteHilo): VistaPasos {
   bash("npm test -- rutas", "Corre los tests de rutas", 18, "▶ rutas-repo\n  ✔ listarRutas filtra por zona (38 ms)\n\nℹ tests 22\nℹ pass 22\nℹ fail 0");
   bash('git add migraciones src/db && git commit -m "rutas: índice compuesto por zona y fecha"', null, 3, "[pa/atlas/rutas a41f9c2] rutas: índice compuesto por zona y fecha\n 2 files changed, 15 insertions(+), 1 deletion(-)");
   pensar(5);
+  if (variante === "muchos")
+    for (let i = 0; i < 100; i++) {
+      leer(`src/informes/zona-${i}.ts`, 2);
+      bash(`npm run lint -- zona-${i}`, `Revisa la zona ${i}`, 2, "ok");
+      pensar(1);
+    }
 
   const archivos = [
     { ruta: `${CWD_ATLAS}/migraciones/0042_indices_rutas.sql`, mas: 13, menos: 0, ediciones: 1, nuevo: true },
@@ -278,7 +285,10 @@ export function pasosHiloFijos(id: string, variante: VarianteHilo): VistaPasos {
   // Los que siguen corriendo se corren al ahora: el paso en curso lleva lo que dice la captura (con el reloj quieto, siempre lo mismo).
   let correrA: number | null = null;
 
-  if (variante === "trabajando") {
+  if (variante === "pensando") {
+    correrA = 12;
+    pasos.push(paso("pensar", "", reloj, null, { clase: "pensar" }, { estado: "corriendo" }));
+  } else if (variante === "trabajando" || variante === "muchos") {
     correrA = 38;
     bash("npm test", "Corre todos los tests", null, "", null, { estado: "corriendo" });
   } else if (variante === "trabado") {
