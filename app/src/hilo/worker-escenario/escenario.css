@@ -1,7 +1,14 @@
 /* El escenario de un worker (./Escenario.tsx): pedido, escena (logo, lo que tiene entre manos, frase y botones), línea de tiempo y lo
    que dejó. Todo en rem y por tokens. Los visores de un paso son los de ../worker-logica.css. */
+/* Corre `.esc-rollo`, no la vista: así el detalle de un momento (que va afuera) se queda quieto y entero aunque la pantalla esté corrida. */
 .wk.wk-escenario {
   position: relative;
+}
+.esc-rollo {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
   overflow: auto;
 }
 .esc-in {

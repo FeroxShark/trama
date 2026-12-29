@@ -155,142 +155,145 @@ export function Escenario(x: PropsEscenario) {
   const [brief, setBrief] = useState(false);
 
   return (
-    <div className="esc-in" data-estado={estado}>
-      {x.tarea ? (
-        <header className="esc-pedido">
-          <p>
-            <span className="esc-pidio">{t("esc.pidio")}: </span>
-            {pedido}{" "}
-            <button type="button" className="esc-brief-b" aria-expanded={brief} onClick={() => setBrief(!brief)}>
-              {brief ? t("esc.briefCerrar") : t("esc.brief")}
-            </button>
-          </p>
-          {brief ? (
-            <div className="esc-brief" tabIndex={0}>
-              {x.tarea}
-            </div>
+    <>
+      <div className="esc-rollo">
+        <div className="esc-in" data-estado={estado}>
+          {x.tarea ? (
+            <header className="esc-pedido">
+              <p>
+                <span className="esc-pidio">{t("esc.pidio")}: </span>
+                {pedido}{" "}
+                <button type="button" className="esc-brief-b" aria-expanded={brief} onClick={() => setBrief(!brief)}>
+                  {brief ? t("esc.briefCerrar") : t("esc.brief")}
+                </button>
+              </p>
+              {brief ? (
+                <div className="esc-brief" tabIndex={0}>
+                  {x.tarea}
+                </div>
+              ) : null}
+            </header>
           ) : null}
-        </header>
-      ) : null}
 
-      <section className="esc-escena" aria-label={t("wk.resultado")} data-estado={estado}>
-        <Actor modelo={vista.encabezado.modelo ?? null} mov={mov} estado={estado} insignia={Insignia ? <Insignia size={18} strokeWidth={2.4} /> : null} />
-        <div className="esc-obj" data-que={x.pregunta ? "pregunta" : entrega ? "entrega" : estado === "cola" ? "cola" : objeto ? "paso" : "nada"}>
-          {x.pregunta ? (
-            x.pregunta
-          ) : entrega ? (
-            <div className="esc-entregado">
-              <h3>{t("esc.entrega")}</h3>
-              {x.resultado ? <Entero texto={x.resultado} className="wk-txt" /> : <p className="esc-vacio">{t("wk.sinResultado")}</p>}
-              {x.chips(elegir)}
-              {x.hayPruebas ? null : <p className="esc-vacio">{t("esc.noProbo")}</p>}
+          <section className="esc-escena" aria-label={t("wk.resultado")} data-estado={estado}>
+            <Actor modelo={vista.encabezado.modelo ?? null} mov={mov} estado={estado} insignia={Insignia ? <Insignia size={18} strokeWidth={2.4} /> : null} />
+            <div className="esc-obj" data-que={x.pregunta ? "pregunta" : entrega ? "entrega" : estado === "cola" ? "cola" : objeto ? "paso" : "nada"}>
+              {x.pregunta ? (
+                x.pregunta
+              ) : entrega ? (
+                <div className="esc-entregado">
+                  <h3>{t("esc.entrega")}</h3>
+                  {x.resultado ? <Entero texto={x.resultado} className="wk-txt" /> : <p className="esc-vacio">{t("wk.sinResultado")}</p>}
+                  {x.chips(elegir)}
+                  {x.hayPruebas ? null : <p className="esc-vacio">{t("esc.noProbo")}</p>}
+                </div>
+              ) : estado === "cola" ? (
+                <div className="esc-espera">
+                  <Hourglass size={28} strokeWidth={1.6} aria-hidden="true" />
+                  <p>{x.colaMotivo || t("esc.cola")}</p>
+                </div>
+              ) : objeto ? (
+                <div className="esc-paso" key={objeto.n}>
+                  <CabObjeto p={objeto} dicho={titulo} />
+                  {x.detalle(objeto, true)}
+                </div>
+              ) : (
+                <p className="esc-vacio">{t("esc.nada")}</p>
+              )}
             </div>
-          ) : estado === "cola" ? (
-            <div className="esc-espera">
-              <Hourglass size={28} strokeWidth={1.6} aria-hidden="true" />
-              <p>{x.colaMotivo || t("esc.cola")}</p>
-            </div>
-          ) : objeto ? (
-            <div className="esc-paso" key={objeto.n}>
-              <CabObjeto p={objeto} dicho={titulo} />
-              {x.detalle(objeto, true)}
-            </div>
-          ) : (
-            <p className="esc-vacio">{t("esc.nada")}</p>
-          )}
-        </div>
-        <div className="esc-leyenda">
-          <div className="esc-dice">
-            <h2 className="esc-tit">{titulo}</h2>
-            {estado === "trabado" && corte !== null ? <p className="esc-aviso">{t("esc.sinNovedad", { h: aLaHora(corte / 1000) })}</p> : null}
-            {sinConexion ? <p className="esc-aviso">{t("esc.sinConexion", { m: sinConexion })}</p> : null}
-            {estado === "trabajando" && ahora && ahora.estado !== "corriendo" ? <p className="esc-sub">{t("wk.pensandoProx")}</p> : null}
-            {x.sub ? <p className="esc-sub">{x.sub}</p> : null}
-            {vive && dicho ? <p className="esc-dicho">«{dicho}»</p> : null}
-            {(estado === "pide" || (!entrega && (estado === "falla" || estado === "frenado"))) && x.resultado ? <Entero texto={x.resultado} className="wk-txt esc-sub" /> : null}
-            {x.compactando}
-          </div>
-          {x.error ? (
-            <div className="caja-error" role="alert">
-              {x.error}
-            </div>
-          ) : null}
-          <div className="wk-acc esc-acc">{x.acciones}</div>
-        </div>
-      </section>
-
-      <LineaDeTiempo
-        momentos={filtrados}
-        estado={estado}
-        abierto={momento?.n ?? null}
-        alAbrir={(m: Momento) => (momento?.n === m.n ? cerrar() : abrir(pasoDe(m).n))}
-        cero={cero}
-        omitidos={solo ? 0 : vista.omitidos}
-        vacio={!pasos.length ? t("wk.sinPasos") : !filtrados.length ? t("wk.sinCambios") : null}
-        controles={
-          <div className="esc-controles">
-            {pasos.length ? (
-              <button type="button" className="wk-solo" role="switch" aria-checked={solo} onClick={() => setSolo(!solo)}>
-                <span className="wk-solo-t" aria-hidden="true">
-                  <i />
-                </span>
-                {t("wk.soloCambios")}
-                <span className="wk-solo-n">{cambios}</span>
-              </button>
-            ) : null}
-            {x.repeticion}
-          </div>
-        }
-      />
-
-      {guardado.length || imagenes.length || (!entrega && (archivos || pasos.length)) ? (
-        <div className="esc-dejo">
-          {guardado.length ? (
-            <section className="esc-guardados">
-              <h4>{guardado.length === 1 ? t("esc.cambios1") : t("esc.cambiosN", { n: guardado.length })}</h4>
-              <ul>
-                {guardado.length > GUARDADOS ? <li className="esc-mas">{t("esc.mas", { n: guardado.length - GUARDADOS })}</li> : null}
-                {guardado.slice(-GUARDADOS).map((g) => (
-                  <li key={g.n}>
-                    <button type="button" onClick={() => elegir(g.n)}>
-                      <History size={13} strokeWidth={2} aria-hidden="true" />
-                      <span>{g.mensaje ?? t("esc.sinMensaje")}</span>
-                      {g.hash ? <span className="wk-hash">{g.hash}</span> : null}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-          {imagenes.length ? (
-            <section className="esc-imagenes">
-              <h4>{imagenes.length === 1 ? t("esc.img1") : t("esc.imgN", { n: imagenes.length })}</h4>
-              <div className="esc-minis">
-                {imagenes.slice(-MINIATURAS).map((i) => {
-                  const a = archivoDeRuta(i.ruta, "leer");
-                  return a?.absoluta ? (
-                    <FotoArchivo key={i.ruta} a={a} />
-                  ) : (
-                    <button key={i.ruta} type="button" className="ui-chip wk-chip" onClick={() => elegir(i.n)}>
-                      {nombreDeArchivo(i.ruta)}
-                    </button>
-                  );
-                })}
+            <div className="esc-leyenda">
+              <div className="esc-dice">
+                <h2 className="esc-tit">{titulo}</h2>
+                {estado === "trabado" && corte !== null ? <p className="esc-aviso">{t("esc.sinNovedad", { h: aLaHora(corte / 1000) })}</p> : null}
+                {sinConexion ? <p className="esc-aviso">{t("esc.sinConexion", { m: sinConexion })}</p> : null}
+                {estado === "trabajando" && ahora && ahora.estado !== "corriendo" ? <p className="esc-sub">{t("wk.pensandoProx")}</p> : null}
+                {x.sub ? <p className="esc-sub">{x.sub}</p> : null}
+                {vive && dicho ? <p className="esc-dicho">«{dicho}»</p> : null}
+                {(estado === "pide" || (!entrega && (estado === "falla" || estado === "frenado"))) && x.resultado ? <Entero texto={x.resultado} className="wk-txt esc-sub" /> : null}
+                {x.compactando}
               </div>
-            </section>
-          ) : null}
-          {!entrega && (archivos || pasos.length) ? (
-            <section className="esc-archivos">
-              <h4>{archivos ? (archivos === 1 ? t("wk.arch1") : t("wk.archN", { n: archivos })) : t("esc.pruebas")}</h4>
-              {x.chips(elegir)}
-              {x.hayPruebas ? null : <p className="esc-vacio">{t(vive ? "esc.sinPruebas" : "esc.noProbo")}</p>}
-            </section>
+              {x.error ? (
+                <div className="caja-error" role="alert">
+                  {x.error}
+                </div>
+              ) : null}
+              <div className="wk-acc esc-acc">{x.acciones}</div>
+            </div>
+          </section>
+
+          <LineaDeTiempo
+            momentos={filtrados}
+            estado={estado}
+            abierto={momento?.n ?? null}
+            alAbrir={(m: Momento) => (momento?.n === m.n ? cerrar() : abrir(pasoDe(m).n))}
+            cero={cero}
+            omitidos={solo ? 0 : vista.omitidos}
+            vacio={!pasos.length ? t("wk.sinPasos") : !filtrados.length ? t("wk.sinCambios") : null}
+            controles={
+              <div className="esc-controles">
+                {pasos.length ? (
+                  <button type="button" className="wk-solo" role="switch" aria-checked={solo} onClick={() => setSolo(!solo)}>
+                    <span className="wk-solo-t" aria-hidden="true">
+                      <i />
+                    </span>
+                    {t("wk.soloCambios")}
+                    <span className="wk-solo-n">{cambios}</span>
+                  </button>
+                ) : null}
+                {x.repeticion}
+              </div>
+            }
+          />
+
+          {guardado.length || imagenes.length || (!entrega && (archivos || pasos.length)) ? (
+            <div className="esc-dejo">
+              {guardado.length ? (
+                <section className="esc-guardados">
+                  <h4>{guardado.length === 1 ? t("esc.cambios1") : t("esc.cambiosN", { n: guardado.length })}</h4>
+                  <ul>
+                    {guardado.length > GUARDADOS ? <li className="esc-mas">{t("esc.mas", { n: guardado.length - GUARDADOS })}</li> : null}
+                    {guardado.slice(-GUARDADOS).map((g) => (
+                      <li key={g.n}>
+                        <button type="button" onClick={() => elegir(g.n)}>
+                          <History size={13} strokeWidth={2} aria-hidden="true" />
+                          <span>{g.mensaje ?? t("esc.sinMensaje")}</span>
+                          {g.hash ? <span className="wk-hash">{g.hash}</span> : null}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
+              {imagenes.length ? (
+                <section className="esc-imagenes">
+                  <h4>{imagenes.length === 1 ? t("esc.img1") : t("esc.imgN", { n: imagenes.length })}</h4>
+                  <div className="esc-minis">
+                    {imagenes.slice(-MINIATURAS).map((i) => {
+                      const a = archivoDeRuta(i.ruta, "leer");
+                      return a?.absoluta ? (
+                        <FotoArchivo key={i.ruta} a={a} />
+                      ) : (
+                        <button key={i.ruta} type="button" className="ui-chip wk-chip" onClick={() => elegir(i.n)}>
+                          {nombreDeArchivo(i.ruta)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              ) : null}
+              {!entrega && (archivos || pasos.length) ? (
+                <section className="esc-archivos">
+                  <h4>{archivos ? (archivos === 1 ? t("wk.arch1") : t("wk.archN", { n: archivos })) : t("esc.pruebas")}</h4>
+                  {x.chips(elegir)}
+                  {x.hayPruebas ? null : <p className="esc-vacio">{t(vive ? "esc.sinPruebas" : "esc.noProbo")}</p>}
+                </section>
+              ) : null}
+            </div>
           ) : null}
         </div>
-      ) : null}
-
+      </div>
       {momento ? <Detalle m={momento} elegido={abierto!} alElegir={setAbierto} alCerrar={cerrar} detalle={x.detalle} vive={vive} ahora={estado === "trabajando" && momento === filtrados[filtrados.length - 1]} /> : null}
-    </div>
+    </>
   );
 }
 

@@ -102,7 +102,7 @@ async function abrir() {
 
 /** Lo que se ve del escenario. */
 const mirar = (que, boton) => {
-  const raiz = document.querySelector(".wk-escenario");
+  const raiz = document.querySelector(".esc-rollo");
   const txt = (s) => document.querySelector(s)?.textContent.trim() ?? "";
   // Lo que se sale de costado, sin contar lo que vive dentro de una caja que corre o recorta.
   const salidos = [...raiz.querySelectorAll("*")].filter((n) => {
@@ -167,14 +167,17 @@ async function probarLinea(a, vista) {
   ok((await a.en(() => document.querySelector(".esc-linea ol").scrollLeft)) < 8, `${q} leyendo para atrás no se corre solo`);
 
   await a.en(() => {
+    // Con la pantalla corrida hasta abajo, que es donde está la línea.
+    const r = document.querySelector(".esc-rollo");
+    r.scrollTop = r.scrollHeight;
     const b = document.querySelector(".esc-linea li > button");
-    b.focus();
+    b.focus({ preventScroll: true });
     b.click();
   });
   const det = await a.hasta("el detalle", () => {
     const d = document.querySelector(".esc-det");
     const r = d?.getBoundingClientRect();
-    return r && { entra: r.left >= -1 && r.right <= innerWidth + 1, pasos: d.querySelectorAll(".esc-det-pasos li").length, foco: d.contains(document.activeElement) };
+    return r && { entra: r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 && r.bottom <= innerHeight + 1, pasos: d.querySelectorAll(".esc-det-pasos li").length, foco: d.contains(document.activeElement) };
   });
   ok(det.entra && det.foco, `${q} tocar un momento abre su detalle, entero y con el foco (${det.pasos} pasos)`);
   if (fotos) await a.foto(fotos, `${vista}-detalle`);
