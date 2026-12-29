@@ -1,5 +1,6 @@
 // Tests de la lógica pura del mapa de flujo B3 (src/hilo/flujo/flujo-logica.ts):
 // estados semánticos, grafo con subagentes y cadenas sigue_de, curvas ancladas, resalte y encuadre.
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Estado, Hilo, Lider } from "../src/datos/contrato.ts";
@@ -20,7 +21,7 @@ import {
   workersDelFlujo,
 } from "../src/hilo/flujo/flujo-logica.ts";
 import type { AristaFlujo, EstadoNodo, NodoFlujo } from "../src/hilo/flujo/flujo-logica.ts";
-import { anchoJusto, camaraEntera, camaraJusta, cuadrosDeViaje, enArbol, puntosDe, sujetar, ubicarMapa, type Caja } from "../src/hilo/flujo/flujo-mapa.ts";
+import { anchoJusto, camaraEntera, camaraJusta, cuadrosDeViaje, enArbol, encajarEnColumnas, puntosDe, sujetar, ubicarMapa, type Caja } from "../src/hilo/flujo/flujo-mapa.ts";
 import { activosDe, CHAT_COMODO, DIVISOR, lugarTras, repartir, seVe, type LugarFlujo } from "../src/hilo/flujo/flujo-lugar.ts";
 
 const TEXTOS: ParamsGrafo["textos"] = {
@@ -589,4 +590,68 @@ test("el trazo de una flecha dobla con esquina redonda en las tres formas del ma
   assert.equal(trazoDe({ x0: 0, y0: 0, xt: 20, y1: -50, x1: 40 }, 8), "M 0 0 H 12 Q 20 0 20 -8 V -42 Q 20 -50 28 -50 H 40");
   // Muy cerca, la esquina se achica en vez de pasarse de largo.
   assert.equal(trazoDe({ x0: 0, y0: 0, xt: 20, y1: 6, x1: 40 }, 8), "M 0 0 H 17 Q 20 0 20 3 V 3 Q 20 6 23 6 H 40");
+});
+
+// ---------- el mapa en columnas (arriba del chat y flotando) ----------
+/** `n` ayudantes; con `hondo`, el segundo tiene dos que cuelgan de él. */
+const ramas = (n: number, hondo = false) => {
+  const ids = Array.from({ length: n }, (_, i) => `w${i}`);
+  const hijos = hondo ? ["h0", "h1"] : [];
+  return {
+    nodos: [nodoMapa("L", "lider"), ...[...ids, ...hijos].map((id, i) => nodoMapa(id, i % 4 === 3 ? "ok" : "run"))],
+    aristas: [...ids.map((id) => cable("L", id)), ...hijos.map((id) => cable("w1", id))],
+  };
+};
+
+test("al costado el mapa da lo mismo que antes de sumarle las columnas", () => {
+  const todos = [0, 1, 2, 3, 5, 9, 14].flatMap((n) =>
+    [false, n > 1].flatMap((hondo) =>
+      [284, 460, 700].flatMap((ancho) =>
+        [1, 1.125].map((u) => {
+          const { nodos, aristas } = ramas(n, hondo);
+          const m = ubicarMapa(nodos, aristas, { ancho, alto: 900, u, pasos: new Map([["w0", 2]]) });
+          return [m, [...m.cajas], m.flechas.map((f) => trazoDe(f.camino, 8))];
+        }),
+      ),
+    ),
+  );
+  assert.equal(createHash("sha256").update(JSON.stringify(todos)).digest("hex"), "a6789797e8a34d6a98b7176515a3be3de6afda021cc56eb22d555ec333819486");
+});
+
+test("en columnas ninguna flecha pasa por encima de una tarjeta y ninguna tarjeta pisa a otra", () => {
+  for (const n of [1, 2, 3, 4, 9, 14])
+    for (const hondo of [false, n > 1])
+      for (const ancho of [500, 716, 1056, 1556])
+        for (const modo of ["baja", "junta"] as const)
+          for (const alto of [240, 420, 900]) {
+            const { nodos, aristas } = ramas(n, hondo);
+            const { mapa } = encajarEnColumnas(nodos, aristas, { ancho, alto }, { modo, pie: modo === "junta" ? 52 : 0 });
+            const donde = `${n} ayudantes, ${ancho}x${alto}, ${modo}${hondo ? ", con nietos" : ""}`;
+            const cajas = [...mapa.cajas];
+            for (const [id, c] of cajas) {
+              assert.ok(c.x >= 0 && c.y >= 0 && c.x + c.w <= mapa.w + 1 && c.y + c.h <= mapa.h + 1, `${donde}: ${id} se sale`);
+              for (const [otro, d] of cajas) if (id < otro) assert.ok(c.x + c.w <= d.x || d.x + d.w <= c.x || c.y + c.h <= d.y || d.y + d.h <= c.y, `${donde}: ${id} pisa a ${otro}`);
+            }
+            assert.equal(mapa.flechas.length, aristas.length);
+            for (const f of mapa.flechas) {
+              const ps = puntosDe(f.camino);
+              ps.slice(1).forEach(([x, y], i) => {
+                const [x0, y0] = ps[i]!;
+                for (const [id, c] of cajas)
+                  assert.ok(Math.max(x, x0) <= c.x || Math.min(x, x0) >= c.x + c.w || Math.max(y, y0) <= c.y || Math.min(y, y0) >= c.y + c.h, `${donde}: la flecha a ${f.a} cruza ${id}`);
+              });
+            }
+          }
+});
+
+test("en columnas: pocos van en una si entran; muchos, en las que pida el lugar", () => {
+  const filasDe = (n: number, ancho: number, alto: number, modo: "baja" | "junta") => {
+    const { nodos, aristas } = ramas(n);
+    const { mapa, z } = encajarEnColumnas(nodos, aristas, { ancho, alto }, { modo });
+    return { columnas: new Set([...mapa.cajas].slice(1).map(([, c]) => c.x)).size, z };
+  };
+  assert.deepEqual(filasDe(3, 1556, 400, "baja"), { columnas: 1, z: 1 });
+  assert.deepEqual(filasDe(9, 1556, 600, "baja"), { columnas: 3, z: 1 });
+  assert.deepEqual(filasDe(9, 1556, 700, "junta"), { columnas: 2, z: 1 });
+  assert.equal(filasDe(9, 716, 234, "baja").z < 1, true, "sin lugar se achica apenas antes de tener que deslizar");
 });

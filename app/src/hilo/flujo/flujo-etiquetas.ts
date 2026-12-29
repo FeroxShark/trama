@@ -3,7 +3,7 @@ import type { Paso } from "../../../electron/pasos.ts";
 import { dichoDe } from "../actividad-logica.ts";
 import type { Dicho } from "../trabajando-tipos.ts";
 import type { EstadoNodo, GrafoFlujo } from "./flujo-logica";
-import type { Camino } from "./flujo-mapa";
+import { puntosDe, type Camino } from "./flujo-mapa.ts";
 
 export function etiquetarWorkersSinLider(grafo: GrafoFlujo, liderId: string, etiqueta: string): GrafoFlujo {
   if (!liderId) return grafo;
@@ -64,6 +64,21 @@ export function novedadesDe(antes: ReadonlyMap<string, EstadoNodo>, ahora: Reado
 
 /** El dibujo de una flecha: tramos rectos con la esquina apenas redonda. */
 export function trazoDe(c: Camino, radio: number): string {
+  if (c.carril) {
+    const ps = puntosDe(c);
+    return ps
+      .map(([x, y], i) => {
+        const a = ps[i - 1];
+        const b = ps[i + 1];
+        if (!a) return `M ${x} ${y}`;
+        if (!b) return `L ${x} ${y}`;
+        const la = Math.hypot(x - a[0], y - a[1]);
+        const lb = Math.hypot(b[0] - x, b[1] - y);
+        const r = Math.min(radio, la / 2, lb / 2);
+        return `L ${x + ((a[0] - x) / la) * r} ${y + ((a[1] - y) / la) * r} Q ${x} ${y} ${x + ((b[0] - x) / lb) * r} ${y + ((b[1] - y) / lb) * r}`;
+      })
+      .join(" ");
+  }
   if (Math.abs(c.y1 - c.y0) < 0.5) return `M ${c.x0} ${c.y0} H ${c.x1}`;
   const sy = Math.sign(c.y1 - c.y0);
   const alto = Math.abs(c.y1 - c.y0) / (c.x0 !== c.xt && c.x1 !== c.xt ? 2 : 1);

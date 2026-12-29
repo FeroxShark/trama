@@ -1,7 +1,29 @@
 // El mapa de flujo del chat abierto: si se ve, y el botón. Guarda sólo lo que eligió la persona, nunca lo que se corrió solo.
 import { useCallback, useEffect, useState } from "react";
 import { GUARDAR_MS, seVe } from "./flujo-lugar";
-import { cuentaParaGuardar, lugarInicial, mirar, tocar, vencer } from "./flujo-lugar-estado";
+import { cuentaParaGuardar, leerLugar, lugarInicial, mirar, tocar, vencer, type LugarMapa } from "./flujo-lugar-estado";
+
+const CLAVE_LUGAR = "hilos:flujo:lugar";
+
+/** Dónde quiere la persona el mapa. Vale para todos los chats y queda guardado. */
+export function useLugarMapa(): [LugarMapa, (l: LugarMapa) => void] {
+  const [lugar, setLugar] = useState(() => {
+    try {
+      return leerLugar(localStorage.getItem(CLAVE_LUGAR));
+    } catch {
+      return leerLugar(null);
+    }
+  });
+  const elegir = useCallback((l: LugarMapa) => {
+    setLugar(l);
+    try {
+      localStorage.setItem(CLAVE_LUGAR, l);
+    } catch {
+      // Sin almacenamiento vale hasta cerrar.
+    }
+  }, []);
+  return [lugar, elegir];
+}
 
 export function useLugarFlujo({ chat, hay, enUso, abiertoAntes, alElegir }: {
   /** El chat abierto: en otro se empieza de nuevo. */

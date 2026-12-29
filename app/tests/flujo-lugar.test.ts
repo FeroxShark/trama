@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { anchoJusto } from "../src/hilo/flujo/flujo-mapa.ts";
 import { CHAT_COMODO, DIVISOR, seVe } from "../src/hilo/flujo/flujo-lugar.ts";
-import { cuentaParaGuardar, justoDe, leerElegido, lugarInicial, medirLugar, mirar, TIRA, tocar, vencer } from "../src/hilo/flujo/flujo-lugar-estado.ts";
+import { AIRE, cuentaParaGuardar, FLOTANDO, justoDe, leerElegido, leerFlotando, leerLugar, lugarInicial, medirFlotante, medirFranja, medirLugar, mirar, moverFlotante, TIRA, tocar, vencer } from "../src/hilo/flujo/flujo-lugar-estado.ts";
 import type { AristaFlujo, NodoFlujo } from "../src/hilo/flujo/flujo-logica.ts";
 
 test("arranca abierto sólo si la persona lo tenía abierto y hay alguien trabajando", () => {
@@ -83,4 +83,50 @@ test("lo justo cuenta a los que cuelgan de otro ayudante", () => {
   assert.equal(justoDe({ nodos: nodos.slice(0, 1), aristas: [] }), anchoJusto(0));
   assert.equal(justoDe({ nodos, aristas: [flecha("l", "a"), flecha("l", "b")] }), anchoJusto(2));
   assert.ok(justoDe({ nodos, aristas: [flecha("l", "a"), flecha("a", "b")] }) > anchoJusto(2));
+});
+
+test("el lugar guardado se respeta y, sin nada o con algo raro, es al costado", () => {
+  for (const l of ["costado", "arriba", "flotando"]) assert.equal(leerLugar(l), l);
+  for (const x of [null, "", "abajo", "{}"]) assert.equal(leerLugar(x), "costado");
+});
+
+const grafoDe = (n: number) => {
+  const nodo = (id: string): NodoFlujo => ({ id, tipo: "worker", estado: "run", titulo: id, subtitulo: "", modelo: "", contexto: "", tiempo: "", x: 0, y: 0, w: 1 });
+  const ids = Array.from({ length: n }, (_, i) => `w${i}`);
+  return { nodos: ["l", ...ids].map(nodo), aristas: ids.map((a): AristaFlujo => ({ id: a, de: "l", a, tipo: "run", inversa: false })) };
+};
+/** El lugar del chat en 1920x1080, 1440x900 y 1100x700, con la caja de escribir baja y con todo encima. */
+const lugares = [[1556, 990], [1076, 810], [736, 610]].flatMap(([ancho, alto]) => [100, 200].map((caja) => ({ ancho: ancho!, alto: alto!, caja, u: 1, agrandado: false, detalle: false })));
+
+test("arriba toma el alto justo y al chat le quedan sus renglones", () => {
+  for (const m of lugares)
+    for (const n of [0, 1, 3, 9, 20]) {
+      const f = medirFranja(grafoDe(n), { ...m, elegido: null });
+      assert.ok(m.alto - f.alto - m.caja >= 120, `${n} en ${m.ancho}x${m.alto}`);
+      assert.equal(medirFranja(grafoDe(n), { ...m, elegido: 5000 }).alto, f.max);
+      assert.equal(medirFranja(grafoDe(n), { ...m, elegido: 10 }).alto, f.min);
+    }
+  assert.equal(medirFranja(grafoDe(1), { ...lugares[0]!, elegido: null }).alto, 46 + 180);
+  assert.ok(medirFranja(grafoDe(9), { ...lugares[0]!, elegido: null }).alto > 46 + 180);
+});
+
+test("flotando no se sale ni tapa la caja de escribir, esté donde esté", () => {
+  for (const m of lugares)
+    for (const n of [0, 1, 3, 9, 20])
+      for (const x of [0, 0.4, 1])
+        for (const achicado of [false, true])
+          for (const detalle of [false, true]) {
+            const c = medirFlotante(grafoDe(n), { ...m, detalle }, { x, y: 1 - x, achicado });
+            assert.ok(c.x >= AIRE && c.y >= AIRE && c.x + c.w <= m.ancho - AIRE + 1 && c.y + c.h <= m.alto - m.caja - AIRE + 1, JSON.stringify({ n, m, c }));
+          }
+});
+
+test("flotando recuerda dónde quedó y lo guardado roto vuelve abajo a la derecha", () => {
+  const m = lugares[0]!;
+  const c = medirFlotante(grafoDe(3), m, FLOTANDO);
+  const f = moverFlotante(FLOTANDO, c, 200, 90);
+  const otra = medirFlotante(grafoDe(3), m, leerFlotando(JSON.stringify(f)));
+  assert.deepEqual([otra.x, otra.y], [200, 90]);
+  assert.deepEqual(moverFlotante(FLOTANDO, c, -900, 9000), { x: 0, y: 1, achicado: false });
+  for (const x of [null, "", "{", "3", '{"x":7,"y":"a"}']) assert.deepEqual(leerFlotando(x), FLOTANDO);
 });
