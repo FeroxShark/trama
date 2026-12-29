@@ -487,7 +487,7 @@ export interface Fuente {
   avisoAgy(): Promise<AvisoClaude | null>;
   alCambiarAvisoAgy(fn: (a: AvisoClaude | null) => void): () => void;
   descartarAvisoAgy(): void;
-  /** Actualizar agy (una terminal con paru, hasta que se cierra); `abiertos` es siempre 0. */
+  /** Actualizar agy (sin terminal); `abiertos` es siempre 0. */
   actualizarAgy(): Promise<Actualizado>;
   /** El aviso de Codex CLI, con un comando para copiar si la app no puede actualizarlo. */
   avisoCodex(): Promise<AvisoClaude | null>;
