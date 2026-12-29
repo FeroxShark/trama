@@ -83,7 +83,8 @@ async function correr(c: Caso): Promise<{ rc: number; e: string; l: Llamada | nu
   };
   const tarea = c.tarea ?? "hacé algo";
   const argv = c.via === "explicito" ? ["demo", "-m", c.modelo, tarea] : ["demo", "--tipo", "codigo-acotado", tarea];
-  const rc = await main(argv, sandbox(c.env), io, deps);
+  // El `-m` de estos casos es el de la persona: uno que se paga aparte va con su visto bueno (cli/pa/politica.ts).
+  const rc = await main(argv, sandbox({ ...(c.via === "explicito" ? { PA_PAGO_OK: c.modelo } : {}), ...c.env }), io, deps);
   return { rc, e, l };
 }
 
