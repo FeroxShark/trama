@@ -245,6 +245,11 @@ export function avisoReparto(base: string): string {
 
 /** `mostrar_resultado`: el resultado del worker, el aviso de SIN VERIFICAR, las stats y la rama. Es lo que va por stdout. */
 export async function mostrarResultado(out: string, o: { proj: string; env: Env; solapamiento?: Solapamiento }): Promise<string> {
+  const hilo = out.replace(/\.json$/, ".hilo");
+  const id = path.basename(out, ".json");
+  const continua = leerCampo(hilo, "continua");
+  // Su resultado llega una sola vez, con el de la que sigue (seguir-solo.ts).
+  if (continua) return `${id} quedó a medias y siguió solo con el id ${continua}: no lo relances. El resultado llega con ésa, con la suma: pa --esperar '${path.basename(path.dirname(out))}' --id ${continua}\n`;
   const j = leerSalida(out);
   const r = j?.result;
   let s = (r === undefined || r === null || r === false ? "(sin resultado)" : typeof r === "string" ? r : JSON.stringify(r)) + "\n";
@@ -252,6 +257,7 @@ export async function mostrarResultado(out: string, o: { proj: string; env: Env;
   if (!existsSync(out.replace(/\.json$/, ".leer")) && res.includes("RESULTADO:") && !verificadoDe(res)) {
     s += `— SIN VERIFICAR: el RESULTADO no trae VERIFICACION (comando + salida). No lo des por bueno: pedile la evidencia con pa '${path.basename(path.dirname(out))}' --seguir --id ${path.basename(out, ".json")} 'corré la verificación y pegá la salida'.\n`;
   }
+  if (leerCampo(hilo, "a_medias")) s += `— QUEDÓ A MEDIAS (${leerCampo(hilo, "a_medias")}) y no siguió solo: lo que falta está en su SIGUE.\n`;
   s += statsResultado(j, o.proj);
   s += avisoReparto(out.replace(/\.json$/, ""));
   s += await lineaRama(out, o.env, o.solapamiento);

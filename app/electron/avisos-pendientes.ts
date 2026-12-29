@@ -413,7 +413,7 @@ export function crearAvisosPendientes(d: Deps) {
         const ultimos = new Map<string, Entrada>();
         for (const e of [...pend].sort((a, b) => a.ts - b.ts)) ultimos.set(e.worker, e);
         const lineas = [...ultimos.values()].map((e) => {
-          const integracion = e.aviso.tipo === "fin" ? d.integracion?.(e.worker) : undefined;
+          const integracion = e.aviso.tipo === "fin" && !e.aviso.siguioCon ? d.integracion?.(e.worker) : undefined;
           return integracion ? { ...e.aviso, integracion } : e.aviso;
         });
         const base = lineas[0];

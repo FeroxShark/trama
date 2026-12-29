@@ -36,6 +36,9 @@ export type FilaWorker = {
   espera_cupo?: number | null;
   /** Ya siguió solo estas veces y el límite lo volvió a cortar: no sigue más. */
   cupo_retomas?: number | null;
+  /** Frenó a medias (contexto, turnos o tiempo) y, si siguió sola, el id de la que sigue (cli/pa/seguir-solo.ts). */
+  a_medias?: string | null;
+  continua?: string | null;
 };
 
 /** Una línea de `eventos.jsonl` (lo que importa acá). */
@@ -76,6 +79,9 @@ export type AvisoWorker = {
   sigueEsperando?: number;
   /** `fin`: terminó sin el bloque RESULTADO, pero con commits y el repo limpio (el trabajo está). */
   sinResumen?: boolean;
+  /** `fin`: no terminó, quedó a medias. `siguioCon`: ya siguió solo con este id, y su resultado llega con ése. */
+  aMedias?: boolean;
+  siguioCon?: string;
   /** `fin`: su resultado compacto (`compactarResultado`: RESULTADO, VERIFICACION, DECISION y SIGUE, ≤ 1500 caracteres); `recortado`: se cortó. */
   resumen?: string;
   recortado?: boolean;
@@ -309,6 +315,7 @@ export function crearAvisosWorker(d: Deps) {
       const armarExtra = (res: ResultadoEnAviso) => ({
         ...(h.estado === "decision" ? { decision: true } : {}),
         ...(h.estado === "falta-info" ? { faltaInfo: true } : {}),
+        ...(h.a_medias ? { aMedias: true } : {}),
         ...res,
       });
       if (rc !== undefined && rc !== 0) {
@@ -321,7 +328,9 @@ export function crearAvisosWorker(d: Deps) {
         await falla(h, rc, rastro);
         return true;
       }
-      avisarWorker({ ...base_(h), tipo: "fin", motivo: "", ...armarExtra(await conResumen(h)) });
+      // Siguió solo: su resultado llega una sola vez, con el de la que sigue.
+      if (h.continua) avisarWorker({ ...base_(h), tipo: "fin", motivo: "", aMedias: true, siguioCon: h.continua });
+      else avisarWorker({ ...base_(h), tipo: "fin", motivo: "", ...armarExtra(await conResumen(h)) });
     }
     return false;
   }
@@ -449,6 +458,8 @@ const hora = (epochS: number, ahoraMs: number) => {
 function comoTermino(a: AvisoWorker): string {
   // Las dos empiezan igual: la vista reconoce el estado por ese principio (`DICHO`).
   if (a.tipo === "fin" && a.faltaInfo) return `frenó: le falta información.${a.sigueEsperando === undefined ? "" : ` Sigue esperando hace ${a.sigueEsperando} min.`}`;
+  if (a.tipo === "fin" && a.siguioCon) return `quedó a medias y siguió solo con el id ${a.siguioCon}: no lo relances, el resultado llega con ése.`;
+  if (a.tipo === "fin" && a.aMedias) return `quedó a medias${a.decision ? " pidiendo una decisión" : ""}.`;
   if (a.tipo === "fin") return `terminó${a.decision ? " pidiendo una decisión" : a.sinResumen ? " sin resumen" : ""}.`;
   if (a.tipo === "colgado") return `falló: parece colgado, sin actividad hace ${a.minutos ?? 15} min.`;
   if (a.tipo === "cupo") {
@@ -719,10 +730,10 @@ function textoTerminados(a: AvisoWorker): string {
       if (!explicado && l.tipo === "fin" && l.faltaInfo && l.sigueEsperando === undefined) explicado = l;
       return [`- «${l.tarea || l.id}» (${l.id}): ${comoTermino(l)}`, ...det];
     });
-    const revisar = lineas.every((l) => l.resumen) ? "Lo que falte, con `pa --hilo <id>`." : "Revisá cada uno con `pa --hilo <id>`.";
+    const revisar = lineas.every((l) => l.resumen || l.siguioCon) ? "Lo que falte, con `pa --hilo <id>`." : "Revisá cada uno con `pa --hilo <id>`.";
     return [cabeza, ...cuerpo, ...(lineas.every((l) => l.maquina) ? [] : [revisar])].join("\n");
   }
-  const cabeza = `${MARCA_AVISO_TRAMA} Worker «${a.tarea || a.id}» ${comoTermino(a)} Id: ${a.id}.${a.resumen || a.maquina ? "" : ` Revisalo con \`pa --hilo ${a.id}\`.`}`;
+  const cabeza = `${MARCA_AVISO_TRAMA} Worker «${a.tarea || a.id}» ${comoTermino(a)} Id: ${a.id}.${a.resumen || a.maquina || a.siguioCon ? "" : ` Revisalo con \`pa --hilo ${a.id}\`.`}`;
   return [cabeza, ...detalleDe(a, "    ")].join("\n");
 }
 
@@ -735,7 +746,7 @@ export type AvisoTexto = { tanda: boolean; falla: boolean; /** No es de un worke
 /** El estado de un worker a partir de lo que dice su aviso («terminó», «terminó pidiendo una decisión», «terminó sin resumen», «falló»). */
 const estadoDe = (dicho: string): EstadoAviso => (dicho === "falló" ? "falla" : dicho.includes("decisión") ? "decision" : dicho.includes("sin resumen") ? "sinResumen" : dicho.startsWith("frenó") ? "faltaInfo" : "termino");
 /** Lo que se dice de un worker al principio de su línea o de su aviso solo: el verbo y lo que lo califica. */
-const DICHO = "(terminó(?: pidiendo una decisión| sin resumen)?|frenó: le falta información|falló)";
+const DICHO = "((?:terminó|quedó a medias)(?: pidiendo una decisión| sin resumen)?|frenó: le falta información|falló)";
 
 /** ¿Es un aviso automático de Trama? Por la marca con que empieza (`MARCA_AVISO_TRAMA`). */
 export const esAvisoTrama = (texto: string): boolean => texto.trimStart().startsWith(MARCA_AVISO_TRAMA);

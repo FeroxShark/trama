@@ -61,6 +61,7 @@ import { dshProveedor, esNvidia, esOpencode, horasEnfriar } from "./motores/mode
 import { esOllamaNube } from "./motores/privacidad.ts";
 import { PAUSA_JUEGO_MS, type OpcionesJuego } from "./juego-worker.ts";
 import { conDevolucion } from "./devolver.ts";
+import { seguirSolo } from "./seguir-solo.ts";
 import { planDePa } from "./aviso-modo.ts";
 import { esperarRitmo, type Reloj } from "./ritmo.ts";
 import { cuentaEnvDe, ejecutarOtro, esMotorOtro, juegoEnCurso, localesDe } from "./otros-motores.ts";
@@ -960,6 +961,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
         if (r) await adm.cambiarGrupo(lz.c.modelo, lz.c.cuenta);
         return r;
       },
+      seguirSolo: (rc, lz) => seguirSolo(pa, l, lz, rc, { comando: o.comandoAsync, vueltas: o.vueltasAsync, pausaMs: o.pausaAsyncMs }),
       ...o.ganchos,
       soltar: async () => {
         await adm.soltarTodo();

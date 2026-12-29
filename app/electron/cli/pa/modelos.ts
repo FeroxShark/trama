@@ -416,6 +416,11 @@ export class Modelos {
     return { defecto: TOPE_VIVOS_DEFECTO, porGrupo: {} };
   }
 
+  /** `seguir_solo` de modelos.json (seguir-solo.ts): booleana, por defecto prendida. */
+  seguirSolo(): boolean {
+    return this.conf()?.seguir_solo !== false;
+  }
+
   /** `nota_compactar` de modelos.json: booleana, por defecto prendida (`true`). */
   notaCompactar(): boolean {
     const c = this.conf();

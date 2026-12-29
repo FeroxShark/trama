@@ -16,6 +16,8 @@ export type HiloSeguro = {
   /** Cómo le fue a `pa` al repetir la prueba del encargo: "ok", "rojo", "ocupado" (no corrió: el turno de pruebas) o "no-repetida". Sin venir: no había nada para repetir. */
   verificacion?: string | null;
   en_cola?: boolean;
+  /** Frenó a medias y sigue sola en esta otra corrida, sobre la misma rama (cli/pa/seguir-solo.ts). */
+  continua?: string | null;
   jefe_id?: string | null;
   /** La corrida que continúa (`--seguir`, `--actualizar`). */
   sigue_de?: string | null;
@@ -149,6 +151,7 @@ export function motivoNoSeguro(
   const freno = motivoAjena(h, ctx, []);
   if (freno) return freno;
   if (ultima && ultima.id !== h.id) return "su rama tiene una corrida más nueva";
+  if (h.continua) return `siguió sola con ${h.continua}`;
   if (h.rc != null && h.rc !== 0) return `salió con código ${h.rc}`;
   // `--esperar` cobra el resultado (`.listo` pasa a `.entregado`) y la fila queda «entregado»: con rc 0 durable el éxito no se pierde por haberlo leído
   const evaluable = h.estado === "listo" || h.estado === "decision" || (h.estado === "entregado" && h.rc === 0);

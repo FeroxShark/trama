@@ -283,7 +283,9 @@ export async function armarSeguirCon(pa: Pa, x: { slug: string; dir: string }, i
   const corrida = path.join(x.dir, `${id}.corrida`);
   if (!existsSync(corrida)) return error(`pa: no hay una corrida '${id}' de '${x.slug}' (falta ${corrida}). El id lo imprime pa --async; ver también: pa --estado.\n`);
   const pid = path.join(x.dir, `${id}.pid`);
-  if (esArchivo(pid) && pidCorridaVivo(pid) !== null) return error(`pa: la corrida '${id}' sigue viva: esperala (pa --esperar) o bajala (pa '${x.slug}' --matar --id ${id}) antes de seguir con otro modelo.\n`, 75);
+  // Con nuestro propio pid es la corrida que está cerrando y sigue sola (seguir-solo.ts).
+  const vivo = esArchivo(pid) ? pidCorridaVivo(pid) : null;
+  if (vivo !== null && vivo !== process.pid) return error(`pa: la corrida '${id}' sigue viva: esperala (pa --esperar) o bajala (pa '${x.slug}' --matar --id ${id}) antes de seguir con otro modelo.\n`, 75);
   const hilo = path.join(x.dir, `${id}.hilo`);
   const delTranscript = await transcriptLeido(pa, x.dir, id);
   const lineas = delTranscript ?? lineasDeRespaldo(x.dir, id);

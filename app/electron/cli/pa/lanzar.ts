@@ -186,6 +186,8 @@ export interface Ganchos {
   anotarEstado?: (rc: number, l: Lanzamiento) => Promise<void>;
   /** `anotar_tablero`: DECISION/SIGUE/preguntas al tablero. */
   anotarTablero?: (l: Lanzamiento) => Promise<void>;
+  /** `seguirSolo` (seguir-solo.ts): si quedó a medias, lanza la que sigue. true = siguió sola. */
+  seguirSolo?: (rc: number, l: Lanzamiento) => Promise<boolean>;
   /** Soltar el puesto y el lugar del tope global (el `exec 9>&- 6>&-`). */
   soltar?: () => Promise<void>;
   /** `enfriar_modelo`: marca ese modelo de OpenCode como enfriado en reparto (nunca rompe). `salida`: lo que dijo OpenCode
@@ -1258,6 +1260,8 @@ export async function alSalir(l: Lanzamiento, rc: number, g: Ganchos = {}, entre
   }
   // La rama puede recién quedar limpia después de borrar el build. Entregar el resultado
   // después de la poda definitiva, mientras todavía tenemos el puesto.
+  let siguio = false;
+  if (hayOut && g.seguirSolo) await nunca(async () => void (siguio = await g.seguirSolo!(rc, l)));
   if (entregarResultado) await nunca(entregarResultado);
   const linea = `salida=${l.out}\nrc=${rc}\nsid=${c.sid}\n`;
   const listo = path.join(l.dir, `${c.ts}.listo`);
@@ -1271,7 +1275,7 @@ export async function alSalir(l: Lanzamiento, rc: number, g: Ganchos = {}, entre
   if (l.temporal) await nunca(() => rmSync(l.temporal!, { recursive: true, force: true }));
   if (l.restos) await nunca(() => limpiarRestos(l.restos!));
   if (g.soltar) await nunca(() => g.soltar!());
-  if (hayOut && g.anotarTablero) await nunca(() => g.anotarTablero!(l));
+  if (hayOut && !siguio && g.anotarTablero) await nunca(() => g.anotarTablero!(l));
   if (l.eventoInicio) await evento(pa, "fin", c.ts, c.slug, rc);
   await refrescarDeCorrida(pa, l.dir, c.ts, c.jefeId);
 }
