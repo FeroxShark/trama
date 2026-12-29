@@ -6,6 +6,8 @@
 //   npm run build && python3 ../motor/scripts/guardia_pruebas.py -- node scripts/prueba-pregunta-fotos.mjs
 // También las formas: paradas (de a tres o de a dos, enteras), acostadas y mezcladas, a 360, 412 y PC, en español y en inglés; tocar la foto
 // o el texto elige; contestar en la caja pliega la bandeja; y sin medida el acomodo cambia una sola vez.
+// Y con foto sólo en algunas: ninguna opción se estira, y en la PC la foto va al costado de la que se mira.
+//   PARTE=1/2         corre una de cada dos (las partes, a la vez)
 //   FOTOS=<carpeta>   además deja las capturas despues-*.png (con ANTES=1, sólo antes-*.png)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
@@ -439,6 +441,89 @@ async function conForma(variante, donde, idioma, { porFila, nombre }) {
   }
 }
 
+/** Las opciones que miden más del doble de lo que ocupa lo que tienen adentro (su texto y su foto): cajas vacías estiradas. */
+function vacias() {
+  return [...document.querySelectorAll(".lt-nec-zona .tp-ops > *")].flatMap((op, k) => {
+    const partes = [...op.querySelectorAll(".tp-op-nombre, .tp-op-detalle, .fp-marco, .fp-agrandar"), ...(op.matches(".tp-op") ? [op] : op.querySelectorAll(".tp-op")).values()].filter((e) => !e.matches(".tp-op")).map((e) => e.getBoundingClientRect()).filter((r) => r.height);
+    const alto = Math.max(...partes.map((r) => r.bottom)) - Math.min(...partes.map((r) => r.top));
+    const b = op.querySelector(".tp-op") ?? op;
+    const c = getComputedStyle(b);
+    // El renglón más chico que se toca cómodo (44 px) nunca cuenta como caja vacía.
+    const justo = Math.max(44, alto + parseFloat(c.paddingTop) + parseFloat(c.paddingBottom));
+    const mide = op.getBoundingClientRect().height;
+    return mide > justo * 2 ? [`${k + 1}: mide ${Math.round(mide)} y ocupa ${Math.round(justo)}`] : [];
+  });
+}
+
+/** Foto sólo en algunas opciones: ninguna se estira para emparejar, la foto se ve entera y elige, agrandar no elige, y en la PC el campo es un
+ *  renglón más de la lista y la foto del costado sigue al mouse y al teclado sin mover nada. */
+async function enAlgunas(variante, donde, idioma, nombre) {
+  const a = await abrir(variante, PANTALLAS[donde], idioma);
+  const que = `${variante}, ${donde}, ${idioma}`;
+  const pc = donde === "pc";
+  try {
+    ok(await a.hasta(() => { const m = [...document.querySelectorAll(".lt-nec-zona .fp-marco")]; return m.length && m.every((e) => e.dataset.estado === "lista"); }), `${que}: llega la foto`);
+    await a.quieta();
+    await revisar(a, que);
+    const v = await a.en(vacias);
+    ok(!v.length, `${que}: ninguna opción mide más del doble de lo que ocupa${v.length ? ` (${v.join(", ")})` : ""}`);
+    const malas = await a.en(() => [...document.querySelectorAll(".lt-nec-zona .fp-marco img")].flatMap((i) => {
+      const r = i.getBoundingClientRect();
+      const de = i.naturalWidth / i.naturalHeight;
+      return Math.abs(r.width / r.height - de) / de > 0.03 || r.width < 40 ? [`${Math.round(r.width)}×${Math.round(r.height)}`] : [];
+    }));
+    ok(!malas.length, `${que}: la foto, entera y sin franjas${malas.length ? ` (${malas.join(", ")})` : ""}`);
+    if (nombre) await a.foto(nombre);
+    await a.en(() => window.addEventListener("click", (e) => {
+      const op = e.target.closest?.(".tp-op");
+      if (!op) return;
+      window.__tocado = op.dataset.num;
+      e.stopPropagation();
+    }, true));
+    if (pc) {
+      const lista = await a.en(() => {
+        const r = (s) => document.querySelector(`.lt-nec-zona ${s}`).getBoundingClientRect();
+        return { op: r(".tp-op").width, campo: r(".tp-pie").width, altoOp: r(".tp-op").height, altoCampo: r(".tp-pie").height, foto: r("[data-mirada] img").height };
+      });
+      ok(Math.abs(lista.op - lista.campo) < 2 && Math.abs(lista.altoOp - lista.altoCampo) < 4, `${que}: el campo mide lo mismo que una opción (${Math.round(lista.op)}×${Math.round(lista.altoOp)} y ${Math.round(lista.campo)}×${Math.round(lista.altoCampo)})`);
+      ok(lista.foto > 180, `${que}: la foto se lee (${Math.round(lista.foto)} px de alto)`);
+      const antes = await a.en(() => JSON.stringify([...document.querySelectorAll(".lt-nec-zona .tp-op, .lt-nec-zona .tp-pie")].map((e) => e.getBoundingClientRect())));
+      const miradas = await a.en(async () => {
+        const vistas = [];
+        for (const b of document.querySelectorAll(".lt-nec-zona .tp-op")) {
+          b.focus();
+          await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)));
+          vistas.push(document.querySelector(".fp-vista-una[data-mirada]").dataset.de);
+        }
+        return vistas;
+      });
+      await a.quieta();
+      const dos = variante.startsWith("alguna");
+      ok(miradas.at(-1) === String(miradas.length) && miradas[0] === (dos ? "1" : String(miradas.length)), `${que}: al costado se ve la de la opción que se mira (${miradas.join(", ")})`);
+      ok(antes === (await a.en(() => JSON.stringify([...document.querySelectorAll(".lt-nec-zona .tp-op, .lt-nec-zona .tp-pie")].map((e) => e.getBoundingClientRect())))), `${que}: al cambiar de foto no se mueve nada`);
+      await a.en(() => document.querySelectorAll(".lt-nec-zona .tp-op")[0].dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true })));
+      ok((await a.en(() => window.__tocado)) === "2", `${que}: el número elige con el foco en las opciones`);
+    }
+    const clic = async (s) => {
+      const p = await a.en((sel) => {
+        const e = document.querySelector(sel);
+        e.scrollIntoView({ block: "nearest" });
+        const r = e.getBoundingClientRect();
+        window.__tocado = null;
+        return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+      }, s);
+      await a.tocar(p.x, p.y);
+      return a.en(() => window.__tocado);
+    };
+    const base = pc ? ".fp-vista-una[data-mirada]" : ".lt-nec-zona .fp-op[data-elige]";
+    const suya = await a.en((s) => document.querySelector(s).dataset.de ?? document.querySelector(`${s} .tp-op`).dataset.num, base);
+    ok((await clic(`${base} .fp-foto`)) === suya, `${que}: tocar la foto elige la suya`);
+    ok((await clic(`${base} .fp-agrandar`)) === null && (await a.hasta(() => !!document.querySelector(".visor-img-escena"))), `${que}: agrandar la abre y no elige`);
+  } finally {
+    a.cerrar();
+  }
+}
+
 /** Dos preguntas a la vez, con y sin teclado: el campo y la caja reciben el toque en todo su largo. */
 async function dosPreguntas(donde, idioma, nombre) {
   const a = await abrir("paradas-3-dos", PANTALLAS[donde], idioma);
@@ -536,10 +621,10 @@ async function sinMedida() {
 /** Las formas, en las tres pantallas. Con `ANTES=1` sólo se sacan las fotos de cómo estaba. */
 const FORMAS = [
   ["paradas-3", { 360: 3, 412: 3, pc: 3 }],
-  ["paradas-4", { 360: 2, 412: 2, pc: 2 }],
+  ["paradas-4", { 360: 2, 412: 2, pc: 4 }],
   ["paradas-2", { 360: 2, 412: 2, pc: 2 }],
   ["acostadas-4", { 360: 1, 412: 1, pc: 4 }],
-  ["mezcla-3", { 360: 1, 412: 1, pc: 1 }],
+  ["mezcla-3", { 360: 1, 412: 1, pc: 3 }],
 ];
 const antes = async (variante, donde) => {
   const a = await abrir(variante, PANTALLAS[donde]);
@@ -559,14 +644,20 @@ const casos = process.env.ANTES
       enPc,
       sinFotos,
       ...formas,
+      () => enAlgunas("una-3", "pc", "es", "despues-una-3-pc"),
+      () => enAlgunas("alguna-4", "pc", "en", "despues-alguna-4-pc"),
+      () => enAlgunas("una-3", "412", "es", "despues-una-3-412"),
+      () => enAlgunas("alguna-4", "360", "en"),
       () => dosPreguntas("412", "en", "despues-dos-412"),
       () => dosPreguntas("360", "es", "despues-dos-360"),
       () => enElChat("412"),
       () => enElChat("pc"),
     ];
-if (!process.env.ANTES) for (const caso of [lentas, sinMedida]) await caso().catch((e) => ok(false, `se cortó: ${e?.message ?? e}`));
+if (!process.env.ANTES && !process.env.PARTE?.match(/^[^1]/)) for (const caso of [lentas, sinMedida]) await caso().catch((e) => ok(false, `se cortó: ${e?.message ?? e}`));
 // De a cuatro ventanas: todas juntas no entran en la máquina.
-const cola = [...casos];
+// `PARTE=1/3` corre sólo uno de cada tres casos: las partes se pueden correr a la vez.
+const [parte, partes] = (process.env.PARTE ?? "1/1").split("/").map(Number);
+const cola = casos.filter((_, k) => k % partes === parte - 1);
 await Promise.all(Array.from({ length: 4 }, async () => {
   for (let caso = cola.shift(); caso; caso = cola.shift()) await caso().catch((e) => ok(false, `se cortó: ${e?.message ?? e}`));
 }));

@@ -14,7 +14,7 @@ import { argsFotos } from "../electron/cli/pa/ganchos.ts";
 import { desdeItem } from "../src/datos/pendientes.ts";
 import { validar } from "../src/datos/tablero.ts";
 import { tarjetaDeItem } from "../src/hilo/preguntas-logica.ts";
-import { acomodoDe, formaDe, formaPropia } from "../src/hilo/fotos-forma.ts";
+import { acomodoDe, formaDe, formaPropia, sonAlgunas } from "../src/hilo/fotos-forma.ts";
 import { POSIX } from "./plataforma.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
 
@@ -221,4 +221,11 @@ test("las paradas van lado a lado, las acostadas apiladas y mezcladas cada una c
   assert.equal(acomodoDe([f(412, 915), f(1920, 1080)]), "mezcla");
   assert.equal(formaPropia(f(444, 768)), 0.578);
   assert.equal(formaPropia(f(100, 2000)), 0.3);
+});
+
+test("con foto sólo en algunas opciones van en renglones: ni con todas ni con ninguna", () => {
+  const foto = { ruta: "/a.png", ancho: 444, alto: 768 };
+  assert.equal(sonAlgunas([{}, {}, { foto }]), true);
+  assert.equal(sonAlgunas([{ foto }, { foto }]), false);
+  assert.equal(sonAlgunas([{}, {}]), false);
 });

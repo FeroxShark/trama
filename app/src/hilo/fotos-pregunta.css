@@ -288,6 +288,30 @@
   display: inline;
 }
 
+/* Foto sólo en algunas: renglones que miden lo suyo, y la que tiene foto la lleva chica al costado. Nadie se estira para emparejar. */
+[data-forma="algunas"][data-fotos][data-cuantas]:is(.tp-ops, .pd-ops, .ptab-ops, .vd-ops) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--esp-2);
+}
+[data-forma="algunas"] > .fp-op[data-elige][data-elige] {
+  min-height: 0;
+  grid-template:
+    "foto op ver" auto
+    / auto minmax(0, 1fr) auto;
+}
+[data-forma="algunas"] > .fp-op[data-elige][data-elige] > .fp-marco {
+  width: min(7rem, calc(var(--fp-tope-alguna, 7.5rem) * var(--fp-propia)));
+  align-self: center;
+}
+[data-forma="algunas"] > .fp-op[data-elige] > button.fp-agrandar.fp-agrandar,
+[data-forma="algunas"] > .fp-op[data-elige] > .fp-marco + button:is(.tp-op, .pq-op, .ptab-op) {
+  border-top: 0;
+}
+[data-forma="algunas"] > .fp-op[data-elige] > .fp-marco + button:is(.tp-op, .pq-op, .ptab-op) {
+  border-left: 1px solid var(--contorno-isla);
+}
+
 /* La tarjeta del chat se ajusta a su texto; con fotos toma todo el ancho y va en columna. */
 .tp-mensaje:has(:is(.fp-unica, .fp-op)) {
   width: 100%;

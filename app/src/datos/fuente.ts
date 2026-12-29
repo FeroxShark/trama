@@ -1980,24 +1980,40 @@ export function escenaTecho(sid: string) {
 
 /** Captura `lider-preguntas` con `HILOS_VARIANTE` (scripts/prueba-pregunta-fotos.mjs), con N de 2 a 4: `fotos-N` una foto muy ancha de la
  *  pregunta y una altísima por opción, con el contexto largo; `sinfotos-N`, la misma sin fotos; `paradas-N`, `acostadas-N` y `mezcla-N`, una
- *  foto por opción con esa forma. Sufijos: `-dos` (dos preguntas a la vez), `-sinmedida` (no dicen su tamaño) y `-lentas` (tardan). */
-const FOTOS_PEDIDAS = /^(?:(sin)?fotos|(paradas|acostadas|mezcla))-([2-4])(-dos)?(-sinmedida)?(-lentas)?$/;
+ *  foto por opción con esa forma; `una-N`, opciones cortas y sólo la última con foto (parada), y `cortas-N`, las mismas sin fotos (N hasta 6;
+ *  `alguna-N`, dos con foto, una de cada forma). Sufijos: `-dos` (dos preguntas a la vez), `-sinmedida` (no dicen su tamaño) y `-lentas` (tardan). */
+const FOTOS_PEDIDAS = /^(?:(sin)?fotos|(paradas|acostadas|mezcla|una|alguna|cortas))-([2-6])(-dos)?(-sinmedida)?(-lentas)?$/;
 function preguntasConForma(variante: string): Pregunta[] {
   const [, , forma, n, dos, sinMedida] = FOTOS_PEDIDAS.exec(variante)!;
   if (!forma) return [preguntaConFotosAltas(variante)];
   const parada: [number, number] = [444, 768];
+  if (forma === "una" || forma === "alguna" || forma === "cortas") return [preguntaCorta(forma, Number(n), !!sinMedida)];
   const acostada: [number, number] = [898, 838];
-  const medidas = forma === "paradas" ? [parada, parada, parada, parada] : forma === "acostadas" ? [acostada, acostada, acostada, acostada] : [parada, [960, 600] as [number, number], acostada, parada];
-  const foto = ([ancho, alto]: [number, number], k: number) => ({ foto: { ruta: `/muestra/fotos/${ancho}x${alto}-${[210, 25, 140, 300][k]}.png`, ...(sinMedida ? { ancho: 0, alto: 0 } : { ancho, alto }) } });
+  const medidas = forma === "paradas" ? Array<[number, number]>(6).fill(parada) : forma === "acostadas" ? Array<[number, number]>(6).fill(acostada) : [parada, [960, 600] as [number, number], acostada, parada, acostada, parada];
+  const foto = ([ancho, alto]: [number, number], k: number) => ({ foto: { ruta: `/muestra/fotos/${ancho}x${alto}-${[210, 25, 140, 300, 60, 340][k]}.png`, ...(sinMedida ? { ancho: 0, alto: 0 } : { ancho, alto }) } });
   const una: Pregunta = {
     question: "¿Cómo querés que se vea la bandeja mientras el modelo mira una foto y vos le hablás?",
     header: "Hoy la foto es muy chica, el logo queda encima y la bandeja salta cuando hablás. Las opciones lo arreglan de forma distinta.",
     multiSelect: false,
-    options: ["A, la foto grande y la bandeja siempre del mismo alto (Recommended)", "B, la foto va al chat y abajo queda un renglón", "C, el pago se abre al costado y la bandeja no se mueve", "D, sólo el título"]
+    options: ["A, la foto grande y la bandeja siempre del mismo alto (Recommended)", "B, la foto va al chat y abajo queda un renglón", "C, el pago se abre al costado y la bandeja no se mueve", "D, sólo el título", "E, la foto chica al costado", "F, sin foto"]
       .slice(0, Number(n))
       .map((label, k) => ({ label, description: "", ...foto(medidas[k]!, k) })),
   };
   return dos ? [una, { question: "¿Y el logo?", header: "Se puede quedar o irse.", multiSelect: false, options: [{ label: "Que se quede", description: "" }, { label: "Que se vaya", description: "" }] }] : [una];
+}
+/** Opciones de pocas palabras, con foto en ninguna, en la última o en dos. */
+function preguntaCorta(forma: string, n: number, sinMedida: boolean): Pregunta {
+  const textos = ["Publicarla ahora (Recommended)", "Ver primero las capturas", "No publicarla por ahora", "Mandársela sólo a un cliente", "Cambiarle el nombre antes", "Probarla una semana más"].slice(0, n);
+  const foto = (k: number): [number, number] | null => (forma === "una" ? (k === n - 1 ? [444, 768] : null) : forma === "alguna" ? (k === 0 ? [898, 838] : k === n - 1 ? [444, 768] : null) : null);
+  return {
+    question: "¿Publicamos la demo del asistente para que la puedas mostrar desde el celular?",
+    header: "Es un chat donde una IA contesta como si fuera el negocio, con una peluquería y un taller inventados. Usa el cupo gratis, no se conecta a WhatsApp y avisa que es una demo.",
+    multiSelect: false,
+    options: textos.map((label, k) => {
+      const m = foto(k);
+      return { label, description: "", ...(m ? { foto: { ruta: `/muestra/fotos/${m[0]}x${m[1]}-${[210, 25, 140, 300, 60, 340][k]}.png`, ancho: sinMedida ? 0 : m[0], alto: sinMedida ? 0 : m[1] } } : {}) };
+    }),
+  };
 }
 function preguntaConFotosAltas(variante: string): Pregunta {
   const [, sin, , n] = FOTOS_PEDIDAS.exec(variante)!;

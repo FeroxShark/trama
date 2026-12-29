@@ -9,8 +9,8 @@
 // del chat es siempre un mensaje: la interfaz nunca lo toma como respuesta (antes contestaba la primera y se guardaba una que nadie dio). Quien
 // decide es el líder que preguntó: recibe el mensaje con la lista de lo que sigue abierto y, si contesta alguna, la da por contestada citando las
 // palabras de la persona (electron/preguntas-chat.ts). Recién ahí la tarjeta se va y queda «Contestaste: …». Si no, sigue abierta, con lo marcado.
-import { createContext, Fragment, useContext, memo, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleHelp, CircleSlash, Send } from "lucide-react";
+import { createContext, Fragment, useContext, memo, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleHelp, CircleSlash, Image as IcoFoto, PencilLine, Send } from "lucide-react";
 import type { DecisionMarca, Pregunta } from "../datos/contrato";
 import { armarAviso } from "../datos/avisar";
 import { fuente } from "../datos/fuente";
@@ -25,7 +25,7 @@ import { cuando, cuandoLargo } from "../tiempo";
 import { BORRADOR_LIDER, leerBorrador, llenarBorrador } from "./borradores";
 import { alternar, armar, completo, conContestadas, contextoDePregunta, dichoPor, escribirEnPregunta, indicePregunta, mandaSola, moverPregunta, pasoPorTeclaPregunta, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tocadaDe, type Eleccion, type OpcionTarjeta, type TandaHilo, type Tarjeta } from "./preguntas-logica";
 import { borrarRespuesta, leerRespuesta, ponerRespuesta } from "./pregunta-borrador";
-import { FotoDePregunta, OpcionConFoto, useGrupoConFotos } from "./FotosPregunta";
+import { anchaDe, FotoDePregunta, OpcionConFoto, useGrupoConFotos, VistaDeOpciones } from "./FotosPregunta";
 import { Marca } from "./Marca";
 import { SidDelChat } from "./maquina-chat";
 import { centro, pulsoLogoEn, volarOpcionAlLogo } from "./manos";
@@ -64,7 +64,9 @@ function lanzarVueloRespuesta(origen: HTMLElement | null | undefined, texto: str
   if (!compo) return;
   const de = centro(origen) ?? centro(compo.querySelector(".lt-nec-zona"));
   if (!de) return;
-  const img = origen?.closest(".fp-op")?.querySelector<HTMLImageElement>(".fp-marco img");
+  const img =
+    origen?.closest(".fp-op")?.querySelector<HTMLImageElement>(".fp-marco img") ??
+    (origen?.dataset.num ? origen.closest(".tp")?.querySelector<HTMLImageElement>(`.fp-vista-una[data-de="${origen.dataset.num}"] img`) : null);
   const fotoSrc = img && img.complete && img.naturalWidth > 0 ? (img.currentSrc || img.src) : null;
   // El destino se mide dos cuadros después: la respuesta ya salió y el logo ya volvió a su lugar de trabajo (si no, apuntaría al aire).
   const despegar = () => {
@@ -422,6 +424,7 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
   const [claveVista, setClaveVista] = useState(t.clave);
   const [otroVisto, setOtroVisto] = useState(otro ?? "");
   const [activo, setActivo] = useState(0);
+  const [mirada, setMirada] = useState(-1);
   const guardado = () => (borradorDe && leerRespuesta(borradorDe, t.clave)) || (otro ?? "");
   const [escrito, setEscrito] = useState(guardado);
   const contexto = compacta ? contextoDePregunta(t.pregunta, t.contexto) : t.contexto;
@@ -433,6 +436,7 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
     setClaveVista(t.clave);
     setOtroVisto(otro ?? "");
     setActivo(0);
+    setMirada(-1);
     setEscrito(guardado());
     setCtxLargo(false);
     setCtxAbierto(false);
@@ -452,6 +456,13 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
   }, [contexto, ctxAbierto, t.clave]);
   const hayDetalle = t.opciones.some((o) => o.detalle);
   const fotos = useGrupoConFotos(t.opciones);
+  // En la bandeja de la PC, con foto sólo en algunas, la foto va en grande al costado: la de la opción que se mira (al empezar, la primera que tenga).
+  const angosto = useAngosto();
+  const vista = enEscena && !angosto && fotos.acomodo === "algunas";
+  const conVista = t.opciones[mirada]?.foto ? mirada : t.opciones.findIndex((o) => o.foto);
+  const mirar = (k: number) => {
+    if (vista && t.opciones[k]?.foto) setMirada(k);
+  };
   const etiquetaPliegue = tr(plegada ? "pregunta.desplegar" : "pregunta.plegar");
   const Flecha = plegada ? ChevronDown : ChevronUp;
   const guardada = !!otro && escrito.trim() === otro;
@@ -460,6 +471,14 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
     const botones = [...(grupo.current?.querySelectorAll<HTMLButtonElement>("button.tp-op") ?? [])];
     const k = botones.indexOf(document.activeElement as HTMLButtonElement);
     if (k < 0 || !botones.length) return;
+    // El número que se ve en cada opción la elige, con el foco ya en las opciones (escribiendo en la caja, un número es un número).
+    const pedida = /^[1-9]$/.test(ev.key) && !ev.repeat ? botones[Number(ev.key) - 1] : undefined;
+    if (pedida) {
+      ev.preventDefault();
+      pedida.focus();
+      pedida.click();
+      return;
+    }
     const nuevo = ev.key === "ArrowRight" || ev.key === "ArrowDown" ? (k + 1) % botones.length : ev.key === "ArrowLeft" || ev.key === "ArrowUp" ? (k - 1 + botones.length) % botones.length : ev.key === "Home" ? 0 : ev.key === "End" ? botones.length - 1 : -1;
     if (nuevo < 0) return;
     ev.preventDefault();
@@ -483,21 +502,26 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
       ) : null}
       <FotoDePregunta foto={t.foto} ya={enEscena} />
       {t.opciones.length ? (
-        <div className={fotos.hay ? "tp-opciones fp-grupo" : "tp-opciones"}>
-          <div className="tp-ops" data-detalladas={hayDetalle || undefined} {...fotos.atributos} role="group" aria-label={t.pregunta} ref={grupo} onKeyDown={flechas}>
+        <div className={fotos.hay && !vista ? "tp-opciones fp-grupo" : "tp-opciones"}>
+          <div className="tp-ops" data-detalladas={hayDetalle || undefined} {...(vista ? {} : fotos.atributos)} role="group" aria-label={t.pregunta} ref={grupo} onKeyDown={flechas}>
             {t.opciones.map((o, k) => {
               const si = elegidas.includes(o.id);
-              return (
-                <OpcionConFoto key={o.id} grupo={fotos} foto={o.foto} nombre={o.etiqueta} ya={enEscena} elige>
-                  <button
+              const boton = (
+                <button
                     type="button"
                     className="capsula tp-op"
                     data-alto="boton"
+                    data-num={k + 1}
+                    data-mirada={(vista && k === conVista) || undefined}
                     data-sugerida={o.sugerida ? "" : undefined}
                     aria-pressed={si}
                     tabIndex={k === activo ? 0 : -1}
                     disabled={ocupada}
-                    onFocus={() => setActivo(k)}
+                    onFocus={() => {
+                      setActivo(k);
+                      mirar(k);
+                    }}
+                    onPointerEnter={() => mirar(k)}
                     onClick={(ev) => alElegir(o, ev.currentTarget)}
                   >
                     <span className="tp-op-nombre">
@@ -506,7 +530,14 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
                       {o.sugerida ? <span className="tp-sug">{tr(hoja ? "hoja.recomendada" : "pregunta.sugerida")}</span> : null}
                     </span>
                     {o.detalle ? <span className="tp-op-detalle">{o.detalle}</span> : null}
+                    {vista && o.foto ? <IcoFoto className="tp-op-foto" size={16} strokeWidth={1.8} aria-hidden="true" /> : null}
                   </button>
+              );
+              return vista ? (
+                <Fragment key={o.id}>{boton}</Fragment>
+              ) : (
+                <OpcionConFoto key={o.id} grupo={fotos} foto={o.foto} nombre={o.etiqueta} ya={enEscena} elige>
+                  {boton}
                 </OpcionConFoto>
               );
             })}
@@ -517,7 +548,7 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
     </>
   );
   return (
-    <section className="pide tp isla" data-origen={t.origen} data-compacta={compacta || undefined} data-hoja={hoja || undefined} data-escena={enEscena || undefined} data-plegada={plegada || undefined} aria-label={tr("pregunta.titulo")} aria-busy={ocupada || undefined}>
+    <section className="pide tp isla" data-origen={t.origen} data-compacta={compacta || undefined} data-hoja={hoja || undefined} data-escena={enEscena || undefined} data-plegada={plegada || undefined} data-vista={(vista && !plegada) || undefined} style={vista ? ({ "--fp-ancha": anchaDe(fotos, t.opciones) } as CSSProperties) : undefined} aria-label={tr("pregunta.titulo")} aria-busy={ocupada || undefined}>
       {sinTitulo ? null : <div className="tp-cab">
         {compacta ? null : <CircleHelp className="tp-icono ico-renglon" size={18} strokeWidth={2} aria-hidden="true" />}
         <h3 key={t.clave} className="tp-q" data-larga={t.pregunta.length > 120 || undefined} data-cambio={animar || undefined}>
@@ -571,9 +602,10 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
         ) : (
           lectura
         )}
-        <div className="tp-pie">
+        <div className="tp-pie" data-enviar={!!alEnviar || undefined} data-campo={!!campo || undefined}>
           {campo ? (
             <div className="tp-campo-fila" data-guardada={guardada || undefined}>
+              {enEscena ? <PencilLine className="tp-campo-ico" size={15} strokeWidth={1.9} aria-hidden="true" /> : null}
               <input
                 className="pozo capsula tp-campo"
                 type="text"
@@ -614,6 +646,9 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
           ) : null}
         </div>
       </div>
+      {vista && !plegada ? (
+        <VistaDeOpciones grupo={fotos} opciones={t.opciones} mirada={conVista} alTocar={(k) => grupo.current?.querySelectorAll<HTMLButtonElement>("button.tp-op")[k]?.click()} />
+      ) : null}
     </section>
   );
 });
