@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import type { Estado, Hilo, Lider } from "../src/datos/contrato.ts";
 import type { Subagente } from "../electron/subagentes.ts";
 import type { EncargoOrquestador } from "../electron/orquestador-texto.ts";
-import { etiquetarWorkersSinLider } from "../src/hilo/flujo/flujo-etiquetas.ts";
+import { etiquetarWorkersSinLider, novedadesDe, pasosDeVista, SIN_HECHOS, sumarHechos, trazoDe } from "../src/hilo/flujo/flujo-etiquetas.ts";
 import { tDe } from "../src/i18n/index.ts";
 import {
   armarGrafo,
@@ -554,4 +554,39 @@ test("lugar: se guarda solo sin nadie trabajando y vuelve con uno, salvo que la 
   assert.equal(seVe(vacio), false);
   assert.equal(seVe(lugarTras(vacio, { que: "tocar" })), true, "tocar el botón lo trae aunque no haya nadie");
   assert.equal(activosDe({ corriendo: 0, decision: 1, error: 3, listo: 2, cola: 0 }), 1);
+});
+
+test("el paso que deja de ser el de ahora pasa a hecho, sin repetirse y hasta tres", () => {
+  const vista = (n: number, error = false) =>
+    new Map([["w1", { id: "w1", sello: `${n}`, t: n, paso: { id: `p${n}`, nombre: "Read", detalle: null, entrada: { file_path: `/srv/${n}.ts` }, resultado: error ? { texto: "", error } : null, evento: null } }]]);
+  let h = sumarHechos(SIN_HECHOS, vista(1));
+  assert.deepEqual(h.get("w1")?.lista, []);
+  h = sumarHechos(sumarHechos(h, vista(1, true)), vista(2));
+  assert.deepEqual(h.get("w1")?.lista.map((p) => [p.id, p.fallo]), [["p1", true]]);
+  // Pensando entre dos pasos, o sin respuesta, no se pierde nada.
+  h = sumarHechos(sumarHechos(h, new Map([["w1", { id: "w1", sello: "x", t: 3, paso: null }]])), new Map());
+  for (const n of [3, 4, 5, 5]) h = sumarHechos(h, vista(n));
+  assert.deepEqual(h.get("w1")?.lista.map((p) => p.id), ["p2", "p3", "p4"]);
+});
+
+test("de la lista entera salen los últimos tres hechos, sin el que corre ni el de ahora", () => {
+  const p = (id: string, estado: string) => ({ id, estado, titulo: id }) as never;
+  const r = pasosDeVista([p("a", "listo"), p("b", "fallo"), p("c", "listo"), p("d", "listo"), p("e", "listo"), p("f", "corriendo")], "e", (x) => x.titulo);
+  assert.deepEqual(r, [{ id: "b", texto: "b", fallo: true }, { id: "c", texto: "c", fallo: false }, { id: "d", texto: "d", fallo: false }]);
+});
+
+test("sólo se anima lo que cambió: el que nace, el que termina y el que pide", () => {
+  const antes = new Map<string, EstadoNodo>([["a", "run"], ["b", "run"], ["c", "ok"], ["d", "run"]]);
+  const ahora = new Map<string, EstadoNodo>([["a", "ok"], ["b", "decision"], ["c", "ok"], ["d", "error"], ["e", "queue"]]);
+  assert.deepEqual(novedadesDe(antes, ahora), { nacen: ["e"], terminan: ["a"], piden: ["b", "d"] });
+  assert.deepEqual(novedadesDe(ahora, ahora), { nacen: [], terminan: [], piden: [] });
+});
+
+test("el trazo de una flecha dobla con esquina redonda en las tres formas del mapa", () => {
+  assert.equal(trazoDe({ x0: 0, y0: 10, xt: 20, y1: 10, x1: 40 }, 8), "M 0 10 H 40");
+  assert.equal(trazoDe({ x0: 5, y0: 0, xt: 5, y1: 30, x1: 5 }, 8), "M 5 0 V 30");
+  assert.equal(trazoDe({ x0: 5, y0: 0, xt: 5, y1: 30, x1: 25 }, 8), "M 5 0 V 22 Q 5 30 13 30 H 25");
+  assert.equal(trazoDe({ x0: 0, y0: 0, xt: 20, y1: -50, x1: 40 }, 8), "M 0 0 H 12 Q 20 0 20 -8 V -42 Q 20 -50 28 -50 H 40");
+  // Muy cerca, la esquina se achica en vez de pasarse de largo.
+  assert.equal(trazoDe({ x0: 0, y0: 0, xt: 20, y1: 6, x1: 40 }, 8), "M 0 0 H 17 Q 20 0 20 3 V 3 Q 20 6 23 6 H 40");
 });

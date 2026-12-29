@@ -5,7 +5,7 @@ import { AlertTriangle, Check, CheckCircle2, Clock, Cpu, Crown, Maximize2, Minim
 import { t as tr } from "../../i18n";
 import { useIdioma } from "../../i18n/react";
 import type { Lider } from "../../datos/contrato";
-import { decir } from "../actividad-logica";
+import { decir, dichoDe } from "../actividad-logica";
 import { sinMovimiento } from "../cerebro/LogoCerebro";
 import { LogoHijo } from "../LogoTrabaja";
 import { escenaDeWorker } from "../trabajando";
@@ -113,6 +113,7 @@ const SUAVE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 const RECIEN_ABIERTO_MS = 1500;
 
 const puesto = (x: number, y: number, s = 1) => `translate(${x}px, ${y}px) scale(${s})`;
+const mayus = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const enRem = () => (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16;
 
 type ViajeFlujo = { clave: string; camino: Camino; vuelta: boolean; tono: EstadoNodo; espera: number };
@@ -159,7 +160,8 @@ function Tarjeta({ n, lider, escena, hace, pasos, espera }: { n: NodoFlujo; lide
         <Estado e={n.estado} />
         <span className="flujo-hace">{espera || hace}</span>
         <span className="flujo-meta">{n.modelo}</span>
-        {n.contexto ? <span className="flujo-meta flujo-ctx">{n.contexto}</span> : null}
+        {/* El caché no entra: está en la cabecera del chat y en el detalle. */}
+        {n.contexto ? <span className="flujo-meta">{n.contexto.split(" · ").slice(0, 2).join(" · ")}</span> : null}
       </>
     );
   }
@@ -285,9 +287,9 @@ export function FlujoCanvas({
     grafo.nodos.map((n) => {
       const vista = n.estado === "run" && n.hilo ? vivo.vistas.get(n.hilo.id) : undefined;
       const escena: Trabajando | null = vista ? { ...escenaDeWorker(vista.paso), desde: 0, workers: [], resumen: null } : null;
-      const ahora = escena ? (escena.dicho ? decir(escena.dicho) : tr("trabaja.pensando")) : "";
-      const viejos = vista && n.hilo!.id === solo && vistaPasos?.hay ? pasosDeVista(vistaPasos.pasos, vista.paso?.id, (p) => frasePaso(p, false)) : [];
-      const vistos = vista ? (hechos.get(n.hilo!.id)?.lista ?? []).map((p) => ({ id: p.id, texto: decir(p.dicho, "v"), fallo: p.fallo })) : [];
+      const ahora = !vista ? "" : vista.paso ? mayus(decir(dichoDe(vista.paso.nombre, vista.paso.entrada))) : tr("trabaja.pensando");
+      const viejos = vista && n.hilo!.id === solo && vistaPasos?.hay ? pasosDeVista(vistaPasos.pasos, vista.paso?.id, (p) => mayus(frasePaso(p, false))) : [];
+      const vistos = vista ? (hechos.get(n.hilo!.id)?.lista ?? []).map((p) => ({ id: p.id, texto: mayus(decir(p.dicho, "v")), fallo: p.fallo })) : [];
       return [n.id, { escena, hace: ahora ? (n.sinLider ? `${tr("barra.sinJefe")} · ${ahora}` : ahora) : n.subtitulo, pasos: viejos.length ? viejos : vistos }] as const;
     }),
   );
@@ -304,7 +306,11 @@ export function FlujoCanvas({
   const medida = { w: mapa.w, h: vacio ? vacio.y + vacio.h + M.margen * tam.u : mapa.h };
   // Con lo que la persona corrió a mano.
   const cajas = useMemo(() => new Map([...mapa.cajas].map(([id, c]) => [id, desplazamientos[id] ? { ...c, x: c.x + desplazamientos[id]!.dx, y: c.y + desplazamientos[id]!.dy } : c])), [mapa.cajas, desplazamientos]);
-  const flechas = useMemo(() => flechasDe(grafo.aristas, cajas, liderId, mapa.forma, tam.u), [grafo.aristas, cajas, liderId, mapa.forma, tam.u]);
+  const flechas = useMemo(() => {
+    // La calle es de todas: las que ya no llevan nada van debajo, así se la ve del color de las que trabajan.
+    const viva = (e: EstadoNodo) => (e === "ok" || e === "queue" || e === "pausa" ? 0 : 1);
+    return flechasDe(grafo.aristas, cajas, liderId, mapa.forma, tam.u).sort((a, b) => viva(a.tipo) - viva(b.tipo));
+  }, [grafo.aristas, cajas, liderId, mapa.forma, tam.u]);
   const cadena = useMemo(() => cadenaRelacionada(grafo.aristas, hoverId), [grafo.aristas, hoverId]);
   const cam = camSuya ?? camaraJusta(medida, tam.w, tam.h);
   const camRef = useRef(cam);

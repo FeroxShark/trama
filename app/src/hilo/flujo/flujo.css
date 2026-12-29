@@ -325,9 +325,9 @@
   width: 100%;
   aspect-ratio: 1;
 }
-/* En el mapa el gesto del logo se hace una vez, al empezar cada cosa: nueve girando a la vez no dejan leer. */
+/* En el mapa el logo no gira en bucle: nueve a la vez no dejan leer. Lo que hace cada uno lo dicen su forma y su dibujito. */
 .flujo-logo .lt-logo :is(.lt-giro, .lt-rayo, .lt-entero) {
-  animation-iteration-count: 1;
+  animation: none;
 }
 .flujo-nodo[data-tarjeta="lista"] > .flujo-logo { opacity: 0.6; }
 .flujo-tit,
@@ -688,7 +688,4 @@ button.flujo-hist-fila:focus-visible { outline: 2px solid var(--acento); outline
 }
 body.quieto :is(.flujo-nodo, .flujo-fondo, .flujo-cable) {
   transition-duration: 0ms;
-}
-body.quieto .flujo-logo .lt-logo :is(.lt-giro, .lt-rayo, .lt-entero) {
-  animation: none;
 }
