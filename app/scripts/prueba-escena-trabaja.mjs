@@ -498,18 +498,17 @@ async function probarVivo(vista, idioma) {
     ok(true, `${q} delegando dice en qué anda cada worker`);
     await nombre("vivo-delegando");
 
-    // El chat de un worker que corre: la misma escena abajo, con el logo de su modelo.
+    // El chat de un worker que corre es «el escenario» (src/hilo/worker-escenario/): el logo de su modelo y lo que tiene entre manos,
+    // sin la escena del chat abajo ni pedidos a `worker:vivo` (sale de sus pasos). El resto lo cubre prueba-worker-escenario.mjs.
     const u = new URL(await en(() => location.href));
     u.searchParams.set("captura", "worker-vista-vivo");
     u.searchParams.delete("variante");
     await en(() => (window.__vieja = true));
     await cdp("Page.navigate", { url: u.href });
-    await a.hasta("el chat del worker", () => !window.__vieja && !!document.querySelector(".lt-worker"));
-    const corre = f.corre(70);
-    await en((paso) => (window.__workerVivo = (id) => ({ id, sello: "1", t: 1, paso })), corre.paso);
-    await a.hasta("la escena en el chat del worker", () => document.querySelector('.lt-worker .lt[data-estado="corriendo"] .lt-su'));
+    await a.hasta("el chat del worker", () => !window.__vieja && !!document.querySelector('.esc-obj[data-que="paso"]'));
     await espera(700);
-    ok(!(await en(() => document.documentElement.scrollWidth > innerWidth)), `${q} el chat del worker muestra la escena`);
+    const suyo = await en(() => ({ logo: !!document.querySelector(".esc-logo svg"), escena: !!document.querySelector(".lt-worker"), sale: document.documentElement.scrollWidth > innerWidth }));
+    ok(suyo.logo && !suyo.escena && !suyo.sale, `${q} el chat del worker muestra su escenario, con el logo y lo que tiene entre manos`);
     await nombre("worker-chat");
 
     // El recorrido del celular en movimiento, para el GIF.
