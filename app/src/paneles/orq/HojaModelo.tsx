@@ -239,7 +239,6 @@ export function HojaModelo({
     const usado = opciones.length < 2 && !!elegido && baseDe(elegido) === base && (effortDe(elegido) || puesto) === puesto;
     const variante = p?.eleccion ?? { modelo: f.base };
     const libre = !!opcion && esClaude(f.base) && !opcion.effort;
-    const falta = sinDato(p, f);
     const lleno = !opcion && opciones.length >= OPCIONES_MAX;
     const poner = (effort: string, eleccion: Eleccion) => {
       activar(base, effort);
@@ -261,8 +260,9 @@ export function HojaModelo({
               {d.nombre}
             </span>
             <span className="el-fila-que">
-              <span>{calidad(p) === null ? t("elegir.sinCalidad") : t("elegir.calidadN", { n: calidad(p)! })}</span>
-              <span>{falta ?? porSemanaCorto(p) ?? t("elegir.sinPrecio")}</span>
+              {/* Acá sólo va lo que hay: lo que falta se dice una sola vez, arriba, en el modelo elegido. */}
+              {calidad(p) === null ? null : <span>{t("elegir.calidadN", { n: calidad(p)! })}</span>}
+              {f.modelo.proveedor === "ollama" || porSemanaCorto(p) ? <span>{porSemanaCorto(p) ?? t("elegir.local")}</span> : null}
               <span>{f.modelo.proveedor === "ollama" ? "" : suscripcion(f.modelo.proveedor)}</span>
             </span>
           </button>
@@ -365,8 +365,8 @@ export function HojaModelo({
               </span>
             </span>
             <span className="el-activo-num">
-              <strong>{calidad(pa) === null ? t("elegir.sinCalidad") : t("elegir.calidadN", { n: calidad(pa)! })}</strong>
-              <span>{sinDato(pa, activo) ?? (pa?.porSemana ? t("elegir.tareas", { n: cantidad(pa.porSemana) }) : t("elegir.sinPrecio"))}</span>
+              {calidad(pa) === null ? null : <strong>{t("elegir.calidadN", { n: calidad(pa)! })}</strong>}
+              <span className="el-activo-gasto">{calidad(pa) === null && pa?.costo == null && activo.modelo.proveedor !== "ollama" ? t("elegir.sinDatos") : (sinDato(pa, activo) ?? (pa?.porSemana ? t("elegir.tareas", { n: cantidad(pa.porSemana) }) : t("elegir.sinPrecio")))}</span>
               {pa?.preliminar ? <span>{t("elegir.estimado")}</span> : null}
             </span>
           </div>

@@ -6,7 +6,8 @@
 // modelos-tipos.ts); el líder sólo le suma sus filtros de seguridad (nada que parezca un flag) y nunca escribe.
 // Node puro: los tests lo usan directo (`TRAMA_MODELOS` o `HILOS_MODELOS` cambian la ruta; `pa` y Ollama, siempre falsos).
 import { readFileSync } from "node:fs";
-import { mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { configTrama, homeDe } from "./rutas.ts";
 import { hayAgy, hayClaude } from "./capacidades.ts";
@@ -49,6 +50,8 @@ export type EfectivoPa = {
   workers: Partial<Record<Tipo, Eleccion>>;
   /** Con `reparto` automático, lo que elegiría hoy por tipo (`null`: no pudo elegir). Sin la clave: este `pa` no lo dice. */
   reparto?: Partial<Record<Tipo, RepartoHoy | null>>;
+  /** Lo que elegiría con el perfil de la otra forma de trabajo, para mostrarlo antes de guardar. */
+  otro?: { perfil: string; reparto: Partial<Record<Tipo, RepartoHoy | null>> };
 };
 
 export type EstadoModelos = {
@@ -104,8 +107,12 @@ async function leerCrudo(ruta: string): Promise<Crudo> {
 }
 
 /** La tabla efectiva de `pa --modelos --json`, si `pa` la tiene y la entiendo; si no, `null` y el panel la arma del archivo. */
-export async function efectivoDePa(correr?: CorrerPa): Promise<EfectivoPa | null> {
+export async function efectivoDePa(correr?: CorrerPa, conEntorno?: CorrerConEntorno, ruta = rutaModelos()): Promise<EfectivoPa | null> {
   if (!correr) return null;
+  if (conEntorno) {
+    const [hoy, otro] = await Promise.all([efectivoDePa(correr), otroPerfil(conEntorno, ruta).catch(() => undefined)]);
+    return hoy && otro ? { ...hoy, otro } : hoy;
+  }
   try {
     const r = await correr(["--modelos", "--json"]);
     if (r.rc !== 0) return null;
@@ -119,6 +126,30 @@ export async function efectivoDePa(correr?: CorrerPa): Promise<EfectivoPa | null
     return { lider: c.lider ?? null, workers: c.workers, ...(reparto ? { reparto } : {}) };
   } catch {
     return null;
+  }
+}
+
+/** `pa` con esas variables puestas encima de las suyas. */
+export type CorrerConEntorno = (args: string[], extra: Record<string, string>) => ReturnType<CorrerPa>;
+
+/**
+ * Las formas de trabajo cambian entre `equilibrado` y `rendimiento`: para decir qué correría la otra sin guardar nada, `pa` lee una
+ * copia temporal de modelos.json con ese perfil. Con `ahorro` o `agresivo` (los elige la persona) las formas no tocan el perfil.
+ */
+async function otroPerfil(conEntorno: CorrerConEntorno, ruta: string): Promise<EfectivoPa["otro"]> {
+  const c = await leerCrudo(ruta);
+  if (c.error) return undefined;
+  const actual = leerConfig(c.obj ?? {}).perfil ?? "equilibrado";
+  if (actual !== "equilibrado" && actual !== "rendimiento") return undefined;
+  const perfil = actual === "equilibrado" ? "rendimiento" : "equilibrado";
+  const dir = await mkdtemp(path.join(os.tmpdir(), "trama-forma-"));
+  try {
+    const copia = path.join(dir, "modelos.json");
+    await writeFile(copia, JSON.stringify({ version: 1, ...c.obj, perfil }), { mode: 0o600 });
+    const ef = await efectivoDePa((args) => conEntorno(args, { TRAMA_MODELOS: copia }));
+    return ef?.reparto ? { perfil, reparto: ef.reparto } : undefined;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 }
 

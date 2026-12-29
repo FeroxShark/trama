@@ -64,6 +64,16 @@ export const MODELOS_FIJOS = (con: boolean, auto = false): EstadoModelos => ({
             lectura: { modelo: "claude-haiku-5-5", effort: "low", motor: "claude", motivo: "tarea liviana: el más barato que alcanza" },
             mecanico: null,
           },
+          // Con «Equipo completo» (perfil rendimiento).
+          otro: {
+            perfil: "rendimiento",
+            reparto: {
+              "codigo-acotado": { modelo: "claude-sonnet-5-5", effort: "high", motor: "claude", motivo: "prioriza la calidad" },
+              debug: { modelo: "claude-opus-5-5", effort: "xhigh", motor: "claude", motivo: "prioriza la calidad" },
+              diseno: { modelo: "claude-opus-5-5", effort: "high", motor: "claude", motivo: "prioriza la calidad" },
+              lectura: { modelo: "claude-sonnet-5-5", effort: "medium", motor: "claude", motivo: "prioriza la calidad" },
+            },
+          },
         }
       : null,
   config: con

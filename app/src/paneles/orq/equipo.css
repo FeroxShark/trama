@@ -31,18 +31,23 @@
 }
 
 /* --- Las tres formas de trabajo --- */
+/* Cuatro renglones compartidos (nombre, quién, calidad y uso): las tres tarjetas quedan parejas aunque un nombre ocupe dos. */
 .orq-estilos {
   display: grid;
   width: 100%;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--esp-2);
+  grid-template-rows: repeat(4, auto);
+  column-gap: var(--esp-2);
 }
 .orq-estilo {
-  display: flex;
+  position: relative;
+  display: grid;
   min-width: 0;
   min-height: 2.75rem;
-  flex-direction: column;
-  gap: var(--esp-1);
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  align-content: start;
+  row-gap: var(--esp-1);
   padding: var(--esp-2);
   border: 2px solid transparent;
   border-radius: var(--r-md);
@@ -78,15 +83,44 @@
 .orq-estilo-dato {
   display: flex;
   flex-wrap: wrap;
+  align-content: start;
   justify-content: space-between;
   gap: 0 var(--esp-1);
 }
 .orq-estilo-dato strong {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1);
   color: var(--texto);
   font-variant-numeric: tabular-nums;
 }
-.orq-estilo-luego {
-  color: var(--inactivo);
+.orq-estilo-dato svg {
+  flex: none;
+  color: var(--apagado);
+}
+/* Celular: menos aire a los costados y la tilde en la esquina, para que ningún nombre se parta. */
+@container orq (max-width: 30rem) {
+  .orq-estilos {
+    column-gap: var(--esp-1-5);
+  }
+  .orq-estilo {
+    padding-inline: var(--esp-1);
+  }
+  .orq-estilo-nom {
+    font-size: var(--letra-4);
+  }
+  .orq-estilo-cab > svg {
+    position: absolute;
+    top: -0.5rem;
+    right: -0.25rem;
+    width: 1.125rem;
+    height: 1.125rem;
+    box-sizing: border-box;
+    padding: 2px;
+    border-radius: var(--r-cap);
+    background: var(--acento);
+    color: var(--acento-texto);
+  }
 }
 .orq-estilo-que {
   width: 100%;
@@ -679,6 +713,7 @@
 }
 .orq-hoja-caja {
   display: flex;
+  min-width: 0;
   min-height: 0;
   flex: 1;
   flex-direction: column;
@@ -1007,6 +1042,9 @@
 }
 .el-activo-num strong {
   font-size: var(--letra-7);
+}
+.el-activo-gasto {
+  color: var(--apagado);
 }
 .el-vacio {
   padding: var(--esp-4) var(--esp-3) !important;
