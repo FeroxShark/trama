@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// `claude` falso para la portada (hero.png y flujo.gif): respuestas con guion, sin red. Deriva de scripts/claude-falso.mjs.
-// Todo lo que dice está inventado. Lo instala `sandbox.sh` como `claude` dentro de la caja; nunca corre fuera de ella.
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { execSync } from "node:child_process";
+// `claude` falso para las grabaciones de la portada: respuestas con guion, sin red. Deriva de scripts/claude-falso.mjs.
+// Todo lo que dice está inventado, en el idioma de PORTADA_IDIOMA (textos.json). Lo instala `sandbox.sh` como `claude` dentro de la caja; nunca corre fuera de ella.
+import { appendFileSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { execSync, spawn } from "node:child_process";
 import path from "node:path";
 import { createInterface } from "node:readline";
 
@@ -13,8 +13,8 @@ if (args[0] === "--version") { console.log("2.1.340 (Claude Code)"); process.exi
 const sid = val("--session-id") ?? val("--resume") ?? "00000000-0000-4000-8000-000000000000";
 const model = val("--model") ?? "sonnet";
 // El modo que pidió Trama (nunca bypass en la demo: el ícono saldría rojo).
-const modo = val("--permission-mode") ?? "default";
-const full = () => (model.startsWith("claude-") ? model : model === "opus" ? "claude-opus-5-5" : "claude-sonnet-5-5");
+const modo = args.includes("--dangerously-skip-permissions") ? "bypassPermissions" : (val("--permission-mode") ?? "default");
+const full = () => (model.startsWith("claude-") ? model : model === "opus" ? "claude-opus-5-5" : "claude-sonnet-5-6");
 const dir = path.join(process.env.HOME, ".claude", "projects", process.cwd().replace(/[^A-Za-z0-9]/g, "-"));
 mkdirSync(dir, { recursive: true });
 const file = path.join(dir, `${sid}.jsonl`);
@@ -24,64 +24,145 @@ const write = (o) => {
   appendFileSync(file, JSON.stringify({ ...o, uuid, parentUuid: parent, sessionId: sid, cwd: process.cwd(), timestamp: new Date().toISOString(), isSidechain: false }) + "\n");
   parent = uuid;
 };
-// FAKE_PACE > 1 lo vuelve más lento (el gif se graba a cámara lenta y se acelera después: así cada cuadro distinto cuenta).
-const PACE = Number(process.env.FAKE_PACE ?? 1);
-const sleep = (t) => new Promise((r) => setTimeout(r, t * PACE));
+const sleep = (t) => new Promise((r) => setTimeout(r, t));
+const T = JSON.parse(readFileSync("/opt/portada/textos.json", "utf8"))[process.env.PORTADA_IDIOMA || "en"];
 const usageOf = (k) => ({ input_tokens: 3, cache_creation_input_tokens: 400, cache_read_input_tokens: k * 1000 - 403, output_tokens: 200 });
+
+const CODIGO = ['import { Router } from "express";', 'import { invoices } from "../db";', "", "export const router = Router();", "",
+  'router.get("/invoices", async (req, res) => {', "  res.json(await invoices.list(req.account));", "});", "",
+  'router.post("/invoices", async (req, res) => {', "  const created = await invoices.create(req.account, req.body);", "  res.status(201).json(created);", "});"];
+const ANTES = 'import { Router } from "express";\n\nexport const router = Router();';
+const DESPUES = `import { Router } from "express";
+import { rateLimit } from "../middleware/rate-limit";
+
+${T.comentario}
+const limit = rateLimit({
+  perKey: (req) => req.header("x-api-key"),
+  capacity: 100,
+  refillMs: 60_000,
+});
+
+export const router = Router();
+router.use("/invoices", limit);`;
+const PRUEBAS = "> billing-api@1.0.0 test\n> vitest run\n\n ✓ test/invoices.test.ts (8)\n ✓ test/rate-limit.test.ts (6)\n\n Test Files  2 passed (2)\n      Tests  14 passed (14)";
+const leido = () => CODIGO.map((l, i) => `${String(i + 1).padStart(6)}\t${l}`).join("\n");
 
 // ---- worker sin cabeza (-p <tarea> --output-format json)
 if (args.includes("-p") && val("--output-format") === "json") {
-  const head = (val("-p") ?? "").split("\n")[0];
-  write({ type: "user", message: { role: "user", content: head } });
-  const tool = (name, input) => write({ type: "assistant", message: { id: `m${n}`, model: full(), role: "assistant", content: [{ type: "tool_use", id: `t${n}`, name, input }], usage: usageOf(38) } });
+  const tarea = val("-p") ?? "";
+  write({ type: "user", message: { role: "user", content: tarea.split("\n")[0] } });
+  let k = 0;
+  const texto = (t) => write({ type: "assistant", message: { id: `m${n}`, model: full(), role: "assistant", content: [{ type: "text", text: t }], usage: usageOf(38) } });
+  const tool = async (name, input, ms, salida = "ok") => {
+    const id = `t_${sid.slice(0, 8)}_${++k}`;
+    write({ type: "assistant", message: { id: `m${n}`, model: full(), role: "assistant", content: [{ type: "tool_use", id, name, input }], usage: usageOf(38 + k) } });
+    await sleep(ms);
+    write({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: salida }] } });
+  };
   const done = (result) => {
-    writeFileSync("notes.md", head + "\n"); execSync("git add notes.md && git commit -qm update");
+    writeFileSync(`notes-${sid.slice(0, 8)}.md`, tarea.split("\n")[0] + "\n"); execSync("git add -- notes-*.md && git commit -qm update");
     console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result, session_id: sid, num_turns: 9, duration_ms: 64000, total_cost_usd: 0, usage: usageOf(41) })); process.exit(0);
   };
-  tool("Read", { file_path: "README.md" });
-  tool("Bash", { command: "npm test", description: "Run the test suite" });
-  if (/document|compress/i.test(head)) { await sleep(1500); done("RESULTADO: Done and verified.\nARCHIVOS: docs/api.md\nVERIFICACION: npm test\n12 passing\nDECISION: nada\nSIGUE: nada"); }
-  else if (/pricing|annual/i.test(head)) { await sleep(2000); done("RESULTADO: Both layouts are ready.\nARCHIVOS: src/pricing.tsx\nVERIFICACION: npm test\n8 passing\nDECISION: Choose whether annual pricing is shown first.\nSIGUE: nada"); }
-  else if (/upgrade|migrate/i.test(head)) { await sleep(1200); process.stderr.write("Error: build failed: incompatible peer dependency\n"); process.exit(1); }
-  else { setInterval(() => tool("Edit", { file_path: "src/index.ts" }), 4000); await new Promise(() => {}); }
+  const informe = (decision = "nada") => `RESULTADO: ${decision === "nada" ? T.listoWorker : T.resultadoWorker}\nARCHIVOS: src/index.ts\nVERIFICACION: npm test\n14 passing\nDECISION: ${decision}\nSIGUE: nada`;
+  const es = (lista) => lista.findIndex((x) => tarea.includes(x));
+  const leer = (f) => ["Read", { file_path: path.join(process.cwd(), f) }];
+  const editar = (f) => ["Edit", { file_path: path.join(process.cwd(), f), old_string: ANTES, new_string: DESPUES }];
+  const correr = (c) => ["Bash", { command: c, description: T.nombreTests }];
+  // Las del recorrido: cortas, vuelven antes de que el líder pregunte.
+  if (es(T.tareas) >= 0) {
+    const i = es(T.tareas);
+    await tool(...leer("src/routes/invoices.ts"), 900 + i * 500, leido());
+    await tool(...correr("npm test"), 900 + i * 600, PRUEBAS);
+    done(informe());
+  }
+  // Las del equipo: cada una en un momento distinto de la misma vuelta, sin terminar.
+  else if (es(T.equipoTareas) >= 0) {
+    const i = es(T.equipoTareas);
+    const vuelta = [[...leer("src/checkout.ts"), 2200, leido()], [...editar("src/checkout.ts"), 2400], [...correr("npm test"), 2200, PRUEBAS], [null, null, 1800]];
+    for (let j = i; ; j++) {
+      const [name, input, ms, salida] = vuelta[j % vuelta.length];
+      if (name) await tool(name, input, ms, salida); else await sleep(ms);
+    }
+  }
+  else if (/pricing|precios/i.test(tarea.split("\n")[0])) { await sleep(2000); done(informe(T.decisionWorker)); }
+  else if (tarea.includes(T.upgrade)) { await sleep(1200); process.stderr.write("Error: build failed: incompatible peer dependency\n"); process.exit(1); }
+  else { await tool(...leer("src/index.ts"), 1500, leido()); for (;;) { await tool(...editar("src/index.ts"), 4000); await tool(...correr("npm test"), 3000, PRUEBAS); } }
 }
 
 // ---- líder (stream-json)
 const out = (o) => process.stdout.write(JSON.stringify({ ...o, session_id: sid }) + "\n");
-let ctx = 24, msgs = 0, started = false;
+const ev = (event) => out({ type: "stream_event", parent_tool_use_id: null, event });
+let ctx = 24, msgs = 0, tools = 0, started = false;
+const esperas = new Map();
 
-// k0: lo que pesa la primera llamada de la respuesta (lo fijo; así el anillo baja a ~12 % tras compactar).
-async function say(text, { tools = [], k = ctx, delay = 28, k0 } = {}) {
+function mensaje() {
   const id = `msg_${sid.slice(0, 4)}_${++msgs}`;
-  for (const [i, [name, input, ms]] of tools.entries()) {
-    const tid = `toolu_${sid.slice(0, 4)}_${msgs}_${i}`;
-    const m = { id: `${id}t${i}`, model: full(), role: "assistant", content: [{ type: "tool_use", id: tid, name, input }], usage: usageOf(i === 0 && k0 ? k0 : k) };
-    out({ type: "assistant", parent_tool_use_id: null, message: m });
-    write({ type: "assistant", message: m });
-    await sleep(ms ?? 700);
-    const r = { role: "user", content: [{ type: "tool_result", tool_use_id: tid, content: "ok" }] };
-    out({ type: "user", parent_tool_use_id: null, message: r });
-    write({ type: "user", message: r });
-  }
-  out({ type: "stream_event", parent_tool_use_id: null, event: { type: "message_start", message: { id, usage: usageOf(k) } } });
-  out({ type: "stream_event", parent_tool_use_id: null, event: { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } } });
-  for (const t of text.match(/\s*\S+\s*/g)) {
-    await sleep(delay);
-    out({ type: "stream_event", parent_tool_use_id: null, event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: t } } });
-  }
-  const m = { id, model: full(), role: "assistant", content: [{ type: "text", text }], usage: usageOf(k) };
+  ev({ type: "message_start", message: { id, usage: usageOf(ctx) } });
+  return id;
+}
+function entero(id, block) {
+  const m = { id, model: full(), role: "assistant", content: [block], usage: usageOf(ctx) };
   out({ type: "assistant", parent_tool_use_id: null, message: m });
   write({ type: "assistant", message: m });
-  out({ type: "result", subtype: "success", is_error: false, result: text, usage: usageOf(k), modelUsage: { [full()]: { inputTokens: 3, outputTokens: 200, contextWindow: 1000000 } } });
 }
-
-const NOTE = `[[nota-compactar]]
-- Objective: protect the public API from bursts.
-- Decisions: token bucket, 100 req/min per API key; answer 429 with Retry-After.
-- Status: invoices endpoint limited and tested (14 passing).
-- Next: apply the same limiter to webhooks.
-- Do not: change the response schema.
-[[/nota-compactar]]`;
+async function pensar(texto, ms) {
+  const id = mensaje();
+  ev({ type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "" } });
+  const partes = texto.match(/\s*\S+\s*/g);
+  for (const p of partes) { await sleep(ms / partes.length); ev({ type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking: p } }); }
+  ev({ type: "content_block_stop", index: 0 });
+  entero(id, { type: "thinking", thinking: texto, signature: "x" });
+}
+/** Una herramienta: la entrada llega de a poco durante `escribe` ms (así se ve escribir), corre `corre` ms y contesta `salida`. */
+async function herramienta(name, input, { escribe = 150, corre = 800, salida = "ok", antes } = {}) {
+  const id = mensaje(), tid = `toolu_${sid.slice(0, 4)}_${++tools}`;
+  ev({ type: "content_block_start", index: 0, content_block: { type: "tool_use", id: tid, name, input: {} } });
+  const json = JSON.stringify(input), pasos = Math.max(1, Math.round(escribe / 90));
+  const largo = Math.ceil(json.length / pasos);
+  for (let i = 0; i < json.length; i += largo) { await sleep(escribe / pasos); ev({ type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: json.slice(i, i + largo) } }); }
+  ev({ type: "content_block_stop", index: 0 });
+  entero(id, { type: "tool_use", id: tid, name, input });
+  await antes?.(tid);
+  await sleep(corre);
+  const r = { role: "user", content: [{ type: "tool_result", tool_use_id: tid, content: salida }] };
+  out({ type: "user", parent_tool_use_id: null, message: r });
+  write({ type: "user", message: r });
+}
+async function decir(texto, delay = 45) {
+  const id = mensaje();
+  ev({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } });
+  for (const t of texto.match(/\s*\S+\s*/g)) { await sleep(delay); ev({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: t } }); }
+  ev({ type: "content_block_stop", index: 0 });
+  entero(id, { type: "text", text: texto });
+}
+const fin = (texto = "") => out({ type: "result", subtype: "success", is_error: false, result: texto, usage: usageOf(ctx), modelUsage: { [full()]: { inputTokens: 3, outputTokens: 200, contextWindow: 200000 } } });
+const leer = (f, o) => herramienta("Read", { file_path: path.join(process.cwd(), f) }, { salida: leido(), ...o });
+const editar = (f, o) => herramienta("Edit", { file_path: path.join(process.cwd(), f), old_string: ANTES, new_string: DESPUES }, o);
+const probar = (o) => herramienta("Bash", { command: "npm test", description: T.nombreTests }, { salida: PRUEBAS, ...o });
+/** `pa` de verdad: el worker queda como de este chat. */
+function repartir(tarea, corre) {
+  const proj = path.basename(process.cwd());
+  return herramienta("Bash", { command: `pa ${proj} -m sonnet "${tarea}"`, description: tarea }, {
+    corre, escribe: 250,
+    antes: () => spawn("/opt/bin/pa", [proj, "--tipo", "codigo-acotado", "-m", "sonnet", tarea], { env: { ...process.env, PA_JEFE_ID: sid, PA_JEFE: "lead", PA_RAM_WORKER_MB: "64", PA_RAM_RESERVA_MB: "0", PA_TOPE_VIVOS: "0" }, detached: true, stdio: ["ignore", "ignore", openSync(`/out/pa-lider-${sid.slice(0, 4)}-${tools}.log`, "w")] }).unref(),
+  });
+}
+async function preguntar(question, header, opciones) {
+  const id = mensaje(), tid = `toolu_${sid.slice(0, 4)}_${++tools}`, rid = `req_${tid}`;
+  const input = { questions: [{ question, header, multiSelect: false, options: opciones.map(([label, description]) => ({ label, description })) }] };
+  ev({ type: "content_block_start", index: 0, content_block: { type: "tool_use", id: tid, name: "AskUserQuestion", input: {} } });
+  ev({ type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify(input) } });
+  ev({ type: "content_block_stop", index: 0 });
+  entero(id, { type: "tool_use", id: tid, name: "AskUserQuestion", input });
+  const contestada = new Promise((r) => esperas.set(rid, r));
+  out({ type: "control_request", request_id: rid, request: { subtype: "can_use_tool", tool_name: "AskUserQuestion", input, tool_use_id: tid } });
+  // La respuesta elegida, como la devuelve Claude Code: así la tarjeta muestra lo que se eligió.
+  const a = (await contestada).response?.updatedInput?.answers ?? {};
+  const dicho = Object.entries(a).map(([q, v]) => `"${q}"="${v}"`).join(", ");
+  const r = { role: "user", content: [{ type: "tool_result", tool_use_id: tid, content: `Your questions have been answered: ${dicho}. You can now continue with the user's answers in mind.` }] };
+  out({ type: "user", parent_tool_use_id: null, message: r });
+  write({ type: "user", message: r });
+}
 
 async function turn(text) {
   if (!started) { started = true; out({ type: "system", subtype: "init", cwd: process.cwd(), model: full(), permissionMode: modo, output_style: "default", slash_commands: ["compact"] }); }
@@ -89,38 +170,55 @@ async function turn(text) {
   out({ type: "system", subtype: "status", status: "requesting" });
   const now = Math.floor(Date.now() / 1000);
   out({ type: "rate_limit_event", rate_limit_info: { status: "allowed", resetsAt: now + 9000, rateLimitType: "five_hour", unifiedWindows: { five_hour: { utilization: 0.18, resetsAt: now + 9000 }, seven_day: { utilization: 0.31, resetsAt: now + 300000 } } } });
-  if (/^\/compact/.test(text)) {
-    out({ type: "system", subtype: "status", status: "compacting" });
-    await sleep(3200);
-    out({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "manual", pre_tokens: ctx * 1000 } });
-    write({ type: "system", subtype: "compact_boundary", compactMetadata: { trigger: "manual", preTokens: ctx * 1000 } });
-    ctx = 23;
-    out({ type: "result", subtype: "success", is_error: false, result: "", usage: {} });
-    return;
+  if (text === T.previo) { await decir(T.previoResp, 1); return fin(T.previoResp); }
+  // El recorrido entero: pensar, leer, escribir, correr, repartir, preguntar, terminar.
+  if (text === T.titulo) {
+    ctx = 38;
+    await sleep(500);
+    await pensar(T.pensar, 2300);
+    await leer("src/routes/invoices.ts", { corre: 1700 });
+    await editar("src/routes/invoices.ts", { escribe: 2300, corre: 600 });
+    await probar({ corre: 1700 });
+    for (const [i, t] of T.tareas.entries()) await repartir(t, i < T.tareas.length - 1 ? 450 : 2600);
+    await preguntar(T.pregunta, T.cabecera, T.opciones);
+    await sleep(500);
+    await decir(T.final, 40);
+    return fin(T.final);
   }
-  // El encargo termina con el contexto en 74 % (148k de 200k), con la nota para compactar.
-  if (/wrap up/i.test(text)) {
-    ctx = 148;
-    return say(`Tests added and the work is wrapped up: invoices allow **100 requests per minute** per API key, 14 tests pass.\n\n${NOTE}`, {
-      delay: 40, tools: [["Edit", { file_path: "test/rate-limit.test.ts", old_string: "a", new_string: "b" }, 900], ["Bash", { command: "npm test", description: "Run the test suite" }, 900]],
-    });
-  }
-  // La tarea siguiente arranca con el contexto compactado (~12 %).
-  if (/webhook/i.test(text)) {
-    ctx = 29;
-    return say("Done. Webhooks use the same limiter as invoices: token bucket, **100 req/min** per API key, 429 with `Retry-After`. Response schema unchanged.", {
-      k0: 24, tools: [["Edit", { file_path: "src/routes/webhooks.ts", old_string: "a", new_string: "b" }, 2600], ["Bash", { command: "npm test", description: "Run the test suite" }, 1600]],
-    });
-  }
-  if (/rate limit/i.test(text)) {
+  // Los estados del logo, uno tras otro (después se compacta con /compact).
+  if (text === T.logosPedido) {
     ctx = 146;
-    return say("Invoices are now rate limited: **100 requests per minute** per API key, with a 429 and `Retry-After`. Tests are still missing.", {
-      delay: 1, k0: 24, tools: [["Read", { file_path: "src/routes/invoices.ts" }, 200], ["Edit", { file_path: "src/middleware/rate-limit.ts", old_string: "a", new_string: "b" }, 200]],
-    });
+    await pensar(T.piensaLargo, 1900);
+    await leer("src/routes/invoices.ts", { corre: 1400 });
+    await editar("src/routes/invoices.ts", { escribe: 1700, corre: 300 });
+    await probar({ corre: 1500 });
+    out({ type: "system", subtype: "status", status: "compacting" });
+    await sleep(2600);
+    out({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "auto", pre_tokens: ctx * 1000, post_tokens: 23000 } });
+    write({ type: "system", subtype: "compact_boundary", compactMetadata: { trigger: "auto", preTokens: ctx * 1000, postTokens: 23000 } });
+    ctx = 23;
+    await sleep(2500);
+    await decir(T.falta, 20);
+    return fin(T.falta);
   }
-  if (/pricing/i.test(text)) { ctx = 52; return say("The new pricing section is in place with three plans. A worker compared both layouts; I need your call on which billing period shows first.", { delay: 1 }); }
-  if (/offline/i.test(text)) { ctx = 67; return say("Working on the offline queue.", { delay: 1, tools: [["Read", { file_path: "src/sync/queue.ts" }, 300], ["Bash", { command: "npm run e2e", description: "Run the end-to-end tests" }, 600000]] }); }
-  return say("Done.", { delay: 1 });
+  if (text === T.equipoPedido) {
+    ctx = 41;
+    await pensar(T.piensaLargo, 1200);
+    for (const t of T.equipoTareas) await repartir(t, 250);
+    await herramienta("Bash", { command: "pa --esperar", description: T.esperarEquipo }, { corre: 600000 });
+    return fin();
+  }
+  if (text === T.pedidoPregunta) {
+    ctx = 57;
+    await pensar(T.piensaLargo, 1800);
+    await preguntar(T.preguntaPago, T.cabeceraPago, T.opcionesPago);
+    await sleep(2500);
+    await decir(T.pagoFin, 60);
+    return fin(T.pagoFin);
+  }
+  if (text === T.otroTitulo) { ctx = 52; await decir(T.pricing, 1); return fin(T.pricing); }
+  if (text === T.tercerTitulo) { ctx = 67; await decir(T.offline, 1); await herramienta("Bash", { command: "npm run e2e", description: T.e2e }, { corre: 600000 }); return fin(); }
+  fin();   // avisos de la app (volvió un worker): sin contestar nada
 }
 
 let chain = Promise.resolve();
@@ -134,9 +232,11 @@ createInterface({ input: process.stdin }).on("line", (l) => {
     if (q.subtype === "set_permission_mode") r = { mode: q.mode };
     if (q.subtype === "get_usage") r = { rate_limits: { five_hour: { utilization: 18, resets_at: new Date(Date.now() + 9e6).toISOString() }, seven_day: { utilization: 31, resets_at: new Date(Date.now() + 3e8).toISOString() } } };
     out({ type: "control_response", response: { subtype: "success", request_id: o.request_id, response: r } });
+  } else if (o.type === "control_response") {
+    esperas.get(o.response?.request_id)?.(o.response);
   } else if (o.type === "user") {
     const c = o.message?.content;
     const text = typeof c === "string" ? c : (c ?? []).filter((b) => b.type === "text").map((b) => b.text).join(" ");
-    chain = chain.then(() => turn(text));
+    chain = chain.then(() => turn(text.trim()));
   }
 }).on("close", () => process.exit(0));

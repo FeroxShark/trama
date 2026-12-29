@@ -1,0 +1,17 @@
+# Un pedido de punta a punta, en el chat real: se escribe, el logo piensa, lee, escribe, corre un comando, reparte a tres ayudantes,
+# pregunta, se contesta y termina. Los otros dos proyectos ya tienen su chat (la barra no está vacía).
+lider("landing-site", TXT["otroTitulo"]); time.sleep(2.5)
+lider("billing-api", TXT["previo"]); time.sleep(3)
+abrir(TXT["abrePrevio"]); time.sleep(3)
+clic("textarea"); time.sleep(0.8)
+grabar(); time.sleep(0.6)
+marca("escribe"); escribir(TXT["titulo"]); marca("enviado")
+esperar(TXT["opciones"][0][0], 40); marca("pregunta")
+time.sleep(1.8)
+foto("pregunta-recorrido")
+marca("elige"); print("opción", clic_texto(TXT["opciones"][0][0]))
+esperar("js:document.body.innerText.includes(%s)" % json.dumps(TXT["final"].split("**")[0].strip()), 30); marca("respuesta")
+time.sleep(2); marca("fin")
+foto("fin")
+cortar()
+anotar(ancho=1200, quieta="pregunta", quieta_mas=1.2, quieto_al_final=0.8)

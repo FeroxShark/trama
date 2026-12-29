@@ -1,0 +1,10 @@
+# Necesita algo: trae la pregunta con sus opciones; se elige una y vuela hasta el logo.
+lider("billing-api", TXT["previo"]); time.sleep(3)
+abrir(TXT["abrePrevio"]); time.sleep(2)
+escribir(TXT["pedidoPregunta"], trozo=40, pausa=0)
+esperar("js:!!document.querySelector('.lt')", 20); time.sleep(0.4)
+grabar(); marca("ini")
+esperar(TXT["opcionesPago"][0][0], 20); marca("pregunta"); time.sleep(2.4)
+r = recorte(".lt", ".lt", margen=10)
+clic_texto(TXT["opcionesPago"][1][0]); marca("elige"); time.sleep(2.3); marca("fin"); cortar()
+anotar(ancho=800, recorte=r, quieta="pregunta", quieta_mas=1.5, quieto_al_final=0.8)
