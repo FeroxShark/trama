@@ -8,6 +8,8 @@ import { test, type TestContext } from "node:test";
 import { crearAvisosPendientes, type FilaHilo } from "../electron/avisos-pendientes.ts";
 import { textoParaLider, type AvisoWorker } from "../electron/avisos-worker.ts";
 import { tomar } from "../electron/cli/base/lock.ts";
+import { deps } from "../electron/cli/pa.ts";
+import { main } from "../electron/cli/pa/cli.ts";
 import { idCorrida } from "../electron/cli/pa/corridas.ts";
 import type { Env, Pa } from "../electron/cli/pa/entorno.ts";
 import { campos, revisionDe } from "../electron/cli/pa/hilos.ts";
@@ -235,4 +237,13 @@ test("el aviso: el de que terminó dice «en revisión» y después llega uno so
   for (let i = 0; i < 3; i++) (await av.mirarRevisiones(filas), av.entregar());
   assert.equal(mandados.length, 2, "uno solo, aunque ya la hayan integrado");
   assert.match(mandados[1]!, /«Cobrar» terminó y ya lo revisó otro modelo\. Id: W\.\n.*encontró problemas.*\n.*- gasta sin preguntar — b\.ts:1 — siempre$/);
+});
+
+test("`pa --revisar-corrida` llega a la revisión, y una que no la espera sale con 1", async (t) => {
+  const s = armar(t);
+  let err = "";
+  const env: Env = { ...s.pa.env, HOME: s.raiz, USERPROFILE: s.raiz, PA_STATE: s.pa.state, PA_ASYNC: "" };
+  const rc = await main(["--revisar-corrida", "proy", s.ts], env, { out: () => {}, err: (x) => void (err += x) }, deps);
+  assert.equal(rc, 1);
+  assert.match(err, /no espera una revisión/);
 });
