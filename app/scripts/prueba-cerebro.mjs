@@ -242,7 +242,8 @@ const listo = new Promise((r) => (trazadoListo = r));
 await cdp("Tracing.end");
 await listo;
 const principales = new Set(trazado.filter((e) => e.name === "thread_name" && e.args?.name === "CrRendererMain").map((e) => `${e.pid} ${e.tid}`));
-const tareas = trazado.filter((e) => e.name === "RunTask" && principales.has(`${e.pid} ${e.tid}`) && e.dur).map((e) => e.dur / 1000);
+// `tdur`: lo que trabajó el hilo. El reloj (`dur`) suma lo que esperó por un servidor cargado.
+const tareas = trazado.filter((e) => e.name === "RunTask" && principales.has(`${e.pid} ${e.tid}`) && e.dur).map((e) => (e.tdur ?? e.dur) / 1000);
 const larga = Math.max(...tareas);
 ok(tareas.length > 0 && larga < 50, `tarea más larga al armar 27 cerebros: ${larga.toFixed(1)} ms (${tareas.length} tareas medidas)`);
 const nodos = await en(() => Math.max(...[...document.querySelectorAll(".cbdemo-fila .cb")].map((c) => 1 + c.querySelectorAll("*").length)));

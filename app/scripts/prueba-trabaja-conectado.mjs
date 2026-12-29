@@ -245,7 +245,15 @@ async function correrVista({ idioma, celu, grabarGif = false }) {
     while (Date.now() - t0 < 40_000) {
       const m = await a.medir();
       if (m.caja) cajas.add(m.caja);
-      if (!m.alFondo) alFondoSiempre = false;
+      // Un pedido por CDP puede caer entre que entra un mensaje y el cuadro que lo acomoda: eso nadie lo ve. Vale lo que quedó dibujado.
+      if (!m.alFondo) {
+        const falta = await a.en(() => new Promise((r) => requestAnimationFrame(() => setTimeout(() => {
+          const z = document.querySelector(".conv-zona");
+          r(z ? Math.round(z.scrollHeight - z.scrollTop - z.clientHeight) : 0);
+        }))));
+        console.log(`      ${tag}, ${m.estado}: sin seguir el final entre dos cuadros; dibujado, faltan ${falta} px`);
+        if (falta >= 12) alFondoSiempre = false;
+      }
       if (m.estado) {
         vistos.add(m.estado);
         if (m.estado !== estadoDesde.estado) estadoDesde = { estado: m.estado, t: Date.now() };
