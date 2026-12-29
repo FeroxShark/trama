@@ -749,7 +749,7 @@ export const VistaDecision = memo(function VistaDecision({ d }: { d: DecisionMar
                 </div>
               );
               return (
-                <li key={o.id} className="vd-li">
+                <li key={o.id} className="vd-li" data-elegida={si ? "" : undefined} data-atenuada={d.estado === "elegida" && !si ? "" : undefined}>
                   <OpcionConFoto grupo={conFotos} foto={o.foto} nombre={o.etiqueta}>
                     {cuerpo}
                   </OpcionConFoto>

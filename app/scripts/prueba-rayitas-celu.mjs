@@ -228,15 +228,26 @@ try {
 
   // Scroll vertical inmediato al costado derecho: NO abre el dial y sí mueve el chat.
   const scrollAntes = st.scrollTop;
-  await a.dedo.apoyar(398, 560);
-  for (let i = 1; i <= 8; i++) {
-    await a.dedo.mover(398, 560 + i * 24);
+  const yScroll0 = Math.round(st.zona.top + st.zona.height * 0.4);
+  await a.dedo.apoyar(398, yScroll0);
+  for (let i = 1; i <= 10; i++) {
+    await a.dedo.mover(398, yScroll0 + i * 20);
     await espera(16);
   }
   await a.dedo.levantar();
   await espera(250);
   st = await a.en(info);
   ok(!st.dial && st.scrollTop < scrollAntes - 40, `celu 412: scroll vertical inmediato en el borde mueve el chat (${scrollAntes} → ${st.scrollTop}) sin abrir el dial`);
+  // Deslizamiento horizontal inmediato desde el borde derecho: tampoco abre el dial.
+  await a.dedo.apoyar(396, yScroll0);
+  for (let i = 1; i <= 8; i++) {
+    await a.dedo.mover(396 - i * 18, yScroll0);
+    await espera(16);
+  }
+  await a.dedo.levantar();
+  await espera(200);
+  st = await a.en(info);
+  ok(!st.dial && !st.tarjeta, "celu 412: deslizar de costado desde el borde no abre el dial ni la tarjeta");
   // Volver al fondo para el resto de la prueba.
   await a.en(() => {
     const z = document.querySelector(".conv-zona");

@@ -403,7 +403,8 @@ export function marcasQueEntran(rs: readonly Pick<Rayita, "fotos" | "pregunta" |
     }
     return r.reverse();
   };
-  const preguntas = elegir((k) => rs[k]!.pregunta, 12);
+  const decsEspera = rs.flatMap((r, k) => (r.decision?.estado === "espera" ? [ys[k]!] : []));
+  const preguntas = elegir((k) => rs[k]!.pregunta && !decsEspera.some((y) => Math.abs(y - ys[k]!) < 18), 12);
   const fotos = elegir((k) => rs[k]!.fotos > 0 && !rs[k]!.pregunta, 8);
   return [
     ...preguntas.map((k) => ({ k, que: "pregunta" as const, junto: fotos.some((f) => Math.abs(ys[f]! - ys[k]!) < 10) })),

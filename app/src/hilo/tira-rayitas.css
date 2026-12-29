@@ -275,7 +275,7 @@
 .ray-fijada[data-movil] {
   left: var(--esp-2-5);
   right: var(--esp-6);
-  min-height: var(--blanco-dedo, 2.75rem);
+  min-height: max(44px, var(--blanco-dedo, 2.75rem));
   border-radius: var(--r-lg);
 }
 @keyframes ray-fijada-entra {
@@ -367,8 +367,8 @@
   outline-offset: -2px;
 }
 .ray-tarjeta[data-movil] .ray-cerrar {
-  width: var(--blanco-dedo, 2.75rem);
-  height: var(--blanco-dedo, 2.75rem);
+  width: max(44px, var(--blanco-dedo, 2.75rem));
+  height: max(44px, var(--blanco-dedo, 2.75rem));
   top: var(--esp-0-5);
   right: var(--esp-0-5);
 }
@@ -442,10 +442,10 @@
   outline-offset: 2px;
 }
 .ray-tarjeta[data-movil] .ray-ir {
-  min-height: var(--blanco-dedo, 2.75rem);
+  min-height: max(44px, var(--blanco-dedo, 2.75rem));
 }
 
-/* Reuso de VistaDecision (Preguntas.tsx) adentro de la tarjeta. */
+/* Reuso de VistaDecision y TarjetaPregunta (Preguntas.tsx) adentro de la tarjeta: las fotos van lado a lado y compactas. */
 .vd-dec {
   display: flex;
   flex-direction: column;
@@ -469,6 +469,12 @@
 .vd-li {
   min-width: 0;
 }
+.vd-li[data-elegida] .fp-op {
+  border-color: var(--isla-borde-activo);
+}
+.vd-li[data-atenuada] .fp-op {
+  opacity: 0.6;
+}
 .vd-op {
   width: 100%;
   box-sizing: border-box;
@@ -477,6 +483,46 @@
 }
 .vd-op[data-atenuada] {
   opacity: 0.6;
+}
+.ray-tarjeta [data-fotos="2"]:is(.tp-ops, .vd-ops),
+.ray-tarjeta [data-fotos="4"]:is(.tp-ops, .vd-ops) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--esp-1-5);
+}
+.ray-tarjeta [data-fotos="3"]:is(.tp-ops, .vd-ops) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--esp-1-5);
+}
+.ray-tarjeta .fp-marco {
+  max-height: 4.75rem;
+  aspect-ratio: 16 / 10;
+}
+.ray-tarjeta .fp-lupa {
+  width: 1.375rem;
+  height: 1.375rem;
+  top: var(--esp-1);
+  right: var(--esp-1);
+}
+.ray-tarjeta .fp-op > .vd-op {
+  border: 0;
+  border-radius: 0;
+  justify-content: center;
+  padding: var(--esp-1-5) var(--esp-1);
+  font-size: var(--letra-3);
+  gap: var(--esp-1);
+  flex-wrap: wrap;
+}
+.ray-tarjeta .fp-op > .tp-op {
+  min-height: 2.25rem;
+  padding: var(--esp-1-5) var(--esp-1);
+  justify-content: center;
+  text-align: center;
+  font-size: var(--letra-4);
+}
+.ray-tarjeta .fp-op > .tp-op .tp-op-detalle {
+  display: none;
 }
 .vd-libre,
 .vd-descartada {
@@ -500,7 +546,7 @@
   left: 50%;
   z-index: 13;
   display: inline-flex;
-  min-height: var(--blanco-dedo, 2.75rem);
+  min-height: max(44px, var(--blanco-dedo, 2.75rem));
   padding: 0 var(--esp-4);
   align-items: center;
   gap: var(--esp-1-5);
@@ -569,7 +615,7 @@
 /* Un poco más de margen derecho sólo cuando la barra vive en el celular: las marcas nunca pisan texto. */
 @media (max-width: 35rem) {
   .hilo[data-rayitas-movil] .conv {
-    padding-right: var(--esp-6);
+    padding-right: 1.75rem;
   }
 }
 
