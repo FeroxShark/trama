@@ -311,7 +311,7 @@ async function medir(a) {
 }
 
 async function contraste() {
-  const VISTAS = process.env.VISTAS?.split(",").map((e) => [e === "lista" ? "lider" : e === "chat" ? "normal" : e, e]) ?? [["lider", "chat"], ["lider", "lista"], ["normal", "chat"], ["ajustes", "ajustes"]];
+  const VISTAS = process.env.VISTAS?.split(",").map((e) => [e === "lista" ? "lider" : e === "chat" ? "normal" : e, e]) ?? [["lider", "chat"], ["lider", "lista"], ["normal", "chat"], ["worker-vista", "chat"], ["worker-vista-vivo", "chat"], ["ajustes", "ajustes"]];
   // Con ACENTOS=todos, sobre las dos fotos (los dos extremos) se repite cada medición con los 8 acentos y uno propio oscuro.
   const acentos = process.env.ACENTOS === "todos" ? [null, ...ACENTOS.map((m) => m.hex), "#3a1fb8"] : [null];
   const acentuar = (a, hex) => a.en((nombres, vars) => {
@@ -490,7 +490,7 @@ async function solidez() {
   const TODOS = ["ver:0", ...PASOS];
   const SOLOS = { piezas: `piezas:${PISO.piezas}`, barras: "barras:20" };
   // Sin fondo, la conversación de un worker va sobre el panel, sin piezas: ahí se comparan entre sí los tres pasos con dibujo.
-  const SUELTAS = ["normal", "worker-vista", "worker-vista-vivo", "worker-vista-hilo"];
+  const SUELTAS = ["normal", "worker-vista", "worker-vista-vivo", "worker-vista-hilo", "subagente-vista"];
   // Lo que tiene que estar en cada vista: sin esto la prueba pasaría con una pantalla vacía.
   const VISTAS = process.env.ESTADOS?.split(",").map((e) => [e, e === "ajustes" ? e : "chat", {}]) ?? [
     ["lider", "chat", { cabecera: "header.migas", globo: "div.el#1", propio: "div.yo#1", caja: "div.caja.pozo" }],
@@ -500,9 +500,11 @@ async function solidez() {
     ["lider-plan", "chat", {}],
     ["lider-debate", "chat", {}],
     ["normal", "chat", { cabecera: "header.migas", globo: "div.el#1" }],
-    ["worker-vista", "chat", { cabecera: "header.migas", caja: "section.wk-fin", tira: "div.wk-tira", leyenda: "div.wk-ley-fila", pasos: "div.wk-lista" }],
-    ["worker-vista-vivo", "chat", { pasos: "div.wk-lista" }],
-    ["worker-vista-hilo", "chat", { pasos: "div.wk-lista" }],
+    // La pantalla de un worker («el escenario») y, con la tira y el hilo de pasos, la de un subagente.
+    ["worker-vista", "chat", { cabecera: "header.migas", pedido: "header.esc-pedido", escena: "section.esc-escena", linea: "section.esc-linea" }],
+    ["worker-vista-vivo", "chat", { escena: "section.esc-escena", linea: "section.esc-linea" }],
+    ["worker-vista-hilo", "chat", { escena: "section.esc-escena" }],
+    ["subagente-vista", "chat", { pasos: "div.wk-lista" }],
     // Los chats quietos y los calientes: cada uno, el resumen, el buscador y los proyectos en su pieza.
     ["lista-celular", "lista", { resumen: "div.riel-res", buscador: "label.buscar", proyectos: "div.riel-tira-proyectos", barra: "div.riel-nav-celular" }, "fria"],
     ["lista-celular", "lista", { barra: "div.riel-nav-celular" }, "tres"],
@@ -535,15 +537,15 @@ async function solidez() {
           });
           por[paso] = await a.en(pintados);
           if (!por[paso]) throw new Error(`${estado}/${vista}: no hay panel a la vista`);
-          // La regla de tiempo de un worker: ninguna marca a la vista toca el total.
-          if (estado.startsWith("worker-vista")) {
+          // La regla de tiempo de un subagente: ninguna marca a la vista toca el total.
+          if (estado === "subagente-vista") {
             const regla = await a.en(() => {
               const fin = document.querySelector(".wk-regla-fin")?.getBoundingClientRect();
               const marcas = [...document.querySelectorAll(".wk-marca")];
               const encima = marcas.filter((m) => getComputedStyle(m).visibility !== "hidden" && m.getBoundingClientRect().right + 2 > fin?.left);
               return fin?.width ? { marcas: marcas.length, encima: encima.map((m) => m.textContent) } : null;
             });
-            ok(regla && !regla.encima.length && (estado !== "worker-vista" || regla.marcas > 0), `${tema} ${estado} ${paso}: ninguna marca de la regla toca el total (${JSON.stringify(regla)})`);
+            ok(regla && !regla.encima.length, `${tema} ${estado} ${paso}: ninguna marca de la regla toca el total (${JSON.stringify(regla)})`);
           }
         }
         const donde = `${tema} ${estado}${variante ? ` ${variante}` : ""}/${vista}`;
