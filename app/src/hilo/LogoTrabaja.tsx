@@ -416,6 +416,13 @@ function Viajero({ vuelo, modelo, tam, alLlegar: llego }: { vuelo: Vuelo; modelo
   );
 }
 
+/** Apaga (o prende) el logo de la caja mientras anda afuera, y avisa al botón del modelo (ModosLogo.tsx) para que sus copias se vayan
+ *  con él. El aviso es un atributo: un `:has([style…])` recalculaba la columna del chat entera con cada `style` que se escribía. */
+function apagar(n: HTMLElement, fuera: boolean) {
+  n.style.opacity = fuera ? "0" : "";
+  n.closest(".ml")?.toggleAttribute("data-prestado", fuera);
+}
+
 function lugarDeCasa(casa: HTMLElement | null): Lugar | null {
   const r = casa?.getBoundingClientRect();
   return r && r.width > 0 ? { x: r.left + r.width / 2, y: r.top + r.height / 2, lado: r.width } : null;
@@ -1917,13 +1924,13 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   const apagada = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const n = casa.current;
-    if (apagada.current && apagada.current !== n) apagada.current.style.opacity = "";
+    if (apagada.current && apagada.current !== n) apagar(apagada.current, false);
     apagada.current = n;
-    if (n) n.style.opacity = necesitaAbierta ? "0" : enNecesita ? "" : fase === "casa" || enVivo ? "" : "0";
+    if (n) apagar(n, necesitaAbierta || (!enNecesita && fase !== "casa" && !enVivo));
   });
   useLayoutEffect(
     () => () => {
-      if (apagada.current) apagada.current.style.opacity = "";
+      if (apagada.current) apagar(apagada.current, false);
     },
     [],
   );

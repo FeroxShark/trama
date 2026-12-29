@@ -3,7 +3,8 @@
 // mover nada (la del plan ya está en el renglón del permiso). La entrada se ve sólo cuando el modo se prende con el menú cerrado (en el celular la hoja tapa la caja); volver a un
 // chat lo muestra ya puesto.
 import { ListChecks } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { latir } from "../barra/latido";
 import { t } from "../i18n";
 import { prendidos, type ModoLogo } from "./modos-logo";
 import "./modos-logo-estilos.css";
@@ -23,12 +24,18 @@ export function ModosLogo({ chat, modelo, tapado, estado, children }: Props) {
   }, [chat, ahora, tapado]);
   const modos = prendidos(Object.fromEntries(visto.ids.split(" ").map((id) => [id, true])), modelo);
   const gestos = modos.map((m) => m.gesto);
+  // Lo que se repite lo mueve el reloj común (latido-compositor.ts), que lo frena sin foco, sin vista y con movimiento reducido.
+  // En plan todo está detenido.
+  const anda = (g: (typeof gestos)[number]) => gestos.includes(g) && !gestos.includes("plan");
+  const gira = anda("equipo");
+  const late = anda("estela");
+  useLayoutEffect(() => latir(), [gira, late]);
   return (
     <>
       <span className="ml" data-gestos={gestos.join(" ") || undefined} data-entra={visto.nuevos || undefined}>
-        {gestos.includes("estela") ? <span className="ml-estela" aria-hidden="true" /> : null}
+        {gestos.includes("estela") ? <span className={late ? "ml-estela ml-estela-mueve" : "ml-estela"} aria-hidden="true" /> : null}
         {/* La rueda está siempre: si el logo cambiara de padre, el que lo presta (LogoTrabaja) perdería la referencia. */}
-        <span className="ml-rueda">
+        <span className={gira ? "ml-rueda ml-orbita-mueve" : "ml-rueda"}>
           <span className="ml-centro">{children}</span>
           {gestos.includes("equipo") ? (
             <>

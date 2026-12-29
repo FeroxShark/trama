@@ -1,5 +1,5 @@
-/* Los modos en el logo del botón del modelo (ModosLogo.tsx). Sólo transform y opacity; lo que se repite va en escalones de 80 ms;
-   quieto con movimiento reducido. La caja no cambia de tamaño: todo va posicionado. */
+/* Los modos en el logo del botón del modelo (ModosLogo.tsx). Sólo transform y opacity; lo que se repite (el giro y las estelas)
+   lo mueve src/barra/latido-compositor.ts en escalones de 80 ms, no una animación CSS. Quieto con movimiento reducido. La caja no cambia de tamaño: todo va posicionado. */
 .ml {
   position: relative;
   display: inline-flex;
@@ -29,9 +29,6 @@
 .ml-rueda > .ml-socio:nth-child(3) {
   transform: translate(34%, 21%) scale(0.64);
 }
-.ml[data-gestos~="equipo"] .ml-rueda {
-  animation: ml-orbita 7.68s steps(96) infinite;
-}
 /* Fast: el logo corrido a la derecha e inclinado, con dos estelas gruesas de distinto largo que se afinan hacia atrás. */
 .ml[data-gestos~="estela"] .ml-centro {
   transform: translateX(22%) skewX(-14deg) scale(0.82);
@@ -51,12 +48,10 @@
   background: var(--ambar);
   clip-path: polygon(100% 4%, 0 24%, 100% 42%, 100% 58%, 34% 76%, 100% 96%);
   transform-origin: right;
-  animation: ml-estela 0.96s steps(12) infinite;
 }
 /* Plan: el logo quieto y chico arriba a la izquierda, y la lista tildada grande abajo a la derecha. */
 .ml[data-gestos~="plan"] .ml-rueda {
   transform: translate(-36%, -30%) scale(0.55);
-  animation: none;
 }
 .ml-plan {
   position: absolute;
@@ -104,7 +99,7 @@
 /* Un solo logo: mientras está afuera (en la caja por el dictado, o en la escena de trabajo), sus copias y marcas se van con él y
    queda la palabra. `visibility` y no `opacity`: las animaciones pisan la opacidad. */
 .barra-c[data-dic-logo] .cm-casa :is(.ml-socio, .ml-estela, .ml-plan),
-.ml:has(.ml-centro [style*="opacity: 0"]) :is(.ml-socio, .ml-estela, .ml-plan) {
+.ml[data-prestado] :is(.ml-socio, .ml-estela, .ml-plan) {
   visibility: hidden;
 }
 .ml[data-entra~="ultracode"] :is(.ml-centro, .ml-socio) {
@@ -118,28 +113,6 @@
 }
 .ml-palabra[data-entra] {
   animation: ml-palabra 0.32s steps(4) both;
-}
-@keyframes ml-orbita {
-  0% {
-    transform: rotate(0deg);
-  }
-  100% {
-    transform: rotate(360deg);
-  }
-}
-@keyframes ml-estela {
-  0% {
-    transform: scaleX(1);
-    opacity: 1;
-  }
-  50% {
-    transform: scaleX(0.7);
-    opacity: 0.65;
-  }
-  100% {
-    transform: scaleX(1);
-    opacity: 1;
-  }
 }
 /* `scale` y `translate` sueltos: se suman al transform que ya ubica cada pieza. */
 @keyframes ml-sale {
@@ -184,8 +157,4 @@
     animation: none !important;
     transition: none !important;
   }
-}
-/* Igual cuando el logo está afuera, en la escena de trabajo: queda la palabra y el gesto vuelve con él. */
-.ml:has(.ml-centro [style*="opacity: 0"]) :is(.ml-socio, .ml-estela, .ml-plan) {
-  opacity: 0;
 }
