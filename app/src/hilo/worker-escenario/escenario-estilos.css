@@ -657,6 +657,7 @@
     position: absolute;
     inset: -0.75rem -0.5rem;
   }
+  .esc-controles .rep-boton,
   .esc-linea li > button,
   .esc-guardados button,
   .esc-det-pasos button {
