@@ -1,6 +1,6 @@
 // Razonamiento plegable y actividad en vivo de un turno en Privado, al estilo del chat normal.
 import { memo, useEffect, useState, type ReactNode } from "react";
-import { Brain, ChevronRight, FilePenLine, FileText, Layers, LoaderCircle, MessageSquare, Terminal, Wrench } from "lucide-react";
+import { ChevronRight, FilePenLine, FileText, Layers, Lightbulb, LoaderCircle, MessageSquare, Terminal, Wrench } from "lucide-react";
 import type { Hace } from "../../electron/lider-arma.ts";
 import { latir } from "../barra/latido.ts";
 import { t } from "../i18n/index.ts";
@@ -22,7 +22,7 @@ export const PensamientoPrivado = memo(function PensamientoPrivado({
   return <div className="pv-pensar" data-abierto={abierto ? "" : undefined} data-vivo={vivo ? "" : undefined}>
     <button type="button" className="pv-pensar-btn" aria-expanded={abierto} onClick={() => setAbierto((a) => !a)}>
       <ChevronRight className="pv-pensar-flecha" size={12} strokeWidth={2} aria-hidden />
-      <Brain size={13} className="pv-pensar-ic" aria-hidden />
+      <Lightbulb size={13} className="pv-pensar-ic" aria-hidden />
       <span className="pv-pensar-etiqueta">{t(vivo ? "privado.razon.pensando" : "privado.razon.penso")}</span>
       {!abierto && vista && <span className="pv-pensar-previa">{vista}</span>}
     </button>
@@ -40,7 +40,7 @@ function IconoActividad({ clase }: { clase: ReturnType<typeof actividadDe>["clas
   if (clase === "escribir") return <FilePenLine size={14} aria-hidden />;
   if (clase === "texto") return <MessageSquare size={14} aria-hidden />;
   if (clase === "compactar") return <Layers size={14} aria-hidden />;
-  if (clase === "pensar") return <Brain size={14} aria-hidden />;
+  if (clase === "pensar") return <Lightbulb size={14} aria-hidden />;
   return <Wrench size={14} aria-hidden />;
 }
 

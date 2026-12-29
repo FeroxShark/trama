@@ -761,11 +761,13 @@ async function probarVida(vista, idioma) {
         const t = document.querySelector(".lt-cab .lt-sw:not([data-sale]) .lt-t, .lt-cab .lt-tit > .lt-t");
         const logo = document.querySelector(".lt-reacciona");
         const anims = (logo?.getAnimations() ?? []).filter((x) => !(x instanceof CSSTransition));
+        const sacudeConsola = (document.querySelector(".co-cuerpo")?.getAnimations() ?? []).filter((x) => x.playState === "running");
         return {
           nota: n?.textContent ?? null,
           titulo: t?.textContent ?? "",
           rapido: document.querySelector(".lt-rapido")?.textContent ?? null,
           anims: anims.map((x) => x.effect.getComputedTiming().activeDuration),
+          sacudeConsola: sacudeConsola.map((x) => x.effect.getComputedTiming().activeDuration),
           caido: getComputedStyle(logo ?? document.body).transform,
           voz: document.querySelector(".lt-voz")?.style.transform ?? "",
           cortada: n ? ((s, r) => (r.selectNodeContents(s), r.getBoundingClientRect().width > s.getBoundingClientRect().width + 0.5))(n.querySelector("span"), document.createRange()) : false,
@@ -781,13 +783,13 @@ async function probarVida(vista, idioma) {
     await poner("corriendo");
     await espera(900);
     await poner("corriendo", { con: { golpe: golpe("fallo", `f1-${vista}`) } });
-    await espera(120);
+    await espera(160);
     let x = await ver();
-    ok(x.anims.length === 1 && x.anims[0] <= 1000, `${q} al fallar el logo se sacude una vez (${x.anims.join()} ms)`);
+    ok(x.anims.length === 0 && x.sacudeConsola.length === 1, `${q} al fallar en consola se sacude una sola vez (consola: ${x.sacudeConsola.join()} ms, logo: ${x.anims.length})`);
     ok(x.nota === (es ? "Falló una pruebaProbar el dictado" : "A test failedTest dictation"), `${q} queda dicho qué falló («${x.nota}»)`);
-    await espera(1000);
+    await espera(1300);
     x = await ver();
-    ok(x.anims.length === 0 && x.nota !== null && !x.encimada && !x.desborda, `${q} después queda quieto, sin encimar nada`);
+    ok(x.anims.length === 0 && x.sacudeConsola.length === 0 && x.nota !== null && !x.encimada && !x.desborda, `${q} después queda quieto, sin encimar nada`);
     await igual("con la falla");
     await nombre("vida-1-fallo");
     await poner("pensando", { con: { golpe: golpe("fallo", `f1-${vista}`) } });
@@ -968,12 +970,126 @@ async function probarManos(vista, idioma) {
   }
 }
 
+// --- Cerebro y consola conectados: transiciones, sin repetir entrada, tilde/cruz reales, sin doble sacudida y sin Brain/Play ---
+async function probarConectado(vista) {
+  const v = { ...VISTAS[vista], ...(process.env.ESCALA ? { escala: Number(process.env.ESCALA) } : {}) };
+  const celu = vista === "celu";
+  const q = `${vista}, conectado:`;
+  const a = await abrir("es");
+  const { en } = a;
+  try {
+    await a.medida(v.tam, v.escala, celu);
+    await a.quieto(false);
+
+    // Volver a un chat que ya pensaba o corría lo muestra así, sin entrada.
+    for (const [est, sel, marca] of [
+      ["pensando", '.lt-actor .cb[data-marca="claude"][data-e="piensa"]', "claude"],
+      ["corriendo-gemini", '.lt-actor .co[data-marca="gemini"][data-e="corre"]', "gemini"],
+      ["pensando-agy", '.lt-actor .cb[data-marca="agy"][data-e="piensa"]', "agy"],
+    ]) {
+      await a.cargar(`entrada-${est}`, { largo: false });
+      await a.hasta(`entrada ${est}`, (s) => !!document.querySelector(s), sel);
+      const estado = await en(() => ({
+        cb: document.querySelector(".lt-actor .cb")?.dataset.e ?? null,
+        co: document.querySelector(".lt-actor .co")?.dataset.e ?? null,
+        brainPlay: !!document.querySelector(".lt-panel .lucide-brain, .lt-panel .lucide-play"),
+      }));
+      ok(!estado.brainPlay && (estado.cb === "piensa" || estado.co === "corre"), `${q} al volver (${marca}) ya está en ${estado.cb ?? estado.co}, sin entrada ni Brain/Play`);
+    }
+
+    // Recorrido completo: pensar → correr (desde cerebro, sin logo en el medio) → bien (tilde) → leer (ojo recién al terminar).
+    await a.cargar("pensando", { largo: false });
+    await a.hasta("cerebro pensando", () => document.querySelector('.lt-actor .cb[data-e="piensa"] > .cb-ent'));
+    const base = await en(() => window.__medir());
+    const anchoBase = await en(() => document.querySelector(".lt-as-caja").offsetWidth);
+
+    // Dos pensamientos seguidos no repiten la entrada.
+    await a.poner("pensando", { clave: "p2" });
+    await espera(160);
+    ok((await en(() => document.querySelector(".lt-actor .cb")?.dataset.e)) === "piensa", `${q} dos pensamientos seguidos no repiten la entrada`);
+
+    // Pensar → leer: `sale` primero (sin ojo todavía), y recién al terminar aparece el ojo.
+    await a.poner("leyendo", { clave: "l1" });
+    await a.hasta("cerebro saliendo", () => document.querySelector('.lt-actor .cb[data-e="sale"]'));
+    const ojoDurante = await en(() => !!document.querySelector('.lt-cara[data-cara="ojo"]'));
+    ok(!ojoDurante, `${q} pensar→leer: mientras sale el cerebro todavía no aparece el ojo`);
+    await a.hasta("ojo tras salir", () => document.querySelector('.lt-cara[data-cara="ojo"]') && !document.querySelector(".lt-actor .cb"));
+    ok(true, `${q} pensar→leer: al terminar de salir aparece el ojo`);
+
+    // Volver a pensar y pasar directo a correr (desde el cerebro, sin pasar por el logo).
+    await a.poner("pensando", { clave: "p3" });
+    await a.hasta("cerebro otra vez", () => document.querySelector('.lt-actor .cb[data-e="piensa"]'));
+    await en(() => {
+      window.__vioLogoEnMedio = false;
+      window.__obs = new MutationObserver(() => {
+        if (document.querySelector(".lt-actor .lt-giro")) window.__vioLogoEnMedio = true;
+      });
+      window.__obs.observe(document.querySelector(".lt-actor"), { childList: true, subtree: true });
+    });
+    await a.poner("corriendo", { clave: "c1" });
+    await a.hasta("consola entrando", () => document.querySelector('.lt-actor .co[data-e="entra"]'));
+    await a.hasta("consola corriendo", () => document.querySelector('.lt-actor .co[data-e="corre"]'));
+    const puente = await en(() => (window.__obs.disconnect(), { logo: window.__vioLogoEnMedio, cara: document.querySelector(".lt-cara")?.dataset.cara ?? null }));
+    ok(!puente.logo && puente.cara === null, `${q} pensar→correr: pasa directo a consola sin logo ni triángulo de play`);
+
+    // Dos comandos seguidos no repiten la entrada.
+    await a.poner("corriendo", { clave: "c2" });
+    await espera(160);
+    ok((await en(() => document.querySelector(".lt-actor .co")?.dataset.e)) === "corre", `${q} dos comandos seguidos no repiten la entrada`);
+
+    // Comando que termina bien (tiene salida buena real) → leer: muestra tilde (`bien`), vuelve, y recién ahí aparece el ojo.
+    await a.poner("leyendo", { clave: "l2" });
+    await a.hasta("tilde en consola", () => document.querySelector('.lt-actor .co[data-e="bien"]'));
+    ok(!(await en(() => !!document.querySelector('.lt-cara[data-cara="ojo"]'))), `${q} mientras muestra el tilde no encima el ojo`);
+    await a.hasta("vuelve y aparece el ojo", () => document.querySelector('.lt-cara[data-cara="ojo"]') && !document.querySelector(".lt-actor .co"));
+    ok(true, `${q} correr→bien→leer: tilde, vuelta al logo y recién ahí ojo`);
+
+    // Comando sin dato de cómo terminó (`vacio: true`) → leer: vuelve sin tilde ni cruz.
+    await a.poner("corriendo", { clave: "c3", vacio: true });
+    await a.hasta("consola sin salida", () => document.querySelector('.lt-actor .co[data-e="corre"]'));
+    await en(() => {
+      window.__vioMarca = false;
+      window.__obs = new MutationObserver(() => {
+        const e = document.querySelector(".lt-actor .co")?.dataset.e;
+        if (e === "bien" || e === "falla") window.__vioMarca = true;
+      });
+      window.__obs.observe(document.querySelector(".lt-actor"), { attributes: true, subtree: true, attributeFilter: ["data-e"] });
+    });
+    await a.poner("leyendo", { clave: "l3" });
+    await a.hasta("vuelve sin marca", () => document.querySelector('.lt-cara[data-cara="ojo"]') && !document.querySelector(".lt-actor .co"));
+    ok(!(await en(() => (window.__obs.disconnect(), window.__vioMarca))), `${q} sin saber cómo terminó el comando, vuelve sin tilde ni cruz`);
+
+    // Correr → falla: cruz roja y una sola sacudida (no suma la del logo).
+    await a.poner("corriendo", { clave: "c4", senales: { novedad: Date.now(), ritmo: null, escucha: null } });
+    await a.hasta("consola para fallar", () => document.querySelector('.lt-actor .co[data-e="corre"]'));
+    await a.poner("corriendo", {
+      clave: "c4",
+      senales: { novedad: Date.now(), ritmo: null, escucha: null },
+      con: { golpe: { id: `cf-${vista}`, tipo: "fallo", prueba: true, que: { d: "Probar el carrito" } } },
+    });
+    await a.hasta("consola falló", () => document.querySelector('.lt-actor .co[data-e="falla"]'));
+    await espera(160);
+    const falla = await en(() => ({
+      nota: document.querySelector(".lt-nota")?.textContent ?? "",
+      logoAnims: (document.querySelector(".lt-reacciona")?.getAnimations() ?? []).filter((x) => !(x instanceof CSSTransition)).length,
+      consolaAnims: (document.querySelector(".co-cuerpo")?.getAnimations() ?? []).filter((x) => x.playState === "running").length,
+      medir: window.__medir(),
+      ancho: document.querySelector(".lt-as-caja").offsetWidth,
+    }));
+    ok(falla.logoAnims === 0 && falla.consolaAnims === 1 && /Falló una prueba/.test(falla.nota), `${q} correr→falla: cruz con palabra y una sola sacudida`);
+    ok(falla.medir.escena === base.escena && falla.medir.caja === base.caja && falla.ancho === anchoBase, `${q} nada cambia de alto ni de ancho (${falla.medir.escena} px, logo ${falla.ancho} px)`);
+  } finally {
+    await a.cerrar();
+  }
+}
+
 const vistas = process.env.VISTA ? [process.env.VISTA] : Object.keys(VISTAS);
 for (const vista of vistas)
-  for (const combo of process.env.COMBO ? [process.env.COMBO] : ["solo", "junto", "vivo", "equipo", "vida", "manos"]) {
+  for (const combo of process.env.COMBO ? [process.env.COMBO] : ["solo", "junto", "vivo", "equipo", "vida", "manos", "conectado"]) {
     if (combo === "equipo") for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarEquipo(vista, idioma);
     else if (combo === "manos") for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarManos(vista, idioma);
     else if (combo === "vida") for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarVida(vista, idioma);
+    else if (combo === "conectado") await probarConectado(vista);
     else if (combo !== "vivo") await probar(vista, combo);
     else for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarVivo(vista, idioma);
   }

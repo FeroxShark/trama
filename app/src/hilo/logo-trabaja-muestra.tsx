@@ -85,7 +85,7 @@ const MUCHOS: Partial<Record<EstadoTrabajo, Partial<Trabajando>>> = {
   },
 };
 
-export type OpcionesMuestra = { vacio?: boolean; muchos?: boolean; clave?: string; con?: Partial<Trabajando>; senales?: Senales; /** El volumen que «oye». */ nivel?: number; /** Muestra una pregunta real adentro de «Te necesita» (para prueba-reposo). */ pregunta?: boolean };
+export type OpcionesMuestra = { vacio?: boolean; muchos?: boolean; clave?: string; modelo?: string; con?: Partial<Trabajando>; senales?: Senales; /** El volumen que «oye». */ nivel?: number; /** Muestra una pregunta real adentro de «Te necesita» (para prueba-reposo). */ pregunta?: boolean };
 
 function armar(estado: EstadoTrabajo, o: OpcionesMuestra = {}): Trabajando {
   const seg = SEGUNDOS[estado] ?? 0;
@@ -106,9 +106,12 @@ const tocar = (sel: string) => document.querySelector<HTMLButtonElement>(sel)?.c
 export function TrabajaMuestra({ sid }: { sid: string }) {
   const partes = useMemo(() => (MODO.variante ?? "").split("-"), []);
   const final = ESTADOS.find((e) => partes.includes(e)) ?? "escribiendo";
-  const modelo = partes.includes("gemini") ? "gemini-4-argon" : partes.includes("gpt") ? "codex:gpt-6.2-sol" : "claude-opus-5-5";
+  const deEntrada = partes.includes("entrada");
+  const modeloBase = partes.includes("agy") ? "agy:claude-opus-5-5" : partes.includes("gemini") ? "gemini-4-argon" : partes.includes("gpt") ? "codex:gpt-6.2-sol" : "claude-opus-5-5";
+  const [modelo, setModelo] = useState(modeloBase);
   // Como en la app: el chat ya está dibujado y el trabajo empieza después, así se ve crecer el panel.
-  const [datos, setDatos] = useState<Trabajando | null>(null);
+  // Con `entrada` arranca ya trabajando, como al volver a un chat en marcha.
+  const [datos, setDatos] = useState<Trabajando | null>(() => (deEntrada ? armar(final, { vacio: partes.includes("vacio"), muchos: partes.includes("muchos"), clave: "a" }) : null));
   const [preguntaPanel, setPreguntaPanel] = useState<PreguntaEscena | null>(null);
   const [oye, setOye] = useState<{ senales: Senales | null; nivel: () => number | null }>({ senales: null, nivel: () => null });
   useEffect(() => {
@@ -117,13 +120,14 @@ export function TrabajaMuestra({ sid }: { sid: string }) {
     const ids: number[] = [];
     const luego = (ms: number, f: () => void) => ids.push(window.setTimeout(f, ms));
     const poner = (ms: number, e: EstadoTrabajo, clave: string) => luego(500 + ms, () => setDatos(armar(e, { ...o, clave })));
-    poner(0, partes.includes("vuelve") ? "escribiendo" : partes.includes("rafaga") ? "pensando" : final, "a");
+    if (!deEntrada) poner(0, partes.includes("vuelve") ? "escribiendo" : partes.includes("rafaga") ? "pensando" : final, "a");
     if (partes.includes("vuelve")) poner(900, final, "b");
     if (partes.includes("rafaga")) for (let i = 1; i <= 10; i++) poner(i * 200, i === 10 ? final : ESTADOS[i % 7]!, `r${i}`);
     if (partes.includes("abierto")) luego(700, () => tocar("[data-lt-mas]"));
     if (partes.includes("plegado")) luego(700, () => tocar('[data-lt-plegar][aria-expanded="true"]'));
     // scripts/prueba-escena-trabaja.mjs maneja el turno desde acá.
     (globalThis as { __trabaja?: (e: EstadoTrabajo | null, o?: OpcionesMuestra) => void }).__trabaja = (e, o) => {
+      if (o?.modelo) setModelo(o.modelo);
       // Sube y baja como una voz.
       let vez = 0;
       setOye({ senales: o?.senales ?? null, nivel: () => (o?.nivel === undefined ? null : o.nivel * [0.3, 1, 0.6, 0.9][vez++ % 4]!) });
@@ -149,10 +153,10 @@ export function TrabajaMuestra({ sid }: { sid: string }) {
       setDatos(e && armar(e, { clave: e, ...o }));
     };
     return () => ids.forEach((id) => window.clearTimeout(id));
-  }, [partes, final, sid]);
+  }, [partes, final, deEntrada, sid]);
   return (
     <SidDelChat.Provider value={sid}>
-      <LogoTrabaja datos={datos} preguntaPanel={preguntaPanel} senales={oye.senales} nivel={oye.nivel} modelo={modelo} casa={casa} alAbrirWorker={(id) => ((globalThis as { __abrio?: string }).__abrio = id)} />
+      <LogoTrabaja datos={datos} deEntrada={deEntrada} preguntaPanel={preguntaPanel} senales={oye.senales} nivel={oye.nivel} modelo={modelo} casa={casa} alAbrirWorker={(id) => ((globalThis as { __abrio?: string }).__abrio = id)} />
     </SidDelChat.Provider>
   );
 }

@@ -299,7 +299,7 @@ try {
   // Sin nada animado el compositor suelta todas las piezas y deja de componer a 60 Hz.
   if (process.env.TECHOS !== "0") {
     await en(() => {
-      for (const c of ["recorre-canto", "gira-arco", "gira", "lanzadera", "onda", "late", "halo", "brillo", "fulgor", "pliega", "posta", "parpadea", "gm-piensa", "gm-lee", "gm-escribe", "gm-corre", "gm-busca", "gm-reparte"]) {
+      for (const c of ["recorre-canto", "gira-arco", "gira", "lanzadera", "onda", "late", "halo", "brillo", "fulgor", "pliega", "posta", "parpadea", "gm-piensa", "gm-lee", "gm-escribe", "gm-corre", "gm-busca", "gm-reparte", "cb-vida-mueve", "co-lineas-mueve", "co-cursor-mueve"]) {
         for (const n of [...document.getElementsByClassName(c)]) n.classList.remove(c);
       }
     });
@@ -315,6 +315,19 @@ try {
   await cdp("Page.enable");
   await cdp("Page.navigate", { url: url.href });
   if (!(await hasta(() => !window.__vieja && !!window.__trabaja && !!document.querySelector('.lt[data-fase="fuera"]'), 20))) throw new Error("no apareció la escena");
+  // Chat pensando (cerebro) y chat corriendo (consola) en reposo, dentro del mismo techo (20 recalcs de estilo/s).
+  for (const [caso, sel] of [
+    ["pensando", '.lt-actor .cb[data-e="piensa"] > .cb-vida-mueve'],
+    ["corriendo", '.lt-actor .co[data-e="corre"] .co-cursor-mueve'],
+  ]) {
+    await en(`() => window.__trabaja(${JSON.stringify(caso)})`);
+    if (!(await hasta(`() => !!document.querySelector(${JSON.stringify(sel)})`, 8))) throw new Error(`no apareció: chat ${caso}`);
+    // espera-justificada: se mide el régimen, no la entrada del cerebro ni de la consola.
+    await espera(1500);
+    const r = await medir();
+    ok(r.estilo_s <= TECHOS["con foco"].estilo, `chat ${caso}: ${r.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
+    ok(r.layout_s <= TECHOS["con foco"].layout, `chat ${caso}: ${r.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
+  }
   for (const [caso, pide] of [
     ["hablando", { escucha: { como: "habla", canal: "turno", trabada: false } }],
     ["trabado", { escucha: null, hace: 130_000 }],
@@ -394,6 +407,29 @@ try {
   ok(llegando.estilo_s <= TECHOS["con foco"].estilo, `un aviso llegando: ${llegando.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
   ok(llegando.layout_s <= TECHOS["con foco"].layout, `un aviso llegando: ${llegando.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
   ok(await en(() => !document.querySelector(".av-ficha, .av-gesto, .av-llevo")), "terminada la llegada no queda nada volando");
+  // Lista con 10 filas mezcladas (cerebros, consolas y demás gestos) a la vista, dentro del mismo techo (20).
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1600, height: 1400, deviceScaleFactor: 1, mobile: false });
+  url.searchParams.set("captura", "calientes");
+  url.searchParams.set("variante", "estados-gestos-diez");
+  await en(() => (window.__vieja = true));
+  await cdp("Page.navigate", { url: url.href });
+  if (
+    !(await hasta(
+      () =>
+        !window.__vieja &&
+        document.querySelectorAll(".calientes .cb-vida-mueve").length >= 3 &&
+        document.querySelectorAll(".calientes .co-cursor-mueve").length >= 3 &&
+        document.querySelectorAll(".calientes .lch-logo:is(.gm-lee, .gm-escribe, .gm-busca, .gm-reparte)").length >= 4,
+      15,
+    ))
+  ) {
+    throw new Error("no aparecieron las 10 filas mezcladas en la lista");
+  }
+  // espera-justificada: se mide el régimen con las 10 filas animando en la lista.
+  await espera(1500);
+  const listaDiez = await medir();
+  ok(listaDiez.estilo_s <= TECHOS["con foco"].estilo, `lista con 10 filas mezcladas: ${listaDiez.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
+  ok(listaDiez.layout_s <= TECHOS["con foco"].layout, `lista con 10 filas mezcladas: ${listaDiez.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
 } catch (e) {
   console.error(`FALLA: ${e.message}`);
   codigo = 1;

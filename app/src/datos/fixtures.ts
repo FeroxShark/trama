@@ -621,11 +621,20 @@ export const LIDERES_ESTADOS: Lider[] = [
 const haciendo = (id: string, nombre: string, proyecto: string, modelo: string): Lider =>
   deActivas(id, nombre, proyecto, { origen: "app", effort: "high", modelo, actividad: AHORA - 30, cache_vence: AHORA + 55 * MIN + COLCHON, ocupado: true });
 export const GESTOS = MODO.variante?.includes("gestos") === true;
+const GESTOS_DIEZ = MODO.variante?.includes("diez") === true;
+const LIDERES_GESTOS_EXTRA: Lider[] = [
+  haciendo("g5", "Logo en la barra", "recetas", "gemini-4-argon"),
+  haciendo("g6", "Cola de envíos", "recetas", "agy:claude-opus-5-5"),
+  haciendo("g7", "Permisos de archivos", "taller", "gemini-4-argon"),
+  haciendo("g8", "Revisar el carrito", "taller", "agy:claude-sonnet-5-5"),
+  haciendo("g9", "Armar la versión", "taller", "claude-opus-5-6"),
+];
 export const LIDERES_GESTOS: Lider[] = [
   haciendo("g1", "Botón de enviar", "recetas", "claude-opus-5-5"),
   haciendo("g2", "Pruebas del celular", "recetas", "codex:gpt-6.2-sol"),
   haciendo("g3", "Textos de ajustes", "recetas", "claude-sonnet-5-5"),
   haciendo("g4", "Precios de las semillas", "recetas", "claude-fable-5-2"),
+  ...(GESTOS_DIEZ ? LIDERES_GESTOS_EXTRA : []),
   ...LIDERES_ESTADOS,
 ];
 const conHerramienta = (nombre: string, detalle: string): HaceLider => ({ que: "herramienta", nombre, detalle });
@@ -635,6 +644,11 @@ export const HACE_GESTOS: Record<string, HaceLider> = {
   "s-act-g2": conHerramienta("Bash", "npm test"),
   "s-act-g3": conHerramienta("Read", "/casa/recetas/textos.ts"),
   "s-act-g4": conHerramienta("WebSearch", "precio de semillas de tomate"),
+  "s-act-g5": { que: "pensando", nombre: null, detalle: null },
+  "s-act-g6": conHerramienta("Bash", "npm run build"),
+  "s-act-g7": conHerramienta("Bash", "npx tsc --noEmit"),
+  "s-act-g8": { que: "pensando", nombre: null, detalle: null },
+  "s-act-g9": conHerramienta("Grep", "LogoCerebro"),
   "s-act-e4": { que: "pensando", nombre: null, detalle: null },
 };
 

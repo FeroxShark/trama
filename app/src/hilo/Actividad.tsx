@@ -1,7 +1,7 @@
 // La actividad de un líder de la app: una línea con el estado, el tiempo y el último paso.
 // El detalle, las herramientas en paralelo y el progreso se ven al abrirla. Un error queda a la vista.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Activity, Brain, ChevronDown, ChevronRight, FoldVertical, Hand, MessageSquare, Pause, X, type LucideIcon } from "lucide-react";
+import { Activity, ChevronDown, ChevronRight, FoldVertical, Hand, Lightbulb, MessageSquare, Pause, X, type LucideIcon } from "lucide-react";
 import type { HaceLider } from "../datos/contrato";
 import { latir } from "../barra/latido";
 import { Reloj } from "../barra/piezas";
@@ -19,7 +19,7 @@ import { IconoClave } from "./IconoAccion";
 
 /** Los dibujos que no son una herramienta; los de las herramientas salen del mapa único (./accion-tipo.ts) con su color suave. */
 const PROPIOS: Record<string, LucideIcon> = {
-  pensar: Brain,
+  pensar: Lightbulb,
   texto: MessageSquare,
   permiso: Hand,
   compactar: FoldVertical,
