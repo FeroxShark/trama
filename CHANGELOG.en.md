@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **You choose how helpers work.** In Settings, under Models, there are three new switches: keep going if left halfway, warn if two do the same, and have another check delicate work. Also from your phone.
+- **Halfway work no longer looks finished.** The helper says “Left halfway”, or “Kept going” if it already carried on by itself.
 - **Two helpers no longer do the same job without you knowing.** If a task is a repeat, the second one does not start and you are told which one it clashes with. If they are going to touch the same files, Trama says so.
 - **Chat titles no longer lose letters.** One starting with “Checkout” or “Historial” showed up cut off.
 - **On your phone, the bar on the right takes you along as soon as you move your finger.** No more waiting: the chat moves with you, and next to your finger you can read which message you're on and when it was sent. In very long chats it now covers the whole chat, not just the end.

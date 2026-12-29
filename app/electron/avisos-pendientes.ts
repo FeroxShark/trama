@@ -524,8 +524,9 @@ export function crearAvisosPendientes(d: Deps) {
           ...(h.estado === "decision" ? { decision: true } : {}),
           ...(h.estado === "falta-info" ? { faltaInfo: true } : {}),
           ...(h.sin_arrancar ? { sinArrancar: true } : {}),
-          ...resultadoEnAviso(raw),
-          ...(h.estado === "murio" ? {} : await revisionEnAviso(h, d.leerResultado)),
+          // Como en avisos-worker.ts: el que quedó a medias lo dice, y el que siguió solo no trae resultado (llega con la que sigue).
+          ...(h.a_medias && h.estado !== "murio" ? { aMedias: true } : {}),
+          ...(h.continua && h.estado !== "murio" ? { siguioCon: h.continua } : { ...resultadoEnAviso(raw), ...(h.estado === "murio" ? {} : await revisionEnAviso(h, d.leerResultado)) }),
           ts: ahora(),
         };
         registrar(a);

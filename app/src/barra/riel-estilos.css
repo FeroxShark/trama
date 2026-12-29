@@ -734,6 +734,7 @@
 }
 .g[data-g="cola"],
 .g[data-g="frenado"],
+.g[data-g="siguio"],
 .g[data-g="cerrado"] {
   color: var(--apagado);
 }

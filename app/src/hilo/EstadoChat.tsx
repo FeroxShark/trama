@@ -2,7 +2,7 @@
 // cabecera o, en la computadora, al volver después de 30 minutos, se abre la tarjeta:
 // Hecho, Corre ahora y Te toca a vos. Los datos los arma estado-chat-logica.ts con lo que ya hay; ningún modelo escribe nada acá.
 import { memo, useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
-import { Check, ChevronRight, CircleCheck, CircleHelp, CirclePause, CirclePlay, CircleX, Clock, Copy, Hand, ListChecks, ShieldQuestion, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { Check, ChevronRight, CircleCheck, CircleHelp, CirclePause, CirclePlay, CircleX, Clock, Copy, Hand, ListChecks, Redo2, ShieldQuestion, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import { esAngosto, useAngosto } from "../angosto";
 import { Reloj } from "../barra/piezas";
 import { copiarConAviso } from "../copiar";
@@ -24,7 +24,7 @@ import type { PedidoMin } from "../paneles/mision-logica";
 import { EstadoCelular } from "./EstadoCelular";
 import "./estado-chat.css";
 
-export const ICONO: Record<EstadoFila, LucideIcon> = { corre: CirclePlay, quieto: TriangleAlert, cola: Clock, falta: CircleHelp, fallo: CircleX, frenado: CirclePause, termino: CircleCheck };
+export const ICONO: Record<EstadoFila, LucideIcon> = { corre: CirclePlay, quieto: TriangleAlert, cola: Clock, falta: CircleHelp, fallo: CircleX, frenado: CirclePause, medias: CirclePause, siguio: Redo2, termino: CircleCheck };
 const ICONO_TUYO: Record<Tuyo["tipo"], LucideIcon> = { pregunta: IcDecidir, prueba: IcProbar, permiso: ShieldQuestion, plan: ListChecks, abierto: Hand };
 
 /** El estado de un worker en palabras: «Corriendo hace 12 m», «En cola, espera memoria libre». */

@@ -99,7 +99,7 @@ export function DetalleWorker({ h, estado, datosSuelto, renglon, arbol, cache }:
   const tamIco = arbol ? 14 : 16;
   const icono = (
     <span className="dw-ico" aria-hidden="true">
-      {tipo === "trabado" ? <Punto tipo={tipo} clave={h.id} /> : tipo !== "trab" ? <Glifo g={glifoDe(tipo)} /> :
+      {tipo === "trabado" ? <Punto tipo={tipo} clave={h.id} /> : tipo !== "trab" ? <Glifo g={marca?.glifo ?? glifoDe(tipo)} /> :
         <PrensaEnLugar compactando={compacta !== null} empresa={empresaDe(h.modelo)} sino={<Girando size={tamIco} strokeWidth={2.25} />} />}
     </span>
   );

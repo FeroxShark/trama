@@ -1,7 +1,7 @@
 // La línea de tiempo del escenario de un worker: un punto por momento (./escenario-logica.ts), se toca y abre su detalle. Con pocos
 // se reparten el ancho; con muchos la fila se corre de costado, con su punta a la vista mientras no se la haya movido para atrás.
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Check, CircleHelp, Ellipsis, Eye, FlaskConical, GitCommitHorizontal, Hourglass, Image, MessageSquare, Pencil, Search, Square, SquareTerminal, TriangleAlert, Users, Wrench, X, type LucideIcon } from "lucide-react";
+import { Check, CircleHelp, CirclePause, Ellipsis, Eye, FlaskConical, GitCommitHorizontal, Hourglass, Image, type LucideIcon, MessageSquare, Pencil, Redo2, Search, Square, SquareTerminal, TriangleAlert, Users, Wrench, X } from "lucide-react";
 import { t } from "../../i18n";
 import { durCorta } from "../worker-datos";
 import { fallosDe, rotulo, type ClaseMomento, type EstadoEscena, type Momento } from "./escenario-logica";
@@ -21,8 +21,8 @@ export const ICONO_MOMENTO: Record<ClaseMomento, LucideIcon> = {
 };
 
 /** El punto del final, el que dice cómo quedó. */
-export const ICONO_ESTADO: Record<Exclude<EstadoEscena, "trabajando">, LucideIcon> = { listo: Check, trabado: TriangleAlert, falla: X, frenado: Square, pide: CircleHelp, cola: Hourglass };
-export const CLAVE_ESTADO = { listo: "esc.fin.listo", trabado: "esc.fin.trabado", falla: "esc.fin.falla", frenado: "esc.fin.frenado", pide: "esc.fin.pide", cola: "esc.fin.cola" } as const;
+export const ICONO_ESTADO: Record<Exclude<EstadoEscena, "trabajando">, LucideIcon> = { listo: Check, trabado: TriangleAlert, falla: X, frenado: Square, medias: CirclePause, siguio: Redo2, pide: CircleHelp, cola: Hourglass };
+export const CLAVE_ESTADO = { listo: "esc.fin.listo", trabado: "esc.fin.trabado", falla: "esc.fin.falla", frenado: "esc.fin.frenado", medias: "estado.medias", siguio: "estado.siguio", pide: "esc.fin.pide", cola: "esc.fin.cola" } as const;
 
 type Props = {
   momentos: readonly Momento[];

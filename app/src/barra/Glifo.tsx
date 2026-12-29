@@ -2,7 +2,7 @@
 // Los trazos son los de la maqueta (maquetas/rediseno-0.4/barra-densa-b.html), para que todas las filas pesen igual.
 import type { Tipo } from "./piezas";
 
-export type TipoGlifo = "termino" | "falla" | "pide" | "falta" | "cola" | "frenado" | "cerrado" | "murio";
+export type TipoGlifo = "termino" | "falla" | "pide" | "falta" | "cola" | "frenado" | "cerrado" | "murio" | "siguio";
 
 /**
  * El glifo de un worker quieto según el tipo de su fila; sin tipo (lo cerrado), la raya. Lo que corre o se trabó no tiene glifo: lleva el punto
@@ -20,6 +20,7 @@ const TRAZOS: Record<TipoGlifo, { d?: string; ancho?: number; circulo?: boolean 
   cola: { d: "M12 7.5V12l3 2", ancho: 2.2, circulo: true },
   frenado: { d: "M8.5 6v12M15.5 6v12", ancho: 3 },
   cerrado: { d: "M7 12h10", ancho: 2.6 },
+  siguio: { d: "M5 17v-2a5 5 0 0 1 5-5h9M15 6l4 4-4 4", ancho: 2.4 },
 };
 
 /** `palabra`: lo que el glifo dice a un lector de pantalla si no hay palabra a la vista; sin ella, decora. */

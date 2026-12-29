@@ -137,7 +137,7 @@ export function Escenario(x: PropsEscenario) {
   const fallado = [...pasos].reverse().find(falla) ?? null;
   // Lo que se muestra en el medio: el paso que tiene entre manos; terminado, la entrega.
   const objeto = vive ? mano : estado === "falla" || estado === "frenado" ? fallado : null;
-  const entrega = estado === "listo" || ((estado === "falla" || estado === "frenado") && !objeto);
+  const entrega = estado === "listo" || estado === "medias" || estado === "siguio" || ((estado === "falla" || estado === "frenado") && !objeto);
   const clase = ahora ? claseDe(ahora) : null;
   const mov: Mov = estado === "trabajando" && !sinConexion && clase ? (MOV[clase] ?? "quieto") : "quieto";
   const Insignia = estado === "trabajando" ? (clase ? ICONO_MOMENTO[clase] : null) : ICONO_ESTADO[estado];
@@ -149,6 +149,7 @@ export function Escenario(x: PropsEscenario) {
   else if (estado === "falla") titulo = t("wk.tituloFalla");
   else if (estado === "frenado") titulo = t("wk.tituloFrenado");
   else if (estado === "pide") titulo = t("wk.tituloDecision");
+  else if (estado === "medias" || estado === "siguio") titulo = t(estado === "medias" ? "estado.medias" : "estado.siguio");
   else if (estado === "cola") titulo = t("esc.cola");
   else titulo = t("esc.fin.listo");
 

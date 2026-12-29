@@ -362,7 +362,9 @@ export function Ramas({ hilos, optimista, errores, enCurso, alActuar, alAbrir, a
     pendientes.flatMap((g) =>
       g.filas.map(({ h, estado }): [string, Situacion | null] => {
         const f = fallas.get(h.id);
-        return [h.id, situacionDe(tipoDe(h, estado)?.tipo, { conError: errores.has(h.id) || Boolean(f), choco: conflictos.has(h.id) || f?.rc === 80, sinVerificar: h.verificado === false })];
+        // Lo que quedó a medias y nadie sigue espera que lo decidan, como lo que pide algo.
+        const tipo = h.a_medias && !h.continua && estado === "entregado" ? "nec" : tipoDe(h, estado)?.tipo;
+        return [h.id, situacionDe(tipo, { conError: errores.has(h.id) || Boolean(f), choco: conflictos.has(h.id) || f?.rc === 80, sinVerificar: h.verificado === false })];
       }),
     ),
   );

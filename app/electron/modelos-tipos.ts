@@ -235,6 +235,10 @@ export const MOTORES_MEMORIA = ["gemini", "codex", "grok", "dsh", "opencode", "l
 export type MotorMemoria = (typeof MOTORES_MEMORIA)[number];
 const esMotorMemoria = (k: string): k is MotorMemoria => (MOTORES_MEMORIA as readonly string[]).includes(k);
 
+/** Los tres ajustes de Ajustes > Modelos sobre los ayudantes: seguir solo si queda a medias, avisar encargos repetidos y que otro revise lo delicado. */
+export const AYUDANTES = ["seguir_solo", "avisar_repetidos", "revisar_entre_si"] as const;
+export type AjusteAyudantes = (typeof AYUDANTES)[number];
+
 /** ¿Este motor recibe la memoria y la ficha del tablero? Sin la clave (o sin el motor) sí. */
 export const memoriaCompartidaDe = (c: Pick<ConfigModelos, "memoria_compartida"> | undefined, motor: MotorMemoria): boolean => c?.memoria_compartida?.[motor] !== false;
 
@@ -294,6 +298,10 @@ export type ConfigModelos = {
   advisor_orquestador?: AdvisorConfig;
   /** Mostrar avances en vivo en la interfaz (default `true`; sólo se escribe `false` si se apaga). */
   avances_vivo?: boolean;
+  /** Cómo trabajan los ayudantes (lo lee `pa`; `AYUDANTES`): sin la clave, prendidos. */
+  seguir_solo?: boolean;
+  avisar_repetidos?: boolean;
+  revisar_entre_si?: boolean;
   /** Modo líder conversacional + orquestador potente con revisión previa (apagado por defecto). */
   orquestacion?: ConfigOrquestacion;
   /**
@@ -495,6 +503,7 @@ export function leerConfig(j: Record<string, unknown>): ConfigModelos {
     if (Object.keys(ad).length) c.advisor_orquestador = ad;
   }
   if (typeof j.avances_vivo === "boolean") c.avances_vivo = j.avances_vivo;
+  for (const k of AYUDANTES) if (typeof j[k] === "boolean") c[k] = j[k];
   if (esObj(j.orquestacion)) {
     const o = j.orquestacion;
     const orq: ConfigOrquestacion = { activo: o.activo === true };
@@ -581,7 +590,7 @@ function validarOpciones(x: unknown, entrada: Eleccion, fijo: boolean, donde: st
 /** Lo que llega a guardar, revisado: tira con el motivo si algo no vale (y entonces no se escribe nada). */
 export function validarConfig(x: unknown): ConfigModelos {
   if (!esObj(x)) throw errorT("main.modelosForma");
-  const raro = Object.keys(x).find((k) => !["lider", "reparto", "workers", "locales", "excluir", "calidad", "efforts_permitidos", "autocompact", "autocompact_lider", "autocompact_orquestador", "nota_compactar", "compactar_quieto", "chat_limpio", "nota_compactar_pct", "nota_compactar_tarea_pct", "tope_vivos", "advisor", "advisor_orquestador", "avances_vivo", "orquestacion", "cierre", "memoria_compartida", "permitir_max", "gemini", "claude", "sin_cupo", "perfil", "destrabar", "topes_uso", "google_codigo_5h", "planes", "evitar_modelos_que_entrenan"].includes(k));
+  const raro = Object.keys(x).find((k) => !["lider", "reparto", "workers", "locales", "excluir", "calidad", "efforts_permitidos", "autocompact", "autocompact_lider", "autocompact_orquestador", "nota_compactar", "compactar_quieto", "chat_limpio", "nota_compactar_pct", "nota_compactar_tarea_pct", "tope_vivos", "advisor", "advisor_orquestador", "avances_vivo", ...AYUDANTES, "orquestacion", "cierre", "memoria_compartida", "permitir_max", "gemini", "claude", "sin_cupo", "perfil", "destrabar", "topes_uso", "google_codigo_5h", "planes", "evitar_modelos_que_entrenan"].includes(k));
   if (raro !== undefined) throw errorT("main.modelosCampo", { campo: raro.slice(0, 40) });
   const c = vacia();
 
@@ -698,6 +707,12 @@ export function validarConfig(x: unknown): ConfigModelos {
   if (x.avances_vivo !== undefined && x.avances_vivo !== null) {
     if (typeof x.avances_vivo !== "boolean") throw errorT("main.modelosForma");
     c.avances_vivo = x.avances_vivo;
+  }
+  for (const k of AYUDANTES) {
+    const v = x[k];
+    if (v === undefined || v === null) continue;
+    if (typeof v !== "boolean") throw errorT("main.modelosForma");
+    c[k] = v;
   }
   if (x.orquestacion !== undefined && x.orquestacion !== null) {
     if (!esObj(x.orquestacion)) throw errorT("main.modelosForma");
@@ -933,6 +948,11 @@ export function unir(antes: Record<string, unknown> | null, c: ConfigModelos): R
   // `avances_vivo` es booleana (default true): `false` se escribe; `true` borra la clave; `undefined` deja lo que hubiera.
   if (c.avances_vivo === false) base.avances_vivo = false;
   else if (c.avances_vivo === true) delete base.avances_vivo;
+  // Los de los ayudantes son booleanas (default true), igual que `avances_vivo`.
+  for (const k of AYUDANTES) {
+    if (c[k] === false) base[k] = false;
+    else if (c[k] === true) delete base[k];
+  }
   // `orquestacion`: se escribe si está activo o tiene config no-default; si no, la clave sale.
   if (c.orquestacion) {
     const o = c.orquestacion;

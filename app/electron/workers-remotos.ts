@@ -60,6 +60,9 @@ export type AvisoRemoto = {
   resultado: string;
   falta: string;
   motivo: string;
+  /** La corrida frenó a medias (cli/pa/seguir-solo.ts) y, si siguió sola, el id de la que sigue. */
+  aMedias?: boolean;
+  continua?: string;
   ts: number;
 };
 
@@ -257,7 +260,7 @@ export function pedidosRemotos(o: OpcionesPedidos = {}) {
         if (cancelo) x.estado = "cancelado";
         const falta = !cancelo && faltaParaLider(cierre.resultado, x.pedido.jefe.sid) ? faltaDe(cierre.resultado, true) : "";
         const tipo = cancelo ? "cancelado" : falta ? "falta" : cierre.rc ? "falla" : "fin";
-        avisar(x, `${x.corrida}:${tipo}`, { tipo, rc: cierre.rc, motivo: cierre.motivo, falta, resultado: recortarResultado(cierre.resultado, x.corrida) });
+        avisar(x, `${x.corrida}:${tipo}`, { tipo, rc: cierre.rc, motivo: cierre.motivo, falta, resultado: recortarResultado(cierre.resultado, x.corrida), ...(cierre.aMedias ? { aMedias: true } : {}), ...(cierre.continua ? { continua: cierre.continua } : {}) });
       } else if (corre) {
         x.estado = enCola ? "en-cola" : "corriendo";
         x.despachado = true;

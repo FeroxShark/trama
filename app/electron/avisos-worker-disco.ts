@@ -96,7 +96,7 @@ export async function procesoVivoDe(raiz: string, h: { id: string; proyecto: str
 }
 
 /** Cómo cerró `h` según pa: el `.listo` (o `.entregado` si ya se cobró) y la salida final; `null` sin ninguno (un `.json` solo no cierra nada). */
-export async function cierreDeWorker(raiz: string, h: { id: string; proyecto: string }): Promise<{ rc: number; motivo: string; resultado: string } | null> {
+export async function cierreDeWorker(raiz: string, h: { id: string; proyecto: string }): Promise<{ rc: number; motivo: string; resultado: string; aMedias?: boolean; continua?: string } | null> {
   if (!ID.test(h.id) || !SLUG.test(h.proyecto)) return null;
   const dir = path.join(raiz, h.proyecto);
   let marca: string | null = null;
@@ -116,7 +116,11 @@ export async function cierreDeWorker(raiz: string, h: { id: string; proyecto: st
       if (typeof j?.result === "string") resultado = j.result;
     } catch {}
   }
-  return { rc: Number(campo("rc")) || 0, motivo: campo("motivo"), resultado };
+  // Si quedó a medias lo anota `pa` en el `.hilo` antes del `.listo` (cli/pa/seguir-solo.ts).
+  const hilo = await readFile(path.join(dir, `${h.id}.hilo`), "utf8").catch(() => "");
+  const deHilo = (k: string) => new RegExp(`^${k}=(.*)$`, "m").exec(hilo)?.[1]?.trim() ?? "";
+  const continua = deHilo("continua");
+  return { rc: Number(campo("rc")) || 0, motivo: campo("motivo"), resultado, ...(deHilo("a_medias") ? { aMedias: true } : {}), ...(ID.test(continua) ? { continua } : {}) };
 }
 
 /** El `.running` de `h`, si tiene uno, y la hora (en segundos) de su último latido, si dejó alguno. */

@@ -39,14 +39,15 @@ export function CacheSinTtl({ modelo }: { modelo: string | null | undefined }) {
 export type Tipo = "trab" | "nec" | "falta" | "term" | "trabado" | "fallo" | "frenado" | "cola";
 
 // `texto` es un getter: dice la palabra en el idioma de ahora.
-const tipo = (tipo: Tipo, clave: ClaveSola) => ({
+const tipo = (tipo: Tipo, clave: ClaveSola, glifo?: "siguio") => ({
   tipo,
+  glifo,
   get texto() {
     return t(clave);
   },
 });
 
-export const TIPO: Partial<Record<Estado, { tipo: Tipo; readonly texto: string }>> = {
+export const TIPO: Partial<Record<Estado, { tipo: Tipo; glifo?: "siguio"; readonly texto: string }>> = {
   trabajando: tipo("trab", "estado.trabajando"),
   decision: tipo("nec", "estado.decision"),
   "falta-info": tipo("falta", "estado.faltaInfo"),
@@ -64,17 +65,21 @@ const COLA = tipo("cola", "estado.enCola");
 /** Murió en la cola sin llegar a arrancar: no hay tarea que mostrar ni nada que se haya hecho. */
 const NO_ARRANCO = tipo("fallo", "estado.noArranco");
 
+/** Frenó a medias: ya no corre ni terminó. Apagado como lo frenado, con su palabra; si siguió solo (el trabajo va en otra corrida), con su glifo. */
+const MEDIAS = tipo("frenado", "estado.medias");
+const SIGUIO = tipo("frenado", "estado.siguio", "siguio");
 /** Entregó, pero con código de salida ≠ 0 o `is_error` (B149): palabra «No terminó» y glifo de fallo, no «Terminó». */
 const NO_TERMINO = tipo("fallo", "estado.noTermino");
 
 /** Frenó por falta de información y nadie le contestó a tiempo: apagado, ya no pide. */
 const SIN_RESPUESTA = tipo("frenado", "estado.sinRespuesta");
 
-type ParaTipo = Pick<Hilo, "frenado_en"> & Partial<Pick<Hilo, "fallo" | "falta_vencida">> & Partial<Pick<Hilo, "en_cola" | "sin_arrancar" | "espera_cupo">>;
+type ParaTipo = Pick<Hilo, "frenado_en"> & Partial<Pick<Hilo, "fallo" | "falta_vencida" | "a_medias" | "continua">> & Partial<Pick<Hilo, "en_cola" | "sin_arrancar" | "espera_cupo">>;
 
 /** Lo cortó el límite de Claude y sigue solo a esa hora: en espera, con la hora (pasada, espera lugar); nunca «falló». */
 const esperaCupo = (vuelve: number) => ({
   tipo: "cola" as const,
+  glifo: undefined,
   get texto() {
     return pintorEsperaCupo(vuelve)(Date.now() / 1000).texto;
   },
@@ -86,6 +91,8 @@ export const tipoDe = (h: ParaTipo, estado: Estado) =>
     ? esperaCupo(h.espera_cupo)
     : estado === "falta-info" && h.falta_vencida
     ? SIN_RESPUESTA
+    : (estado === "entregado" || estado === "listo") && h.a_medias
+    ? h.continua ? SIGUIO : MEDIAS
     : estado === "entregado" && h.fallo
     ? NO_TERMINO
     : estado === "murio" ? (h.frenado_en != null ? FRENADO : h.sin_arrancar ? NO_ARRANCO : TIPO[estado]) : estado === "trabajando" && h.en_cola ? COLA : TIPO[estado];

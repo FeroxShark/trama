@@ -1,5 +1,5 @@
 // Lo único de `modelos.json` que se puede cambiar desde el celular (`modelos:cambiar`): el dibujo del equipo (modelo del chat,
-// tareas, estilo, cuándo y cuántos reparte), los avances en vivo, qué modelos y esfuerzos están permitidos, el consejero (`advisor`),
+// tareas, estilo, cuándo y cuántos reparte), los avances en vivo, los tres ajustes de los ayudantes, qué modelos y esfuerzos están permitidos, el consejero (`advisor`),
 // el contexto antes de compactar y «No usar modelos que entrenan». `modelos:guardar` manda la config entera (servidores locales,
 // claves, topes de cupo, memoria compartida) y sigue siendo sólo de la PC.
 // Acá está la lista cerrada de campos y de valores, validados con los mismos chequeos que `modelos:guardar`. Cada cambio viaja
@@ -11,6 +11,7 @@ import { EFFORTS_CALIDAD, type EffortCalidad } from "./efforts-calidad.ts";
 import {
   AUTOCOMPACT_FAMILIAS,
   AUTOCOMPACT_HAIKU,
+  AYUDANTES,
   ayudantesValidos,
   CALIDAD_MAX,
   cuandoTextoValido,
@@ -24,6 +25,7 @@ import {
   leerConfig,
   TIPOS,
   validarEleccion,
+  type AjusteAyudantes,
   type AutocompactConfig,
   type ConfigModelos,
   type Tipo,
@@ -49,6 +51,9 @@ export const CAMPOS_CELULAR = [
   "orq_cuando_texto",
   "orq_ayudantes",
   "avances_vivo",
+  "seguir_solo",
+  "avisar_repetidos",
+  "revisar_entre_si",
   "excluir",
   "efforts_permitidos",
   "advisor",
@@ -80,6 +85,8 @@ const CLAVES_ORQ: Partial<Record<CampoCelular, "modo" | "estilo" | "cuando" | "c
   orq_ayudantes: "ayudantes",
 };
 
+const esAyudantes = (c: CampoCelular): c is AjusteAyudantes => (AYUDANTES as readonly string[]).includes(c);
+
 /** Lo que vale hoy un campo en la config leída; `null` si no está (el preset sin elegir es «equilibrado»; avances, `true`). */
 export function valorDe(c: ConfigModelos, campo: CampoCelular): unknown {
   if (campo === "preset_contexto") return c.orquestacion?.preset_contexto ?? "equilibrado";
@@ -90,6 +97,7 @@ export function valorDe(c: ConfigModelos, campo: CampoCelular): unknown {
   }
   if (esWorker(campo)) return c.workers[tipoDe(campo)] ?? null;
   if (campo === "avances_vivo") return c.avances_vivo ?? true;
+  if (esAyudantes(campo)) return c[campo] ?? true;
   if (campo === "perfil") return c.perfil ?? "equilibrado";
   if (campo === "excluir") return c.excluir;
   if (campo === "efforts_permitidos") return c.efforts_permitidos && Object.keys(c.efforts_permitidos).length ? c.efforts_permitidos : null;
@@ -174,7 +182,7 @@ export function valorValido(campo: CampoCelular, v: unknown, hoy: ConfigModelos)
   if (campo === "orq_cuando") return v === null || esCuandoOrq(v);
   if (campo === "orq_cuando_texto") return v === null || cuandoTextoValido(v);
   if (campo === "orq_ayudantes") return v === null || ayudantesValidos(v);
-  if (campo === "avances_vivo") return typeof v === "boolean";
+  if (campo === "avances_vivo" || esAyudantes(campo)) return typeof v === "boolean";
   if (campo === "perfil") return (PERFILES as readonly unknown[]).includes(v);
   if (campo === "excluir") {
     return Array.isArray(v) && v.length <= EXCLUIR_MAX && v.every((x) => typeof x === "string" && FORMA_EXCLUIR.test(x.trim()));
@@ -301,9 +309,9 @@ export function ponerCampo(obj: Record<string, unknown>, campo: CampoCelular, va
     else o.perfil = valor;
     return o;
   }
-  if (campo === "avances_vivo") {
-    if (valor === false) o.avances_vivo = false;
-    else delete o.avances_vivo;
+  if (campo === "avances_vivo" || esAyudantes(campo)) {
+    if (valor === false) o[campo] = false;
+    else delete o[campo];
     return o;
   }
   if (campo === "excluir") {

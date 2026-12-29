@@ -82,6 +82,12 @@ export type Hilo = {
   /** El id de la corrida que lo revisó, y por qué no se pudo. */
   revision_de?: string;
   revision_motivo?: string;
+  /**
+   * `pa --hilos --json`: frenó a medias (se le llenó el contexto, se quedó sin turnos o sin tiempo) y, si siguió solo, el id de la
+   * corrida que lo sigue (cli/pa/seguir-solo.ts). Sin venir: terminó como siempre.
+   */
+  a_medias?: string;
+  continua?: string;
   /** `pa --hilos --json`: un worker `entregado` que falló (código de salida distinto de 0 o `is_error`): la barra dice «No terminó», no «Terminó». Ausente en un `pa` viejo. */
   fallo?: boolean;
   /** Lo pone el main, no `pa`: cuándo vio morir la app a este worker (electron/vigia.ts). Sin verlo, no viene. */
