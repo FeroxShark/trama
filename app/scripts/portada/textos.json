@@ -41,7 +41,7 @@
     "otroTitulo": "Sección de precios para la portada",
     "tercerTitulo": "Modo sin conexión para la cola de envíos",
     "previo": "Repaso de la API de facturas",
-    "abrePrevio": "facturas",
+    "abrePrevio": "repaso",
     "previoResp": "Crea, lista y anula facturas. Las rutas están en `src/routes/invoices.ts` y todavía no hay ningún límite de pedidos.",
     "pensar": "Las rutas de facturas no tienen límite: un solo cliente puede inundar la API. Con un balde de fichas por clave alcanza. Primero leo las rutas.",
     "comentario": "// 100 pedidos por minuto y por clave",
