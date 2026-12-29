@@ -108,7 +108,8 @@ const mirar = (que, boton) => {
   const salidos = [...raiz.querySelectorAll("*")].filter((n) => {
     const r = n.getBoundingClientRect();
     if (!r.width || (r.right <= innerWidth + 1 && r.left >= -1)) return false;
-    for (let p = n.parentElement; p && p !== raiz; p = p.parentElement) if (getComputedStyle(p).overflowX !== "visible") return false;
+    // `contain: strict` (los dibujos del logo, tiras de cuadros) también recorta.
+    for (let p = n.parentElement; p && p !== raiz; p = p.parentElement) if (getComputedStyle(p).overflowX !== "visible" || /strict|content|paint/.test(getComputedStyle(p).contain)) return false;
     return true;
   });
   return {

@@ -54,7 +54,7 @@ function voz(archivo) {
   writeFileSync(archivo, b);
 }
 
-async function abrir({ captura = "lider-dictado" } = {}) {
+async function abrir({ captura = "lider-dictado", otra = true } = {}) {
   const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "trama-dictado-")));
   mkdirSync(path.join(tmp, "estado"));
   const puerto = puertos++;
@@ -71,6 +71,12 @@ async function abrir({ captura = "lider-dictado" } = {}) {
       url = ts.find((t) => t.type === "page" && /^(file|https?):/.test(t.url))?.webSocketDebuggerUrl ?? null;
     } catch {}
     if (!url) await espera(100);
+  }
+  if (!url && otra) {
+    // Un servidor cargado o un puerto tomado: se prueba una vez más, con otro puerto, y queda dicho.
+    console.log(`      la app no abrió en 30 s (puerto ${puerto}): un intento más`);
+    await cerrarElectron(app);
+    return abrir({ captura, otra: false });
   }
   if (!url) throw new Error("la app no abrió");
   const ws = new WebSocket(url);

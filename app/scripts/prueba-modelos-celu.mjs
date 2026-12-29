@@ -157,7 +157,13 @@ try {
           if (!el) return null;
           el.scrollIntoView({ block: "center" });
           const r = el.getBoundingClientRect();
-          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+          const p = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+          // Recién cuando dejó de moverse: al guardar se va la barra de abajo y todo se corre.
+          const antes = window.__tocar;
+          window.__tocar = { el, ...p };
+          if (antes?.el !== el || Math.abs(antes.x - p.x) >= 1 || Math.abs(antes.y - p.y) >= 1) return null;
+          window.__tocar = null;
+          return p;
         },
         `algo para tocar en ${sel}`,
         sel,
