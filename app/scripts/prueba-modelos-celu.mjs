@@ -379,14 +379,12 @@ try {
 
   // --- Lo que sigue siendo sólo de la PC, con su cartel al lado -----------------------------------------------------------
   for (const [cat, nombre] of [["locales", "11-locales"], ["cupos", "12-cupos"]]) {
-    // Volver a la lista de Ajustes desde donde haya quedado: el botón «Ajustes» si está a la vista; si no, un paso atrás.
-    for (let i = 0; i < 4 && !(await en((c) => !!document.querySelector(`.aj-it[data-cat="${c}"]`)?.getClientRects().length, cat)); i++) {
-      await en(() => {
-        const b = [...document.querySelectorAll("button")].find((b) => b.getClientRects().length && /^(Ajustes|Settings)$/.test((b.getAttribute("aria-label") ?? b.textContent).trim()) && !b.classList.contains("aj-it"));
-        b ? b.click() : history.back();
-      });
-      await espera(500);
-    }
+    // Desde cero, como al principio: así no depende de cuántos pasos atrás haya hasta la lista de Ajustes.
+    await cdp("Page.navigate", { url });
+    await espera(2000);
+    await en(() => [...document.querySelectorAll("button")].find((b) => b.getClientRects().length && /^(Ajustes|Settings)$/.test((b.getAttribute("aria-label") ?? b.textContent).trim()))?.click());
+    await espera(600);
+    if (!(await en((c) => !!document.querySelector(`.aj-it[data-cat="${c}"]`)?.getClientRects().length, cat))) await en(() => history.back());
     await tocar(`.aj-it[data-cat="${cat}"]`);
     await espera(800);
     ok(await en(() => [...document.querySelectorAll("[data-modelos] .pn-solo-pc")].some((e) => e.getClientRects().length)), `${cat}: lo de la PC tiene su cartel`);
