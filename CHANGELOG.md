@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- **La barra de arriba de la caja quedó más prolija mientras mira una foto y vos dictás.** La foto se ve más grande, el logo ya no la tapa y nada salta mientras tu voz pasa a texto.
 - **En el celular, la barra de la derecha te lleva apenas corrés el dedo.** Ya no hay que esperar: el chat se mueve con vos y al lado se lee en qué mensaje estás y de cuándo es. En los chats muy largos ahora muestra el chat entero, no sólo el final.
 - **Mientras un chat se compacta, el logo es una prensa.** Aprieta los mensajes y saca el resumen, y al terminar dice cuánto pesaba antes y cuánto después. También se ve en los ayudantes.
 - **Podés usar los créditos de Claude que ya trae tu plan.** Vienen apagados. En Ajustes hay una guía paso a paso para conectarlos, y Trama frena antes de pasarse de lo incluido.

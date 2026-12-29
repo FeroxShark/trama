@@ -1166,7 +1166,8 @@ function useLuz(activa: boolean, palabra: string) {
 /** Plegado lleva ícono y, si hay lugar, lo que hace o el avance de la lista de tareas (si el modelo llevó una). */
 /** El renglón que sigue al verbo. Si termina en un nombre de archivo, lo que se acorta es el nombre: la extensión queda entera. */
 function Que({ children }: { children: ReactNode }) {
-  const partes = typeof children === "string" ? /^([\s\S]*\S)(\.(?=\w*[a-z])\w{1,5})$/i.exec(children) : null;
+  // Uno corto entra siempre: queda como un solo texto.
+  const partes = typeof children === "string" && children.length > 14 ? /^([\s\S]*\S)(\.(?=\w*[a-z])\w{1,5})$/i.exec(children) : null;
   if (!partes) return <span className="lt-que">{children}</span>;
   return (
     <span className="lt-que lt-archivo">
