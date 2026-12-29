@@ -1134,6 +1134,10 @@ export const en = {
   "esfuerzo.ultracodeNo": "Ultracode could not be turned on: this model does not support it or agent workflows are off. It stays off.",
   "esfuerzo.ultracodeNoMotivo": "Claude Code did not turn Ultracode on: {motivo}. It stays off.",
   "esfuerzo.fastNo": "Fast could not be changed. It stays as it was.",
+
+  // Modos en el logo.
+  "modosLogo.noPermite": "{modo}: not available with this model",
+
   "esfuerzo.fastNoMotivo": "Claude Code did not change Fast: {motivo}. It stays as it was.",
   "main.extrasDato": "Say what to change: Ultracode or Fast (true or false)",
   "main.extrasNoClaude": "Ultracode and Fast only work with Anthropic Claude models",
