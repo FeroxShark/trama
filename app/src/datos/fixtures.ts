@@ -1630,11 +1630,27 @@ export function charlaNotaCompactar(sid: string): Mensaje[] {
   return crudos.map((c, i) => ({ ...c, i, ts: ts(300 - i * 45) }));
 }
 
-export function charlaSistema(sid: string, ocho = false): Mensaje[] {
+/** `lider-sistema` con `HILOS_VARIANTE=medias`: un ayudante que quedó a medias y otro que ya siguió solo, en la barra y en su aviso. */
+export const HILOS_MEDIAS: RespuestaHilos = {
+  version: 1,
+  hilos: [
+    ...HILOS.hilos,
+    hilo({ id: "20261229-100101-97001", ...deLider(C7), proyecto: "atlas", tarea: "Ordenar los envíos viejos", titulo: "Ordenar los envíos viejos", estado: "entregado", inicio: AHORA - 22 * MIN, duracion_s: 14 * MIN, rama: "pa/atlas/20261229-100101-97001", commits: 2, a_medias: "contexto" }),
+    hilo({ id: "20261229-100202-97002", ...deLider(C7), proyecto: "atlas", tarea: "Revisar las direcciones", titulo: "Revisar las direcciones", estado: "entregado", inicio: AHORA - 31 * MIN, duracion_s: 16 * MIN, rama: "pa/atlas/20261229-100202-97002", commits: 1, a_medias: "turnos", continua: "20261229-103000-97003" }),
+  ],
+};
+const CHARLA_MEDIAS: Omit<Mensaje, "i" | "ts">[] = [
+  { rol: "user", texto: "Ordená los envíos viejos y revisá las direcciones.", herramientas: [], modelo: null, origen: "human" },
+  { rol: "assistant", texto: "Lancé tres ayudantes. Te aviso cuando terminen.", herramientas: [], modelo: null },
+  { rol: "user", texto: "[Aviso automático de Trama] Terminaron los 3 workers que lanzaste:\n- «Ordenar los envíos viejos» (20261229-100101-97001): quedó a medias.\n- «Revisar las direcciones» (20261229-100202-97002): quedó a medias y siguió solo con el id 20261229-103000-97003: no lo relances, el resultado llega con ése.\n- «Contar los paquetes sin fecha» (20261229-100303-97004): terminó.\nRevisá cada uno con `pa --hilo <id>`.", herramientas: [], modelo: null },
+];
+
+export function charlaSistema(sid: string, ocho = false, medias = false): Mensaje[] {
   const l = LIDERES.lideres.find((x) => x.id === sid);
   if (!l) return [];
   const ts = (s: number) => new Date((l.actividad - s) * 1000).toISOString();
   const m = l.modelo;
+  if (medias) return CHARLA_MEDIAS.map((c, i) => ({ ...c, i, ts: ts((CHARLA_MEDIAS.length - i) * MIN) }));
   const crudos: Omit<Mensaje, "i" | "ts">[] = [
     { rol: "user", texto: "/orquestar revisá los tests de atlas con un worker", herramientas: [], modelo: null, origen: "human" },
     { rol: "user", texto: SKILL, herramientas: [], modelo: null, meta: true },
