@@ -22,6 +22,8 @@ export const hilosEnDos = (hs: readonly Hilo[], ls: readonly Lider[]): Hilo[] =>
   const de = new Map(ls.map((l) => [l.id, l.maquina]));
   let sueltos = 0;
   return hs.map((h) => {
+    // La pantalla de un worker sin conexión: el suyo corre en la laptop caída, sea cual sea el que quede a la vista.
+    if (CAIDA && MODO.captura?.startsWith("worker-vista")) return { ...h, maquina: LAPTOP.id, jefe_maquina: PC.id };
     const m = h.jefe_id && de.has(h.jefe_id) ? de.get(h.jefe_id) : enOtra(sueltos++) ? otra : undefined;
     return m ? { ...h, maquina: m } : h;
   });
