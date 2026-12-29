@@ -266,10 +266,12 @@ export async function asegurarEvitarEntrenan(ruta = rutaModelos(), hay: () => bo
   ).catch(() => {});
 }
 
-/** Prende o apaga `avances_vivo` sin tocar lo demás (lo cambia la pantalla de reglas del líder). Prendido no se escribe. */
-export async function ponerAvancesVivoGuardado(activo: boolean, ruta = rutaModelos()): Promise<void> {
+/** Prende o apaga `avances_vivo` sin tocar lo demás (lo cambia la pantalla de reglas del líder). Prendido no se escribe. Con `esperado`, rechaza si ya cambió en otro lado. */
+export async function ponerAvancesVivoGuardado(activo: boolean, ruta = rutaModelos(), esperado?: boolean, esCelular = false): Promise<void> {
   await reescribir(ruta, (obj) => {
-    if (activo && obj?.avances_vivo === undefined) return null;
+    const hoy = obj?.avances_vivo !== false;
+    if (hoy === activo) return null;
+    if (esperado !== undefined && hoy !== esperado) throw errorT(esCelular ? "main.modelosCambioEnPc" : "main.modelosCambioOtro");
     const o: Record<string, unknown> = { version: 1, ...obj, avances_vivo: false };
     if (activo) delete o.avances_vivo;
     return o;

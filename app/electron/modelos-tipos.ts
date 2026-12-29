@@ -133,11 +133,11 @@ export const FAMILIAS = ["fable", "opus", "sonnet", "haiku", "neon", "helium", "
 /** Más entradas en `excluir` que esto no es una lista que alguien arme a mano. */
 export const EXCLUIR_MAX = 50;
 /** Una entrada de `excluir`: una familia, un id o un prefijo con `*` al final; sin espacios ni comillas. */
-const FORMA_EXCLUIR = /^[A-Za-z0-9][\w.:*/[\]-]{0,79}$/;
+export const FORMA_EXCLUIR = /^[A-Za-z0-9][\w.:*/[\]-]{0,79}$/;
 /** Más entradas en `calidad` que esto no es una lista que alguien arme a mano. */
 export const CALIDAD_MAX = 200;
 /** La clave de `calidad`: una familia (`opus`), un id (`opencode:opencode/beam-free`) o un patrón con `*` (`dsh:deepseek/*pro*`). */
-const FORMA_CALIDAD = /^[A-Za-z0-9][\w.:*/[\]-]{0,119}$/;
+export const FORMA_CALIDAD = /^[A-Za-z0-9][\w.:*/[\]-]{0,119}$/;
 /** Unidades del índice de inteligencia de AA: un decimal, de 0 a 200 (no hay techo de 100). */
 const calidadValida = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 200 && Math.round(n * 10) === n * 10;
 export const CUPO_MIN = 1;
@@ -516,7 +516,7 @@ export function leerConfig(j: Record<string, unknown>): ConfigModelos {
   return c;
 }
 
-function validarEleccion(x: unknown, donde: string, locales: Local[]): Eleccion {
+export function validarEleccion(x: unknown, donde: string, locales: Local[]): Eleccion {
   if (!esObj(x)) throw errorT("main.modelosForma");
   const m = x.modelo;
   if (typeof m !== "string" || !FORMA_ID.test(m) || !(esClaude(m) || esGemini(m) || esAgy(m) || esOllama(m) || esDsh(m) || esOpencode(m) || esCodex(m) || (esGrok(m) && donde !== "orquestacion"))) throw errorT("main.modelosModelo", { donde, v: String(m).slice(0, 60) });

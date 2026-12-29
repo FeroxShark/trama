@@ -122,28 +122,108 @@ export function validarCambio(x: unknown): CambioReglas {
   return r;
 }
 
-/** Aplica un cambio: el archivo de reglas (atómico, 600) y, para el prendido de `avances`, `avances_vivo` de modelos.json. */
-export async function guardarReglas(x: unknown, ruta = rutaReglas(), rutaModelos?: string, plat: string = plataformaActual()): Promise<void> {
+type BaseReglas = { cache: { activa: boolean; texto: string }; avances: { activa: boolean; texto: string }; mias: Mia[] };
+
+/** Lo que la pantalla veía al abrirse (`ReglaLider[]`), normalizado para mezclar cambios concurrentes. */
+function leerBase(x: unknown, fabrica: Record<IdFabrica, string>): BaseReglas | null {
+  if (x === undefined || x === null) return null;
+  const mal = () => errorT("main.modelosForma");
+  if (!Array.isArray(x)) throw mal();
+  let cache = { activa: true, texto: fabrica.cache };
+  let avances = { activa: true, texto: fabrica.avances };
+  const mias: Mia[] = [];
+  for (const r of x) {
+    if (!esObj(r) || typeof r.id !== "string" || typeof r.activa !== "boolean") throw mal();
+    if (r.id === "cache" || r.id === "avances") {
+      const t = texto(r.texto, TEXTO_FABRICA_MAX);
+      if (t === null) throw mal();
+      if (r.id === "cache") cache = { activa: r.activa, texto: t };
+      else avances = { activa: r.activa, texto: t };
+    } else {
+      const m = mia({ id: r.id, titulo: r.titulo, texto: r.texto, activa: r.activa });
+      if (!m || mias.length >= MIAS_MAX || mias.some((o) => o.id === m.id)) throw mal();
+      mias.push(m);
+    }
+  }
+  return { cache, avances, mias };
+}
+
+const mismaMia = (a: Mia | undefined, b: Mia | undefined): boolean =>
+  a === b || (!!a && !!b && a.id === b.id && a.titulo === b.titulo && a.texto === b.texto && a.activa === b.activa);
+
+/** Mezcla tres versiones de `mias` por id: lo que no se tocó queda como está en el disco; un choque en el mismo id se rechaza. */
+function mezclarMias(base: readonly Mia[], mio: readonly Mia[], disco: readonly Mia[], choque: () => Error): Mia[] {
+  const deBase = new Map(base.map((m) => [m.id, m]));
+  const deMio = new Map(mio.map((m) => [m.id, m]));
+  const deDisco = new Map(disco.map((m) => [m.id, m]));
+  const resultado: Mia[] = [];
+  const vistos = new Set<string>();
+  const agregar = (m: Mia) => {
+    if (vistos.has(m.id)) return;
+    vistos.add(m.id);
+    resultado.push(m);
+  };
+  for (const id of [...disco.map((m) => m.id), ...mio.map((m) => m.id)]) {
+    if (vistos.has(id)) continue;
+    const b = deBase.get(id);
+    const m = deMio.get(id);
+    const d = deDisco.get(id);
+    if (mismaMia(m, b)) {
+      if (d) agregar(d);
+    } else if (mismaMia(d, b) || mismaMia(d, m)) {
+      if (m) agregar(m);
+    } else {
+      throw choque();
+    }
+  }
+  if (resultado.length > MIAS_MAX) throw errorT("main.modelosForma");
+  return resultado;
+}
+
+/**
+ * Aplica un cambio: el archivo de reglas (atómico, 600) y, para el prendido de `avances`, `avances_vivo` de modelos.json.
+ * Con `base` (las reglas que la pantalla veía al abrirse) sólo escribe lo tocado: si en otro aparato cambió otra regla, se
+ * conservan las dos; si cambió la misma, se rechaza entero sin escribir nada.
+ */
+export async function guardarReglas(
+  x: unknown,
+  ruta = rutaReglas(),
+  rutaModelos?: string,
+  plat: string = plataformaActual(),
+  base?: unknown,
+  esCelular = false,
+): Promise<void> {
   const c = validarCambio(x);
+  const fabrica: Record<IdFabrica, string> = { cache: lineaCache(plat), avances: LINEA_AVANCES };
+  const vista = leerBase(base, fabrica);
+  // Desde el celular, sin lo que se veía no se sabe qué se tocó: se pisaría lo ajeno.
+  if (esCelular && !vista) throw errorT("main.modelosForma");
+  const choque = () => errorT(esCelular ? "main.modelosCambioEnPc" : "main.modelosCambioOtro");
   const avances = c.fabrica?.avances?.activa;
-  // Primero modelos.json: si no se puede leer, no queda el cambio a medias.
-  if (avances !== undefined) await ponerAvancesVivoGuardado(avances, rutaModelos);
   const tocaArchivo = c.mias !== undefined || c.fabrica?.cache !== undefined || c.fabrica?.avances?.texto !== undefined;
-  if (!tocaArchivo) return;
-  await enFilaModelos(path.resolve(ruta), async () => {
+  const escribirArchivo = async () => {
     const g = leerReglas(ruta);
-    const fabrica: Record<IdFabrica, string> = { cache: lineaCache(plat), avances: LINEA_AVANCES };
     for (const id of DE_FABRICA) {
       const f = c.fabrica?.[id];
       if (f?.texto === undefined) continue;
+      const deseado = !f.texto || f.texto === fabrica[id] ? fabrica[id] : f.texto;
+      const actual = g[id].texto ?? fabrica[id];
+      if (vista && actual !== deseado && actual !== vista[id].texto) throw choque();
       // Vacío, `null` o igual al de fábrica: no se guarda nada y vuelve a valer el de fábrica (también cuando cambie).
-      if (!f.texto || f.texto === fabrica[id]) delete g[id].texto;
-      else g[id].texto = f.texto;
+      if (deseado === fabrica[id]) delete g[id].texto;
+      else g[id].texto = deseado;
     }
     const cache = c.fabrica?.cache?.activa;
-    if (cache === false) g.cache.activa = false;
-    else if (cache === true) delete g.cache.activa;
-    if (c.mias) g.mias = c.mias;
+    if (cache !== undefined) {
+      const actual = g.cache.activa !== false;
+      if (vista && actual !== cache && actual !== vista.cache.activa) throw choque();
+      if (cache === false) g.cache.activa = false;
+      else delete g.cache.activa;
+    }
+    if (c.mias !== undefined) {
+      g.mias = vista ? mezclarMias(vista.mias, c.mias, g.mias, choque) : c.mias;
+    }
+    if (avances !== undefined) await ponerAvancesVivoGuardado(avances, rutaModelos, vista?.avances.activa, esCelular);
     await mkdir(path.dirname(ruta), { recursive: true });
     // Si es un enlace (dotfiles), se escribe el archivo al que apunta.
     const real = await realpath(ruta).catch(() => ruta);
@@ -155,5 +235,10 @@ export async function guardarReglas(x: unknown, ruta = rutaReglas(), rutaModelos
       await rm(tmp, { force: true }).catch(() => {});
       throw e;
     }
-  });
+  };
+  if (tocaArchivo) {
+    await enFilaModelos(path.resolve(ruta), escribirArchivo);
+  } else if (avances !== undefined) {
+    await ponerAvancesVivoGuardado(avances, rutaModelos, vista?.avances.activa, esCelular);
+  }
 }

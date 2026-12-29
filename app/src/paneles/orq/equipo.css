@@ -788,7 +788,7 @@
   }
 }
 
-@media (pointer: coarse) {
+@media (max-width: 35rem), (pointer: coarse) {
   .orq-estilo,
   .orq-link,
   .orq-texto-b,

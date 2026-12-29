@@ -4938,6 +4938,7 @@ export const en = {
   "ajustes.aaFalloRed": "Couldn't reach Artificial Analysis. Check your connection.",
   "ajustes.aaFalloForma": "Artificial Analysis answered something I don't understand. The earlier data stays in use.",
   "ajustes.aaSoloPc": "Only from the computer",
+  "ajustes.mdlWkNumeroSoloPc": "The intelligence number can only be changed from the computer",
   "ajustes.aaFalloSinClave": "Save the key first.",
   "tiempo.hoyA": "today {h}",
   "tiempo.mananaA": "tomorrow {h}",

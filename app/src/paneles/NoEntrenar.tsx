@@ -5,17 +5,31 @@ import { CLAVE_ENTRENAN, FECHA_ENTRENAN } from "../../electron/opencode-entrenan
 import { fuentePaneles, type EstadoOpencodeUi } from "../datos/paneles";
 import { refrescarModelos } from "../datos/modelos-vivos";
 import { t, textoMain } from "../i18n";
-import { mensaje } from "../puente";
+import { main, mensaje } from "../puente";
 import { Boton } from "../ui/componentes";
 
 export function NoEntrenar() {
   const [e, setE] = useState<EstadoOpencodeUi["entrenan"]>(undefined);
   const [ocupado, setOcupado] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [sinConexion, setSinConexion] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
   const leer = () => fuentePaneles.estadoOpencode().then((r) => setE(r.entrenan), (x) => setErr(mensaje(x)));
-  useEffect(() => void leer(), []);
+  useEffect(() => {
+    void leer();
+    const offMain = main?.conexion?.alCambiar((c) => setSinConexion(c === false || c === "vieja"));
+    const alCaer = () => setSinConexion(true);
+    const alVolver = () => setSinConexion(false);
+    window.addEventListener("offline", alCaer);
+    window.addEventListener("online", alVolver);
+    return () => {
+      offMain?.();
+      window.removeEventListener("offline", alCaer);
+      window.removeEventListener("online", alVolver);
+    };
+  }, []);
   if (!e) return err ? <p className="pn-error" role="alert">{textoMain(err)}</p> : null;
   const cambiar = async () => {
+    if (sinConexion) return setErr(t("error.sinConexion"));
     setOcupado(true);
     setErr(null);
     try {
@@ -32,13 +46,13 @@ export function NoEntrenar() {
     <div className="oc-notas" data-no-entrenar>
       <div className="dsh-fila">
         <span>{t("ajustes.ocNoEntrenan")}</span>
-        <Boton aria-pressed={e.prendido} disabled={ocupado} onClick={() => void cambiar()}>
+        <Boton aria-pressed={e.prendido} disabled={ocupado || sinConexion} onClick={() => void cambiar()}>
           {t(e.prendido ? "ajustes.ocNoEntrenanSi" : "ajustes.ocNoEntrenanNo")}
         </Boton>
       </div>
       {usados ? <p className="ol-nota">{t(e.prendido ? "ajustes.ocNoEntrenanSalta" : "ajustes.ocNoEntrenanUsas", { modelos: usados })}</p> : null}
       <p className="ol-nota">{t("ajustes.ocNoEntrenanPie", { fecha: FECHA_ENTRENAN })}</p>
-      {err ? <p className="pn-error" role="alert">{textoMain(err)}</p> : null}
+      {sinConexion ? <p className="pn-error" role="alert">{t("error.sinConexion")}</p> : err ? <p className="pn-error" role="alert">{textoMain(err)}</p> : null}
     </div>
   );
 }

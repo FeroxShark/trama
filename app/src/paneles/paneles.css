@@ -817,6 +817,19 @@ fieldset.mdl-compactar {
 .pn-barra[data-sucio] .pn-barra-estado {
   color: var(--ambar);
 }
+/* Confirmación visible al terminar de guardar desde Ajustes > Modelos (con ícono y texto, nunca sólo color). */
+.pn-guardado {
+  display: inline-flex;
+  align-self: center;
+  align-items: center;
+  gap: var(--esp-1-5);
+  padding: var(--esp-1-5) var(--esp-3);
+  border-radius: var(--r-md);
+  background: var(--ok-tinte);
+  color: var(--ok);
+  font-size: var(--letra-4);
+  font-weight: 500;
+}
 /* Automático: lo que el reparto elegiría hoy por tipo (sólo lectura), y los modelos que no se usan (chips con su ✕). */
 .mdl-hoy-caja {
   container-type: inline-size;
@@ -4437,6 +4450,14 @@ fieldset.mdl-compactar {
 @media (max-width: 35rem) {
   .pn-barras[data-denso] .pn-b:nth-child(odd) :is(.pn-b-dia, .pn-b-num) {
     visibility: hidden;
+  }
+}
+@media (max-width: 35rem), (pointer: coarse) {
+  .wk-cab,
+  .wk-chip,
+  .pn-chip-f {
+    min-height: 2.75rem;
+    align-items: center;
   }
 }
 

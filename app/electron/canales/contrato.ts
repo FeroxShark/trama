@@ -242,6 +242,8 @@ export const CANALES = [
   ["memoria:configLeer", "invoke"],
   ["memoria:configGuardar", "invoke"],
   ["modelos:bajando", "on"],
+  ["modelos:cambio", "on"],
+  ["orquestacion:cambio", "on"],
   ["reparto:tablaNueva", "on"],
   ["remoto:leer", "invoke"],
   ["remoto:guardar", "invoke"],

@@ -7,7 +7,7 @@ export type SeñalOrquestacion = { tipo: "agentes" | "skill" | "hook" | "texto";
 /** Una regla como la ve la pantalla. Las de fábrica (`cache`, `avances`) traen `textoFabrica`; las propias, `titulo` y `mia`. */
 export type ReglaLider = { id: string; titulo?: string; texto: string; textoFabrica?: string; activa: boolean; mia: boolean };
 
-export type EstadoOrquestacion = { detectada: { hay: boolean; señales: SeñalOrquestacion[] }; reglas: ReglaLider[]; soloPc: boolean };
+export type EstadoOrquestacion = { detectada: { hay: boolean; señales: SeñalOrquestacion[] }; reglas: ReglaLider[] };
 
 /** Lo que se cambia. `texto: null` vuelve al de fábrica; `mias` reemplaza la lista entera de las propias. */
 export type CambioReglas = {

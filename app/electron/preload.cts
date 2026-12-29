@@ -317,6 +317,7 @@ const puente = {
     guardarModelosNvidia: (lista: string[]): Promise<unknown> => invocar("nvidia:modelos", lista),
     probarNvidia: (): Promise<unknown> => invocar("nvidia:probar"),
     alBajar: oir("modelos:bajando"),
+    alCambiarModelos: oir("modelos:cambio"),
     alTablaNueva: oir("reparto:tablaNueva"),
     guardarAjustes: (cambio: unknown): Promise<unknown> => invocar("ajustes:guardar", cambio),
     remoto: (): Promise<unknown> => invocar("remoto:leer"),
@@ -481,7 +482,8 @@ const puente = {
   /** Cómo reparten los líderes (pantalla «Modelos»): lo que la persona ya tiene en Claude Code y las reglas (electron/reglas-lider.ts). */
   orquestacion: {
     estado: (): Promise<unknown> => invocar("orquestacion:estado"),
-    guardarReglas: (cambio: unknown): Promise<unknown> => invocar("orquestacion:reglas", cambio),
+    guardarReglas: (cambio: unknown, base?: unknown): Promise<unknown> => invocar("orquestacion:reglas", cambio, base),
+    alCambiar: oir("orquestacion:cambio"),
   },
   /** El orquestador de fondo (electron/orquestador.ts): encargos recientes, lanzar o retomar uno y cambios en vivo. */
   orquestador: {

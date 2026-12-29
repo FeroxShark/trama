@@ -9,21 +9,21 @@ import { REGLA_AVANCES } from "./equipo-logica";
 
 export const tituloRegla = (r: ReglaLider): string => r.titulo || (r.id === "cache" || r.id === REGLA_AVANCES ? t(`orq.regla.${r.id}` as ClaveSola) : r.id);
 
-export function ReglasLider({ reglas, cambiar, avances, alAvances, soloPc }: { reglas: ReglaLider[]; cambiar: (r: ReglaLider[]) => void; avances: boolean; alAvances: (v: boolean) => void; soloPc: boolean }) {
+export function ReglasLider({ reglas, cambiar, avances, alAvances }: { reglas: ReglaLider[]; cambiar: (r: ReglaLider[]) => void; avances: boolean; alAvances: (v: boolean) => void }) {
   const [abierta, setAbierta] = useState<string | null>(null);
   const [nueva, setNueva] = useState<{ titulo: string; texto: string } | null>(null);
   const poner = (id: string, x: Partial<ReglaLider>) => cambiar(reglas.map((r) => (r.id === id ? { ...r, ...x } : r)));
   const agregar = (e: FormEvent) => {
     e.preventDefault();
     if (!nueva?.titulo.trim() || !nueva.texto.trim()) return;
-    let n = 1;
-    while (reglas.some((r) => r.id === `mia-${n}`)) n++;
-    cambiar([...reglas, { id: `mia-${n}`, titulo: nueva.titulo.trim(), texto: nueva.texto.trim(), activa: true, mia: true }]);
+    // Id único por aparato y momento: si la PC y el celular suman una regla a la vez, no chocan.
+    let id = `mia-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    while (reglas.some((r) => r.id === id)) id = `mia-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    cambiar([...reglas, { id, titulo: nueva.titulo.trim(), texto: nueva.texto.trim(), activa: true, mia: true }]);
     setNueva(null);
   };
   return (
-    <fieldset disabled={soloPc} className="orq-reglas">
-      {soloPc ? <p className="pn-solo-pc">{t("ajustes.aaSoloPc")}</p> : null}
+    <fieldset className="orq-reglas">
       <ul>
         {reglas.map((r) => {
           const activa = r.id === REGLA_AVANCES ? avances : r.activa;

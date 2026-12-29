@@ -141,7 +141,7 @@ function Cupo({ libre, vuelve, texto }: { libre: number; vuelve: number | null; 
 }
 
 /** El campo de inteligencia: escribe unidades de AA, 0–200 con un decimal (vacío: vuelve a la estimada); lo que no vale queda marcado y no cambia el borrador. */
-function CampoInteligencia({ f, valor, tip, alCambiar }: { f: FilaTabla; valor: number; tip: string; alCambiar: (n: number | null) => void }) {
+function CampoInteligencia({ f, valor, tip, disabled = false, alCambiar }: { f: FilaTabla; valor: number; tip: string; disabled?: boolean; alCambiar: (n: number | null) => void }) {
   const [texto, setTexto] = useState(cifra(valor));
   const [enfoque, setEnfoque] = useState(false);
   useEffect(() => {
@@ -153,6 +153,7 @@ function CampoInteligencia({ f, valor, tip, alCambiar }: { f: FilaTabla; valor: 
     <input
       className="pn-campo wk-num"
       inputMode="numeric"
+      disabled={disabled}
       value={texto}
       maxLength={5}
       aria-invalid={mal || undefined}
@@ -180,7 +181,7 @@ function CampoInteligencia({ f, valor, tip, alCambiar }: { f: FilaTabla; valor: 
  * Una fila: interruptor, nombre, barra de inteligencia (con «≈» si es estimada) y la parte del precio de API que paga el plan; debajo,
  * los chips de esfuerzo. `comun`: el cupo ya está en la cabecera del proveedor. `tope`: el valor que llena la barra.
  */
-function Fila({ f, b, cambiar, dom, ctx, comun, tope }: { f: FilaTabla; b: Borrador; cambiar: (n: Borrador) => void; dom: Dominado[]; ctx: ContextoPlanes | null; comun: boolean; tope: number }) {
+function Fila({ f, b, cambiar, dom, ctx, comun, tope, soloPc = false }: { f: FilaTabla; b: Borrador; cambiar: (n: Borrador) => void; dom: Dominado[]; ctx: ContextoPlanes | null; comun: boolean; tope: number; soloPc?: boolean }) {
   const rp = f.gratis ? null : ratioDeFila(ctx, f);
   const est = estadoDe(f, b);
   const q = inteligenciaDe(f, b);
@@ -241,7 +242,7 @@ function Fila({ f, b, cambiar, dom, ctx, comun, tope }: { f: FilaTabla; b: Borra
             ) : (
               <span className="wk-aprox" aria-hidden />
             )}
-            <CampoInteligencia f={f} valor={u.valor} tip={tipNumero} alCambiar={(n) => cambiar(ponerInteligencia(b, f, n))} />
+            <CampoInteligencia f={f} valor={u.valor} disabled={soloPc} tip={soloPc ? t("ajustes.aaSoloPc") : tipNumero} alCambiar={(n) => cambiar(ponerInteligencia(b, f, n))} />
           </>
         )}
       </div>
@@ -297,7 +298,7 @@ function Fila({ f, b, cambiar, dom, ctx, comun, tope }: { f: FilaTabla; b: Borra
   );
 }
 
-export function ModelosParaWorkers({ b, cambiar, planes = null }: { b: Borrador; cambiar: (n: Borrador) => void; planes?: VistaPlanes | null }) {
+export function ModelosParaWorkers({ b, cambiar, planes = null, soloPc = false }: { b: Borrador; cambiar: (n: Borrador) => void; planes?: VistaPlanes | null; soloPc?: boolean }) {
   const [tabla, setTabla] = useSabido<TablaReparto | null | "cargando">("reparto-tabla", "cargando");
   const [q, setQ] = useState("");
   const [abiertos, setAbiertos] = useState<Partial<Record<GrupoTabla, boolean>>>(MODO.variante === "mdl-wk-todo" || MODO.variante === "mdl-wk-aa-todo" ? { anthropic: true, google: true, openai: true, grok: true, opencode: true, deepseek: true, ollama: true, local: true } : { anthropic: true });
@@ -335,7 +336,8 @@ export function ModelosParaWorkers({ b, cambiar, planes = null }: { b: Borrador;
         <h3 className="pn-sub-h">{t("ajustes.mdlWk")}</h3>
         <Info>{t("ajustes.mdlWkQue")}</Info>
       </div>
-      <ClaveArtificialAnalysis alActualizar={recargar} medida={hayAA} />
+      <ClaveArtificialAnalysis alActualizar={recargar} medida={hayAA} soloPc={soloPc} />
+      {soloPc ? <p className="pn-solo-pc">{t("ajustes.mdlWkNumeroSoloPc")}</p> : null}
       {tabla === "cargando" ? <PanelCargando enLinea /> : null}
       {tabla === null ? <Fijo k="ajustes.mdlWkSin" bloque className="pn-nota" /> : null}
       {filas.length > 0 ? (
@@ -379,7 +381,7 @@ export function ModelosParaWorkers({ b, cambiar, planes = null }: { b: Borrador;
                 {abierto ? (
                   <ul className="wk-lista" aria-label={nombre}>
                     {g.filas.map((f) => (
-                      <Fila key={f.id} f={f} b={b} cambiar={cambiar} dom={dom} ctx={ctx} comun={comun !== null} tope={tope} />
+                      <Fila key={f.id} f={f} b={b} cambiar={cambiar} dom={dom} ctx={ctx} comun={comun !== null} tope={tope} soloPc={soloPc} />
                     ))}
                   </ul>
                 ) : null}

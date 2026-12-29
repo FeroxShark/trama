@@ -1066,7 +1066,7 @@ test("contexto:previa y contexto:desglose desde lejos: un @archivo de afuera no 
   assert.ok(tokens((await desdeElCelu("contexto:desglose", { lider: sid })) as D) < 100);
 });
 
-test("orquestacion: estado sólo lee y devuelve señales y reglas; guardarlas, sólo desde la PC", async () => {
+test("orquestacion: estado sólo lee y devuelve señales y reglas; guardarlas vale desde la PC y el celular", async () => {
   const skillPropia = path.join(casa, ".claude", "skills", "mi-orquestar");
   mkdirSync(skillPropia, { recursive: true });
   writeFileSync(path.join(skillPropia, "SKILL.md"), "---\nname: mi-orquestar\ndescription: Repartir en subagentes\n---\nSECRETO\n");
@@ -1075,15 +1075,14 @@ test("orquestacion: estado sólo lee y devuelve señales y reglas; guardarlas, s
   delete process.env.TRAMA_LOCAL;
   try {
     const estado = (await nucleo.llamarLocal("orquestacion:estado", [], "prueba", "ventana")) as any;
-    assert.equal(estado.soloPc, false);
     assert.deepEqual(estado.reglas.map((r: any) => r.id), ["cache", "avances"]);
     assert.ok(!JSON.stringify(estado.detectada).includes("SECRETO"));
     assert.equal(existsSync(reglas), false, "leer no escribe");
     const cambio = { mias: [{ id: "una", titulo: "Una", texto: "Hablá en verso", activa: true }] };
-    await assert.rejects(nucleo.llamarRemoto("orquestacion:reglas", [cambio], "cel"), /main\.modelosSoloPc/);
-    assert.equal(((await nucleo.llamarRemoto("orquestacion:estado", [], "cel")) as any).soloPc, true);
+    // Sin lo que se veía, por red no se sabe qué se tocó: no se escribe.
+    await assert.rejects(nucleo.llamarRemoto("orquestacion:reglas", [cambio], "cel"), /main\.modelosForma/);
     assert.equal(existsSync(reglas), false);
-    const despues = (await nucleo.llamarLocal("orquestacion:reglas", [cambio], "prueba", "ventana")) as any;
+    const despues = (await nucleo.llamarRemoto("orquestacion:reglas", [cambio, estado.reglas], "cel")) as any;
     assert.deepEqual(despues.reglas.at(-1), { id: "una", titulo: "Una", texto: "Hablá en verso", activa: true, mia: true });
   } finally {
     if (antesLocal !== undefined) process.env.TRAMA_LOCAL = antesLocal;
