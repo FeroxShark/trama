@@ -769,7 +769,8 @@ async function probarVida(vista, idioma) {
           anims: anims.map((x) => x.effect.getComputedTiming().activeDuration),
           sacudeConsola: sacudeConsola.map((x) => x.effect.getComputedTiming().activeDuration),
           caido: getComputedStyle(logo ?? document.body).transform,
-          voz: document.querySelector(".lt-voz")?.style.transform ?? "",
+          // La escala puesta por la voz (matriz calculada: va por animación, no por `style`).
+          voz: new DOMMatrix(getComputedStyle(document.querySelector(".lt-voz") ?? document.body).transform).a,
           cortada: n ? ((s, r) => (r.selectNodeContents(s), r.getBoundingClientRect().width > s.getBoundingClientRect().width + 0.5))(n.querySelector("span"), document.createRange()) : false,
           encimada: n ? [...document.querySelectorAll(".lt-cuerpo > .lt-sw:not([data-sale]) > *")].some((h) => h.getBoundingClientRect().bottom > n.getBoundingClientRect().top + 1) : false,
           desborda: document.documentElement.scrollWidth > innerWidth,
@@ -833,12 +834,12 @@ async function probarVida(vista, idioma) {
     await poner("corriendo", { senales: senales({ escucha: { ...escucha, como: "habla" } }), nivel: 0.1 });
     await espera(400);
     x = await ver();
-    ok(x.voz.startsWith("scale(1.") && x.nota?.startsWith(es ? "Te escucha" : "Listening") && !x.cortada, `${q} hablando late con la voz (${x.voz})`);
+    ok(x.voz > 1 && x.nota?.startsWith(es ? "Te escucha" : "Listening") && !x.cortada, `${q} hablando late con la voz (${x.voz})`);
     await igual("hablando");
     await nombre("vida-7-escucha");
     await poner("corriendo");
     await espera(400);
-    ok((await ver()).voz === "", `${q} al callar vuelve a su tamaño`);
+    ok((await ver()).voz === 1, `${q} al callar vuelve a su tamaño`);
 
     // Plegada y con el teclado del celular abierto, lo dice el renglón.
     if (celu) {

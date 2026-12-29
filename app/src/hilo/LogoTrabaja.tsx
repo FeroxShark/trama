@@ -74,7 +74,7 @@ import { destinoDelMensaje, duracion, seGuardo } from "./manos-logica";
 import { debeAnimarEntrada, debeEmpezarPlegada } from "./necesita-logica";
 import { MODO } from "../modo";
 import type { PreguntaEscena } from "./Preguntas";
-import { escalaVoz, ESPERA_MS, reaccion, SIN_REACCION, type Reaccion, type Senales } from "./reacciones-logica";
+import { escalaVoz, VOZ_TOPE, ESPERA_MS, reaccion, SIN_REACCION, type Reaccion, type Senales } from "./reacciones-logica";
 import type { EstadoTrabajo, RenglonTrabajo, Trabajando, WorkerTrabajo } from "./trabajando-tipos";
 import "./escena-trabaja.css";
 import "./necesita.css";
@@ -1884,14 +1884,20 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   useEffect(() => {
     if (!late || !nivel || quieta) return;
     const n = logoDeAhora(voz.current);
-    if (!n) return;
+    if (!n?.animate) return;
+    // Una animación en pausa que se corre a mano. Escribir el `style` en cada nivel recalculaba toda la columna del chat (sus
+    // `:has` y lo que va anclado: 24 recálculos y 12 layouts por segundo); esto toca sólo al logo.
+    const pulso = n.animate([{ transform: "scale(1)" }, { transform: `scale(${VOZ_TOPE})` }], { id: "lt-voz", duration: 1000, fill: "both" });
+    pulso.pause();
+    let antes = 0;
     const reloj = window.setInterval(() => {
       const v = nivel();
-      n.style.transform = v === null || !document.hasFocus() ? "" : `scale(${escalaVoz(v)})`;
+      const momento = v === null || !document.hasFocus() ? 0 : Math.round(((escalaVoz(v) - 1) / (VOZ_TOPE - 1)) * 1000);
+      if (momento !== antes) pulso.currentTime = antes = momento;
     }, 110); // En escalones: con una transición entre valores, el estilo se recalculaba en cada cuadro (46 por segundo).
     return () => {
       window.clearInterval(reloj);
-      n.style.transform = "";
+      pulso.cancel();
     };
   }, [late, nivel, quieta, plegada]);
 
