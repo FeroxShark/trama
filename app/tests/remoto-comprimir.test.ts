@@ -175,11 +175,19 @@ test("comprimir: el socket local (sin Origin) no comprime aunque se lo pidan", a
   }
 });
 
-test("comprimir: lo que es base64 (fotos, PDF, audio, video) va tal cual", async () => {
+// La foto no se vuelve a comprimir: lo que se achica es el envoltorio. El base64 la infla un tercio y sólo el código de Huffman
+// (gzip, sin buscar repetidos ni br) se lo saca en unos 5 ms por MB.
+test("comprimir: lo que es base64 (fotos, PDF, audio, video) va con gzip liviano, sin el tercio de más", async () => {
   for (const [canal, valor] of [["visor", VISOR], ["fotos", FOTOS]] as const) {
     const r = await rpc(canal, "gzip, br");
-    assert.equal(r.cabeceras["content-encoding"], undefined, canal);
-    assert.deepEqual(JSON.parse(r.cuerpo.toString()).valor, valor, canal);
+    assert.equal(r.cabeceras["content-encoding"], "gzip", canal);
+    const plano = gunzipSync(r.cuerpo);
+    assert.ok(r.cuerpo.length < plano.length * 0.8, `${canal}: ${r.cuerpo.length} de ${plano.length}`);
+    assert.deepEqual(JSON.parse(plano.toString()).valor, valor, canal);
+    // Sin gzip (sólo br) no vale la pena: va tal cual.
+    const soloBr = await rpc(canal, "br");
+    assert.equal(soloBr.cabeceras["content-encoding"], undefined, canal);
+    assert.deepEqual(JSON.parse(soloBr.cuerpo.toString()).valor, valor, canal);
   }
 });
 
