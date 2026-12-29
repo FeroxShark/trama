@@ -5,8 +5,8 @@
 // Actualizar no pide contraseña ni abre nada: si el `agy` que se usa es de la persona corre `agy update` (siempre en
 // Windows). Si en Linux es del sistema (root, paquete de la distribución), se instala el oficial en ~/.local/bin
 // (electron/instalar-agy.ts), que desde ahí gana sobre el del sistema (`resolverAgy`).
+// La fuente de la descarga es fija (ninguna variable la cambia; las pruebas inyectan `base` o `fetch`).
 //   HILOS_AGY             el `agy` que se usa (en la prueba, uno falso o uno que no existe).
-//   HILOS_AGY_ACTUALIZADOR  la URL del actualizador.
 //   HILOS_AGY_AUR         la URL del RPC de AUR.
 import { accessSync, constants, realpathSync } from "node:fs";
 import os from "node:os";
@@ -14,7 +14,7 @@ import path from "node:path";
 import { resolverAgy } from "./binario.ts";
 import { ESTADO } from "./pa.js";
 import { crearActualizador, entorno, type Orden } from "./actualizador.js";
-import { FalloInstalar, instalarAgy, manifiestoDe, urlManifiesto } from "./instalar-agy.js";
+import { FalloInstalar, instalarAgy, manifiestoDe, textoAcotado, urlManifiesto } from "./instalar-agy.js";
 import { log } from "./log.js";
 import { carpetaBin, esWindows, plataformaActual, type Plataforma } from "./rutas.ts";
 import { ultimaDeActualizador, ultimaDeAur } from "./version.js";
@@ -22,23 +22,23 @@ import { ultimaDeActualizador, ultimaDeAur } from "./version.js";
 const AGY_WINDOWS = esWindows() ? resolverAgy(process.env, os.homedir()) : "";
 /** En Linux se resuelve cada vez: después de Actualizar puede ser otro archivo. */
 const elAgy = () => AGY_WINDOWS || resolverAgy(entorno(), os.homedir());
-const ACTUALIZADOR = process.env.HILOS_AGY_ACTUALIZADOR ?? "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app";
+const ACTUALIZADOR = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app";
 const AUR = process.env.HILOS_AGY_AUR ?? "https://aur.archlinux.org/rpc/v5/info?arg[]=antigravity-cli";
 
-type Traer = (url: string, init: { signal: AbortSignal }) => Promise<{ ok: boolean; text(): Promise<string> }>;
+type Traer = (url: string, init: { signal: AbortSignal }) => Promise<Response>;
 
 /**
  * La última de agy: la del actualizador oficial. En Linux, si no contesta, la de AUR. En Windows no hay AUR (es el
  * paquete de Arch). null si ninguno.
  */
-export async function ultimaAgy(traer: Traer = fetch, plat: Plataforma = plataformaActual(), arch: string = process.arch): Promise<string | null> {
-  const pedir = async (url: string) => {
+export async function ultimaAgy(traer: Traer = fetch, plat: Plataforma = plataformaActual(), arch: string = process.arch, base = ACTUALIZADOR): Promise<string | null> {
+  const pedir = async (url: string, leer = (r: Response) => r.text()) => {
     const r = await traer(url, { signal: AbortSignal.timeout(15_000) });
-    return r.ok ? r.text() : null;
+    return r.ok ? leer(r) : null;
   };
-  if (esWindows(plat)) return pedir(ACTUALIZADOR).then(ultimaDeActualizador, () => null);
-  const url = urlManifiesto(ACTUALIZADOR, arch);
-  const oficial = url ? await pedir(url).then((t) => (t ? (manifiestoDe(t)?.version ?? null) : null), () => null) : null;
+  if (esWindows(plat)) return pedir(base).then(ultimaDeActualizador, () => null);
+  const url = urlManifiesto(base, arch);
+  const oficial = url ? await pedir(url, textoAcotado).then((t) => (t ? (manifiestoDe(t)?.version ?? null) : null), () => null) : null;
   return oficial ?? pedir(AUR).then((t) => (t ? ultimaDeAur(JSON.parse(t)) : null)).catch(() => null);
 }
 

@@ -1,12 +1,12 @@
 // El aviso de Antigravity CLI (electron/actualizador.ts + actualizacion-agy.ts + instalar-agy.ts) con un `agy` de mentira,
 // un HOME de prueba y un servidor local en el lugar de Google (nunca el agy real, nunca ~/.local/bin de verdad, nada
 // sale a internet): versión vieja avisa, igual no, ausente no avisa ni consulta, Ocultar, `agy update` si es propio, e
-// instalar el oficial si es del sistema (sha malo, sin red, arm64, host ajeno, misma versión).
+// instalar el oficial si es del sistema (sha malo, sin red, arm64, fuente ajena, topes, hardlink, misma versión).
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { registerHooks } from "node:module";
 import type { AddressInfo } from "node:net";
@@ -37,7 +37,8 @@ assert.equal(os.homedir(), home, "sin HOME de prueba no se corre: se instalaría
 process.env.HILOS_STATE = path.join(tmp, "estado");
 delete process.env.HILOS_AGY;
 process.env.PATH = `${sistema}:${process.env.PATH}`;
-process.env.HILOS_AGY_ACTUALIZADOR = "https://oficial.test";
+// La app no le hace caso: la fuente no se cambia por variable.
+process.env.HILOS_AGY_ACTUALIZADOR = "https://malo.test";
 
 // El «agy del sistema»: en una carpeta que no se puede escribir, como /usr/bin. `update` no debe correrse nunca.
 const delSistema = path.join(sistema, "agy");
@@ -75,8 +76,13 @@ const traer: typeof fetch = (url, init) => {
 };
 globalThis.fetch = traer;
 
+const ALMACEN = "https://storage.googleapis.com/antigravity-public/antigravity-cli";
+const OFICIAL = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app";
+/** Un «Antigravity instalado»: lo que lo distingue (ELF y la dirección de su actualizador), sin ser ejecutable de verdad. */
+const antigravity = Buffer.from("\x7fELF viejo antigravity-cli-auto-updater-974169037036 viejo");
+
 /** Publica una versión en el servidor, como el actualizador de Google. */
-function publicar(version: string, { arch = "amd64", url = `https://storage.googleapis.com/agy/${version}/agy.tar.gz`, cuerpo, sha512 }: { arch?: string; url?: string; cuerpo?: string; sha512?: string } = {}) {
+function publicar(version: string, { arch = "amd64", url = `${ALMACEN}/${version}/linux-x64/cli_linux_x64.tar.gz`, cuerpo, sha512 }: { arch?: string; url?: string; cuerpo?: string; sha512?: string } = {}) {
   const p = paquete(version, cuerpo);
   rutas.set(`/manifests/linux_${arch}.json`, JSON.stringify({ version, url, sha512: sha512 ?? p.sha512 }));
   rutas.set(new URL(url).pathname, p.datos);
@@ -84,7 +90,7 @@ function publicar(version: string, { arch = "amd64", url = `https://storage.goog
 
 const { crearActualizador } = await import("../electron/actualizador.ts");
 const { actualizarAgy, actualizarDe, entornoActualizarAgy, leerAvisoAgy, ultimaAgy } = await import("../electron/actualizacion-agy.ts");
-const { instalarAgy } = await import("../electron/instalar-agy.ts");
+const { esOficial, instalarAgy, TOPE_DESCARGA } = await import("../electron/instalar-agy.ts");
 const { resolverAgy } = await import("../electron/binario.ts");
 
 /** Un `agy` falso: `--version` imprime lo que dice su archivo; `update` lo pasa a `nueva`. */
@@ -210,12 +216,12 @@ test("~/.local/bin/agy gana sobre el del sistema aunque el PATH no lo traiga pri
 function destinoConViejo(nombre: string) {
   const destino = path.join(tmp, nombre);
   mkdirSync(destino);
-  writeFileSync(path.join(destino, "agy"), "viejo");
+  writeFileSync(path.join(destino, "agy"), antigravity);
   return destino;
 }
 const intacto = (destino: string) => {
   assert.deepEqual(readdirSync(destino), ["agy"], "no queda nada de lo bajado");
-  assert.equal(readFileSync(path.join(destino, "agy"), "utf8"), "viejo");
+  assert.deepEqual(readFileSync(path.join(destino, "agy")), antigravity);
 };
 const base = "https://oficial.test";
 
@@ -233,7 +239,7 @@ test("instalar: sobre un enlace al del sistema reemplaza el enlace, no lo que ap
   const destino = path.join(tmp, "con-enlace");
   mkdirSync(destino);
   symlinkSync(delSistema, path.join(destino, "agy"));
-  await instalarAgy({ base, destino, arch: "x64", traer });
+  await instalarAgy({ base, destino, arch: "x64", traer, delSistema: [delSistema] });
   assert.equal(lstatSync(path.join(destino, "agy")).isFile(), true);
   assert.match(readFileSync(delSistema, "utf8"), /1\.6\.1/);
 });
@@ -271,7 +277,7 @@ test("instalar: en arm64 pide el manifiesto de arm64; en otro procesador lo dice
 
 test("instalar: un host ajeno o sin https se rechaza sin pedirlo", async () => {
   const destino = destinoConViejo("ajeno");
-  for (const url of ["https://malo.test/agy.tar.gz", "http://storage.googleapis.com/agy.tar.gz", "https://storage.googleapis.com.malo.test/agy.tar.gz"]) {
+  for (const url of ["https://malo.test/agy.tar.gz", "http://storage.googleapis.com/agy.tar.gz", "https://storage.googleapis.com.malo.test/antigravity-public/antigravity-cli/agy.tar.gz"]) {
     publicar("1.6.4", { url });
     pedidos.length = 0;
     await assert.rejects(instalarAgy({ base, destino, arch: "x64", traer }), /main\.agyNoOficial/);
@@ -285,6 +291,110 @@ test("instalar: una versión que no arranca se descarta", async () => {
   publicar("1.6.4", { cuerpo: "exit 1" });
   const destino = destinoConViejo("no-arranca");
   await assert.rejects(instalarAgy({ base, destino, arch: "x64", traer }), /main\.agyNoArranca/);
+  intacto(destino);
+});
+
+test("del almacén sólo vale la carpeta oficial: ni otro bucket, ni puerto, usuario o `..`", () => {
+  const real = `${ALMACEN}/1.6.4-4620199824064512/linux-x64/cli_linux_x64.tar.gz`;
+  assert.equal(esOficial(real, OFICIAL), true);
+  assert.equal(esOficial(`${OFICIAL}/manifests/linux_amd64.json`, OFICIAL), true);
+  const resto = "antigravity-public/antigravity-cli";
+  for (const url of [
+    "https://storage.googleapis.com/otro-bucket/antigravity-cli/a.tar.gz",
+    "https://storage.googleapis.com/antigravity-public/antigravity-x/a.tar.gz",
+    "https://storage.googleapis.com/antigravity-public/antigravity-cli-x/a.tar.gz",
+    `https://storage.googleapis.com:443/${resto}/a.tar.gz`,
+    `https://storage.googleapis.com:8443/${resto}/a.tar.gz`,
+    `https://alguien@storage.googleapis.com/${resto}/a.tar.gz`,
+    `https://storage.googleapis.com/${resto}/../../otro/a.tar.gz`,
+    `https://storage.googleapis.com/${resto}/%2e%2e/a.tar.gz`,
+    `https://storage.googleapis.com/${resto}/.%2E/a.tar.gz`,
+    `https://storage.googleapis.com/${resto}/.\t./a.tar.gz`,
+    `https://storage.googleapis.com/${resto}\\..\\a.tar.gz`,
+  ])
+    assert.equal(esOficial(url, OFICIAL), false, url);
+});
+
+test("instalar: un manifiesto de más de 64 KB se rechaza, aunque no diga cuánto pesa", async () => {
+  publicar("1.6.4");
+  const manifiesto = JSON.parse(String(rutas.get("/manifests/linux_amd64.json")));
+  rutas.set("/manifests/linux_amd64.json", JSON.stringify({ ...manifiesto, relleno: "x".repeat(65 * 1024) }));
+  const destino = destinoConViejo("manifiesto-gordo");
+  await assert.rejects(instalarAgy({ base, destino, arch: "x64", traer }), /main\.agyDemasiado/);
+  intacto(destino);
+});
+
+test("instalar: una descarga que pasa el tope se corta mientras baja y se limpia", async () => {
+  publicar("1.6.4");
+  let dados = 0;
+  const sinFin: typeof fetch = async (url, init) =>
+    String(url).endsWith(".json")
+      ? traer(url, init)
+      : new Response(new ReadableStream({ pull: (c) => (++dados > 2000 ? c.close() : c.enqueue(new Uint8Array(1024))) }));
+  const destino = destinoConViejo("descarga-gorda");
+  await assert.rejects(instalarAgy({ base, destino, arch: "x64", traer: sinFin, tope: 8 * 1024 }), /main\.agyDemasiado/);
+  assert.ok(dados < 1000, `se cortó en el trozo ${dados}`);
+  intacto(destino);
+  assert.ok(TOPE_DESCARGA > 3 * 133_361_554 && TOPE_DESCARGA <= 1024 ** 3, "holgado sobre el paquete de hoy");
+});
+
+test("instalar: un guion propio que se llama agy no se toca", async () => {
+  publicar("1.6.4");
+  const destino = path.join(tmp, "guion-propio");
+  mkdirSync(destino);
+  writeFileSync(path.join(destino, "agy"), "#!/bin/sh\necho lo mio\n", { mode: 0o644 });
+  pedidos.length = 0;
+  await assert.rejects(instalarAgy({ base, destino, arch: "x64", traer }), /main\.agyOcupado/);
+  assert.equal(readFileSync(path.join(destino, "agy"), "utf8"), "#!/bin/sh\necho lo mio\n");
+  assert.equal(pedidos.length, 0, "ni se baja");
+  // Tampoco un enlace a algo propio, ni una carpeta.
+  const enlace = path.join(tmp, "enlace-propio");
+  mkdirSync(enlace);
+  symlinkSync(path.join(destino, "agy"), path.join(enlace, "agy"));
+  await assert.rejects(instalarAgy({ base, destino: enlace, arch: "x64", traer, delSistema: [delSistema] }), /main\.agyOcupado/);
+  assert.equal(lstatSync(path.join(enlace, "agy")).isSymbolicLink(), true);
+  mkdirSync(path.join(tmp, "carpeta", "agy"), { recursive: true });
+  await assert.rejects(instalarAgy({ base, destino: path.join(tmp, "carpeta"), arch: "x64", traer }), /main\.agyOcupado/);
+});
+
+test("instalar: borra los restos de hace más de una hora y deja los recientes (otra instancia)", async () => {
+  publicar("1.6.4");
+  const destino = path.join(tmp, "restos");
+  const viejo = path.join(destino, ".agy-nuevo-viejo");
+  const vivo = path.join(destino, ".agy-nuevo-vivo");
+  mkdirSync(viejo, { recursive: true });
+  mkdirSync(vivo);
+  const antes = new Date(Date.now() - 2 * 60 * 60_000);
+  utimesSync(viejo, antes, antes);
+  await instalarAgy({ base, destino, arch: "x64", traer });
+  assert.deepEqual(readdirSync(destino).sort(), [".agy-nuevo-vivo", "agy"]);
+});
+
+test("instalar: sin permiso lo dice así, no como falta de lugar", async () => {
+  publicar("1.6.4");
+  const destino = path.join(tmp, "sin-permiso");
+  mkdirSync(destino, { mode: 0o555 });
+  try {
+    await assert.rejects(instalarAgy({ base, destino, arch: "x64", traer }), /main\.agySinPermiso/);
+  } finally {
+    chmodSync(destino, 0o755);
+  }
+});
+
+test("instalar: un paquete con `antigravity` como hardlink se rechaza", async () => {
+  const dir = path.join(tmp, "paquete-hardlink");
+  mkdirSync(dir);
+  // El primero se llama como queda el paquete bajado: al sacar sólo el segundo, tar lo enlaza con ése.
+  writeFileSync(path.join(dir, "agy.tar.gz"), "#!/bin/sh\necho 1.6.4\n");
+  linkSync(path.join(dir, "agy.tar.gz"), path.join(dir, "antigravity"));
+  execFileSync("tar", ["-czf", "p.tar.gz", "agy.tar.gz", "antigravity"], { cwd: dir });
+  const datos = readFileSync(path.join(dir, "p.tar.gz"));
+  publicar("1.6.4");
+  const url = `${ALMACEN}/1.6.4/hardlink.tar.gz`;
+  rutas.set(new URL(url).pathname, datos);
+  rutas.set("/manifests/linux_amd64.json", JSON.stringify({ version: "1.6.4", url, sha512: createHash("sha512").update(datos).digest("hex") }));
+  const destino = destinoConViejo("hardlink");
+  await assert.rejects(instalarAgy({ base, destino, arch: "x64", traer }), /main\.agyPaquete/);
   intacto(destino);
 });
 
@@ -314,7 +424,9 @@ test("agy (módulo): lo publicado es la misma versión: error que lo dice, no un
 
 test("agy (módulo): del sistema: instala en ~/.local/bin sin terminal ni `agy update`, y desde ahí usa ése", async () => {
   publicar("1.6.4", { arch });
+  pedidos.length = 0;
   assert.deepEqual(await actualizarAgy(), { ok: true, version: "1.6.4" });
+  assert.equal(pedidos[0], `${OFICIAL}/manifests/linux_${arch}.json`, "la fuente es la oficial, no la de la variable");
   assert.equal(resolverAgy(process.env, home), path.join(local, "agy"));
   assert.equal(await leerAvisoAgy(), null);
   assert.equal(existsSync(marcaUpdate), false, "no se corrió `agy update`");
@@ -327,12 +439,13 @@ test("la última de agy en Linux: la del manifiesto oficial; AUR sólo si ése n
     vistos.push(url);
     const r = url.includes("aur.archlinux.org") ? aur : act;
     if (r === "cae") throw new Error("sin red");
-    return { ok: r !== 500, text: async () => String(r) };
+    return new Response(String(r), { status: r === 500 ? 500 : 200 });
   };
   const manifiesto = JSON.stringify({ version: "1.4.4", url: "https://x.test/a", sha512: "a".repeat(128) });
   const aur = JSON.stringify({ results: [{ Version: "1.4.5_99-1" }] });
   assert.equal(await ultimaAgy(respuestas(manifiesto, aur), "linux", "x64"), "1.4.4");
-  assert.deepEqual(vistos, ["https://oficial.test/manifests/linux_amd64.json"], "con el oficial no se toca AUR");
+  assert.deepEqual(vistos, [`${OFICIAL}/manifests/linux_amd64.json`], "con el oficial no se toca AUR");
+  assert.equal(await ultimaAgy(respuestas(manifiesto + " ".repeat(65 * 1024), aur), "linux", "x64"), "1.4.5", "más de 64 KB");
   assert.equal(await ultimaAgy(respuestas("cae", aur), "linux", "x64"), "1.4.5");
   assert.equal(await ultimaAgy(respuestas(500, aur), "linux", "arm64"), "1.4.5");
   assert.equal(await ultimaAgy(respuestas("<html>", aur), "linux", "x64"), "1.4.5");
