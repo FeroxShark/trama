@@ -6,10 +6,11 @@
 //   - en un chat largo, la barra se arrastra con lo anterior cargándose y con texto llegando, y un clic en la pista salta ahí.
 // Sale con 1 si algo falla.
 //   npm run build && node scripts/prueba-rueda-chat.mjs        (FOTOS=<carpeta> deja capturas a 1892x1052, claro y oscuro)
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
@@ -105,10 +106,10 @@ async function abrir(captura, variante, ancho, alto, extra = {}) {
     const r = await cdp("Page.captureScreenshot", { format: "png" });
     writeFileSync(path.join(fotos, `${nombre}.png`), Buffer.from(r.result.data, "base64"));
   };
-  const cerrar = () => {
+  const cerrar = async () => {
     ws.close();
     proc.kill();
-    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    await esperarYBorrar(tmp, proc);
   };
   return { cdp, en, raton, rueda, foto, cerrar };
 }
@@ -293,28 +294,28 @@ async function piezas() {
     await a.rueda(li, -40);
     ok((await a.en(lista)) < l0 && (await a.en(arriba)) === c0, "el techo abierto se mueve él");
   } finally {
-    a.cerrar();
+    await a.cerrar();
   }
 
   a = await abrir("lider-cola", "largo", 1400, 800);
   try {
     await sobre(a, ".caja-zona .band-tope", "solapa de la cola");
   } finally {
-    a.cerrar();
+    await a.cerrar();
   }
 
   a = await abrir("lider-estado", "doce", 1400, 800);
   try {
     await sobre(a, ".caja-zona .techo-linea", "«Esperando N workers»");
   } finally {
-    a.cerrar();
+    await a.cerrar();
   }
 
   a = await abrir("lider-avisos", "", 1400, 800);
   try {
     await sobre(a, ".caja-zona", "avisos del pie");
   } finally {
-    a.cerrar();
+    await a.cerrar();
   }
 }
 
@@ -441,7 +442,7 @@ async function barraLarga() {
     await espera(500);
     ok((await a.en(estado)).lejos < 8, "y vuelve a seguir el fondo");
   } finally {
-    a.cerrar();
+    await a.cerrar();
   }
 }
 
@@ -494,7 +495,7 @@ async function paginaEnMovimiento() {
       const esperado = como === "tecla" ? Math.round(antes.alto * 0.875) : 600;
       ok(Math.abs(recorrido - esperado) <= 30, `${como}: el recorrido no se corta (se movió ${recorrido} de ${esperado} px)`);
     } finally {
-      a.cerrar();
+      await a.cerrar();
     }
   }
 }
@@ -528,7 +529,7 @@ async function chatTraido() {
     const top = await a.en(() => document.querySelector(".conv-zona").scrollTop);
     ok(p.top - top > 100, `traído de la terminal: la rueda sobre la caja nueva mueve la conversación (${p.top} → ${top})`);
   } finally {
-    a.cerrar();
+    await a.cerrar();
   }
 }
 
@@ -587,7 +588,7 @@ async function margenesSinTapar() {
       ok(r.cajas > 0 && !r.tapados.length, `márgenes, ${que}: no tapan nada (${r.margen} puntos de margen${r.tapados.length ? `; tapan ${r.tapados.join(" | ")}` : ""})`);
       if (fotos) await a.foto(`margenes-${que.replace(/\W+/g, "-")}`);
     } finally {
-      a.cerrar();
+      await a.cerrar();
     }
   }
 }
@@ -624,7 +625,7 @@ async function cupoDeMision() {
       ok(fin.arriba > 0 && fin.ultimo <= fin.pie + 1, `cupo de Misión, ${que}: la rueda llega al final (${JSON.stringify(fin)})`);
       if (fotos) await a.foto(`cupo-mision-${que.replace(/\W+/g, "-")}`);
     } finally {
-      a.cerrar();
+      await a.cerrar();
     }
   }
 }
@@ -645,7 +646,7 @@ async function retratos() {
       await a.raton("mouseMoved", b.x, b.y);
       await a.foto(`${tema}-encima`);
     } finally {
-      a.cerrar();
+      await a.cerrar();
     }
   }
 }

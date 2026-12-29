@@ -5,10 +5,11 @@
 // responde no vuelve al fondo y ninguna se vuelve a dibujar con el texto que llega, y a 390 px o con el panel angosto no se ven.
 // Sale con 1 si algo falla.
 //   npm run build && python3 "$PA_GUARDIA" -- node scripts/prueba-rayitas.mjs        (FOTOS=<carpeta> deja capturas a 1920x1080)
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
@@ -107,10 +108,10 @@ async function abrir(captura, variante, ancho, alto, extra = {}) {
     await raton("mousePressed", x, y, { button: "left", clickCount: 1 });
     await raton("mouseReleased", x, y, { button: "left", clickCount: 1 });
   };
-  const cerrar = () => {
+  const cerrar = async () => {
     ws.close();
     proc.kill();
-    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    await esperarYBorrar(tmp, proc);
   };
   return { cdp, en, raton, rueda, foto, tecla, clic, cerrar };
 }
@@ -223,7 +224,7 @@ try {
     ok(ancho > 390 ? r.libre : !r.hay, `a ${ancho} px ${r.hay ? "entran sin tapar el texto" : "no se muestran"}`);
   }
 } finally {
-  a.cerrar();
+  await a.cerrar();
 }
 console.log(fallas ? `${fallas} fallas` : "todo bien");
 process.exit(fallas ? 1 : 0);

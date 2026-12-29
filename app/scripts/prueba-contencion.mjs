@@ -4,10 +4,11 @@
 // cartel y no reintenta; Recargar vuelve a la app. Un error y una promesa rechazada del renderer llegan al log
 // (`$HILOS_STATE/trama.log`). Nada toca la trama del usuario ni `pa`.
 //   npm run build && node scripts/prueba-contencion.mjs
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-contencion-")));
@@ -158,8 +159,7 @@ try {
 } finally {
   console.log("--- trama.log ---\n" + texto().split("\n").map((l) => l.slice(0, 160)).slice(0, 40).join("\n"));
   app.kill("SIGTERM");
-  await espera(500);
-  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  await esperarYBorrar(tmp, app);
 }
 if (fallas) {
   console.log(`\n${fallas} falla(s)`);

@@ -8,11 +8,12 @@
 //   FOTOS=<carpeta>   además deja la captura del arrastre a mitad de camino (de un líder)
 // La lista va en carpetas por proyecto: el encabezado las ordena arrastrando, y un chat soltado sobre otro proyecto se mueve ahí.
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { desplegarCarpetas } from "./desplegar-carpetas.mjs";
-import { lanzarElectron } from "./electron-aislado.mjs";
+import { cerrarElectron, lanzarElectron } from "./electron-aislado.mjs";
+import { esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
@@ -224,8 +225,7 @@ async function abrir() {
     });
   const cerrar = async () => {
     ws.close();
-    app.kill();
-    await espera(400);
+    await cerrarElectron(app);
   };
   async function tecla(key, modifiers = 0) {
     const windowsVirtualKeyCode = { Escape: 27, Enter: 13, Home: 36, End: 35, ArrowUp: 38, ArrowDown: 40 }[key] ?? key.toUpperCase().charCodeAt(0);
@@ -650,7 +650,7 @@ try {
 } finally {
   await a?.cerrar();
   for (const p of procesos) p.kill();
-  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  await esperarYBorrar(tmp, procesos);
 }
 console.log(fallas ? `\n${fallas} falla(s)` : "\ntodo bien");
 process.exit(fallas ? 1 : 0);

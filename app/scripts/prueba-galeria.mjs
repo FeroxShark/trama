@@ -4,10 +4,11 @@
 // solas; las de más arriba de lo cargado; y un chat de otra máquina. Las cuentas puras, en tests/galeria.test.ts.
 //   npm run build && node scripts/prueba-galeria.mjs
 //   FOTOS=<carpeta>   además deja las capturas (computadora y 412×915, claro y oscuro)
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
@@ -176,8 +177,7 @@ async function con({ variante = "galeria", tema = "oscuro", celular = false } = 
   } finally {
     ws?.close();
     app.kill();
-    await espera(300);
-    rmSync(casa, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    await esperarYBorrar(casa, app);
   }
 }
 

@@ -2,6 +2,7 @@
 // Vale corriendo por scripts/test.mjs o con `node --test <archivo>` a secas, que no tiene quién le limpie /tmp.
 // test.mjs además falla el archivo si al terminar le queda una de estas en su temporal (`sobrasEn`).
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
@@ -50,6 +51,52 @@ export function carpetaTemporal(prefijo, base = os.tmpdir()) {
   // Absoluta: una prueba puede cambiar de carpeta antes de salir.
   creadas.push(path.resolve(d));
   return d;
+}
+
+const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+function sigueVivo(p) {
+  if (typeof p !== "number") return p.pid !== undefined && p.exitCode === null && p.signalCode === null;
+  try {
+    process.kill(p, 0);
+    return true;
+  } catch (e) {
+    return e.code === "EPERM";
+  }
+}
+
+/**
+ * El cierre de una prueba de ventana: espera a que terminen los `procesos` que escriben en `dir` (hijos de `spawn` o pids, ya
+ * avisados por quien llama) y recién ahí la borra. Al hijo que pasado `tope` sigue vivo lo corta; a un pid suelto no, que puede ser
+ * ya de otro. `rmSync` no espera a nadie: con un proceso todavía escribiendo ahí gasta todos sus `maxRetries` (ENOTEMPTY).
+ * Si igual no se puede, avisa y devuelve `false`: un resto en /tmp no es una falla de lo que se prueba.
+ */
+export async function esperarYBorrar(dir, procesos = [], { tope = 8000, topeBorrar = 5000, borrar = (d) => rm(d, { recursive: true, force: true }) } = {}) {
+  const lista = [procesos].flat().filter(Boolean);
+  const esperar = async (ms) => {
+    for (const fin = Date.now() + ms; lista.some(sigueVivo) && Date.now() < fin; ) await dormir(50);
+  };
+  await esperar(tope);
+  const colgados = lista.filter((p) => typeof p !== "number" && sigueVivo(p));
+  if (colgados.length) {
+    for (const p of colgados) p.kill("SIGKILL");
+    await esperar(2000);
+  }
+  // Los ayudantes del navegador salen un instante después que él: se vuelve a vaciar entera cada vez.
+  for (const fin = Date.now() + topeBorrar; ; ) {
+    try {
+      await borrar(dir);
+      return true;
+    } catch (e) {
+      if (Date.now() >= fin) {
+        process.stderr.write(`aviso: no se pudo borrar ${dir}: ${e.message}\n`);
+        // Si salió de `carpetaTemporal`, que al salir no lo cuente como falla.
+        const i = creadas.indexOf(path.resolve(dir));
+        if (i >= 0) creadas.splice(i, 1);
+        return false;
+      }
+      await dormir(200);
+    }
+  }
 }
 
 /** Las carpetas nuestras que quedaron en `dir`. */

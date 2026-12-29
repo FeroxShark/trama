@@ -6,11 +6,12 @@
 // Nunca manda una contraseña al sudo de la máquina: las malas y las buenas las prueba tests/clave-pc.test.ts con programas falsos.
 //   npm run build && python3 "$PA_GUARDIA" -- node scripts/prueba-llave.mjs
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { CANALES_PA } from "../dist-electron/llave.js";
+import { esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "trama-llave-")));
@@ -148,7 +149,7 @@ try {
   motor.kill("SIGTERM");
   if (!(await hastaQue(() => motor.exitCode !== null || motor.signalCode !== null, 10_000))) motor.kill("SIGKILL");
   ok(!existsSync(en("run", "ventana.llave")) && !existsSync(en("run", "pa.llave")), "al salir, el motor borra las llaves");
-  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  await esperarYBorrar(tmp, motor);
 }
 console.log(fallas ? `${fallas} fallas` : "todo bien");
 process.exit(fallas ? 1 : 0);

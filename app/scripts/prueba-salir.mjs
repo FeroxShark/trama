@@ -5,10 +5,11 @@
 // código 3 (el que la unidad no vuelve a levantar); lo mismo "Cerrar y parar todo". Sin ícono en la bandeja (HILOS_PERFIL):
 // ésa y Super+Q (el cierre de la ventana, que `window.close()` por CDP no emula) se prueban a mano. Nunca toca la trama del usuario: sólo se matan, por pid exacto, los procesos de esta prueba.
 //   npm run build && node scripts/prueba-salir.mjs   (FOTOS=<carpeta> deja capturas)
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-salir-")));
@@ -70,10 +71,11 @@ const huerfanos = () => {
   return r.filter((p) => p !== process.pid);
 };
 async function limpiar() {
-  for (const pid of mios) if (mio(pid)) process.kill(pid, "SIGKILL");
-  for (const pid of huerfanos()) process.kill(pid, "SIGKILL");
-  await espera(300);
-  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  const matados = [...mios].filter(mio);
+  for (const pid of matados) process.kill(pid, "SIGKILL");
+  const sueltos = huerfanos();
+  for (const pid of sueltos) process.kill(pid, "SIGKILL");
+  await esperarYBorrar(tmp, [...matados, ...sueltos]);
 }
 setTimeout(() => (console.log("FALLA la prueba tardó más de 2 minutos"), limpiar().then(() => process.exit(1))), 120_000).unref();
 

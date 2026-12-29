@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
@@ -139,8 +140,7 @@ async function con({ W, H, dedo, tema = "oscuro", captura = "lider-imagenes", va
   } finally {
     ws?.close();
     app.kill();
-    await espera(300);
-    rmSync(casa, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    await esperarYBorrar(casa, app);
   }
 }
 

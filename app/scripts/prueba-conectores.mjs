@@ -5,10 +5,11 @@
 // plugin (instala y pasa a ✓), el «+» de una skill (abre la confirmación con sus archivos y NO instala hasta confirmar), el detalle de
 // una tarjeta (Escape lo cierra), el panel «Agregar» de cada pestaña y que Hooks no ofrece agregar. Sin consolas ni claves de nadie.
 //   npm run build && node scripts/prueba-conectores.mjs        (FOTOS=<carpeta> deja capturas)
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-conectores-")));
@@ -244,7 +245,7 @@ try {
     ws.close();
   } catch {}
   app.kill("SIGKILL");
-  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  await esperarYBorrar(tmp, app);
 }
 console.log(fallas ? `\n${fallas} fallas` : "\ntodo ok");
 process.exit(fallas ? 1 : 0);

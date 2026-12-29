@@ -9,11 +9,12 @@
 // No abre ninguna ventana ni toca `pa`, Claude, el tablero ni la trama de verdad. Sólo se matan, por pid
 // exacto, los procesos que lanzó esta prueba.
 //   npm run build && node scripts/prueba-volver.mjs   (FOTOS=<carpeta> deja capturas)
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { desplegarCarpetas } from "./desplegar-carpetas.mjs";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-volver-")));
@@ -97,10 +98,11 @@ const huerfanos = () => {
 };
 const mios = new Set();
 async function limpiar() {
-  for (const pid of mios) if (mio(pid)) process.kill(pid, "SIGKILL");
-  for (const pid of huerfanos()) process.kill(pid, "SIGKILL");
-  await espera(300);
-  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  const matados = [...mios].filter(mio);
+  for (const pid of matados) process.kill(pid, "SIGKILL");
+  const sueltos = huerfanos();
+  for (const pid of sueltos) process.kill(pid, "SIGKILL");
+  await esperarYBorrar(tmp, [...matados, ...sueltos]);
 }
 setTimeout(() => (console.log("FALLA la prueba tardó más de 3 minutos"), limpiar().then(() => process.exit(1))), 180_000).unref();
 

@@ -3,10 +3,11 @@
 // anime una vez y que con «reducir movimiento» no se mueva nada. Sale con 1 si algo falla.
 //   npm run build && node scripts/prueba-flujo.mjs        (FOTOS=<carpeta> deja uno, tres, nueve y angosto a 1920x1080, y en claro;
 //   SOLO=celular o SOLO=pc corre una mitad: el celular va a 412x915 y a 360x780, con el dedo)
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
@@ -103,10 +104,10 @@ async function abrir(captura, variante, ancho, alto, extra = {}, celular = false
     const r = await cdp("Page.captureScreenshot", { format: "png" });
     writeFileSync(path.join(fotos, `${nombre}.png`), Buffer.from(r.result.data, "base64"));
   };
-  const cerrar = () => {
+  const cerrar = async () => {
     ws.close();
     proc.kill();
-    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    await esperarYBorrar(tmp, proc);
   };
   return { cdp, en, raton, rueda, foto, cerrar };
 }
@@ -254,7 +255,7 @@ async function corrida(tema) {
     const quieto = await hasta(() => document.querySelectorAll('.flujo-nodo[data-estado="ok"]').length === 2);
     ok(quieto && (await a.en(animadas)) === 0 && !(await a.en(() => !!document.querySelector(".flujo-viaje"))), `${tema}: con «reducir movimiento» cambia sin moverse`);
   } finally {
-    a.cerrar();
+    await a.cerrar();
   }
 }
 
@@ -385,7 +386,7 @@ async function corridaCelular(tema, w, alto) {
     await tocar('.fcel [aria-label="Volver al chat"]');
     ok(await hasta(cerrado), `${que}: el botón vuelve al chat`);
   } finally {
-    a.cerrar();
+    await a.cerrar();
   }
 }
 

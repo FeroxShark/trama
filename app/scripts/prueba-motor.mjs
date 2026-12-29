@@ -11,12 +11,13 @@
 //      mientras arranca Electron), otro proceso, otro candado de perfil, otra vez como cliente, con las marcas de cada paso.
 // Sólo se matan, por pid exacto, los procesos que lanzó esta prueba.
 //   npm run build && node scripts/prueba-motor.mjs
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-motor-")));
@@ -225,17 +226,18 @@ async function pagina() {
 const cargada = (p) => p.hasta(() => !!document.querySelector(".cx") && !!window.hilos, 20);
 
 async function limpiar() {
-  for (const pid of [...ventanasMias, ventanaPid()]) if (mia(pid)) process.kill(pid, "SIGKILL");
+  const matados = [...ventanasMias, ventanaPid()].filter(mia);
+  for (const pid of matados) process.kill(pid, "SIGKILL");
   for (const pid of [...motoresMios, duenoPid()]) {
     // `dueno` es de este tmp: el motor que anota es el que relanzó el anterior.
     if (pid > 0 && vive(pid)) {
       try {
         process.kill(pid, "SIGKILL");
+        matados.push(pid);
       } catch {}
     }
   }
-  await espera(300);
-  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  await esperarYBorrar(tmp, matados);
 }
 setTimeout(() => (console.log("FALLA la prueba tardó más de 3 minutos"), limpiar().then(() => process.exit(1))), 180_000).unref();
 

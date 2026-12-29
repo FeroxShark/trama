@@ -11,6 +11,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
@@ -378,7 +379,7 @@ try {
   // El instalador de mentira queda suelto a propósito (como el de verdad): que ninguno se quede esperando.
   for (const f of ["compilado", "motor", "ventana"]) dejar(f);
   await espera(500);
-  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  await esperarYBorrar(tmp, chrome);
 }
 console.log(fallas ? `\n${fallas} fallas` : "\ntodo bien");
 process.exit(fallas ? 1 : 0);

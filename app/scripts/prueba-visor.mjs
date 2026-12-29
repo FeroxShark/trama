@@ -3,10 +3,11 @@
 // mouse y a 360 px táctil: dice "Cargando imagen…", tiene su botón de cerrar (44 px con el dedo) y se cierra con el botón, con Esc y tocando afuera.
 // Todo son fixtures: nada toca `pa` ni datos de verdad.
 //   npm run build && node scripts/prueba-visor.mjs        (FOTOS=<carpeta> deja capturas)
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
@@ -81,10 +82,10 @@ async function app(ancho, alto, dedo) {
   await cdp("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: dedo ? 2 : 1, mobile: dedo });
   if (dedo) await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   await cdp("Page.reload");
-  const cerrar = () => {
+  const cerrar = async () => {
     ws.close();
     proc.kill();
-    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    await esperarYBorrar(tmp, proc);
   };
   const foto = async (nombre) => {
     if (!fotos) return;
@@ -143,7 +144,7 @@ for (const [que, ancho, alto, dedo] of [
     }
     ok(await a.hasta(() => !document.querySelector(".visor-img"), 5), `${que}: el botón lo cierra`);
   } finally {
-    a.cerrar();
+    await a.cerrar();
   }
 }
 
@@ -157,7 +158,7 @@ for (const [que, ancho, alto, dedo] of [
     await a.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     ok(await a.hasta(() => !document.querySelector(".visor-img"), 5), "Esc lo cierra");
   } finally {
-    a.cerrar();
+    await a.cerrar();
   }
 }
 console.log(fallas ? `${fallas} falla(s)` : "todo ok");

@@ -14,10 +14,11 @@
 // por pid exacto, los procesos que lanzó esta prueba.
 //   npm run build && node scripts/prueba-relanzar.mjs   (FOTOS=<carpeta> deja capturas)
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-relanzar-")));
@@ -124,8 +125,9 @@ async function limpiar() {
   mios.add(duenio());
   for (const pid of mios) if (mio(pid)) process.kill(pid, "SIGTERM");
   await espera(1500);
-  for (const pid of mios) if (mio(pid)) process.kill(pid, "SIGKILL");
-  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  const colgados = [...mios].filter(mio);
+  for (const pid of colgados) process.kill(pid, "SIGKILL");
+  await esperarYBorrar(tmp, colgados);
 }
 
 const app = lanzarElectron([raiz, "--escondida", `--remote-debugging-port=${puerto}`], { env, stdio: "ignore" });

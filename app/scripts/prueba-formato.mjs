@@ -7,10 +7,11 @@
 // ventana navegue, y que Copiar copie. No toca `pa`, ni el navegador, ni el portapapeles de verdad.
 //   npm run build && node scripts/prueba-formato.mjs
 //   FOTOS=<carpeta>   además deja una captura de cada caso
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
@@ -138,10 +139,10 @@ async function abrir(variante) {
   }
   const paginas = async () => (await (await fetch(`http://127.0.0.1:${puerto}/json/list`)).json()).filter((t) => t.type === "page").length;
   const abrio = () => (existsSync(abiertos) ? readFileSync(abiertos, "utf8").trim().split("\n").filter(Boolean) : []);
-  const cerrar = () => {
+  const cerrar = async () => {
     ws.close();
     app.kill();
-    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    await esperarYBorrar(tmp, app);
   };
   return { cdp, en, hasta, pantalla, clic, tocar, foto, paginas, abrio, cerrar };
 }
@@ -334,7 +335,7 @@ async function correr(variante) {
       await a.foto(`${que}-${p.nombre}`);
     }
   } finally {
-    a.cerrar();
+    await a.cerrar();
   }
 }
 

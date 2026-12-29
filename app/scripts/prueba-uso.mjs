@@ -9,10 +9,11 @@
 // del riel (`.med`, src/barra/CuposRiel.tsx): su número (la ventana más usada), su globo y el detalle que abre.
 // Nada toca `pa` ni a Claude de verdad: todo es temporal o falso.
 //   npm run build && node scripts/prueba-uso.mjs        (FOTOS=<carpeta> deja capturas)
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { cerrarElectron, lanzarElectron } from "./electron-aislado.mjs";
+import { esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-uso-")));
@@ -147,7 +148,8 @@ const con = (cifra) =>
 /** Abre el detalle desde el medidor de Claude, lo lee y lo cierra con Esc. */
 async function detalle() {
   await en(() => [...document.querySelectorAll(".uso-riel .med")].find((e) => e.querySelector(".med-nombre")?.textContent === "Claude")?.click());
-  await hasta(() => !!document.querySelector(".cupos-riel .vuelo"), 5);
+  // Hasta que llega la primera lectura el botón está apagado y el panel todavía no sabe qué decir; la raya de la tira ya se ve desde antes.
+  await hasta(() => document.querySelector(".cupos-riel .vuelo .releer")?.disabled === false, 15);
   const d = await en(() => {
     const v = document.querySelector(".cupos-riel .vuelo");
     if (!v) return null;
@@ -224,7 +226,7 @@ try {
 } finally {
   ws.close();
   await cerrarElectron(app);
-  rmSync(tmp, { recursive: true, force: true });
+  await esperarYBorrar(tmp, app);
 }
 console.log(fallas ? `${fallas} falla(s)` : "todo ok");
 process.exit(fallas ? 1 : 0);

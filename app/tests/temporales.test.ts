@@ -1,12 +1,14 @@
 // Las carpetas temporales de las pruebas salen de `carpetaTemporal` (scripts/temporales.mjs), que las borra al salir también
 // corriendo el archivo suelto (`node --test <archivo>`), donde nadie limpia el temporal (tablero #3295).
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { carpetaTemporal } from "../scripts/temporales.mjs";
+import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal, esperarYBorrar } from "../scripts/temporales.mjs";
 
 // Un import (o un `await import` desestructurado) de `mkdtemp` de node:fs, o `fs.mkdtemp(…)`. No mira cadenas sueltas ni Python
 // (`tempfile.mkdtemp`). Si una prueba necesita que la carpeta la sobreviva, va en EXCEPCIONES con el motivo.
@@ -55,4 +57,56 @@ test("carpetaTemporal se borra al salir, en el temporal o en la base que se le p
     assert.equal(path.dirname(d), base);
     assert.ok(!existsSync(d), d);
   }
+});
+
+/** Un proceso que escribe sin parar en `dir` hasta que se le cierra la entrada (o, con `sordo`, hasta que lo matan). */
+async function escritor(dir: string, sordo = false) {
+  const codigo = `const fs = require("node:fs"); let n = 0;
+    setInterval(() => { try { fs.mkdirSync(process.argv[1], { recursive: true }); fs.writeFileSync(process.argv[1] + "/" + n++, "x"); } catch {} }, 1);
+    process.stdin.resume().on("end", () => { if (${!sordo}) process.exit(0); });`;
+  const p = spawn(process.execPath, ["-e", codigo, dir], { stdio: ["pipe", "ignore", "ignore"], windowsHide: true });
+  await esperarHasta(() => existsSync(path.join(dir, "3")), { tope: 30_000 });
+  return p;
+}
+
+test("esperarYBorrar no toca la carpeta mientras el proceso escribe, y la borra cuando termina", async () => {
+  const dir = path.join(carpetaTemporal("temporales-cierre-"), "perfil");
+  const p = await escritor(dir);
+  let intentos = 0;
+  const fin = esperarYBorrar(dir, p, {
+    tope: 60_000,
+    borrar: async (d: string) => {
+      intentos++;
+      assert.notEqual(p.exitCode, null, "se borró con el proceso vivo");
+      await rm(d, { recursive: true, force: true });
+    },
+  });
+  const antes = readdirSync(dir).length;
+  await esperarHasta(() => readdirSync(dir).length > antes, { tope: 30_000 });
+  assert.equal(intentos, 0);
+  p.stdin!.end();
+  assert.equal(await fin, true);
+  assert.ok(!existsSync(dir));
+});
+
+test("esperarYBorrar corta al que no termina y borra igual", async () => {
+  const dir = path.join(carpetaTemporal("temporales-cierre-"), "perfil");
+  const p = await escritor(dir, true);
+  assert.equal(await esperarYBorrar(dir, p, { tope: 1 }), true);
+  assert.equal(p.signalCode, "SIGKILL");
+  assert.ok(!existsSync(dir));
+});
+
+test("esperarYBorrar que no puede borrar avisa y la prueba no falla", () => {
+  const base = carpetaTemporal("temporales-base-");
+  writeFileSync(path.join(base, "x"), "");
+  const modulo = pathToFileURL(path.join(import.meta.dirname, "..", "scripts", "temporales.mjs")).href;
+  const hijo = spawnSync(
+    process.execPath,
+    ["--input-type=module", "-e", `const { esperarYBorrar } = await import(${JSON.stringify(modulo)}); let n = 0; const r = await esperarYBorrar(${JSON.stringify(base)}, [null, undefined], { topeBorrar: 1, borrar: async () => { n++; throw new Error("ENOTEMPTY a propósito"); } }); console.log(r, n > 0);`],
+    { encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(hijo.status, 0, hijo.stderr);
+  assert.equal(hijo.stdout.trim(), "false true");
+  assert.match(hijo.stderr, /aviso: no se pudo borrar .*ENOTEMPTY a propósito/);
 });

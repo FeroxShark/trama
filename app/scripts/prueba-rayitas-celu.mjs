@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
-import { carpetaTemporal } from "./temporales.mjs";
+import { carpetaTemporal, esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
@@ -134,10 +134,10 @@ async function abrir({ ancho, alto, mobile, idioma = "es", tema = "oscuro", vari
     await espera(280);
     await capturaPng(path.join(fotos, `${nombre}.png`));
   };
-  const cerrar = () => {
+  const cerrar = async () => {
     ws.close();
     proc.kill();
-    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    await esperarYBorrar(tmp, proc);
   };
   return { cdp, en, hasta, dedo, tocar, raton, clic, foto, capturaPng, cerrar };
 }
@@ -398,7 +398,7 @@ try {
   st = await a.en(info);
   ok(!st.tarjeta && !st.alFondo && /Pedido \d+/.test(textoMsg), `celu 412: soltar en un mensaje va directo ahí («${textoMsg.slice(0, 32)}»)`);
 } finally {
-  a.cerrar();
+  await a.cerrar();
 }
 
 // Armar el GIF del celular con Pillow si se pidió.
@@ -437,7 +437,7 @@ try {
   ok(st.tarjeta && /You chose La azul/.test(st.tarjeta.texto) && /Go to message/.test(st.tarjeta.texto) && st.tarjeta.cabe, "celu claro en: tarjeta en inglés con «You chose» y «Go to message»");
   await b.foto("celu-claro-en");
 } finally {
-  b.cerrar();
+  await b.cerrar();
 }
 
 // --- 3. PC 1600×950, oscuro, español ---
@@ -461,7 +461,7 @@ try {
   const llego = await c.hasta(() => [...document.querySelectorAll(".pq-hilo")].some((el) => /portada/i.test(el.textContent) && el.getBoundingClientRect().top < 240), 100);
   ok(!!llego, "PC oscuro es: «Ir al mensaje» trae lo no cargado y cae en la decisión");
 } finally {
-  c.cerrar();
+  await c.cerrar();
 }
 
 // --- 4. PC 1600×950, claro, inglés ---
@@ -482,7 +482,7 @@ try {
   ok(st.tarjeta && /Waiting for you/.test(st.tarjeta.texto) && /Go to message/.test(st.tarjeta.texto) && st.tarjeta.fotos.length === 3, "PC claro en: tarjeta de decisión pendiente en inglés con sus 3 fotos");
   await d.foto("pc-claro-en");
 } finally {
-  d.cerrar();
+  await d.cerrar();
 }
 
 // --- 5. Celular, pregunta abierta en vivo (preguntada abajo, en la caja) ---
@@ -499,7 +499,7 @@ try {
   const mision = await e.en(() => !!document.querySelector(".app")?.hasAttribute("data-mision"));
   ok(st.tarjeta && /Enviar/.test(st.tarjeta.texto) && st.tarjeta.cabe && !mision, "celu 412 en vivo: tocar la marca abre la pregunta para contestarla ahí, sin abrir Misión");
 } finally {
-  e.cerrar();
+  await e.cerrar();
 }
 
 // --- 6. Celular, 3000 mensajes (unos 20 MB) de los que sólo se leyó la cola, con la red frenada ---
@@ -555,7 +555,7 @@ try {
   await f.dedo.levantar();
   ok(!!(await f.hasta(() => document.querySelector(".app")?.hasAttribute("data-mision"), 40)), "celu 3000: deslizar de costado desde la franja de la barra sigue abriendo el costado");
 } finally {
-  f.cerrar();
+  await f.cerrar();
 }
 
 // --- 7. Medición de agarres en el celular (distancias × quieto/inercia × recto/torcido × texto/código) y toques en el borde ---
@@ -759,7 +759,7 @@ try {
   ok(abrioDesl, "celu 412 borde: deslizar de costado desde el margen derecho (8 px) sigue abriendo Misión");
   await limpiarEstado();
 } finally {
-  g.cerrar();
+  await g.cerrar();
 }
 
 // --- 8. Chat corto sin barra: toque en el margen derecho lejos de la pestaña sigue abriendo Misión ---
@@ -773,7 +773,7 @@ try {
   const abrioCorto = !!(await h.hasta(() => document.querySelector(".app")?.hasAttribute("data-mision"), 40));
   ok(abrioCorto, "celu 412 chat corto: sin barra, tocar el margen derecho lejos de la pestaña sigue abriendo Misión");
 } finally {
-  h.cerrar();
+  await h.cerrar();
 }
 
 console.log(fallas ? `${fallas} fallas` : "todo bien");

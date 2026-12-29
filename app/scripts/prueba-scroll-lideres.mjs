@@ -8,10 +8,11 @@
 //   - también si mientras estaba en otro le llegaron mensajes (el punto es el mensaje, no la distancia al final) y si se cambia en ráfaga, sin esperar a que se pinte.
 // Sale con 1 si alguna falla. Una instancia a la vez.
 //   npm run build && node scripts/prueba-scroll-lideres.mjs   (VUELTAS=n: cuántas rondas)
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -80,10 +81,10 @@ async function abrir() {
     if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? "error en la página");
     return r.result?.result?.value;
   };
-  const cerrar = () => {
+  const cerrar = async () => {
     ws.close();
     app.kill();
-    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    await esperarYBorrar(tmp, app);
   };
   return { cdp, en, cerrar };
 }
@@ -335,7 +336,7 @@ try {
   c = await cursor();
   fallas += ok(c.ini === 6 && c.fin === 6, `borrador: si estaba en el medio, vuelve al medio (${c.ini})`);
 } finally {
-  a.cerrar();
+  await a.cerrar();
 }
 console.log(fallas ? `${fallas} fallas` : "todo bien");
 process.exit(fallas ? 1 : 0);

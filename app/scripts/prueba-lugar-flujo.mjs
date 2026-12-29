@@ -6,10 +6,11 @@
 //   - en una ventana angosta no le saca lugar al chat;
 //   - arriba y flotando: se elige en la cabecera, queda guardado, nada se pisa ni se corta y el chat sigue siendo el mismo.
 //   npm run build && node scripts/prueba-lugar-flujo.mjs        (FOTOS=<carpeta> deja las capturas; SOLO=costado|lugares, una mitad)
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
@@ -47,9 +48,9 @@ async function abrir(variante, ancho, alto, extra = {}) {
     },
     stdio: "ignore",
   });
-  const cerrar = () => {
+  const cerrar = async () => {
     proc.kill();
-    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    await esperarYBorrar(tmp, proc);
   };
   let url = null;
   for (let i = 0; i < 150 && !url; i++) {
@@ -60,7 +61,7 @@ async function abrir(variante, ancho, alto, extra = {}) {
     if (!url) await espera(100);
   }
   if (!url) {
-    cerrar();
+    await cerrar();
     throw new Error("la app no abrió el puerto de CDP");
   }
   const ws = new WebSocket(url);
@@ -222,7 +223,7 @@ async function ancha() {
     await a.hasta(en, aca);
     ok(await a.hasta(mapaPuesto), "al volver al que tiene trabajo, ahí está");
   } finally {
-    a.cerrar();
+    await a.cerrar();
   }
 }
 
@@ -235,7 +236,7 @@ async function uno() {
     ok(v.mapa === 292, `con uno el mapa es más angosto (${JSON.stringify(v)})`);
     await a.foto("lugar-uno");
   } finally {
-    a.cerrar();
+    await a.cerrar();
   }
 }
 
@@ -247,7 +248,7 @@ async function claro() {
     await a.hasta(mapaPuesto);
     await a.foto("lugar-nueve-claro");
   } finally {
-    a.cerrar();
+    await a.cerrar();
   }
 }
 
@@ -261,7 +262,7 @@ async function angosta() {
     ok(v.mapa > 0 && v.chat >= 440, `en 1100 el chat no baja de lo cómodo (${JSON.stringify(v)})`);
     await a.foto("lugar-angosta");
   } finally {
-    a.cerrar();
+    await a.cerrar();
   }
 }
 
@@ -280,7 +281,7 @@ async function sinLugar() {
     await a.en(tocarFlujo);
     ok((await a.hasta(sinMapa)) && !(await a.en(() => document.querySelector(".flujo-lugar-chat").inert)), "y al cerrarlo el chat queda entero");
   } finally {
-    a.cerrar();
+    await a.cerrar();
   }
 }
 
@@ -374,7 +375,7 @@ async function otros(variante, n, extra = {}, sufijo = "") {
     await elegir(a, "costado");
     await sigueIgual(a, top, `${que}, volver al costado`);
   } finally {
-    a.cerrar();
+    await a.cerrar();
   }
 }
 

@@ -3,10 +3,11 @@
 // con el pedido demorado. Lo abierto no se colapsa: las secciones siguen ahí, apagadas (`data-viejo`), el filtro sigue en Líderes, y al llegar
 // lo nuevo se encienden. Todo son fixtures: nada toca `pa` ni datos de verdad.
 //   npm run build && node scripts/prueba-historial.mjs        (FOTOS=<carpeta> deja capturas)
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-historial-")));
@@ -132,7 +133,7 @@ try {
 } finally {
   ws.close();
   app.kill();
-  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  await esperarYBorrar(tmp, app);
 }
 console.log(fallas ? `${fallas} falla(s)` : "todo ok");
 process.exit(fallas ? 1 : 0);

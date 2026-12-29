@@ -133,7 +133,7 @@ jobs:
   # quede por debajo de 6 min. En la PC sólo corren las que toca el cambio (`npm run prueba:cambio`).
   linux-ventana:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 24 # 10 de los paquetes, 12 de las pruebas y 2 de instalar y compilar
     strategy:
       fail-fast: false
       matrix:
@@ -143,18 +143,60 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # Los .deb de la última vez. La clave cambia con la versión de Ubuntu y con la semana, así no quedan paquetes viejos para siempre;
+      # si la de esta semana todavía no está, sirve la anterior y sólo se baja lo que cambió.
+      - name: ffmpeg e ImageMagick - clave de los paquetes guardados
+        id: debs
+        run: |
+          version="$(. /etc/os-release; echo "$VERSION_ID")"
+          echo "prefijo=debs-ventana-$version-" >> "$GITHUB_OUTPUT"
+          echo "clave=debs-ventana-$version-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: ffmpeg e ImageMagick - paquetes guardados
+        id: guardados
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/debs-ventana
+          key: ${{ steps.debs.outputs.clave }}
+          restore-keys: ${{ steps.debs.outputs.prefijo }}
       - name: ffmpeg e ImageMagick (los GIF y las fotos de las escenas)
-        timeout-minutes: 6
-        # La descarga a veces se cuelga: hasta 3 intentos, cada uno cortado a los 110 s (los tres entran en los 6 min).
-        # `dpkg --configure -a` arregla lo que haya dejado a medias un intento cortado durante la instalación.
+        id: paquetes
+        timeout-minutes: 10
+        # El servidor a veces va a 100 KB/s o se cuelga. Primero sólo se baja, en 3 intentos cortados a los 150 s: lo que un intento bajó
+        # queda en la carpeta y el siguiente retoma desde ahí. Después se instala sin red, 2 intentos de 60 s (`dpkg --configure -a`
+        # arregla lo que haya dejado a medias el primero). Todo junto entra en los 10 min.
+        # Sin los recomendados: las pruebas dibujan formas y arman GIF, PNG y JPG, que vienen en los paquetes de base.
         run: |
           if command -v ffmpeg && command -v convert; then exit 0; fi
-          red="-o Acquire::Retries=3 -o Acquire::http::Timeout=30"
+          debs="$HOME/.cache/debs-ventana"
+          mkdir -p "$debs/partial"
+          op="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o APT::Sandbox::User=root -o Dir::Cache::archives=$debs/"
+          pedido="install -y --no-install-recommends ffmpeg imagemagick"
+          bajado=""
           for i in 1 2 3; do
-            if sudo timeout -k 5 110 sh -c "dpkg --configure -a; apt-get $red update && apt-get $red install -y ffmpeg imagemagick"; then exit 0; fi
-            echo "ffmpeg e ImageMagick: falló o se colgó el intento $i de 3"
+            if sudo timeout -k 5 150 sh -c "apt-get $op update && apt-get $op --download-only $pedido"; then bajado=si; break; fi
+            echo "ffmpeg e ImageMagick: la descarga falló o se colgó en el intento $i de 3 ($(sudo du -sh "$debs" | cut -f1) en la carpeta)"
+          done
+          if [ -z "$bajado" ]; then exit 1; fi
+          for i in 1 2; do
+            if sudo timeout -k 5 60 sh -c "dpkg --configure -a; apt-get $op --no-download $pedido"; then
+              # Las versiones que ya no están en el servidor no se guardan; y la carpeta la tiene que poder leer quien la guarda.
+              sudo apt-get $op autoclean
+              sudo chown -R "$(id -u):$(id -g)" "$debs"
+              echo "guardar=si" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "ffmpeg e ImageMagick: la instalación falló o se colgó en el intento $i de 2"
           done
           exit 1
+      # Acá y no al final: que una prueba que falla no deje sin guardar lo que se bajó.
+      - name: ffmpeg e ImageMagick - guardar los paquetes
+        if: steps.paquetes.outputs.guardar == 'si' && steps.guardados.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/debs-ventana
+          key: ${{ steps.debs.outputs.clave }}
       - name: app - dependencias
         working-directory: app
         run: npm ci

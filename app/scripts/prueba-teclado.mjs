@@ -3,10 +3,11 @@
 // tiene el anillo de foco a la vista y nada que se toque queda sin nombre; `?` abre la lista de atajos, Tab no se sale de ella, Esc la cierra
 // y el foco vuelve a donde estaba; Esc cierra el panel y el detalle del tablero. Todo son fixtures y fakes: nada toca `pa` ni datos de verdad.
 //   npm run build && node scripts/prueba-teclado.mjs        (FOTOS=<carpeta> deja capturas)
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
@@ -89,10 +90,10 @@ async function app(captura, ancho, alto, extra = {}) {
   await cdp("Page.enable");
   await cdp("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: 1, mobile: false });
   await cdp("Page.reload");
-  const cerrar = () => {
+  const cerrar = async () => {
     ws.close();
     proc.kill();
-    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    await esperarYBorrar(tmp, proc);
   };
   const foto = async (nombre) => {
     if (!fotos) return;
@@ -253,7 +254,7 @@ function revisar(que, vistas, minimo) {
     ok(await a.hasta(() => !document.querySelector(".at-caja"), 3), "Ajustes: Esc cierra la lista y el panel sigue");
     ok(await a.en(() => !!document.querySelector("main[aria-label]")), "Ajustes: el panel sigue abierto tras cerrar la lista");
   } finally {
-    a.cerrar();
+    await a.cerrar();
   }
 }
 
@@ -267,7 +268,7 @@ function revisar(que, vistas, minimo) {
     ok(!sn.length, `tablero: todo control a la vista tiene nombre${sn.length ? ` — sin él: ${sn.slice(0, 6).join("; ")}` : ""}`);
     revisar("tablero", await recorrer(a, 80), 5);
   } finally {
-    a.cerrar();
+    await a.cerrar();
   }
 }
 {
@@ -284,7 +285,7 @@ function revisar(que, vistas, minimo) {
     await a.esc();
     ok(await a.hasta(() => !document.querySelector("aside.tb-det, [class*='tb-det']"), 3), "detalle: Esc lo cierra");
   } finally {
-    a.cerrar();
+    await a.cerrar();
   }
 }
 
@@ -301,7 +302,7 @@ function revisar(que, vistas, minimo) {
     ok(m && m.izq >= 0 && m.der <= m.ancho && m.ab <= m.alto && !m.sobra, `360: la lista cabe en la pantalla ${JSON.stringify(m)}`);
     await a.foto("atajos-360");
   } finally {
-    a.cerrar();
+    await a.cerrar();
   }
 }
 
@@ -337,7 +338,7 @@ function revisar(que, vistas, minimo) {
     ok((await a.en(medir))?.cabecera, "360×600: corrida la lista, la cabecera sigue a la vista");
     await a.foto("atajos-360x600");
   } finally {
-    a.cerrar();
+    await a.cerrar();
   }
 }
 

@@ -8,9 +8,10 @@
 //   FOTOS=<carpeta>  además deja capturas          IDIOMA=en  en inglés
 import "./electron-aislado.mjs"; // primero: saca la pantalla, el D-Bus y el audio de la sesión antes de abrir nada
 import { spawn } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { esperarYBorrar } from "./temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
@@ -414,8 +415,7 @@ try {
 } finally {
   chrome?.kill("SIGKILL");
   motor?.kill("SIGKILL");
-  await espera(300);
-  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  await esperarYBorrar(tmp, [chrome, motor]);
 }
 console.log(fallas ? `\n${fallas} fallas` : "\ntodo bien");
 process.exit(fallas ? 1 : 0);

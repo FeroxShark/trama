@@ -8,10 +8,11 @@
 // Las ventanas se miran con user32 desde PowerShell: cuentan las de clase ConsoleWindowClass que están visibles. Se compara contra lo
 // que había antes de lanzar, así una consola de otra cosa en el runner no molesta.
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import assert from "node:assert/strict";
+import { esperarYBorrar } from "./temporales.mjs";
 
 if (process.platform !== "win32") {
   console.log("prueba-consolas-windows: no es Windows, no hay nada que probar");
@@ -152,8 +153,7 @@ try {
   await probarRefresco(tmp);
   await probarLanzador(tmp);
 } finally {
-  // En Windows el worker o el hook pueden tener la carpeta abierta unos instantes después de salir (EBUSY): reintentar,
-  // y si igual queda, sólo avisar. Las dos pruebas ya dijeron ok; el borrado no cambia el resultado.
-  try { rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); }
-  catch (e) { console.error(`aviso: no se pudo borrar ${tmp}: ${e.code ?? e}`); }
+  // En Windows el worker o el hook pueden tener la carpeta abierta unos instantes después de salir (EBUSY): reintenta,
+  // y si igual queda, sólo avisa. Las dos pruebas ya dijeron ok; el borrado no cambia el resultado.
+  await esperarYBorrar(tmp);
 }
