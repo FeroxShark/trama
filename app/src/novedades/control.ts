@@ -120,6 +120,7 @@ export function salirQueCambio(salida: Salida) {
   poner({ abierta: null, pendiente: null, vista: true, aviso: a.desde === "ajustes" ? 0 : ++avisos });
   if (salida === "apariencia") abrirAjustes("apariencia");
   else if (salida === "uso") abrirAjustes("cupos");
+  else if (salida === "modelos") abrirAjustes("modelos");
   else if (salida === "historial") abrirAjustes("actualizaciones");
   else if (salida === "chat") alChat?.();
 }

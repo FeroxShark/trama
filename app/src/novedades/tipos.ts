@@ -4,7 +4,7 @@ import type { ComponentType } from "react";
 import type { ClaveSola } from "../i18n";
 
 /** A dónde lleva «Probarlo». Lo resuelve el marco: una escena no sabe abrir paneles. */
-export type Destino = "apariencia" | "uso" | "chat";
+export type Destino = "apariencia" | "uso" | "chat" | "modelos";
 
 export type DibujoProps = {
   /** Es la que se está viendo: sólo entonces corre su animación, desde el principio. */

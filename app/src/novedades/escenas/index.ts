@@ -1,8 +1,13 @@
-// Las escenas de «Qué cambió», la más nueva primero.
+// Las escenas de «Qué cambió», la más nueva primero. Cada versión con algo que se ve suma la suya: scripts/version.sh lo exige.
 import type { Escena } from "../tipos";
+import { ayudante } from "./ayudante";
 import { estilos } from "./estilos";
+import { logo } from "./logo";
+import { modelos } from "./modelos";
+import { modos } from "./modos";
+import { rayitas } from "./rayitas";
 import { teclado } from "./teclado";
 import { texto } from "./texto";
 import { usos } from "./usos";
 
-export const ESCENAS: readonly Escena[] = [texto, estilos, usos, teclado];
+export const ESCENAS: readonly Escena[] = [logo, ayudante, modelos, rayitas, modos, texto, estilos, usos, teclado];
