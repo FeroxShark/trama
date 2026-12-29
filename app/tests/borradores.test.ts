@@ -322,13 +322,13 @@ test("una foto sin imágenes guardada por una versión anterior se lee igual", (
 // --- El archivo roto, ilegible o de otra versión (archivo-fiel.ts) ---
 
 /** Una carpeta de verdad con un borrador y su imagen ya guardados; `abrir` es abrir Trama de nuevo. */
-async function carpetaConBorrador(t: { after(f: () => unknown): void }) {
+async function carpetaConBorrador(t: { after(f: () => unknown): void }, reintento = 5) {
   const dir = carpetaTemporal("trama-borradores-fiel-");
   t.after(() => rm(dir, { recursive: true, force: true }));
   const f = path.join(dir, "borradores.json");
   const img = path.join(dir, "img");
   let reloj = Date.now();
-  const abrir = () => almacenBorradores(discoFiel(f, (a, x) => writeFile(a, x)), { imagenes: discoImagenesFs(img), reintento: 5, ahora: () => (reloj += 2 * GRACIA_IMAGEN_MS) });
+  const abrir = () => almacenBorradores(discoFiel(f, (a, x) => writeFile(a, x)), { imagenes: discoImagenesFs(img), reintento, ahora: () => (reloj += 2 * GRACIA_IMAGEN_MS) });
   const a = abrir();
   const datos = datosDe(300);
   const hash = await a.guardarImagen("image/png", datos);
@@ -406,4 +406,164 @@ test("una imagen que no se pudo leer una vez conserva su referencia y su archivo
   await b.guardar({ viejo: { texto: "sigo" } });
   falla = false;
   assert.equal((await abrir().leer()).borradores.viejo.imagenes?.[0].hash, hash);
+});
+
+// --- El archivo que falta o no se deja leer un instante (en Windows, el antivirus o un `rename` ajeno) ---
+
+const falla = (code: string) => Object.assign(new Error(code), { code });
+
+/** Un disco en memoria con un borrador y su imagen, que falla cuando se le dice. `n`: las operaciones hechas, con nombre. */
+function discoQueFalla(conBak: boolean) {
+  const viejo = JSON.stringify({ version: 1, borradores: { viejo: { texto: "no me pierdas", imagenes: [{ tipo: "image/png", hash: "a".repeat(64), largo: 4 }], ts: 5 } } });
+  const d = { json: viejo as string | null, bak: (conBak ? viejo : null) as string | null, img: new Map([[`${"a".repeat(64)}.png`, Buffer.from("abc")]]), n: [] as string[], falla: (_op: string, _i: number): string | null => null };
+  const op = <T>(nombre: string, hacer: () => T, sinEso?: T) => async (): Promise<T> => {
+    d.n.push(nombre);
+    const code = d.falla(nombre, d.n.length - 1);
+    if (code === "ENOENT" && sinEso !== undefined) return sinEso;
+    if (code) throw falla(code);
+    return hacer();
+  };
+  const crear = (t: string) => {
+    if (d.json !== null) throw falla("EEXIST");
+    d.json = t;
+  };
+  const abrir = () =>
+    almacenBorradores(
+      {
+        leer: op("leer", () => d.json, null),
+        leerBak: op("leerBak", () => d.bak, null),
+        escribir: (t) => op("escribir", () => void (d.json = t))(),
+        crear: (t) => op("crear", () => crear(t))(),
+        escribirBak: (t) => op("escribirBak", () => void (d.bak = t))(),
+        apartar: op("apartar", () => {}),
+        apartado: async () => false,
+      },
+      {
+        // Sin reintento solo: cada prueba dice cuándo se vuelve a guardar.
+        reintento: 60_000,
+        imagenes: {
+          leer: (n) => op<Buffer | null>("img.leer", () => d.img.get(n) ?? null, null)(),
+          listar: op("img.listar", () => [...d.img.keys()]),
+          escribir: (n, b) => op("img.escribir", () => void d.img.set(n, b))(),
+          borrar: (n) => op("img.borrar", () => void d.img.delete(n))(),
+        },
+      },
+    );
+  return { d, abrir };
+}
+
+/** Espera `p` adelantando el reloj de mentira. */
+async function adelantando<T>(t: { mock: { timers: { tick(ms: number): void } } }, p: Promise<T>, ms = 200): Promise<T> {
+  let lista = false;
+  const r = p.finally(() => (lista = true));
+  r.catch(() => {});
+  for (; !lista; await new Promise((ok) => setImmediate(ok))) t.mock.timers.tick(ms);
+  return r;
+}
+
+/** Lo que hace la ventana: lee, y guarda su foto (lo que leyó y no tocó, más lo nuevo). */
+async function sesion(abrir: () => ReturnType<typeof almacenBorradores>) {
+  const b = abrir();
+  const visto = await b.leer().then((r) => r.borradores, () => ({}) as Record<string, never>);
+  const foto = Object.fromEntries(Object.entries(visto).map(([k, v]) => [k, { ...v, imagenes: v.imagenes?.map((i) => ({ tipo: i.tipo, hash: i.hash, largo: i.datos.length })) }]));
+  for (const texto of ["uno", "dos", "tres"]) await b.guardar({ ...foto, nuevo: { texto } }).catch(() => {});
+}
+
+for (const conBak of [false, true])
+  test(`una falla de un instante en cualquier lectura o escritura no pierde el borrador ni su imagen (${conBak ? "con" : "sin"} respaldo)`, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const sana = discoQueFalla(conBak);
+    await adelantando(t, sesion(sana.abrir));
+    const pasos = sana.d.n.length;
+    assert.ok(pasos > 6);
+    // `dura`: cuántas operaciones seguidas falla; con 3 se agotan las relecturas de al abrir.
+    for (const code of ["EISDIR", "EPERM", "EACCES", "EBUSY", "ENOENT"])
+      for (const dura of [1, 3, 6])
+        for (let i = 0; i < pasos; i++) {
+          const { d, abrir } = discoQueFalla(conBak);
+          let quedan = dura;
+          d.falla = (_op, k) => (k >= i && quedan > 0 ? (quedan--, code) : null);
+          await adelantando(t, sesion(abrir));
+          // El reintento solo, si el último guardado fue el que falló.
+          for (let v = 0; v < 40 && !d.json?.includes("tres"); v++) await adelantando(t, new Promise((ok) => setImmediate(ok)), 60_000);
+          d.falla = () => null;
+          const caso = `${code} ×${dura} desde la operación ${i}: ${d.n.join(" ")}`;
+          const r = (await adelantando(t, abrir().leer())).borradores;
+          assert.equal(r.viejo?.texto, "no me pierdas", caso);
+          assert.equal(r.viejo?.imagenes?.length, 1, caso);
+          assert.equal(r.nuevo?.texto, "tres", caso);
+        }
+  });
+
+test("el reintento de fondo cae con el archivo ausente un instante, y vuelve con lo viejo: quedan el viejo y el nuevo", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { d, abrir } = discoQueFalla(false);
+  const viejo = d.json;
+  d.falla = (op) => (op === "leer" ? "EISDIR" : null);
+  const b = abrir();
+  assert.deepEqual((await adelantando(t, b.leer())).borradores, {});
+  await assert.rejects(adelantando(t, b.guardar({ nuevo: { texto: "otro" } })));
+  // Se arregla en dos pasos, como un `rm` y un `rename`: en el medio no está, y ahí cae el reintento.
+  d.falla = () => null;
+  d.json = null;
+  for (let v = 0; v < 40 && d.json === null; v++) await adelantando(t, new Promise((ok) => setImmediate(ok)), 60_000);
+  assert.ok(String(d.json).includes("otro"), "ausente de verdad, el reintento escribe: no se traba");
+  d.json = viejo;
+  await adelantando(t, b.guardar({ nuevo: { texto: "otro más" } }));
+  const r = (await adelantando(t, abrir().leer())).borradores;
+  assert.equal(r.viejo?.texto, "no me pierdas");
+  assert.equal(r.viejo?.imagenes?.length, 1);
+  assert.equal(r.nuevo?.texto, "otro más");
+});
+
+test("con el archivo sano, guardar no lo vuelve a leer", async () => {
+  const { d, abrir } = discoQueFalla(true);
+  const b = abrir();
+  await b.leer();
+  await b.guardar({ nuevo: { texto: "uno" } });
+  await b.guardar({ nuevo: { texto: "dos" } });
+  assert.equal(d.n.filter((x) => x === "leer").length, 1);
+});
+
+test("no se pudo leer y después falta un instante: lo que se escribió en el medio no tapa lo que vuelve", async (t) => {
+  const { f, img, abrir } = await carpetaConBorrador(t, 60_000);
+  await rm(`${f}.bak`, { force: true });
+  await rename(f, `${f}.aparte`);
+  await mkdir(f);
+  const b = abrir();
+  await b.leer();
+  await assert.rejects(b.guardar({ nuevo: { texto: "otro" } }));
+  await rm(f, { recursive: true });
+  // El reintento de fondo cae justo acá, con el archivo ausente.
+  await b.guardar({ nuevo: { texto: "otro" } });
+  await rename(`${f}.aparte`, f);
+  await b.guardar({ nuevo: { texto: "otro más" } });
+  const r = (await abrir().leer()).borradores;
+  assert.equal(r.viejo?.texto, "no me pierdas");
+  assert.equal(r.viejo?.imagenes?.length, 1);
+  assert.equal(r.nuevo?.texto, "otro más");
+  assert.equal((await imagenesEn(img)).length, 1);
+});
+
+test("si el archivo aparece justo mientras se lo crea, no se pisa", async () => {
+  const { d, abrir } = discoQueFalla(false);
+  const viejo = d.json;
+  d.json = null;
+  d.falla = (op) => (op === "crear" && d.json === null && (d.json = viejo), null);
+  const b = abrir();
+  await b.leer();
+  await b.guardar({ nuevo: { texto: "otro" } });
+  const r = (await abrir().leer()).borradores;
+  assert.equal(r.viejo?.texto, "no me pierdas");
+  assert.equal(r.nuevo?.texto, "otro");
+});
+
+test("con el archivo ausente de verdad, lo borrado por la persona no vuelve", async () => {
+  const { d, abrir } = discoQueFalla(false);
+  d.json = null;
+  const b = abrir();
+  await b.leer();
+  await b.guardar({ a: { texto: "uno" }, b: { texto: "dos" } });
+  await b.guardar({ b: { texto: "dos" } });
+  assert.deepEqual(Object.keys((await abrir().leer()).borradores), ["b"]);
 });

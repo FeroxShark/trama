@@ -152,8 +152,9 @@ export function leerFoto(json: string | null, existe: (ruta: string) => boolean 
 function hayArchivo(ruta: string): boolean {
   try {
     return statSync(ruta).isFile();
-  } catch {
-    return false;
+  } catch (e) {
+    // Sólo «no está» es que no está: uno tomado por otro programa sigue siendo un adjunto.
+    return !["ENOENT", "ENOTDIR"].includes((e as NodeJS.ErrnoException)?.code ?? "");
   }
 }
 
@@ -162,6 +163,7 @@ export type DiscoImagenes = {
   escribir(nombre: string, bytes: Buffer): Promise<void>;
   /** `null` si no está; cualquier otro error rechaza. */
   leer(nombre: string): Promise<Buffer | null>;
+  /** Vacío si la carpeta no está; cualquier otro error rechaza. */
   listar(): Promise<string[]>;
   borrar(nombre: string): Promise<void>;
 };
@@ -180,7 +182,11 @@ export function discoImagenesFs(dir: string): DiscoImagenes {
         if (e?.code === "ENOENT") return null;
         throw e;
       }),
-    listar: () => readdir(dir).catch(() => []),
+    listar: () =>
+      readdir(dir).catch((e: NodeJS.ErrnoException) => {
+        if (e?.code === "ENOENT") return [];
+        throw e;
+      }),
     borrar: (nombre) => rm(path.join(dir, nombre), { force: true }),
   };
 }
@@ -203,7 +209,8 @@ export function almacenBorradores(
   /** Las imágenes que no se dejaron leer, por caja: la ventana no las tiene, pero la referencia sigue. */
   const sinLeer = new Map<string, ImagenRef[]>();
   const fiel = crearFiel<Record<string, BorradorGuardado>>({
-    disco: archivo,
+    // Una copia recién apartada puede nombrar imágenes: se vuelve a mirar antes de limpiar.
+    disco: { ...archivo, apartar: archivo.apartar && (() => archivo.apartar!().finally(() => (apartado = null))) },
     version: 1,
     deJson: (j) => (j.borradores && typeof j.borradores === "object" ? leerFoto(JSON.stringify(j), opciones.existe).borradores : null),
     aTexto: (borradores) => JSON.stringify({ version: 1, borradores } satisfies Foto),
@@ -223,6 +230,8 @@ export function almacenBorradores(
   let apartado: Promise<boolean> | null = null;
   /** Archivos recién subidos por la ventana y todavía sin referencia en ninguna foto: hasta entonces (o `GRACIA_IMAGEN_MS`) no se limpian. */
   const pendientes = new Map<string, number>();
+  /** Las imágenes que se crearon en esta sesión: con el archivo en duda, son las únicas que seguro no nombra lo de antes. */
+  const mias = new Set<string>();
   // Una cosa a la vez: una limpieza con una foto vieja no puede borrar lo que una foto nueva ya referencia.
   let fila: Promise<unknown> = Promise.resolve();
   const enFila = <T>(f: () => Promise<T>): Promise<T> => {
@@ -242,8 +251,9 @@ export function almacenBorradores(
     const t = ahora();
     for (const n of usados) pendientes.delete(n);
     for (const [n, desde] of pendientes) if (t - desde >= GRACIA_IMAGEN_MS) pendientes.delete(n);
-    for (const n of await disco.listar().catch(() => [] as string[]))
-      if (NOMBRE_IMAGEN.test(n) && !usados.has(n) && !pendientes.has(n)) await disco.borrar(n).catch(() => {});
+    const sobran = (await disco.listar().catch(() => [] as string[])).filter((n) => NOMBRE_IMAGEN.test(n) && !usados.has(n) && !pendientes.has(n));
+    const completo = sobran.some((n) => !mias.has(n)) && (await fiel.completo());
+    for (const n of sobran) if (completo || mias.has(n)) await disco.borrar(n).catch(() => {});
   }
 
   /** La foto de la ventana más lo guardado que ella no llegó a ver. */
@@ -275,6 +285,13 @@ export function almacenBorradores(
               bytes = disco ? await disco.leer(nombreImagen(r.hash, r.tipo)) : null;
             } catch {
               // Está pero no se dejó leer: la referencia sigue, para la próxima vez.
+              refs.push(r);
+              sinLeer.set(clave, [...(sinLeer.get(clave) ?? []), r]);
+              continue;
+            }
+            const lista = bytes || !disco ? [] : await disco.listar().catch(() => null);
+            if (!lista || lista.includes(nombreImagen(r.hash, r.tipo))) {
+              // Faltó un instante (la carpeta la tiene) o no se puede saber: la referencia sigue.
               refs.push(r);
               sinLeer.set(clave, [...(sinLeer.get(clave) ?? []), r]);
               continue;
@@ -320,6 +337,7 @@ export function almacenBorradores(
       const nombre = nombreImagen(hash, tipo);
       pendientes.set(nombre, ahora()); // antes de escribir: que una limpieza en curso no se la lleve
       const hay = await disco.leer(nombre).catch(() => null);
+      if (!hay && !(await disco.listar().catch(() => [nombre])).includes(nombre)) mias.add(nombre);
       if (!hay || hay.length !== bytes.length) await disco.escribir(nombre, bytes);
       return hash;
     },
