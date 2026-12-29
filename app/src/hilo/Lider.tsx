@@ -142,6 +142,7 @@ import type { RenglonChat } from "../../electron/registro-contrato.ts";
 import { AccionesMensaje, cerrarSobreFuera, EditorMensaje, sobreMensaje, tocarMensaje, type Acciones } from "./AccionesMensaje";
 import { DejadoTablero } from "./DejadoTablero";
 import { cartas, dejadosDeAviso, preguntasDelChat, refsDelChat } from "./tablero-dejado.ts";
+import { publicarRefs } from "../datos/chat-abierto";
 import { useTableroDejado } from "./tablero-dejado-fuente";
 import { aLaVista, anclarFondo, anotar, bajar, noLlena, seguir } from "./seguir";
 import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, saltarA, soltarScroll, medirArriba, volverAlAncla, anclaCorrida, anclaDe, type Ancla } from "./scrollGuardado";
@@ -1050,6 +1051,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   // Lo que el chat dejó en el tablero para la persona: sus preguntas se contestan en la tarjeta sobre la caja (sin nada dejado no se lee el tablero).
   const refsChat = useMemo(() => refsDelChat(items), [items]);
   const tableroChat = useTableroDejado(app && !!sid && refsChat.length > 0);
+  useEffect(() => void (sid && publicarRefs(sid, refsChat)), [sid, refsChat]);
   const preguntasTablero = useMemo(() => preguntasDelChat(refsChat, tableroChat), [refsChat, tableroChat]);
   const preguntas = useMemo(() => app && sid ? abiertasDelChat(tandas, preguntasTablero) : [], [app, sid, tandas, preguntasTablero]);
   const posicionesPreguntas = useMemo(() => {

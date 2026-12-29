@@ -14,6 +14,7 @@ import { crearAutorizadorImagenes } from "./imagen-autorizada.ts";
 import { modelosDictado, transcribir } from "./dictado.ts";
 import { MODELO_TURBO } from "./dictado-modelos.ts";
 import { guardarLocal, leerLocales, probarLocal } from "./locales.ts";
+import { desdeMision, preguntasDelDueno } from "./espera-dueno.js";
 import { leerSesionLider } from "./sesion-lider.ts";
 import { vistaLocales } from "./locales-config.ts";
 import { controlarServidorLocal, detectarLocales } from "./locales-deteccion.ts";
@@ -624,7 +625,7 @@ const quieto = crearCompactaQuieto({
       tokens: c.compactada ? null : tokensDeUso(c.usage),
       dejo: c.dejo ?? null,
       borrador: hay || escribiendo.hay(sid),
-      pregunta: lider.preguntasChat.haySueltas(sid) || lider.preguntasChat.delTablero(sid).length > 0 || (m.ultimo?.rol === "assistant" && pideRespuesta(m.ultimo.texto)),
+      pregunta: lider.preguntasChat.haySueltas(sid) || (await preguntasQueEsperan(sid)).length > 0 || (m.ultimo?.rol === "assistant" && pideRespuesta(m.ultimo.texto)),
       workers: m.workers,
       fondo: m.fondo,
       cola: m.cola,
@@ -681,12 +682,23 @@ async function seguirLimpio(sid: string): Promise<string> {
   releerHilos();
   return nuevo;
 }
+/** Las preguntas del tablero que esperan a la persona en este chat: la misma cuenta que ve la ventana (espera-dueno.ts). */
+async function preguntasQueEsperan(sid: string): Promise<number[]> {
+  const [abiertas, bitacora, slugs] = await Promise.all([tablero.sinContestar(), leerSesionLider(sid), slugsPorNombre()]);
+  if (!abiertas) return [];
+  const corridas = (ultimosHilos as readonly FilaHilo[]).filter((h) => h.jefe_id === sid);
+  const desde = desdeMision(bitacora.objetivoEn, Math.floor(Date.now() / 1000));
+  return preguntasDelDueno(abiertas, { corridas, pendientes: bitacora.pendientes, ids: lider.preguntasChat.delTablero(sid), slugs, desde }).suyas.map((i) => i.id);
+}
+/** Las suma a las del chat: así van en la nota, se pueden contestar por su número y se guarda lo que la persona escribe. */
+const anotarPreguntasDelChat = async (sid: string) => lider.preguntasChat.muestra(sid, await preguntasQueEsperan(sid));
 /**
  * La persona escribió en un chat con preguntas abiertas: el mensaje sale con una nota para el líder (preguntas-chat.ts), que es quien
  * decide si contesta alguna. Acá no se contesta nada. `dichos`: lo que escribió ella (vacío si el mensaje lo mandó otro).
  */
 async function notaDeChat(sid: string, texto: string, dichos: readonly Dicho[]): Promise<{ nota?: string; persona?: boolean }> {
   if (!dichos.length) return {};
+  await anotarPreguntasDelChat(sid);
   const ids = lider.preguntasChat.delTablero(sid);
   const items = await tablero.preguntasAbiertas(ids);
   // Las que se contestaron o cerraron por otro lado dejan de ser de este chat (si la vista no se pudo leer, no se sabe: quedan).
@@ -1015,7 +1027,7 @@ async function clasificarQuieto(sid: string): Promise<Clasificacion> {
   return clasificarFin({
     mensajes,
     errorFin: errorDeFin.get(sid) ?? null,
-    preguntaAbierta: lider.preguntasChat.haySueltas(sid) || lider.preguntasChat.delTablero(sid).length > 0,
+    preguntaAbierta: lider.preguntasChat.haySueltas(sid) || (await preguntasQueEsperan(sid)).length > 0,
     conProceso: lider.seleccionDe(sid) !== null,
     subagentes: await subagentes.corriendo(sid),
     retomaCupo: cierre?.retomar && cierre.vuelve && (cierre.fase === "cerrando" || cierre.fase === "cerrado") ? cierre.vuelve * 1000 : null,
@@ -1024,6 +1036,7 @@ async function clasificarQuieto(sid: string): Promise<Clasificacion> {
 }
 /** Qué líderes esperan al usuario (espera.ts): se deriva de cada lectura, sin reloj propio. */
 const espera = crearEspera(Date.now, { clasificar: clasificarQuieto, alCambiar: () => void avisarSl() });
+const revisarEspera = () => espera.revisar();
 /** Anota `espera` y `sigueSolo` en cada líder de la lectura; lo que tiene algo en cola no espera (sale solo al terminar). */
 function marcarEspera(s: Statusline) {
   espera.aplicar(s.lideres.lideres, new Set(cola.todas().filter((a) => a.lista.length > 0).map((a) => a.sid)), new Set(compactandoQuieto.keys()));
@@ -3437,6 +3450,7 @@ export function armarNucleo() {
       return "contestada";
     }
     const n = Number(numero[1]);
+    await anotarPreguntasDelChat(sid);
     const i = lider.preguntasChat.delTablero(sid).includes(n) ? (await tablero.preguntasAbiertas([n]))?.[0] : undefined;
     if (!i) throw new Rechazo("no hay una pregunta abierta con ese id en este chat");
     const [opcion] = opcionesDe(i.opciones, x.opciones, false);
@@ -3582,6 +3596,8 @@ export function armarNucleo() {
       mirandoTb = true;
       tablero.mirarTablero(() => {
         lectorTb.invalidar();
+        // La mano de un chat que ya terminó su turno sigue al tablero: se apaga al contestar y aparece con una pregunta nueva.
+        revisarEspera();
         enviar("tablero:cambio", null);
       });
     }

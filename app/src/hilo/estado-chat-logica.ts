@@ -6,7 +6,8 @@ import type { Item, ItemId, Tablero } from "../datos/tablero.ts";
 import type { SesionLider } from "../../electron/sesion-lider-texto.ts";
 import { tituloTarea } from "../../electron/titulo-tarea.ts";
 import { corto, TITULO_MAX } from "../datos/pendientes.ts";
-import { estaEnMarcha, inicioMision, pendientesDelChat, yaHecho, type PedidoMin } from "../paneles/mision-logica.ts";
+import { estaEnMarcha, inicioMision, pendientesDelChat, preguntasDeMision, yaHecho, type PedidoMin } from "../paneles/mision-logica.ts";
+import { slugsPublicados } from "../datos/chat-abierto.ts";
 import { esDelWorker, renglonesDelWorker, type RefDejado } from "./tablero-dejado.ts";
 import { PERMISOS_AUSENCIA, type PermisoAusencia } from "../../electron/ausencia.ts";
 import { idioma, t } from "../i18n/index.ts";
@@ -145,10 +146,10 @@ export type Tuyo = {
 const tituloItem = (i: Item) => textoLlano(i.tituloSimple.trim() || corto(i.titulo, TITULO_MAX)).replace(/^(?:probar|test)\s*:\s*/i, "");
 
 /**
- * Lo que espera a la persona de este chat: los pedidos abiertos del líder (preguntas, permisos, planes) y, del tablero, las preguntas y las
- * pruebas que dejaron el líder (`refs`), sus workers o un pendiente de su bitácora. Lo de otros chats del mismo proyecto no entra.
+ * Lo que espera a la persona de este chat: los pedidos abiertos del líder (preguntas, permisos, planes) y, del tablero, sus preguntas (la
+ * misma cuenta que «Misión», `preguntasDeMision`) y las pruebas que dejaron el líder (`refs`), sus workers o un pendiente de su bitácora.
  */
-export function loTuyo(o: { pide: readonly PedidoMin[]; sinDetalle?: boolean; tablero: Tablero | null; refs: readonly RefDejado[]; corridas: readonly Hilo[]; sesion: SesionLider; maquina?: string }): Tuyo[] {
+export function loTuyo(o: { pide: readonly PedidoMin[]; sinDetalle?: boolean; tablero: Tablero | null; refs: readonly RefDejado[]; corridas: readonly Hilo[]; sesion: SesionLider; maquina?: string; slugs?: Record<string, string>; ahora?: number }): Tuyo[] {
   const chat: Tuyo[] = pendientesDelChat(o.pide).map((p) => ({ clave: p.clave, tipo: p.tipo, texto: p.tipo === "pregunta" ? textoLlano(p.texto ?? "") : "", item: null, creado: 0 }));
   if (o.sinDetalle && !chat.length) chat.push({ clave: "abierto", tipo: "abierto", texto: "", item: null, creado: 0 });
   if (!o.tablero) return chat;
@@ -157,9 +158,10 @@ export function loTuyo(o: { pide: readonly PedidoMin[]; sinDetalle?: boolean; ta
   const workers = new Set(o.corridas.map((h) => h.id.slice(h.id.indexOf(":") + 1)));
   for (const p of o.sesion.pendientes) if (!p.hecho && p.tablero !== null) ids.add(conMaquina(p.tablero));
   for (const r of o.refs) r.por === "llamada" ? ids.add(conMaquina(r.id)) : workers.add(r.worker);
-  const tablero: Tuyo[] = [];
+  const { suyas } = preguntasDeMision(o.tablero, { ...o, slugs: o.slugs ?? slugsPublicados(), desde: inicioMision(o.sesion, o.ahora ?? Math.floor(Date.now() / 1000)) });
+  const tablero: Tuyo[] = suyas.map((i) => ({ clave: `t${i.id}`, tipo: "pregunta", texto: tituloItem(i), item: i.id, creado: Date.parse(i.creado) || 0 }));
   for (const i of o.tablero.columnas["espera-dueno"]) {
-    if (i.respuesta || (i.maquina ?? "") !== (o.maquina ?? "")) continue;
+    if (i.respuesta || (i.maquina ?? "") !== (o.maquina ?? "") || (i.tipo === "pregunta" && !i.renglones.length)) continue;
     const creado = Date.parse(i.creado) || 0;
     const entero = ids.has(String(i.id)) || [...workers].some((w) => esDelWorker(i.clave, w));
     if (i.renglones.length) {

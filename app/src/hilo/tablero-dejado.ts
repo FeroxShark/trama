@@ -245,6 +245,12 @@ export function cartas(refs: readonly RefDejado[], t: Tablero | null): Carta[] {
 
 // --- Lo que el chat entero dejó para la persona --------------------------------------------------------------------------------
 
+/** Las referencias partidas como las pide `preguntasDelDueno`: números de item (sus llamadas) y workers (sus avisos). */
+export const idsDeRefs = (refs: readonly RefDejado[]): { ids: number[]; workers: string[] } => ({
+  ids: refs.flatMap((r) => (r.por === "llamada" ? [r.id] : [])),
+  workers: refs.flatMap((r) => (r.por === "worker" ? [r.worker] : [])),
+});
+
 /** Todo lo que el chat dejó en el tablero: lo de cada turno del líder y lo de los workers de cada aviso, sin repetir. */
 export function refsDelChat(items: readonly { tipo: string; dejados?: RefDejado[]; s?: { tipo: string; clase?: string; aviso?: Pick<AvisoTexto, "trabajos"> } }[]): RefDejado[] {
   const vistos = new Set<string>();
