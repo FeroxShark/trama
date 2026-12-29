@@ -41,6 +41,7 @@ import {
 } from "./corridas.ts";
 import { bloqueDe } from "./decision-bloque.ts";
 import { avisoSinEncierro } from "./encierro.ts";
+import { ENV_PAGO_OK } from "./pago.ts";
 import { avisoSinCelularDeLog } from "./ramas.ts";
 import { leerSalida, textoResultado } from "./resultado-lanzar.ts";
 import { topeAhora } from "./aviso-modo.ts";
@@ -973,6 +974,8 @@ export interface PedidoAsync {
   /** Por qué reparto no eligió (si falló): el hijo lo deja en `<id>.reparto-fallo` para que lo muestre el resultado. */
   repartoFallo?: string;
   fallbackResto?: string;
+  /** Los modelos que se pagan aparte que este `pa` ya aprobó (pago.ts): el hijo pasa por el mismo control. Sin el dato, los que traiga el entorno. */
+  pagoOk?: string;
   /** Con qué se relanza `pa` (default: este mismo node con este mismo script). */
   comando?: string[];
   /** `avisar_paralelo ts puesto` (etapa 7): avisa si hay otros writers en el proyecto. */
@@ -1013,6 +1016,7 @@ export async function lanzarAsync(pa: Pa, p: PedidoAsync): Promise<string> {
     PA_REPARTO_FALLO: p.repartoFallo ?? "",
     PA_FALLBACK_RESTO: p.fallbackResto ?? "",
   };
+  if (p.pagoOk !== undefined) envBase[ENV_PAGO_OK] = p.pagoOk;
   if (jefeMaquinaV) envBase[ENV_JEFE_MAQUINA] = jefeMaquinaV;
   delete envBase[ENV_ID_RESERVADO];
   delete envBase[ENV_TAREA_ASYNC];

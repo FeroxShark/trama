@@ -5,6 +5,8 @@ import { accessSync, constants, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { salir, type Env, type Io } from "./entorno.ts";
 import type { Modelos } from "./modelos.ts";
+import { avisoPagoSalteado, ENV_PAGO_OK, pagoSinElegir } from "./pago.ts";
+import { deducirTipo } from "./tipo-tarea.ts";
 
 /** Los flags que llevan valor (`flags_con_valor` del bash). */
 export const FLAGS_CON_VALOR = [
@@ -231,11 +233,14 @@ export interface Escaneo {
   /** El effort que va a regir (PA_EFFORT o el --effort, en minúscula). */
   ef: string;
   ok: boolean;
+  /** Para saber qué eligió la persona en Ajustes: el tipo (--tipo, PA_TIPO o el que se deduce de la tarea; "" = no se sabe) y si es --leer. */
+  tipo: string;
+  leer: boolean;
 }
 
 /** El primer recorrido (sólo la zona de flags, hasta la tarea): dónde están -m, --espejo y --test-inline, y si vino --ok-dueno. */
 export function escanear(args: string[], env: Env, dueno: string): Escaneo {
-  const r: Escaneo = { m: -1, esp: -1, ti: -1, ef: env.PA_EFFORT ?? "", ok: false };
+  const r: Escaneo = { m: -1, esp: -1, ti: -1, ef: env.PA_EFFORT ?? "", ok: false, tipo: env.PA_TIPO ?? "", leer: false };
   const n = args.length;
   let i = 0;
   while (i < n) {
@@ -248,6 +253,13 @@ export function escanear(args: string[], env: Env, dueno: string): Escaneo {
     } else if (a === "--ok-dueno" || esAliasOk(a, dueno, env)) {
       r.ok = true;
       i += 1;
+    } else if (a === "--leer") {
+      r.leer = true;
+      i += 1;
+    } else if (a === "--tipo") {
+      if (i + 1 >= n) break;
+      r.tipo = args[i + 1]!;
+      i += 2;
     } else if (a === "-m" || a === "--model" || a === "--espejo" || a === "--test-inline") {
       if (i + 1 >= n) break;
       if (a === "--espejo") r.esp = i + 1;
@@ -258,6 +270,7 @@ export function escanear(args: string[], env: Env, dueno: string): Escaneo {
     else if (a.startsWith("-")) i += 1;
     else break;
   }
+  r.tipo ||= deducirTipo(args[args[i] === "--" ? i + 1 : i] ?? "", r.leer)?.tipo ?? "";
   return r;
 }
 
@@ -271,6 +284,8 @@ export function partirLista(v: string): string[] {
 export interface DepsLista {
   /** `reparto --enfriado <m>`: hasta cuándo, o null si no está enfriado (o reparto no contesta). */
   enfriado: (modelo: string) => string | null | Promise<string | null>;
+  /** El entorno de `pa`: trae los de pago ya aprobados (pago.ts). */
+  env: Env;
   /** Corre este mismo `pa` con esos argumentos (después del proyecto) y PA_FALLBACK_RESTO; devuelve su código. */
   intento: (args: string[], resto: string) => number | Promise<number>;
 }
@@ -295,6 +310,11 @@ export async function correrLista(args: string[], esc: Escaneo, modelos: Modelos
     // Los que el dueño apagó en modelos.json (excluir, o el --effort pedido en efforts_permitidos) se saltean, salvo con --ok-dueno.
     if (modelos.entrena(x)) {
       io.err(`pa: -m: ${x} usa tus datos para entrenar (ajuste «No usar modelos que entrenan»): lo salteo.\n`);
+      apagados++;
+      continue;
+    }
+    if (pagoSinElegir(x, { env: deps.env, modelos, tipo: esc.tipo, leer: esc.leer, okDueno: esc.ok, aprobados: deps.env[ENV_PAGO_OK] ?? "" })) {
+      io.err(avisoPagoSalteado(x));
       apagados++;
       continue;
     }

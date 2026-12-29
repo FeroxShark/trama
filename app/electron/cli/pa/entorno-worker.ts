@@ -14,6 +14,7 @@
 // local) se suma DESPUÉS de este filtro.
 import { spawnSync } from "node:child_process";
 import type { Env, Pa } from "./entorno.ts";
+import { ENV_PAGO_OK } from "./pago.ts";
 import { registryPorSlug } from "./ramas.ts";
 
 /** Las de `pa`, Trama y su motor: pasan todas menos las que se llaman como una clave (`TRAMA_REPORTES_CLAVE`, `TRAMA_TOKEN`). */
@@ -68,6 +69,8 @@ export function entornoWorker(env: Env, o: OpcionesEntornoWorker = {}): { env: E
     const n = k.toUpperCase();
     // el ritmo de 5 h es de este lanzamiento: un `pa` que corra adentro decide por su cuenta
     if (n === "PA_SIN_RITMO" || n === "PA_RITMO_PEDIDO" || n === "PA_RITMO_ESPERO") continue;
+    // «soy el hijo de --async» y lo aprobado para pagar aparte (pago.ts) son de este `pa`, no de su worker
+    if (n === "PA_ASYNC" || n === ENV_PAGO_OK) continue;
     // lo mismo que este lanzamiento pague con créditos (creditos-claude.ts)
     if (n === "PA_CREDITOS_CLAUDE") continue;
     const pasa =
