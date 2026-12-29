@@ -171,6 +171,10 @@ const replay = process.argv.includes("--replay-user-messages");
 /** Turnos en curso o esperando (para saber si un mensaje llega a mitad de uno). */
 let enTurnos = 0;
 let herramientaEnVuelo = false;
+// Lo que llega mientras compacta el real lo junta en un solo mensaje, que corre como el turno siguiente. Con `uuid`, devuelve el eco de cada
+// uno (menos el último) y el eco del mensaje junto lleva el `uuid` del último y los textos de todos; sin `uuid`, sólo el eco junto.
+let compactando = false;
+let juntos = null;
 const absorbidos = [];
 // Los can_use_tool sin contestar: request_id → resolver (con la respuesta o null si se cortó).
 const pendientes = new Map();
@@ -313,8 +317,10 @@ async function turno(crudo) {
   if (/^\/compact(?:\s|$)|compactá/.test(texto)) {
     compactado = true;
     mensajesN = 0;
+    compactando = true;
     out({ type: "system", subtype: "status", status: "compacting" });
     await espera(Number(process.env.TRAMA_FALSO_COMPACTA_MS ?? 2500));
+    compactando = false;
     out({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: /^\/compact/.test(texto) ? "manual" : "auto", pre_tokens: 167000 } });
     out({ type: "system", subtype: "status", status: "requesting" });
     if (/^\/compact\s*$/.test(texto)) return contestar(mid, "compactado", ["compactado"]);
@@ -784,7 +790,23 @@ rl.on("line", (l) => {
         : [n ? `[${n} ${n === 1 ? "imagen" : "imágenes"}]` : "", ...bs.filter((b) => b?.type === "text").map((b) => b.text)].filter(Boolean).join(" ");
     if (process.env.TRAMA_FALSO_DICHO) appendFileSync(process.env.TRAMA_FALSO_DICHO, JSON.stringify({ sid, texto }) + "\n");
     if (replay && herramientaEnVuelo) absorbidos.push(texto);
-    else {
+    else if (replay && compactando) {
+      if (juntos) return void juntos.push({ c, texto, uuid: o.uuid });
+      juntos = [{ c, texto, uuid: o.uuid }];
+      enTurnos++;
+      cola = cola.then(async () => {
+        const lote = juntos;
+        juntos = null;
+        const eco = (content, uuid) => out({ type: "user", isReplay: true, parent_tool_use_id: null, ...(uuid ? { uuid } : {}), message: { role: "user", content } });
+        for (const m of lote.slice(0, -1)) if (m.uuid) eco([{ type: "text", text: m.texto }], m.uuid);
+        const junto = lote.every((m) => typeof m.c === "string") ? lote.map((m) => m.c).join("\n") : lote.flatMap((m) => (typeof m.c === "string" ? [{ type: "text", text: m.c }] : m.c));
+        const todo = lote.map((m) => m.texto).join("\n");
+        eco([{ type: "text", text: todo }], lote.at(-1).uuid);
+        anotar({ type: "user", message: { role: "user", content: junto } });
+        await turno(todo);
+        enTurnos--;
+      });
+    } else {
       // Como el CLI real: con --replay-user-messages también el que llegó a mitad de un turno y corre como el siguiente se devuelve
       // (`isReplay`), si no la app lo dejaría marcado "en cola" para siempre.
       const aMitad = enTurnos > 0;
