@@ -22,7 +22,7 @@ registerHooks({
 });
 
 // `contrato` lee el modo de la ventana al cargarse.
-Object.assign(globalThis, { location: new URL("http://localhost/") });
+Object.assign(globalThis, { location: new URL("http://localhost/"), window: { addEventListener() {}, removeEventListener() {} } });
 
 const L = await import("../src/paneles/orq/equipo-logica.ts");
 const C = await import("../src/paneles/orq/contrato.ts");

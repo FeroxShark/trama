@@ -19,7 +19,7 @@ registerHooks({
     return next(spec, ctx);
   },
 });
-Object.assign(globalThis, { location: new URL("http://localhost/") });
+Object.assign(globalThis, { location: new URL("http://localhost/"), window: { addEventListener() {}, removeEventListener() {} } });
 
 const C = await import("../electron/comparar-modelos.ts");
 const { puntosDe } = await import("../electron/curva-modelos.ts");

@@ -412,7 +412,7 @@ const fija: FuentePaneles = {
     if (MODO.variante === "cargando") return new Promise(() => {});
     // La barra del dueño está en perfil de ahorro (el chanchito bajo los cupos).
     if (MODO.real) modelosFijos ??= { ...MODELOS_FIJOS(false), config: { ...MODELOS_FIJOS(false).config, perfil: "ahorro" } };
-    modelosFijos ??= MODELOS_FIJOS(MODO.variante?.startsWith("mdl") === true, MODO.variante?.startsWith("mdl-auto") === true);
+    modelosFijos ??= MODELOS_FIJOS(MODO.variante?.startsWith("mdl") === true, /^mdl-(auto|comparar)/.test(MODO.variante ?? ""));
     if (MODO.variante === "mdl-compactar-igual") delete modelosFijos.config.autocompact_lider;
     // `mdl-curva*`: con ChatGPT Plus elegido, para que el gráfico tenga las tres suscripciones.
     if (MODO.variante?.startsWith("mdl-curva")) modelosFijos.config.planes = { openai: "ChatGPT Plus" };
@@ -430,7 +430,7 @@ const fija: FuentePaneles = {
     // `mdl-efectivo-tarda`: `pa --modelos` no contesta nunca (se ve «Hoy elegiría» en espera con el resto ya a la vista).
     if (MODO.variante === "mdl-efectivo-tarda") return new Promise(() => {});
     await espera(400);
-    return structuredClone((modelosFijos ?? MODELOS_FIJOS(MODO.variante?.startsWith("mdl") === true, MODO.variante?.startsWith("mdl-auto") === true)).efectivo);
+    return structuredClone((modelosFijos ?? MODELOS_FIJOS(MODO.variante?.startsWith("mdl") === true, /^mdl-(auto|comparar)/.test(MODO.variante ?? ""))).efectivo);
   },
   async compactaModelos(pedidos) {
     if (MODO.variante === "mdl-compactar-midiendo") return new Promise(() => {});
