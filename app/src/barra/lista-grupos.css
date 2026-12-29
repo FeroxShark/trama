@@ -506,6 +506,38 @@
     display: inline;
   }
 
+  /* Nada de la fila se aplasta: lo que no entra se va entero (`data-sin`, `useEnFila` en piezas.tsx), primero el esfuerzo y después la
+     máquina. Sigue en el globo de la fila y para el lector de pantalla. La frase de lo que hace sí se acorta, hasta un mínimo. */
+  .gl .cal-abrir[data-renglon] .cal-r2 {
+    position: relative;
+  }
+  .gl .cal-abrir[data-renglon] .cal-r2 > :not(.lch-frase, .sr-only) {
+    flex: none;
+  }
+  .gl .cal-abrir[data-renglon] .cal-r2 > .lch-frase:not([data-fija]) {
+    flex-basis: 6rem;
+    min-width: 6rem;
+  }
+  .gl .cal-abrir[data-renglon] .cal-cuerpo[data-sin~="esfuerzo"] .cal-r2 .marca-modelo > .mm-palabra {
+    display: none;
+  }
+  .gl .cal-abrir[data-renglon] .cal-cuerpo[data-sin~="maquina"] .maq-e,
+  .gl .cal-abrir[data-renglon] .cal-cuerpo[data-sin~="modelo"] .cal-r2 > .marca-modelo {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  /* El tiempo del abierto: abajo, o arriba cuando al lado del estado no entra. */
+  .gl .cal-abrir[data-renglon][aria-current="true"] .cal-cuerpo:not([data-sin~="tiempo"]) .cal-r1 > .cal-queda,
+  .gl .cal-abrir[data-renglon] .cal-cuerpo[data-sin~="tiempo"] .cal-r2 > .cal-queda {
+    display: none;
+  }
+
   /* Los workers adentro de la tarjeta de su chat, con su encabezado plegable y la línea de árbol. */
   .gl .cal-isla,
   .gl .lp-fila {

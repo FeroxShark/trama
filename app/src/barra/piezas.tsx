@@ -18,6 +18,48 @@ export function Reloj({ pintor, ...resto }: { pintor: Pintor } & HTMLAttributes<
   return <span ref={ref} {...resto} />;
 }
 
+/** Lo que se va de la fila de un chat cuando no entra, en orden. El tiempo no se pierde: sube al renglón del título. */
+const SE_VA = ["esfuerzo", "maquina", "modelo", "tiempo"] as const;
+
+/** Marca en `data-sin` del cuerpo lo que hay que sacar para que nada se pise ni se corte; el CSS lo saca (lista-grupos.css). */
+function acomodar(cuerpo: HTMLElement) {
+  const titulo = cuerpo.querySelector<HTMLElement>(".cal-r1 > .cal-tit-chat");
+  const abajo = cuerpo.querySelector<HTMLElement>(":scope > .cal-r2");
+  if (!titulo || !abajo) return;
+  cuerpo.removeAttribute("data-sin");
+  const sin = new Set<string>();
+  const sacar = (que: (typeof SE_VA)[number]) => cuerpo.setAttribute("data-sin", [...sin.add(que)].join(" "));
+  for (const que of SE_VA) {
+    if (abajo.scrollWidth <= abajo.clientWidth) break;
+    sacar(que);
+  }
+  // Arriba, la máquina no deja el título en dos letras.
+  const minimo = 7 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  if (titulo.scrollWidth > titulo.clientWidth && titulo.clientWidth < minimo && cuerpo.querySelector(".cal-r1 > .maq-e")) sacar("maquina");
+}
+
+/** La fila de un chat se acomoda sola: al cambiar de ancho o de letra, de estado o de texto (el reloj). Para su `.cal-cuerpo`. */
+export function useEnFila() {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const cuerpo = ref.current;
+    if (!cuerpo || typeof ResizeObserver === "undefined") return;
+    const medir = () => acomodar(cuerpo);
+    medir();
+    const ancho = new ResizeObserver(medir);
+    ancho.observe(cuerpo);
+    const textos = new MutationObserver(medir);
+    textos.observe(cuerpo, { childList: true, characterData: true, subtree: true });
+    // Con la fuente puesta los textos miden otra cosa sin que cambie la caja.
+    void document.fonts?.ready.then(medir);
+    return () => {
+      ancho.disconnect();
+      textos.disconnect();
+    };
+  }, []);
+  return ref;
+}
+
 /** Chip informativo `⚡ ?` para motores cuyo caché no publica TTL en el stream (Codex, Gemini). */
 export function CacheSinTtl({ modelo }: { modelo: string | null | undefined }) {
   const info = cacheSinTtlDe(modelo);

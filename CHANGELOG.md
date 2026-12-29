@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- **En la lista de chats ya no se enciman los datos.** Con la lista angosta, la fila saca primero el esfuerzo y después la computadora, que siguen al pasar el mouse. El estado y el tiempo quedan siempre.
 - **Elegís cómo trabajan los ayudantes.** En Ajustes, dentro de Modelos, hay tres interruptores nuevos: seguir solo si queda a medias, avisar si dos hacen lo mismo y que otro revise lo delicado. También desde el celular.
 - **Lo que quedó a medias ya no parece terminado.** El ayudante dice «Quedó a medias», o «Siguió solo» si ya siguió por su cuenta.
 - **Dos ayudantes ya no hacen lo mismo sin que te enteres.** Si el encargo está repetido, el segundo no arranca y se dice con cuál choca. Si van a tocar los mismos archivos, Trama lo avisa.

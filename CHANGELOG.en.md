@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Details no longer pile up in the chat list.** When the list is narrow, the row drops the effort first and then the computer, both still shown on hover. The status and the time always stay.
 - **You choose how helpers work.** In Settings, under Models, there are three new switches: keep going if left halfway, warn if two do the same, and have another check delicate work. Also from your phone.
 - **Halfway work no longer looks finished.** The helper says “Left halfway”, or “Kept going” if it already carried on by itself.
 - **Two helpers no longer do the same job without you knowing.** If a task is a repeat, the second one does not start and you are told which one it clashes with. If they are going to touch the same files, Trama says so.
