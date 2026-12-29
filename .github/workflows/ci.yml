@@ -163,27 +163,31 @@ jobs:
         id: paquetes
         timeout-minutes: 10
         # El servidor a veces va a 100 KB/s o se cuelga. Primero sólo se baja, en 3 intentos cortados a los 150 s: lo que un intento bajó
-        # queda en la carpeta y el siguiente retoma desde ahí. Después se instala sin red, 2 intentos de 60 s (`dpkg --configure -a`
+        # queda en la carpeta y el siguiente retoma desde ahí, sin pedir de nuevo las listas si ya están. Después se instala sin red, 2 intentos de 60 s (`dpkg --configure -a`
         # arregla lo que haya dejado a medias el primero). Todo junto entra en los 10 min.
+        # Si ni así alcanza, falla, pero lo bajado se guarda con otra clave y la vuelta siguiente sigue desde ahí.
         # Sin los recomendados: las pruebas dibujan formas y arman GIF, PNG y JPG, que vienen en los paquetes de base.
+        env:
+          CLAVE: ${{ steps.debs.outputs.clave }}
         run: |
           if command -v ffmpeg && command -v convert; then exit 0; fi
           debs="$HOME/.cache/debs-ventana"
           mkdir -p "$debs/partial"
           op="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o APT::Sandbox::User=root -o Dir::Cache::archives=$debs/"
           pedido="install -y --no-install-recommends ffmpeg imagemagick"
+          bajar="apt-get $op --download-only $pedido"
+          # La carpeta la tiene que poder leer quien la guarda.
+          guardar() { sudo chown -R "$(id -u):$(id -g)" "$debs"; echo "clave=$1" >> "$GITHUB_OUTPUT"; }
           bajado=""
           for i in 1 2 3; do
-            if sudo timeout -k 5 150 sh -c "apt-get $op update && apt-get $op --download-only $pedido"; then bajado=si; break; fi
+            if sudo timeout -k 5 150 sh -c "$bajar || { apt-get $op update && $bajar; }"; then bajado=si; break; fi
             echo "ffmpeg e ImageMagick: la descarga falló o se colgó en el intento $i de 3 ($(sudo du -sh "$debs" | cut -f1) en la carpeta)"
           done
-          if [ -z "$bajado" ]; then exit 1; fi
+          if [ -z "$bajado" ]; then guardar "$CLAVE-a-medias-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"; exit 1; fi
           for i in 1 2; do
             if sudo timeout -k 5 60 sh -c "dpkg --configure -a; apt-get $op --no-download $pedido"; then
-              # Las versiones que ya no están en el servidor no se guardan; y la carpeta la tiene que poder leer quien la guarda.
-              sudo apt-get $op autoclean
-              sudo chown -R "$(id -u):$(id -g)" "$debs"
-              echo "guardar=si" >> "$GITHUB_OUTPUT"
+              sudo apt-get $op autoclean # las versiones que ya no están en el servidor no se guardan
+              guardar "$CLAVE"
               exit 0
             fi
             echo "ffmpeg e ImageMagick: la instalación falló o se colgó en el intento $i de 2"
@@ -191,12 +195,12 @@ jobs:
           exit 1
       # Acá y no al final: que una prueba que falla no deje sin guardar lo que se bajó.
       - name: ffmpeg e ImageMagick - guardar los paquetes
-        if: steps.paquetes.outputs.guardar == 'si' && steps.guardados.outputs.cache-hit != 'true'
+        if: ${{ !cancelled() && steps.paquetes.outputs.clave && steps.paquetes.outputs.clave != steps.guardados.outputs.cache-matched-key }}
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: ~/.cache/debs-ventana
-          key: ${{ steps.debs.outputs.clave }}
+          key: ${{ steps.paquetes.outputs.clave }}
       - name: app - dependencias
         working-directory: app
         run: npm ci
