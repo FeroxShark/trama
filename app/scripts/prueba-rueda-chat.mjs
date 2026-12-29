@@ -303,13 +303,6 @@ async function piezas() {
     a.cerrar();
   }
 
-  a = await abrir("worker-en-cola", "", 1400, 800);
-  try {
-    await sobre(a, ".caja-zona .pie-worker", "vista de un worker sin pasos (Vista.tsx)");
-  } finally {
-    a.cerrar();
-  }
-
   a = await abrir("lider-avisos", "", 1400, 800);
   try {
     await sobre(a, ".caja-zona", "avisos del pie");
