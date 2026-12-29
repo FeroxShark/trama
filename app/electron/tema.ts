@@ -171,7 +171,7 @@ export function tituloLider(t: Pick<Tema, "custom" | "ai" | "primero">, sesion: 
 }
 
 const TOPE_TITULO = 60;
-const SALUDO = /^(?:hola+|holi+|buen(?:os|as)(?:\s+(?:d[ií]as|tardes|noches))?|buen\s+d[ií]a|hey|ey|che|hi|hello|good\s+(?:morning|afternoon|evening))(?:\s+(?:a\s+todos|equipo|claude|gente))?[\s,!.:;¡-]*/iu;
+const SALUDO = /^(?:hola+|holi+|buen(?:os|as)(?:\s+(?:d[ií]as|tardes|noches))?|buen\s+d[ií]a|hey|ey|che|hi|hello|good\s+(?:morning|afternoon|evening))(?![\p{L}\p{N}])(?:\s+(?:a\s+todos|equipo|claude|gente))?[\s,!.:;¡-]*/iu;
 const PRESENTACION = /^(?:[Ss]oy|[Mm]e\s+llamo|[Mm]i\s+nombre\s+es|I['’]?m|I\s+am|[Mm]y\s+name\s+is)\s+\p{Lu}\p{L}*[\s,!.:;-]*(?:y\s+|and\s+)?/u;
 
 /**
