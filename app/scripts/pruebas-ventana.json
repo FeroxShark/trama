@@ -1,7 +1,7 @@
 {
  "//": "Qué mira cada prueba de ventana (scripts/prueba-*.mjs). Rutas desde app/: un archivo (arrastra lo que importa, salvo `sinSeguir`) o un prefijo (carpeta/ o comienzo de nombre). `s`: segundos medidos en la PC (ordena y reparte). `ci`: el trabajo del CI que la corre, o false con su motivo. `vistas`: la prueba entera pasa el tope de prueba-todas, así que se corre de a una vista (variables de entorno suyas), en partes distintas del CI.",
  "todo": ["index.html", "vite.config.ts", "package.json", "package-lock.json", "tsconfig.json", "tsconfig.electron.json", "src/main.tsx", "src/tokens.css", "src/index.css", "src/datos/fuente.ts", "electron/preload.cts", "scripts/electron-aislado.mjs", "scripts/desplegar-carpetas.mjs", "scripts/temporales.mjs", "scripts/claude-falso.mjs", "scripts/pa-falso.sh", "scripts/falsos/", "scripts/prueba-todas.mjs", "electron/sesion-prueba.ts", "electron/turno.ts", "electron/aislar.ts", "../motor/scripts/guardia_pruebas.py"],
- "corto": ["paneles", "formato", "uso", "pasos", "visor"],
+ "corto": ["paneles", "formato", "uso", "acciones", "visor"],
  "sinSeguir": ["src/App.tsx", "src/barra/Barra.tsx", "src/hilo/Lider.tsx", "src/paneles/Ajustes.tsx", "electron/main.ts", "electron/nucleo.ts", "electron/motor.ts"],
  "estados": [
   [
@@ -45,7 +45,7 @@
    "s": 23,
    "ci": false,
    "motivo": "sólo cuando el cambio la toca",
-   "mira": ["src/barra/ActualizarCelu.tsx", "src/barra/actualizar-celu.css", "src/barra/actualizar-celu.ts", "src/barra/AvisoCelu.tsx", "electron/actualizacion-trama.ts", "electron/actualizador.ts", "electron/clave-pc.ts", "electron/remoto.ts", "electron/remoto-armar.ts", "electron/remoto-config.ts", "electron/remoto-https.ts", "electron/remoto-cliente.ts", "electron/tailnet.ts", "electron/token.ts", "electron/llave.ts", "electron/identidad.ts", "scripts/motor-actualizar-falso.mjs"]
+   "mira": ["src/barra/ActualizarCelu.tsx", "src/barra/actualizar-celu.css", "src/barra/AvisoCelu.tsx", "electron/actualizacion-trama.ts", "electron/actualizador.ts", "electron/clave-pc.ts", "electron/remoto.ts", "electron/remoto-armar.ts", "electron/remoto-config.ts", "electron/remoto-https.ts", "electron/remoto-cliente.ts", "electron/tailnet.ts", "electron/token.ts", "electron/llave.ts", "electron/identidad.ts", "scripts/motor-actualizar-falso.mjs"]
   },
   "adjuntar": {
    "s": 35,
