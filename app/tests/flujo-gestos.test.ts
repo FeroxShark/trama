@@ -81,6 +81,7 @@ const { seguirDedo } = await import("../src/hilo/flujo/FlujoCelular.tsx");
 
 test("FlujoCanvas.arrastrar: devuelve limpieza para desmontar, ignora otro puntero y corta al perder el foco", () => {
   rafs.clear();
+  const baseWin = win.cuantos();
   const aplicados: number[] = [];
   const sueltas: boolean[] = [];
   const limpiar = arrastrar(
@@ -102,7 +103,7 @@ test("FlujoCanvas.arrastrar: devuelve limpieza para desmontar, ignora otro punte
   assert.equal(rafs.size, 1);
   limpiar();
   assert.equal(rafs.size, 0);
-  assert.equal(win.cuantos(), 0, "no pueden quedar oyentes pegados en window");
+  assert.equal(win.cuantos(), baseWin, "no pueden quedar oyentes pegados en window");
   win.emitir("pointerup", { pointerId: 1, clientX: 40 });
   assert.deepEqual(aplicados, []);
   assert.deepEqual(sueltas, []);
@@ -116,10 +117,11 @@ test("FlujoCanvas.arrastrar: devuelve limpieza para desmontar, ignora otro punte
   );
   win.emitir("blur");
   assert.deepEqual(sueltas, [true]);
-  assert.equal(win.cuantos(), 0);
+  assert.equal(win.cuantos(), baseWin);
 });
 
 test("FlujoCelular.seguirDedo: ignora un segundo dedo y corta con velocidad 0 ante notificación, blur o giro de pantalla", () => {
+  const baseWin = win.cuantos();
   const el = crearEmisor();
   const eventos: { tipo: string; corto?: boolean; v?: number; dy?: number }[] = [];
   const mano = {
@@ -164,5 +166,5 @@ test("FlujoCelular.seguirDedo: ignora un segundo dedo y corta con velocidad 0 an
 
   quitar();
   assert.equal(el.cuantos(), 0);
-  assert.equal(win.cuantos(), 0);
+  assert.equal(win.cuantos(), baseWin);
 });
