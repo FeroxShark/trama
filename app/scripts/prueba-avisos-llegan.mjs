@@ -228,6 +228,43 @@ try {
     ok(quietos(e) && e.lugares === 1 && e.falta < 8, `${vista}: con la escena plegada aparece quieto (${JSON.stringify(e)})`);
     await en(() => document.querySelector('[data-lt-plegar][aria-expanded="false"]')?.click());
   }
+  if (fotos) {
+    // El GIF del celular, sacado de la app: los cinco, uno atrás del otro. El mensaje es de otro chat de la lista (trae su modelo).
+    await medida(...VISTAS.celu);
+    await cargar();
+    const otro = await en(() => [...document.querySelectorAll("[data-lider]:not([aria-current])")].at(-1)?.dataset.lider);
+    if (otro) CINCO.mensaje = [CINCO.mensaje[0], { sid: otro, nombre: "cobros" }];
+    const dir = carpetaTemporal("trama-avisos-gif-");
+    const cuadros = [];
+    // Capturas en tiempo real, con la hora de cada una (el screencast no respeta el tamaño emulado).
+    let filmando = true;
+    const filmar = (async () => {
+      while (filmando) {
+        const t = Date.now() / 1000;
+        const data = (await cdp("Page.captureScreenshot", { format: "png" })).result.data;
+        const f = path.join(dir, `${String(cuadros.length).padStart(4, "0")}.png`);
+        writeFileSync(f, Buffer.from(data, "base64"));
+        cuadros.push({ f, t });
+      }
+    })();
+    await espera(500);
+    const salidas = [];
+    for (const k of Object.keys(CINCO)) {
+      salidas.push(Date.now() / 1000 - cuadros[0].t);
+      await llega(k);
+      await espera(1700);
+    }
+    filmando = false;
+    await filmar;
+    const lista = cuadros.map((c, i) => `file '${c.f}'\nduration ${Math.max(0.02, (cuadros[i + 1]?.t ?? c.t + 1.5) - c.t).toFixed(3)}`).join("\n");
+    writeFileSync(path.join(dir, "lista.txt"), `${lista}\nfile '${cuadros.at(-1).f}'\n`);
+    const gif = path.join(fotos, "celu-cinco-llegan.gif");
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", path.join(dir, "lista.txt"), "-vf", "fps=20,split[a][b];[a]palettegen[p];[b][p]paletteuse", gif]);
+    console.log(`GIF: ${gif} (${cuadros.length} cuadros)`);
+    // Una tira con los cuadros del primer vuelo y del grupo, para mirarlos uno por uno.
+    for (const [que, desde] of [["vuelo", salidas[0]], ["mensaje", salidas[3]], ["grupo", salidas[4]]])
+      execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-ss", desde.toFixed(2), "-t", "1.45", "-i", gif, "-vf", "fps=8.4,crop=412:520:0:300,scale=300:-1,tile=4x3", "-frames:v", "1", path.join(fotos, `tira-${que}.png`)]);
+  }
   ok(!errores.length, `sin errores en la página ${errores.slice(0, 2).join(" | ")}`);
 } catch (e) {
   console.log(`FALLA ${e.message}`);
