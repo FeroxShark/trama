@@ -556,6 +556,17 @@ const pegado = () =>
     ok((await a.en(() => window.__dedo.clics)) === 1, "dedo: un toque con 5 px de temblor sí aprieta el botón");
     await a.en(() => document.querySelector("#__puestos").remove());
 
+    // Mantener apretado eligió texto: el dedo está extendiendo la selección, no corre nada.
+    await volver();
+    await a.dedo.apoyar(W / 2, y);
+    const elegido = await a.en(() => (getSelection().selectAllChildren(document.querySelector(".conv > *:not(.k)")), String(getSelection()).length));
+    for (let i = 1; i < 8; i++) await a.dedo.mover(W / 2 - i * 14, y);
+    await espera(60);
+    const conTexto = await a.lugar();
+    await a.dedo.levantar();
+    await a.en(() => getSelection().removeAllRanges());
+    ok(elegido > 0 && !conTexto.mano && conTexto.h === 0, `dedo: con texto recién elegido no arrastra (${elegido} letras, ${conTexto.h.toFixed(0)} px)`);
+
     // Agarrar el panel a mitad de su animación.
     await volver();
     await a.en(() => document.querySelector('.filo[data-lado="mision"]').click());
