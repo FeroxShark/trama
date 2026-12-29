@@ -47,6 +47,8 @@ const LEYENDO = 140;
 const ESPERA_DIAL = 150;
 /** Franja táctil en el borde derecho del celular (px): el dedo la alcanza sin tapar texto. */
 const FRANJA_DEDO = 44;
+/** Lo que ocupan las marcas dibujadas, desde el borde derecho (px). */
+const ANCHO_BARRA = 22;
 
 /** Las de cada chat que ya se abrió: al volver aparecen de entrada, sin esperar al main. */
 const recordadas = new Map<string, Rayita[]>();
@@ -262,6 +264,9 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }:
     if (alFondo && vuelta?.fondo) setVuelta(null);
     // ¿La decisión pendiente está a la vista?
     if (!pendiente) {
+      setPendienteOculta(false);
+    } else if (pendiente.r.claveAbierta && z.parentElement?.querySelector(".caja-zona .tp[data-escena]:not([data-plegada])")) {
+      // Ya está preguntada abajo, en la caja.
       setPendienteOculta(false);
     } else if (pendiente.r.i < (desde ?? 0)) {
       setPendienteOculta(true);
@@ -548,9 +553,7 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }:
     const decisionEn = (clientY: number): number => {
       const { lista, ys } = datosMovil.current;
       const r = z.getBoundingClientRect();
-      // Si el toque cae sobre la manija central de Misión (Filos.tsx), se lo dejamos al filo.
-      const hayMision = !!z.parentElement?.querySelector('.filo[data-lado="mision"]');
-      if (hayMision && Math.abs(clientY - (r.top + r.height / 2)) <= FRANJA_DEDO) return -1;
+      // La marca gana también a la altura de la manija de Misión (Filos.tsx): el filo sigue en el resto del borde y con el arrastre.
       const ry = clientY - r.top;
       let mejor = -1;
       let dist = 18;
@@ -567,9 +570,11 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }:
     const bajar = (e: PointerEvent) => {
       if (e.button !== 0 || pid !== -1) return;
       const el = e.target as HTMLElement | null;
-      if (el?.closest("button, a, input, textarea, select, .ray-tarjeta, .hoja-cel, .am-fila")) return;
+      if (el?.closest("input, textarea, select, .ray-tarjeta, .hoja-cel, .am-fila")) return;
       if (document.querySelector(".hoja-cel[data-abierta]")) return;
       if (!dentro(e.clientX, e.clientY)) return;
+      // Sobre la barra ganan las rayitas aunque abajo haya un renglón tocable de lado a lado (un comando); más adentro, gana él.
+      if (e.clientX < z.getBoundingClientRect().right - ANCHO_BARRA && el?.closest("button, a, summary")) return;
       comido = false;
       pid = e.pointerId;
       x0 = e.clientX;

@@ -25,7 +25,7 @@ const ok = (cond, que) => {
 
 let puertos = 9350 + Math.floor(Math.random() * 500);
 
-async function abrir({ ancho, alto, mobile, idioma = "es", tema = "oscuro", variante = "rayitas-decisiones" }) {
+async function abrir({ ancho, alto, mobile, idioma = "es", tema = "oscuro", variante = "rayitas-decisiones", captura = "lider-formato" }) {
   const tmp = carpetaTemporal("hilos-rayitas-celu-");
   const puerto = puertos++;
   const base = { ...process.env };
@@ -34,7 +34,7 @@ async function abrir({ ancho, alto, mobile, idioma = "es", tema = "oscuro", vari
     env: {
       ...base,
       HILOS_PRUEBA: "240",
-      HILOS_CAPTURA: "lider-formato",
+      HILOS_CAPTURA: captura,
       HILOS_CAPTURA_MS: "240000",
       HILOS_VARIANTE: variante,
       HILOS_IDIOMA: idioma,
@@ -481,6 +481,23 @@ try {
   await d.foto("pc-claro-en");
 } finally {
   d.cerrar();
+}
+
+// --- 5. Celular, pregunta abierta en vivo (preguntada abajo, en la caja) ---
+const e = await abrir({ ancho: 412, alto: 915, mobile: true, captura: "lider-preguntas", variante: "" });
+try {
+  await e.hasta(() => !!document.querySelector(".ray-d") && !!document.querySelector(".caja-zona .tp[data-escena]"), 100);
+  let st = await e.en(info);
+  ok(!st.fijada, "celu 412 en vivo: con la pregunta a la vista en la caja no se repite el renglón fijado");
+  // La marca cae sobre un renglón de comando y a la altura de la manija del panel: igual abre la decisión.
+  const marca = st.decs.find((x) => x.estado === "espera");
+  if (marca) await e.tocar(marca.x, marca.y);
+  await e.hasta(() => !!document.querySelector(".ray-tarjeta:not([data-corta]) .tp"), 40);
+  st = await e.en(info);
+  const mision = await e.en(() => !!document.querySelector(".app")?.hasAttribute("data-mision"));
+  ok(st.tarjeta && /Enviar/.test(st.tarjeta.texto) && st.tarjeta.cabe && !mision, "celu 412 en vivo: tocar la marca abre la pregunta para contestarla ahí, sin abrir Misión");
+} finally {
+  e.cerrar();
 }
 
 console.log(fallas ? `${fallas} fallas` : "todo bien");
