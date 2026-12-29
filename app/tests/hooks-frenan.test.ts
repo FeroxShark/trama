@@ -86,6 +86,7 @@ const AVISOS: Record<string, ConModulo | null> = {
       return { session_id: "s1", hook_event_name: "SessionStart", source: "compact" };
     },
   },
+  "pisada.mjs": null,
   "resumen-modelos.mjs": null,
   "resumen-modelos.sh": null,
   "salida-larga.mjs": null,

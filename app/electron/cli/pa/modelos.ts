@@ -166,6 +166,7 @@ export function problemaModelos(c: Json, opts?: { env?: Env; home?: string; plat
   }
   if ("permitir_max" in c && typeof c.permitir_max !== "boolean") return `permitir_max ${tojson(c.permitir_max)} (true o false)`;
   if (!nulo(c.nota_compactar) && typeof c.nota_compactar !== "boolean") return `nota_compactar ${tojson(c.nota_compactar)} (true o false)`;
+  if (!nulo(c.avisar_repetidos) && typeof c.avisar_repetidos !== "boolean") return `avisar_repetidos ${tojson(c.avisar_repetidos)} (true o false)`;
   if (!nulo(c.nota_compactar_pct) && !notaPctValido(c.nota_compactar_pct))
     return `nota_compactar_pct ${tojson(c.nota_compactar_pct)} (entero entre ${NOTA_PCT_MIN} y ${NOTA_PCT_MAX})`;
   if (!nulo(c.nota_compactar_tarea_pct) && !notaTareaPctValido(c.nota_compactar_tarea_pct))
@@ -425,6 +426,11 @@ export class Modelos {
   notaCompactar(): boolean {
     const c = this.conf();
     return c && typeof c.nota_compactar === "boolean" ? c.nota_compactar : true;
+  }
+
+  /** `avisar_repetidos`: frenar el encargo repetido y avisar los archivos en común (solapes.ts). Sin la clave, prendido. */
+  avisarRepetidos(): boolean {
+    return this.conf()?.avisar_repetidos !== false;
   }
 
   /** `creditosClaude` de modelos.json (creditos-claude.ts): cualquier otra cosa cuenta como "nunca". */

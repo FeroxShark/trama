@@ -41,6 +41,7 @@ import { TIPOS_VALIDOS } from "./modelos.ts";
 import { topeDeTurnos } from "./opciones.ts";
 import { grupoDeModelo, QWEN4_DSH } from "../reparto.ts";
 import { Admision, avisarParalelo, grupoDeTope, otrosWriters, runningVivo } from "./puestos.ts";
+import { avisoDeSolape, revisarSolapes } from "./solapes.ts";
 import { pagarConCreditos } from "./creditos-claude.ts";
 import { esperarCupo, esperarReinicio, qwen4AClaude, relanzarPorCupo, relanzarPorFallback } from "./cupo.ts";
 import { ganchosDe } from "./ganchos.ts";
@@ -482,6 +483,12 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
     }
   }
 
+  // --- repetido o pisándose con otro vivo (solapes.ts); lo mira quien lanza, no el hijo de --async ni la que sigue a una que esperaba
+  if (!leer && !env.PA_ASYNC && !env.PA_SIGUE_ESPERA) {
+    const rc = await revisarSolapes(pa, { proyecto: l.proyecto, slug, dir, ruta, tarea: l.tarea, retoma: tsRetomada, igual: l.igual, briefArchivo: l.briefArchivo });
+    if (rc) return rc;
+  }
+
   // --- claude instalado y sano (el hijo de --async no lo repite)
   if (!env.PA_ASYNC && conClaude) {
     const s = await claudeSano(pa, o.claude);
@@ -832,6 +839,9 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       } else io.err(`pa: (no pude armar el resumen de la sesión fría: ${r.mensaje.replace(/^pa: /, "").trim()} Va sólo el pedido.)\n`);
     }
 
+    const solape = leer ? { texto: "", solapa: "" } : await avisoDeSolape(pa, p, ts, l.tarea);
+    tarea += solape.texto;
+
     // --- lo que hereda un --seguir (o --actualizar) de la corrida que retoma
     let origen = "";
     const cRet = path.join(dir, `${tsRetomada}.corrida`);
@@ -921,6 +931,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       ficha,
       modeloFlojo: !leer && Boolean(l.flojo),
       paralelos,
+      solapa: solape.solapa,
       baseDelta,
       edadH,
       jefe: remoto.jefe,

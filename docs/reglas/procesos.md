@@ -347,6 +347,20 @@ En Windows lo hace la carcasa (paso «sistema» de `windows/src/pasos-nativo.js`
 - **Las de más de 20 000 ya no entran** (2026-12-25, tarjeta #3356): las 1 308 guardadas del 21 al 24/12 son anteriores al recorte o de un `pa` lanzado antes de instalarlo (12, esperaban en la cola con el código viejo);
   pasadas por el hook quedan 0. De 6 517 llamadas de `Bash` de corridas lanzadas después, 942 entraron recortadas y ninguna entera con más de 16 000. Al medir, separá por la hora en que se instaló la versión.
 
+## Encargos repetidos y archivos en común (2026-12-29, sólo en el TS)
+
+`cli/pa/solapes.ts`. Nada se manda a ningún modelo. Se apaga con `avisar_repetidos: false` en `modelos.json`. Las `--leer` no entran: no pisan a nadie.
+
+- **Vivo o en cola:** `.pid` o `.running` con su proceso, sin `.listo` ni `fin=` en el `.hilo`.
+- **Repetido** (sale 2, no lanza; `--igual` lanza igual): sigue la rama de un vivo (`--seguir-con`, `--actualizar`, `--seguir`), usa su archivo de encargo (`--brief-archivo`, o un pedido corto
+  que apunta al mismo `.md`; los `*contrato*` y `*comun*` los comparte una tanda y no cuentan) o el texto es casi igual (ternas de palabras, desde 0,75: medido sobre 152 encargos, los hermanos
+  de una tanda quedan muy abajo). Lo mira quien lanza, antes de `--async`.
+- **Archivos en común:** las rutas que el encargo nombra para escribir (no las de «Leé», «Mirá», «No tocar» ni «Cómo verificar») contra las de los vivos y lo que ya tocaron en su worktree
+  (lo sin commitear y los commits sólo suyos). Lanza igual, avisa en una línea y al que nace le pega el aviso en el encargo, con `solapa=<ids>` en su `.hilo`.
+- **Mientras corren:** `motor/hooks/pisada.mjs` (PostToolUse de `Edit` y `Write`) avisa al que escribe segundo, una vez por archivo (`<id>.pisadas`). Sólo workers de Claude; lo que se
+  escribe desde la terminal no pasa por el gancho.
+- **Demora:** 72 a 131 ms con 7 vivos y más de 90 ramas sin integrar (mira sólo los vivos, no todas las ramas).
+
 ## Trampas conocidas
 
 - **Wayland en la laptop (2026-11-15):** `ozone-platform-hint=auto` cae en X11 (XWayland, ventana borrosa con escala 1.25) si al proceso le falta `WAYLAND_DISPLAY` y tiene `DISPLAY`. Lo relanza el actualizador o el motor con un entorno sin sesión gráfica. Por eso `app/electron/wayland.ts` exporta el socket `wayland-N` y fuerza `ozone-platform=wayland` (test `wayland-sesion.test.ts`); el lanzador de `scripts/instalar.sh` hace lo mismo. Si tocás uno, tocá el otro.
