@@ -19,6 +19,7 @@ import { leerApagadosTrama } from "../../apagados.ts";
 import { apagadasPorPreset, type PresetSkills } from "../../presets-tipos.ts";
 import { configTrama, homeDe } from "../../rutas.ts";
 import { salir, type Env, type Pa } from "./entorno.ts";
+import { sinElegir } from "./pago.ts";
 import { CIERRE_TAREA, CIERRE_TURNOS } from "./contrato.ts";
 import { configClaudeDe, entornoBase, mapaDe, presetDe, promptDe, usaSkills, usaSkillsPorTipo, type Corrida, type Lanzamiento, type OpcionesLanzar } from "./lanzar.ts";
 import { chequeoAgy, chequeoCodex, chequeoDsh, chequeoGrok, dshBin, dshCorrer, localEstado, type Local } from "./motores/chequeo.ts";
@@ -589,10 +590,11 @@ export function motoresDe(pa: Pa): Partial<Motores> {
       const e = cuentaEnvDe(l.cuentaEnv);
       return chequeoAgy({ ...datos(l), envCuenta: conCuenta(pa.env, { sacar: e.quitar, poner: e.poner }) });
     },
-    // Con -m, como siempre; si lo eligió pa, reparto o el respaldo de un corte, sólo con la suscripción. Siempre la de la cuenta que va a correr.
+    // Con -m, la suscripción o, si la persona lo eligió, también una clave de API; si lo eligió pa, reparto o el respaldo de un corte, sólo con la suscripción. Siempre la de la cuenta que va a correr.
     chequearCodex: async (m, l) => {
       const e = cuentaEnvDe(l.cuentaEnv);
-      return chequeoCodex({ ...datos(l), envCuenta: conCuenta(pa.env, { sacar: e.quitar, poner: e.poner }), sinPedirlo: l.modeloPedido && !l.vinoDeReparto ? undefined : m });
+      const elegido = !sinElegir(m, { env: pa.env, modelos: new Modelos(pa.env, mudo, pa.home, pa.plat), tipo: l.tipo, leer: l.leer, okDueno: l.okDueno, aprobados: l.pagoOk });
+      return chequeoCodex({ ...datos(l), envCuenta: conCuenta(pa.env, { sacar: e.quitar, poner: e.poner }), sinPedirlo: l.modeloPedido && !l.vinoDeReparto ? undefined : m, elegido });
     },
     chequearGrok: async (_m, l) => (l.leer && pa.plat === "win32" ? `no sirve para ${GROK_SIN_LEER_WIN}` : chequeoGrok(datos(l))),
     chequearDsh: async (m, l) => {

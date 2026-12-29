@@ -421,7 +421,7 @@ async function correrUnaVez(pa: Pa, cmd: string, cwd: string, tope: number): Pro
   const win = pa.plat === "win32";
   const r = await correr(win ? pa.env.ComSpec || "cmd.exe" : "/bin/sh", win ? ["/d", "/s", "/c", `"${cmd}"`] : ["-c", cmd], {
     cwd,
-    env: pa.env,
+    env: { ...pa.env, PA_PAGO_OK: undefined },
     timeoutMs: tope,
     killAfterMs: 5000,
     plat: pa.plat,

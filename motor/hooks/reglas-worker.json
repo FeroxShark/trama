@@ -243,6 +243,20 @@
     "mensaje": "ese modelo o esfuerzo está apagado en Ajustes de Trama."
   },
   {
+    "id": "pago",
+    "motores": [
+      "claude",
+      "agy",
+      "codex",
+      "grok",
+      "opencode"
+    ],
+    "patron": {
+      "incluido": "^(?:(?:opencode-go|nvidia|ollama|lmstudio|llama\\.cpp|github-copilot)/.+|opencode/(?:.*-free|big-pickle)|.+:free)$"
+    },
+    "mensaje": "un worker no lanza otros workers ni modelos que se pagan aparte del plan. De `pa` valen sólo `pa --hilo <id>` y `pa --hilos`. Si hace falta otra cosa, decilo en DECISION."
+  },
+  {
     "id": "ajustes",
     "motores": [
       "claude",

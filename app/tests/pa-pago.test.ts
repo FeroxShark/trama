@@ -5,8 +5,11 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { relanzarPorFallback } from "../electron/cli/pa/cupo.ts";
-import type { Pa } from "../electron/cli/pa/entorno.ts";
+import { esperarCupo, relanzarPorCupo, relanzarPorFallback } from "../electron/cli/pa/cupo.ts";
+import { entornoLider } from "../electron/lider-arma.ts";
+import { esAyudante, prologo, type Pa } from "../electron/cli/pa/entorno.ts";
+import { correrVerificador } from "../electron/cli/pa/verificar.ts";
+import { plataformaActual } from "../electron/rutas.ts";
 import { entornoWorker } from "../electron/cli/pa/entorno-worker.ts";
 import { armarLanzamiento, type Corrida } from "../electron/cli/pa/lanzar.ts";
 import { Modelos } from "../electron/cli/pa/modelos.ts";
@@ -86,4 +89,64 @@ test("al cortar el anterior, el siguiente de la lista pasa el mismo control", as
   assert.match(r.e, /se paga aparte.*lo salteo/);
   assert.equal((await seguir(PAGO)).rc, false);
   assert.equal((await seguir(PAGO, { pagoOk: PAGO })).modelo, PAGO);
+});
+
+test("sin PA_WORKER, PA_CORRIDA también dice que llama un worker; un líder no la tiene", () => {
+  const home = path.join(tmp, "ayudante");
+  const env = { HOME: home, USERPROFILE: home, LOCALAPPDATA: home, PA_STATE: path.join(home, "estado"), PA_CORRIDA: "20261229-1" };
+  for (const args of [["demo", "x"], ["demo", "--integrar", "1"]]) {
+    const io = captura();
+    assert.throws(() => prologo(args, env, io));
+    assert.match(io.e, /sos un worker delegado/);
+  }
+  prologo(["--hilos"], env, captura());
+  prologo(["demo", "x"], { ...env, PA_CORRIDA: undefined }, captura());
+  assert.equal(esAyudante(entornoLider({ PATH: "", PA_CORRIDA: "20261229-1", PA_WORKER: "1" }, home)), false);
+  const modelos = new Modelos({ TRAMA_MODELOS: ajustes }, captura());
+  assert.equal(pagoSinElegir(PAGO, { env: { PA_CORRIDA: "20261229-1" }, modelos, tipo: "debug", leer: false, okDueno: true, aprobados: PAGO }), true);
+});
+
+test("lo que reparto ofrece al cortar o al volver el cupo pasa el mismo control", async () => {
+  let n = 0;
+  const armar = (extra: Partial<Llamada>) => {
+    const dir = path.join(tmp, `r${n++}`);
+    const proy = path.join(dir, "proy");
+    mkdirSync(path.join(dir, "estado", "demo"), { recursive: true });
+    mkdirSync(proy, { recursive: true });
+    for (const a of [["init", "-q", "-b", "main"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"]]) spawnSync("git", ["-C", proy, ...a]);
+    const reparto = path.join(dir, "reparto.cjs");
+    writeFileSync(reparto, `#!${process.execPath}\nif (process.argv[2] === "--tipo") console.log(${JSON.stringify(JSON.stringify({ modelo: PAGO, effort: "", motivo: "con cupo" }))});\n`, { mode: 0o755 });
+    const io = captura();
+    const pa = { env: { ...process.env, PA_REPARTO: reparto, TRAMA_MODELOS: ajustes, PA_GEMINI_ESPERA_S: "0", PA_GEMINI_ESPERA_MAX_MIN: "0" }, io, plat: plataformaActual(), home: dir, state: path.join(dir, "estado"), lockdir: dir, bin: dir, plan: "pro", autocompact: null } as unknown as Pa;
+    const l = { ...llamadaDe({} as never), modelo: "claude-opus-5-5", motor: "claude", cuentaUsada: "claude", repartoEsperar: true, repartoTipoRelanzable: "debug", ...extra } as Llamada;
+    const chequeo = { chequearDsh: async () => "" };
+    const c = { proyecto: "demo", slug: "demo", ts: "20261229-1", ruta: proy, rutaTrabajo: proy, rama: "", base: "HEAD", origen: "", puesto: "aca", leer: false, usaWorktree: false, tengoLock: true, modelo: l.modelo, esfuerzo: "high", cuenta: "claude", tarea: "x", tareaJefe: "x", lanzo: "jefe", sid: "00000000-0000-4000-8000-000000000001", resume: false, conMcp: false, maxTurns: "9", maxBudget: "", autocompact: "", baseDelta: [], jefe: "", jefeId: "", async: false, motor: "claude" } as Corrida;
+    const lz = armarLanzamiento(pa, c);
+    writeFileSync(lz.out, JSON.stringify({ type: "result", is_error: true, result: "You've hit your session limit" }));
+    return { l, c, io, volver: () => esperarCupo(pa, l, { escribirCola: () => {}, reiniciarCola: () => {} }, path.join(pa.state, "demo"), "20261229-1", chequeo), cortar: () => relanzarPorCupo(pa, l, chequeo)(lz, 1) };
+  };
+  const espera = armar({});
+  assert.equal(await espera.volver(), 96, espera.io.e);
+  assert.match(espera.io.e, /se paga aparte del plan/);
+  assert.equal(espera.l.modelo, "claude-opus-5-5");
+  const corte = armar({});
+  assert.equal(await corte.cortar(), false, corte.io.e);
+  assert.match(corte.io.e, /se paga aparte del plan/);
+  assert.equal(corte.c.modelo, "claude-opus-5-5");
+  for (const si of [{ pagoOk: PAGO }, { repartoTipoRelanzable: "lectura" }]) {
+    const e = armar(si);
+    assert.equal(await e.volver(), null, e.io.e);
+    assert.equal(e.l.modelo, PAGO);
+    const c = armar(si);
+    assert.equal(await c.cortar(), true, c.io.e);
+    assert.equal(c.c.modelo, PAGO);
+  }
+});
+
+test("el comando que se repite para comprobar no recibe PA_PAGO_OK", async () => {
+  const mira = path.join(tmp, "mira.cjs");
+  writeFileSync(mira, 'console.log("pago=" + (process.env.PA_PAGO_OK ?? "nada"));');
+  const pa = { env: { ...process.env, PA_PAGO_OK: PAGO }, io: captura(), plat: plataformaActual() } as unknown as Pa;
+  const r = await correrVerificador(pa, `"${process.execPath}" "${mira}"`, tmp);
+  assert.match(r.salida, /pago=nada/);
 });

@@ -158,7 +158,12 @@ const PASAN = [
 test("un worker no cambia los ajustes instalados, con ningún motor", () => {
   for (const motor of ["claude", "agy", "codex"]) {
     for (const c of FRENAN) assert.match(da(motor, "Bash", { command: c }) ?? "pasó", FRENO, `${motor}: ${c}`);
-    for (const c of PASAN) assert.equal(da(motor, "Bash", { command: c }), null, `${motor}: ${c}`);
+    for (const c of PASAN) {
+      const dicho = da(motor, "Bash", { command: c });
+      // `pa` no es un cambio de ajustes, pero un worker no lanza otros (guardia-pago.test.ts).
+      if (c.startsWith("pa ")) assert.match(dicho ?? "pasó", /no lanza otros workers/, `${motor}: ${c}`);
+      else assert.equal(dicho, null, `${motor}: ${c}`);
+    }
     // En Windows, agy, Codex y OpenCode pueden correr lo suyo en PowerShell o en cmd: ante la duda se frena.
     for (const c of COMODIN_AL_PRINCIPIO) {
       if (win && motor !== "claude") assert.match(da(motor, "Bash", { command: c }) ?? "pasó", FRENO, `${motor}: ${c}`);

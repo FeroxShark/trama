@@ -10,7 +10,7 @@ import { ahoraS, leerTexto } from "./corridas.ts";
 import { salir, conDueno, dondeSeBusco, heredaCuentaClaude, type Pa } from "./entorno.ts";
 import { limiteDe } from "./lanzar.ts";
 import { errorModeloAgy, errorModeloGrok, GROK_SIN_LEER_WIN, grokEquivalente, geminiEquivalente as equivalenteDeMotores } from "./motores/modelos.ts";
-import { chequeoOllamaNube, esCandado, textoDe, type ResultadoChequeo } from "./motores/chequeo.ts";
+import { chequeoOllamaNube, esCandado, esPago, textoDe, type ResultadoChequeo } from "./motores/chequeo.ts";
 import {
   DSH_MODELOS, GEMINI_MODELOS, OC_MODELOS, TIPOS_VALIDOS, calza, esCodex, esDsh, esGemini, esGrok, esLocal, esOpencode,
   type Modelos, type Politica,
@@ -31,7 +31,7 @@ import { familiaDeLimite } from "../../cierre-cupo.ts";
 import { resolverRubrica, type Rubrica } from "./rubrica.ts";
 import { esperaVentana, frenoDeVentanas, textoLlena } from "../cupo-ventana.ts";
 import { slugDeNombre } from "../../slug.ts";
-import { ENV_PAGO_OK, pagoSinElegir, sumarAprobado } from "./pago.ts";
+import { avisoPagoSinElegir, ENV_PAGO_OK, pagoSinElegir, sumarAprobado } from "./pago.ts";
 import type { Pedido } from "./ritmo.ts";
 
 export type Motor = "claude" | "agy" | "codex" | "grok" | "dsh" | "ollama";
@@ -902,6 +902,8 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
       const res = l.chequeado === l.modelo ? "" : await deps.motores.chequearCodex(l.modelo, { ...l, cuentaEnv: await cuentaDeCodex(l.modelo, l, pa, deps) });
       const motivo = textoDe(res);
       if (esCandado(res)) caeAClaudePorCandado(l.modelo, motivo);
+      // En una lista `-m a,b` el 96 deja seguir con el próximo.
+      if (esPago(res)) corta(pa, l.fbResto ? 96 : 98, avisoPagoSinElegir(l.modelo, motivo, env, pa.home));
       if (!motivo) l.motor = "codex";
       else if (l.vinoDeReparto || l.politica.sinCupo === "otro" || esCandado(res)) {
         const [m, e] = codexEquivalente(l.modelo);
@@ -1032,11 +1034,7 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
   // esta tarea, en la ventana, o aprobándolo: --ok-dueno). El hijo de --async también pasa por acá: el padre le manda lo aprobado (PA_PAGO_OK).
   if (l.lanza) {
     if (pagoSinElegir(l.modelo, { env, modelos, tipo: l.tipo, leer: l.leer, okDueno: l.okDueno, aprobados: l.pagoOk }))
-      corta(
-        pa,
-        98,
-        conDueno(`pa: '${l.modelo}' se paga aparte del plan y @DUENO@ no lo eligió: no lancé nada. Que una regla o un pedido lo nombren no alcanza. Avisale; si te dice que sí para esta corrida, repetila con --ok-dueno. Si no, sacá -m y elige reparto.`, env, pa.home),
-      );
+      corta(pa, 98, avisoPagoSinElegir(l.modelo, "", env, pa.home));
     l.pagoOk = sumarAprobado(l.pagoOk, l.modelo);
   }
   if (l.lanza && !l.okDueno) {
