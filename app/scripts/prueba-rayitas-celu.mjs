@@ -327,9 +327,13 @@ try {
   const sigueAhi = await a.en(() => {
     const z = document.querySelector(".conv-zona");
     const zr = z.getBoundingClientRect();
-    return [...document.querySelectorAll(".pq-hilo")].some((el) => /portada/i.test(el.textContent) && Math.abs(el.getBoundingClientRect().top - zr.top - 28) < 35);
+    const fij = document.querySelector(".ray-fijada")?.getBoundingClientRect();
+    return [...document.querySelectorAll(".pq-hilo")].some((el) => {
+      const r = el.getBoundingClientRect();
+      return /portada/i.test(el.textContent) && r.top >= (fij ? fij.bottom : zr.top) && r.top - zr.top < 110;
+    });
   });
-  ok(sigueAhi, "celu 412: a los 400 ms sigue quieta en esa decisión, sin saltos");
+  ok(sigueAhi, "celu 412: a los 400 ms sigue quieta en esa decisión, sin saltos y sin que la tape el renglón fijado");
   await grabarCuadro(a, 6);
 
   // Botón «Volver donde estabas» vuelve al fondo.

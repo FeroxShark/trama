@@ -33,12 +33,14 @@ import {
   unir,
   type Rayita,
 } from "./rayitas-logica";
-import { AIRE_SALTO, soltarScroll } from "./scrollGuardado";
+import { aireDeSalto, soltarScroll } from "./scrollGuardado";
 import type { Item } from "./turnos";
 import "./tira-rayitas.css";
 
 /** El margen que hace falta a la izquierda del texto en PC para que no lo tapen (px). */
 const LUGAR = 66;
+/** Aire sobre el destino de un salto cuando hay una decisión sin contestar: el renglón fijado no lo tapa (px). */
+const AIRE_FIJADA = 68;
 /** Un mensaje que empieza hasta acá abajo del borde ya es el que se está leyendo (px). */
 const LEYENDO = 140;
 /** Tiempo que hay que apoyar el dedo en el borde derecho del celular para abrir el dial (ms). */
@@ -210,6 +212,16 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }:
     if (tarjeta && !lista[tarjeta.k]) setTarjeta(null);
   }, [tarjeta, lista]);
 
+  const hayPendiente = !!pendiente;
+  useLayoutEffect(() => {
+    const z = zona.current;
+    if (!z || !hayPendiente) return;
+    z.dataset.aire = String(AIRE_FIJADA);
+    return () => {
+      delete z.dataset.aire;
+    };
+  }, [zona, hayPendiente]);
+
   // --- Cuál es la actual y si la decisión pendiente está fuera de la vista ---
   const marcas = useRef(new Map<string, Element>());
   const elemento = useCallback(
@@ -271,7 +283,7 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }:
       const k = lista.findIndex((x) => x.key === destino.current);
       const e = k < 0 ? null : elementoDe(lista[k]!);
       // Sin elemento: está en camino.
-      if (k >= 0 && (!e || alFondo || Math.abs(e.getBoundingClientRect().top - arriba - AIRE_SALTO) < 4)) return poner(k);
+      if (k >= 0 && (!e || alFondo || Math.abs(e.getBoundingClientRect().top - arriba - aireDeSalto(z)) < 4)) return poner(k);
       destino.current = null;
     }
     if (alFondo) return poner(lista.length - 1);

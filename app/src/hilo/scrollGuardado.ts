@@ -222,10 +222,12 @@ export function volverAlAncla(z: HTMLElement, s: Seguidor, a: Ancla) {
 
 /** A cuánto del borde de arriba queda el mensaje al que se salta (px). */
 export const AIRE_SALTO = 28;
+/** El de esta zona: más, mientras las rayitas puedan dejar arriba el renglón fijado (`data-aire`, Rayitas.tsx). */
+export const aireDeSalto = (z: HTMLElement) => Number(z.dataset.aire) || AIRE_SALTO;
 
 /** Lleva la conversación al mensaje `k` y lo sostiene ahí mientras se mide lo que lo rodea. `false`: no está cargado. */
 export function saltarA(z: HTMLElement, s: Seguidor, clave: string, k: string): boolean {
-  const a: Ancla = { k, n: 0, y: AIRE_SALTO };
+  const a: Ancla = { k, n: 0, y: aireDeSalto(z) };
   const e = ubicar(z, a);
   if (!e) return false;
   soltarScroll(clave);
