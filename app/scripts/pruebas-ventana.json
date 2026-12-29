@@ -316,7 +316,7 @@
    "mira": ["src/hilo/VerTodo.tsx", "src/hilo/ver-todo.css", "src/hilo/Turno.tsx", "src/hilo/Texto.tsx", "src/hilo/entero-logica.css", "src/hilo/Entero.tsx"]
   },
   "rueda-chat": {
-   "s": 250,
+   "s": 270,
    "ci": "linux-ventana",
    "mira": ["src/hilo/rueda-chat.ts", "src/hilo/barra-chat.css", "src/hilo/Lider.tsx", "src/hilo/Fondo.tsx", "src/hilo/EstadoChat.tsx", "src/hilo/estado-chat.css", "src/hilo/solapa-cola.css"]
   },
