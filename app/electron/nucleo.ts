@@ -2781,7 +2781,7 @@ export function armarNucleo() {
   // va por `modelos:guardar` (excluir / calidad de modelos.json), que ya rechaza a quien entra por la tailnet.
   // Inteligencia de Artificial Analysis (la key se guarda por `dsh:clave`): el estado de la caché, y bajar la lista a pedido. Al leer la
   // tabla se refresca sola (de fondo) si la caché tiene más de un día (sin key, en pruebas y capturas no se llama a nadie salvo con AA_URL).
-  const claveAA = async () => process.env.ARTIFICIAL_ANALYSIS_API_KEY || (await leerClaves()).ARTIFICIAL_ANALYSIS_API_KEY;
+  const claveAA = async () => process.env.ARTIFICIAL_ANALYSIS_API_KEY || (await leerClaves().catch(() => undefined))?.ARTIFICIAL_ANALYSIS_API_KEY;
   const aislado = () => (process.env.HILOS_PRUEBA === "1" || process.env.HILOS_CAPTURA === "1" || process.env.HILOS_BENCH === "1") && !process.env.AA_URL;
   // `soloPc`: el refresco es sólo de la PC (`SOLO_PC_TAILNET`): por la tailnet Ajustes lo dice en el botón, no falla con un error de red.
   manejar("aa:estado", async (e) => ({ ...(await estadoAA(!!(await claveAA()))), soloPc: tailnet(e) }));

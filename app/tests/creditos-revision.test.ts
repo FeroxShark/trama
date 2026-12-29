@@ -1,9 +1,13 @@
 // Los créditos de Claude: lo que la pantalla promete, cambiar la clave y empezar de nuevo una cuenta perdida. Sin clave real.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { registerHooks } from "node:module";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { transformSync } from "esbuild";
 import { archivoLibro, leerLibro, marcaLibro } from "../electron/cli/pa/creditos-claude.ts";
+import { creditosDe } from "../src/datos/fixtures-creditos.ts";
 import { conectarCreditos, empezarCuentaCreditos, ponerModoCreditos } from "../electron/creditos-claude-ajustes.ts";
 import { en } from "../src/i18n/en.ts";
 import { es } from "../src/i18n/es.ts";
@@ -53,4 +57,62 @@ test("con la anotación del gasto rota se puede empezar de nuevo y queda apagado
   await empezarCuentaCreditos(x);
   assert.deepEqual(leerLibro(x.state), { cargos: [], reservas: {} });
   assert.equal(await modo(), "nunca");
+});
+
+// La pantalla sin ventana: React se reemplaza por uno de mentira para llamar al componente, tocar el botón y volver a dibujarlo.
+const celdas: unknown[] = [];
+let celda = 0;
+(globalThis as Record<string, unknown>).__reactDeMentira = {
+  useState: (inicial: unknown) => {
+    const i = celda++;
+    if (!(i in celdas)) celdas[i] = inicial;
+    return [celdas[i], (v: unknown) => (celdas[i] = v)];
+  },
+};
+
+test("si «empezar de nuevo» falla, la pantalla dice por qué", async () => {
+  registerHooks({
+    resolve(spec, ctx, next) {
+      if (spec === "react" && ctx.parentURL?.endsWith("/AjustesCreditos.tsx")) return { url: "data:text/javascript,const r = globalThis.__reactDeMentira; export const useState = r.useState, useEffect = 0, useId = 0, useRef = 0;", shortCircuit: true };
+      if (spec.startsWith(".") && !/\.(tsx?|m?js|json|css|svg|png|webp)$/.test(spec) && ctx.parentURL?.includes("/src/")) {
+        const base = path.join(path.dirname(fileURLToPath(ctx.parentURL)), spec);
+        for (const f of [`${base}.ts`, `${base}.tsx`, path.join(base, "index.ts")]) if (existsSync(f)) return next(pathToFileURL(f).href, ctx);
+      }
+      return next(spec, ctx);
+    },
+    load(url, ctx, next) {
+      if (url.endsWith(".css")) return { format: "module", source: "export default {};", shortCircuit: true };
+      if (/\.(svg|png|webp)$/.test(url)) return { format: "module", source: 'export default "";', shortCircuit: true };
+      if (!url.endsWith(".tsx")) return next(url, ctx);
+      const { code } = transformSync(readFileSync(fileURLToPath(url), "utf8"), { loader: "tsx", format: "esm", jsx: "automatic", sourcefile: url });
+      return { format: "module", source: code, shortCircuit: true };
+    },
+  });
+  const nada = () => {};
+  const consulta = () => ({ matches: false, addEventListener: nada, removeEventListener: nada });
+  Object.assign(globalThis, {
+    location: { search: "?fixtures=0", hash: "" },
+    window: { hilos: {}, addEventListener: nada, removeEventListener: nada, matchMedia: consulta },
+    matchMedia: consulta,
+    document: { getElementsByClassName: () => [], querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, addEventListener: nada, removeEventListener: nada, visibilityState: "visible", documentElement: { dataset: {}, style: {} } },
+  });
+  const { cambiarIdioma } = await import("../src/i18n/index.ts");
+  cambiarIdioma("es");
+  const { fuentePaneles } = await import("../src/datos/paneles.ts");
+  const { Problema } = await import("../src/paneles/AjustesCreditos.tsx");
+  const { textoT } = await import("../electron/errores.ts");
+  fuentePaneles.reiniciarCreditos = () => Promise.reject(new Error(textoT("main.creditosNoEmpece")));
+
+  type Nodo = { props?: { children?: unknown; role?: string; onClick?: () => void } } | string | null | undefined | unknown[];
+  const nodos = (n: Nodo): NonNullable<Exclude<Nodo, unknown[] | string>>[] =>
+    Array.isArray(n) ? n.flatMap((x) => nodos(x as Nodo)) : n && typeof n === "object" && n.props ? [n, ...nodos(n.props.children as Nodo)] : [];
+  const dibujar = () => {
+    celda = 0;
+    return nodos(Problema({ e: { ...creditosDe("cr-sincuenta") }, alGuardar: () => assert.fail("no se reinició") }) as Nodo);
+  };
+  const boton = dibujar().find((n) => n.props!.children === es["cr.reiniciar"]);
+  boton!.props!.onClick!();
+  await new Promise((r) => setImmediate(r));
+  const alerta = dibujar().find((n) => n.props!.role === "alert");
+  assert.ok(([alerta?.props?.children].flat() as unknown[]).includes(es["main.creditosNoEmpece"]), "no se ve el motivo");
 });

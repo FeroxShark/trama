@@ -440,7 +440,9 @@ export function settingsWorker(
       (porEventoNota[e.evento] ??= []).push({ ...matcher, hooks: [{ type: "command", command: cmdNota, timeout: 10 }] });
     }
   }
-  // Ningún worker, pague o no con créditos, lee claves.env.
+  // claves.env, para todo worker de Claude, pague o no con créditos. Cubre: Read, Grep, Glob y los comandos que Claude Code reconoce (esta
+  // regla), y lo que la guardia ve nombrado en la terminal. No cubre: un programa que arme la ruta o la abra por su cuenta. No es un
+  // aislamiento: un worker que escribe corre como la persona. Sólo la terminal de un lector en Linux la tiene tapada de verdad (encierro.ts).
   const deny = [reglaClaves(pa.env, pa.plat), ...(o.espejo ? denyEspejo(o.espejo, pa.home, pa.plat) : [])];
   // La guardia del usuario y la nuestra no se registran las dos: si él ya tiene una, el guard corre una vez por Bash.
   const guardOtro = guardEnSettings(o.configClaude ?? configClaudeDe(pa));

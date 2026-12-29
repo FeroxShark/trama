@@ -39,13 +39,17 @@ export function analizarClaves(texto: string): Partial<Record<NombreClave, strin
   return r;
 }
 
-/** Las keys guardadas; sin archivo (o ilegible) no hay ninguna. */
+/** El texto de claves.env. Sólo «no existe» es vacío: con otro error se avisa, para no reescribir encima de lo que no se pudo leer. */
+async function textoDeClaves(ruta: string): Promise<string> {
+  return readFile(ruta, "utf8").catch((e: NodeJS.ErrnoException) => {
+    if (e.code === "ENOENT") return "";
+    throw errorT("main.clavesIlegibles", { v: e.code ?? e.message });
+  });
+}
+
+/** Las keys guardadas; sin archivo no hay ninguna. Si no se puede leer, falla: quien sólo mira, que lo ataje. */
 export async function leerClaves(ruta = rutaClaves()): Promise<Partial<Record<NombreClave, string>>> {
-  try {
-    return analizarClaves(await readFile(ruta, "utf8"));
-  } catch {
-    return {};
-  }
+  return analizarClaves(await textoDeClaves(ruta));
 }
 
 /** Lo mismo, síncrono: para armar el entorno de un líder al lanzarlo. */
@@ -76,11 +80,7 @@ export function analizarClavesMcp(texto: string): Record<string, string> {
 }
 
 export async function leerClavesMcp(ruta = rutaClaves()): Promise<Record<string, string>> {
-  try {
-    return analizarClavesMcp(await readFile(ruta, "utf8"));
-  } catch {
-    return {};
-  }
+  return analizarClavesMcp(await textoDeClaves(ruta));
 }
 
 export function leerClavesMcpSync(ruta = rutaClaves()): Record<string, string> {
@@ -95,10 +95,7 @@ export function leerClavesMcpSync(ruta = rutaClaves()): Record<string, string> {
 const validoMcp = (v: string) => v.length > 0 && v.length <= 4096 && !/[\r\n\0]/.test(v) && !/^(["']).*\1$/.test(v);
 
 async function escribir(ruta: string, hoy: Partial<Record<NombreClave, string>>, mcp: Record<string, string>) {
-  const anterior = await readFile(ruta, "utf8").catch((e: NodeJS.ErrnoException) => {
-    if (e.code === "ENOENT") return "";
-    throw e;
-  });
+  const anterior = await textoDeClaves(ruta);
   const ajenas = (anterior.match(/[^\n]*\n|[^\n]+$/g) ?? []).filter((linea) => {
     const nombre = /^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)=/.exec(linea)?.[1];
     return !esNombreClave(nombre) && !esClaveMcp(nombre);
@@ -156,10 +153,7 @@ async function reemplazar(ruta: string, texto: string) {
  */
 export async function guardarLineaSuelta(nombre: string, valor: string, ruta = rutaClaves()): Promise<void> {
   await conCandado(ruta, async () => {
-    const anterior = await readFile(ruta, "utf8").catch((e: NodeJS.ErrnoException) => {
-      if (e.code === "ENOENT") return "";
-      throw e;
-    });
+    const anterior = await textoDeClaves(ruta);
     const otras = (anterior.match(/[^\n]*\n|[^\n]+$/g) ?? []).filter((l) => /^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=/.exec(l)?.[1] !== nombre).join("");
     await reemplazar(ruta, `${otras}${otras && !otras.endsWith("\n") ? "\n" : ""}${nombre}=${valor}\n`);
   });

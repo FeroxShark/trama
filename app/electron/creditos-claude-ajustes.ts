@@ -104,7 +104,7 @@ export async function ponerModoCreditos(x: Ctx, modo: unknown): Promise<void> {
 export async function empezarCuentaCreditos(x: Ctx): Promise<void> {
   if (leerLibro(x.state)) return;
   await ponerCreditosClaude({ modo: "nunca" }, rutaModelos());
-  if (!(await reiniciarLibro(x))) throw errorT("main.creditosNoGuardo");
+  if (!(await reiniciarLibro(x))) throw errorT("main.creditosNoEmpece");
 }
 
 export async function ponerDiaCreditos(dia: unknown): Promise<void> {

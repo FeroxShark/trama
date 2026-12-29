@@ -5,7 +5,7 @@ import { soloPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { readdirSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
+import { chmodSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { analizarClaves, conClaves, guardarClave, guardarClavesMcp, guardarLineaSuelta, hayClaves, leerClaves, rutaClaves } from "../electron/claves.ts";
 import { cambiarIdioma, textoMain } from "../src/i18n/index.ts";
@@ -143,3 +143,22 @@ test("cortar el proceso en medio de las escrituras deja el archivo entero, y el 
   await guardarLineaSuelta("VUELTA", "fin", ruta);
   assert.deepEqual(readdirSync(path.dirname(ruta)), ["claves.env"]);
 });
+
+test("si claves.env está pero no se puede leer, guardar falla, lo dice y no lo pisa", { skip: soloPosix("permisos 0000") || (process.getuid?.() === 0 && "root lee igual") }, async () => {
+  const ruta = nueva();
+  await guardarClave("DEEPSEEK_API_KEY", "sk-de-mentira", ruta);
+  const antes = readFileSync(ruta, "utf8");
+  chmodSync(ruta, 0o000);
+  const loDice = (e: Error) => /No pude leer las claves guardadas \(EACCES\)/.test(enEs(e.message));
+  try {
+    await assert.rejects(leerClaves(ruta), loDice);
+    await assert.rejects(guardarClave("OPENCODE_API_KEY", "oc-de-mentira", ruta), loDice);
+    await assert.rejects(guardarClavesMcp({ MCP_X__E_TOKEN: "t" }, ruta), loDice);
+    await assert.rejects(guardarLineaSuelta("OTRA", "v", ruta), loDice);
+  } finally {
+    chmodSync(ruta, 0o600);
+  }
+  assert.equal(readFileSync(ruta, "utf8"), antes);
+  assert.deepEqual(await leerClaves(path.join(path.dirname(ruta), "no-existe.env")), {});
+});
+

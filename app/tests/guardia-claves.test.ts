@@ -138,3 +138,36 @@ test("claves.env: lo vecino, que no toca el archivo, pasa", () => {
   ]) assert.equal(bash(c), null, c);
   assert.equal(ps("Get-Content $env:LOCALAPPDATA\\trama\\config\\modelos.json"), null);
 });
+
+test("claves.env: `$(<archivo)` también, con el `<` primero", () => {
+  for (const c of [`echo $(<${dir}/claves.env)`, `K=$(<${dir}/claves.env)`, `echo "$(<${dir}/claves.env)"`]) frena(bash(c), c);
+});
+
+test("claves.env: en Windows, el comando de Codex y Gemini se lee además como PowerShell", () => {
+  const carpeta = win ? "$env:LOCALAPPDATA\\trama\\config" : "$env:HOME\\.config\\trama";
+  const enWindows = (motor: string, command: string): string | null => guardiasWorker(motor, { tool_name: "Bash", tool_input: { command }, cwd: proyecto }, env, "win32");
+  const lee = [
+    `Get-ChildItem ${carpeta} -Recurse | Get-Content`,
+    `Get-ChildItem ${carpeta}\\* | Get-Content`,
+    `Get-Content ${carpeta}\\*`,
+    `gci -r ${carpeta} | % { gc $_ }`,
+    `gci -r ${carpeta} | % {gc $_.FullName}`,
+    `gci ${carpeta} | gc`,
+  ];
+  for (const c of lee) {
+    for (const motor of ["codex", "agy"]) frena(enWindows(motor, c), `${motor}: ${c}`);
+    frena(ps(c), `PowerShell: ${c}`);
+  }
+  for (const c of [`Get-ChildItem ${carpeta} -Recurse`, `gci -r ${carpeta} | % { $_.Name }`, `gci ${carpeta} | sort`, `gci ${carpeta}\\*.json | gc`, `gci ${carpeta} -Filter *.json | gc`, "gci $env:HOME | gc", `Get-Content ${carpeta}\\modelos.json`, "ls . | head"]) {
+    assert.equal(enWindows("codex", c), null, c);
+  }
+});
+
+test("claves.env: lo que sólo se le parece pasa, y en la duda no", () => {
+  for (const d of ["app/electron", "app/tests"]) mkdirSync(path.join(proyecto, d), { recursive: true });
+  writeFileSync(path.join(proyecto, "app", "electron", "claves.ts"), "");
+  writeFileSync(path.join(proyecto, "claves.env.example"), "CLAVE=\n");
+  for (const c of ["cat app/electron/claves*", "cat app/tests/claves*", "cat claves.env.example", "cd app && cat tests/claves*"]) assert.equal(bash(c), null, c);
+  // Sin carpeta escrita, sin saber cuál es o con una que no está, `claves*` sigue siendo claves.env.
+  for (const c of ["cat claves*", `env -C ${dir} cat claves*`, "cat $OTRA/claves*", "cat %LOCALAPPDATA%/trama/config/claves*", "cat no/existe/claves*", `cat ${dir}/claves*`, "cat claves.env.bak", "cat claves.env.example.env"]) frena(bash(c), c);
+});

@@ -127,7 +127,7 @@ async function escribirMcp(ruta: string, servidores: ServidorMcp[]) {
 
 export async function vistaMcp(rutas: { mcp?: string; claves?: string } = {}): Promise<VistaServidorMcp[]> {
   const servidores = await leerMcp(rutas.mcp);
-  const guardadas = await leerClavesMcp(rutas.claves);
+  const guardadas: Record<string, string> = await leerClavesMcp(rutas.claves).catch(() => ({}));
   return servidores.map((s) => ({ ...s, variables: s.variables.map((v) => ({ ...v, hay: !!guardadas[claveDe(s.nombre, v)] })) }));
 }
 

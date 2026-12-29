@@ -229,8 +229,13 @@ function Guia({ e, alGuardar }: { e: EstadoCreditos; alGuardar: (e: EstadoCredit
 }
 
 /** Qué pasa cuando no se pueden usar, en palabras. */
-function Problema({ e, alGuardar }: { e: EstadoCreditos; alGuardar: (e: EstadoCreditos) => void }) {
+export function Problema({ e, alGuardar }: { e: EstadoCreditos; alGuardar: (e: EstadoCreditos) => void }) {
   const [pegando, setPegando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const empezarDeNuevo = () => {
+    setError(null);
+    fuentePaneles.reiniciarCreditos().then(alGuardar, (x) => setError(mensaje(x)));
+  };
   if (!e.problema) return null;
   const clave = e.problema === "clave";
   const [titulo, que] = clave
@@ -255,8 +260,14 @@ function Problema({ e, alGuardar }: { e: EstadoCreditos; alGuardar: (e: EstadoCr
       ) : (
         <>
           <p>{t("cr.reiniciarQue", { tope: e.tope })}</p>
+          {error ? (
+            <p className="cr-error" role="alert">
+              <TriangleAlert size={14} aria-hidden />
+              {error}
+            </p>
+          ) : null}
           <div className="cr-acciones">
-            <Boton onClick={() => void fuentePaneles.reiniciarCreditos().then(alGuardar, () => {})}>{t("cr.reiniciar")}</Boton>
+            <Boton onClick={empezarDeNuevo}>{t("cr.reiniciar")}</Boton>
           </div>
         </>
       )}
