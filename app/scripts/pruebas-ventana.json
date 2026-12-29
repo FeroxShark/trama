@@ -257,6 +257,12 @@
    "motivo": "sólo cuando el cambio la toca",
    "mira": ["src/paneles/Tablero.tsx", "src/paneles/PanelTablero.tsx", "src/paneles/TableroNuevo.tsx", "src/paneles/panel-tablero.css", "src/paneles/tablero-logica.css", "src/paneles/tablero-pestanas.css", "src/paneles/tablero-vista.css", "src/paneles/pendientes.css", "src/datos/tablero", "src/datos/pendientes.ts", "electron/tablero.ts", "electron/pendientes.ts", "electron/cli/tablero", "../motor/bin/tablero", "src/datos/iniciar.ts", "src/datos/dueno.ts", "electron/dueno.ts"]
   },
+  "flujo": {
+   "s": 60,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/hilo/flujo/FlujoCanvas.tsx", "src/hilo/flujo/flujo.css", "src/hilo/flujo/flujo-mapa.ts", "src/hilo/flujo/flujo-etiquetas.ts", "src/hilo/flujo/useGrafoLider.ts"]
+  },
   "lanzar": {
    "s": 4,
    "ci": false,

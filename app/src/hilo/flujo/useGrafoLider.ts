@@ -5,6 +5,7 @@ import type { Estado, Hilo, Lider } from "../../datos/contrato";
 import type { Subagente } from "../../../electron/subagentes";
 import { cacheAplica, cacheSinTtlDe } from "../../../electron/cache";
 import { tareaDe } from "../../barra/piezas";
+import { modeloCorto } from "../../barra/ficha";
 import type { EncargoOrquestador } from "../../../electron/orquestador-texto";
 import { fuente } from "../../datos/fuente";
 import { t as tr, textoMain } from "../../i18n";
@@ -108,7 +109,9 @@ export function useGrafoLider(params: {
       modeloCorto: (m) => {
         if (!m) return "";
         const id = modeloDe(m) ?? m;
-        return nombreModelo(id);
+        const nombre = nombreModelo(id);
+        // Sin nombre propio vuelve el id: se escribe como en la lista de chats («GPT-6.2 Sol», no «codex:gpt-6.2-sol»).
+        return nombre === id ? (modeloCorto(m) ?? nombre) : nombre;
       },
       textos: {
         liderNuevo: tr("lider.nuevo"),
