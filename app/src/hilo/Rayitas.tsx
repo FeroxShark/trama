@@ -631,8 +631,10 @@ function Tira({ sid, clave, zona, datos, desde, cola, alPedirCola, alIr, enHoja 
       if (timer) clearTimeout(timer);
       timer = 0;
       const app = z.closest<HTMLElement>(".app");
-      // Si el dedo estuvo quieto y el costado ya asomó, no abrir el dial; corriendo en vertical, sólo cede si el costado ya capturó el puntero.
-      if (porQuieto ? app?.hasAttribute("data-arrastre") : pid !== -1 && app?.hasPointerCapture?.(pid)) return limpiar();
+      // Si el dedo estuvo quieto y el costado ya asomó, no abrir el dial por espera (sin soltar el puntero por si endereza).
+      if (porQuieto && app?.hasAttribute("data-arrastre")) return;
+      // Corriendo en vertical, sólo cede si el costado ya capturó el puntero.
+      if (pid !== -1 && app?.hasPointerCapture?.(pid)) return limpiar();
       activo = true;
       corriendo.current = true;
       destino.current = null;
@@ -697,6 +699,11 @@ function Tira({ sid, clave, zona, datos, desde, cola, alPedirCola, alIr, enHoja 
         if (!cederFilos) e.stopPropagation();
         moverA(e.clientY);
         return;
+      }
+      // Si ya se movió al menos 4 px no está quieto: cancelar la espera para que no se cruce con la decisión.
+      if (timer && Math.max(Math.abs(dx), Math.abs(dy)) >= 4) {
+        clearTimeout(timer);
+        timer = 0;
       }
       // El movimiento que decide sigue de largo: así el gesto de los costados y el de mantener apretado también lo ven y lo sueltan.
       const que = gestoEnBarra(dx, dy, 4, enMargen);
