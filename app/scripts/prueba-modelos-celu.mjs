@@ -382,11 +382,17 @@ try {
     // Desde cero, como al principio: así no depende de cuántos pasos atrás haya hasta la lista de Ajustes.
     await cdp("Page.navigate", { url });
     await espera(2000);
-    // Viene de un corte de red a propósito: la primera carga puede seguir reconectando, y sin la PC no hay Ajustes que tocar.
-    await hasta(() => !/Reconectando|Reconnecting/.test(document.body.innerText), "la página vuelve a conectarse", 30);
-    await en(() => [...document.querySelectorAll("button")].find((b) => b.getClientRects().length && /^(Ajustes|Settings)$/.test((b.getAttribute("aria-label") ?? b.textContent).trim()))?.click());
-    await espera(600);
-    if (!(await en((c) => !!document.querySelector(`.aj-it[data-cat="${c}"]`)?.getClientRects().length, cat))) await en(() => history.back());
+    const aLaVista = (c) => !!document.querySelector(`.aj-it[data-cat="${c}"]`)?.getClientRects().length;
+    await hasta(() => {
+      const b = [...document.querySelectorAll("button")].find((b) => b.getClientRects().length && /^(Ajustes|Settings)$/.test((b.getAttribute("aria-label") ?? b.textContent).trim()));
+      b?.click();
+      return !!b;
+    }, "el botón de Ajustes");
+    // Ajustes se baja al abrirlo: ir atrás antes de que esté saca de Ajustes en vez de volver a la lista de categorías.
+    await hasta(() => [...document.querySelectorAll(".aj-it, .pn-ajustes [data-modelos]")].some((e) => e.getClientRects().length), "Ajustes abierto");
+    await espera(400);
+    if (!(await en(aLaVista, cat))) await en(() => history.back());
+    await hasta(aLaVista, `la categoría ${cat} en la lista`, cat);
     await tocar(`.aj-it[data-cat="${cat}"]`);
     await espera(800);
     ok(await en(() => [...document.querySelectorAll("[data-modelos] .pn-solo-pc")].some((e) => e.getClientRects().length)), `${cat}: lo de la PC tiene su cartel`);
