@@ -268,7 +268,7 @@ type Proc = {
   fastArgv?: boolean;
   ocupado: boolean;
   /** Los textos de "Mandar ya" que el CLI todavía no entregó (el eco con `isReplay` los saca de acá). */
-  directos: string[];
+  directos: { uuid: string; texto: string; dicho: string }[];
   /** Lo que se le mandó y entró en el turno en curso: si el límite lo rechaza, es lo que quedó sin contestar (cierre-chats.ts). */
   turno: string[];
   /** Cuándo contestó su último pedido (epoch s; 0, ninguno todavía): cada uno renueva el caché, también a mitad de un turno. */
@@ -1081,12 +1081,15 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
           // El eco de todo mensaje del usuario: sólo importa el de un "Mandar ya" (el resto no es noticia).
           const limpio = sinAviso(e.texto);
           const dicho = cuerpoDe(limpio);
-          const k = x.directos.indexOf(dicho.trim());
+          // Primero por `uuid`: lo que llegó mientras compactaba `claude` lo junta en un solo mensaje, y el eco del último trae todos
+          // los textos pegados. Por texto, los puentes, que no lo devuelven.
+          let k = e.uuid ? x.directos.findIndex((d) => d.uuid === e.uuid) : -1;
+          if (k < 0) k = x.directos.findIndex((d) => d.texto === dicho.trim());
           if (k >= 0) {
-            x.directos.splice(k, 1);
+            const [d] = x.directos.splice(k, 1);
             // Con la marca de quién lo mandó: si el límite rechaza el turno, se reenvía tal cual (cierre-chats.ts).
-            x.turno.push(paraRelevo(limpio));
-            alEv(g.sid, { tipo: "entregado", texto: dicho });
+            x.turno.push(paraRelevo(d.dicho));
+            alEv(g.sid, { tipo: "entregado", texto: d.texto });
           }
         } else if (e.tipo === "fin") {
           x.ocupado = false;
@@ -1871,10 +1874,11 @@ export async function mandarDirecto(x: { sid: string; texto: string; imagenes?: 
   const imagenes = imagenesDe(x.imagenes);
   const texto = textoDe(x.texto, imagenes);
   const dicho = await paraModelo(texto, x.remitente);
-  p.directos.push(texto.trim());
+  const uuid = randomUUID();
+  p.directos.push({ uuid, texto: texto.trim(), dicho });
   // El puente de Gemini lo entrega en el próximo límite de paso de agy (corta a agy y sigue en la misma conversación) y devuelve el eco.
   // El de Codex no corta el turno: lo pone primero en el que sigue y ahí devuelve el eco.
-  p.p.stdin!.write(lineaUsuario((x.nota ?? "") + dicho, imagenes, p.clase === "gemini" || p.clase === "dsh" || p.clase === "opencode" || p.clase === "codex" || p.clase === "grok"));
+  p.p.stdin!.write(lineaUsuario((x.nota ?? "") + dicho, imagenes, p.clase === "gemini" || p.clase === "dsh" || p.clase === "opencode" || p.clase === "codex" || p.clase === "grok", uuid));
   // Primero el mensaje y después soltar la pregunta: `claude` lo entrega junto con el resultado de la herramienta que esperaba.
   if (x.persona) soltarPreguntas(sid, p);
 }
