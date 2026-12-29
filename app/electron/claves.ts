@@ -103,12 +103,30 @@ async function escribir(ruta: string, hoy: Partial<Record<NombreClave, string>>,
   const texto = ajenas + (ajenas && !ajenas.endsWith("\n") ? "\n" : "") +
     NOMBRES_CLAVE.filter((n) => hoy[n]).map((n) => `${n}=${hoy[n]}\n`).join("") +
     Object.keys(mcp).sort().map((n) => `${n}=${mcp[n]}\n`).join("");
+  await reemplazar(ruta, texto);
+}
+
+/** Escribe el archivo entero en 0600 (tmp + rename en la misma carpeta, creada en 0700). */
+async function reemplazar(ruta: string, texto: string) {
   const dir = path.dirname(ruta);
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const tmp = `${ruta}.trama-${process.pid}.tmp`;
   await writeFile(tmp, texto, { mode: 0o600 });
   await chmod(tmp, 0o600);
   await rename(tmp, ruta);
+}
+
+/**
+ * Guarda una línea `NOMBRE=valor` que no es de las keys de la lista (la de los créditos de Claude, que lee sólo `pa`): reemplaza la
+ * que hubiera, conserva todo lo demás y deja el archivo en 0600. El valor lo valida quien llama.
+ */
+export async function guardarLineaSuelta(nombre: string, valor: string, ruta = rutaClaves()): Promise<void> {
+  const anterior = await readFile(ruta, "utf8").catch((e: NodeJS.ErrnoException) => {
+    if (e.code === "ENOENT") return "";
+    throw e;
+  });
+  const otras = (anterior.match(/[^\n]*\n|[^\n]+$/g) ?? []).filter((l) => /^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=/.exec(l)?.[1] !== nombre).join("");
+  await reemplazar(ruta, `${otras}${otras && !otras.endsWith("\n") ? "\n" : ""}${nombre}=${valor}\n`);
 }
 
 /** Guarda (valor) o borra (`null`) valores de servidores MCP, todos de una vez; el resto del archivo queda como estaba. Valida antes de escribir. */

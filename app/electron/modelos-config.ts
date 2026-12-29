@@ -272,6 +272,19 @@ export async function asegurarEvitarEntrenan(ruta = rutaModelos(), hay: () => bo
   ).catch(() => {});
 }
 
+/** Las dos claves de los créditos de API de Claude (creditos-claude.ts), sin tocar lo demás. «nunca» y sin día son lo de fábrica: se sacan. */
+export async function ponerCreditosClaude(cambio: { modo?: "nunca" | "cuando-no-alcance" | "siempre"; dia?: number | null }, ruta = rutaModelos()): Promise<void> {
+  await reescribir(ruta, (obj) => {
+    const n: Record<string, unknown> = { version: 1, ...obj };
+    if (cambio.modo === "nunca") delete n.creditosClaude;
+    else if (cambio.modo) n.creditosClaude = cambio.modo;
+    if (cambio.dia === null) delete n.creditosClaudeDia;
+    else if (cambio.dia !== undefined) n.creditosClaudeDia = cambio.dia;
+    // sin archivo y sin nada que anotar no se crea uno
+    return !obj && Object.keys(n).length === 1 ? null : n;
+  });
+}
+
 /** Prende o apaga `avances_vivo` sin tocar lo demás (lo cambia la pantalla de reglas del líder). Prendido no se escribe. Con `esperado`, rechaza si ya cambió en otro lado. */
 export async function ponerAvancesVivoGuardado(activo: boolean, ruta = rutaModelos(), esperado?: boolean, esCelular = false): Promise<void> {
   await reescribir(ruta, (obj) => {

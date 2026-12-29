@@ -438,6 +438,11 @@ export type Main = {
     /** Elige el plan (`gratis` | `go` | `go-plus`; sólo desde la PC) y devuelve la vista de después. */
     guardarPlanOpencode(plan: string): Promise<unknown>;
     /** NVIDIA NIM (gratis): si hay clave (el valor nunca viaja), los modelos que ofrece reparto y el tope por minuto. */
+    /** Créditos de API de Claude (electron/creditos-claude-ajustes.ts). Ninguno devuelve la clave. */
+    creditos(): Promise<unknown>;
+    guardarClaveCreditos(clave: string): Promise<unknown>;
+    modoCreditos(modo: string): Promise<unknown>;
+    diaCreditos(dia: number | null): Promise<unknown>;
     estadoNvidia(): Promise<unknown>;
     /** Guarda qué modelos de NIM se ofrecen (sólo desde la PC); devuelve el estado de después o rechaza con el motivo. */
     guardarModelosNvidia(lista: string[]): Promise<unknown>;

@@ -51,6 +51,7 @@ export const ITEMS: readonly Item[] = [
   { cat: "modelos", nombre: "ajustes.dictado", que: "ajustes.dictadoQue", sin: "dictar dictation voz voice microfono microphone transcribir transcribe stt whisper turbo handy" },
 
   { cat: "cupos", nombre: "pcupo.planDiaTitulo", que: "pcupo.planDiaQue", sin: "modo mode gasto spending ahorrar ahorro save saving gastar spend normal ritmo pace workers cupo quota hoy today fecha date vence expire reinicio reset" },
+  { cat: "cupos", nombre: "cr.titulo", que: "cr.que", sin: "creditos credits api dolares dollars saldo balance clave key organizacion organization max ayudantes workers claude console pagar pay" },
   { cat: "cupos", nombre: "cu.claude", que: "cu.claudeQue", sin: "claude anthropic suscripcion subscription plan cupo quota ventana window 5h semana week conectar connect login" },
   { cat: "cupos", nombre: "cu.google", que: "cu.googleQue", sin: "google gemini agy ai pro suscripcion subscription plan cupo quota ventana window conectar connect login" },
   { cat: "cupos", nombre: "cu.opencode", que: "cu.opencodeQue", sin: "opencode open code gratis free cupo quota agotado exhausted limite limit compartido shared cuenta account conectar connect login pedidos requests uso usage" },

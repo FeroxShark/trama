@@ -145,6 +145,7 @@ import { vistaCurva } from "./curva-datos.ts";
 import { refrescarPlanes, vistaPlanes } from "./costo-planes.ts";
 import { fijarPlanDia, leerPlanDia } from "./plan-dia.ts";
 import { guardarClave, leerClaves } from "./claves.ts";
+import { conectarCreditos, estadoCreditos, ponerDiaCreditos, ponerModoCreditos } from "./creditos-claude-ajustes.ts";
 import { estadoAA, refrescarAA } from "./artificial-analysis.ts";
 import { descartarSetup, setupDeEstaMaquina } from "./setup.ts";
 import { cuentasDeEstaMaquina, programarSondeoAgy } from "./cuentas.ts";
@@ -236,12 +237,12 @@ const manejadores = new Map<string, Manejador>();
  * en `SOLO_PC_TAILNET` porque el dueño tiene que poder aprobar o rechazar desde el celular en la tailnet (su chequeo propio exige
  * ventana o cliente tailnet identificado y rechaza navegador sin identidad y motor/MCP).
  */
-export const SOLO_PC_TAILNET: ReadonlySet<string> = new Set(["routing:guardar", "ajustes:guardar", "orq:leccionesGuardar", "limpieza:guardar", "limpieza:aplicar", "orq:mdAplicar", "orq:agentsGuardar", "orq:mdFusionar", "proyectos:renombrar", "proyectos:logo", "proyectos:papelera", "historialChats:borrar", "cuentas:quitar", "vram:liberar", "locales:prender", "locales:apagar", "claude:actualizar", "agy:actualizar", "codex:actualizar", "opencode:actualizar", "dsh:clave", "dsh:instalar", "dsh:probar", "aa:refrescar", "mcp:guardar", "mcp:quitar", "mcp:fijarApagado", "conectores:alternar", "apagados:fijar", "presets:guardar", "orquestador:encargar", "sudo:pedir", "contexto:capturarBase", "contexto:auditar", "contexto:aplicarHallazgo", "plugins:agregarCatalogo", "plugins:instalar", "plugins:quitar", "descubrir:instalar", "opencode:planGuardar", "nvidia:modelos", "nvidia:probar", "memoria:reindexar", "memoria:configGuardar"]);
+export const SOLO_PC_TAILNET: ReadonlySet<string> = new Set(["routing:guardar", "ajustes:guardar", "orq:leccionesGuardar", "limpieza:guardar", "limpieza:aplicar", "orq:mdAplicar", "orq:agentsGuardar", "orq:mdFusionar", "proyectos:renombrar", "proyectos:logo", "proyectos:papelera", "historialChats:borrar", "cuentas:quitar", "vram:liberar", "locales:prender", "locales:apagar", "claude:actualizar", "agy:actualizar", "codex:actualizar", "opencode:actualizar", "dsh:clave", "dsh:instalar", "dsh:probar", "aa:refrescar", "mcp:guardar", "mcp:quitar", "mcp:fijarApagado", "conectores:alternar", "apagados:fijar", "presets:guardar", "orquestador:encargar", "sudo:pedir", "contexto:capturarBase", "contexto:auditar", "contexto:aplicarHallazgo", "plugins:agregarCatalogo", "plugins:instalar", "plugins:quitar", "descubrir:instalar", "opencode:planGuardar", "nvidia:modelos", "nvidia:probar", "memoria:reindexar", "memoria:configGuardar", "creditos:clave", "creditos:dia"]);
 
 /** Canales cuyos argumentos nunca pueden aparecer en logs o diagnósticos de RPC/IPC. */
-export const CANALES_SENSIBLES: ReadonlySet<string> = new Set(["sudo:aprobar", "sudo:aprobarTablero", "trama:actualizar"]);
+export const CANALES_SENSIBLES: ReadonlySet<string> = new Set(["sudo:aprobar", "sudo:aprobarTablero", "trama:actualizar", "creditos:clave"]);
 
-/** Redacta argumentos de canales sensibles (`sudo:aprobar`, `sudo:aprobarTablero`, `trama:actualizar`: llevan una contraseña) antes de cualquier registro. */
+/** Redacta argumentos de canales sensibles (`sudo:aprobar`, `sudo:aprobarTablero`, `trama:actualizar`: llevan una contraseña; `creditos:clave`: una clave) antes de cualquier registro. */
 export const redactarArgsRpc = (canal: string, args: unknown[]): unknown[] => (CANALES_SENSIBLES.has(canal) ? ["[redactado]"] : args);
 
 /** Anota (o reemplaza) el manejador de un canal. */
@@ -2709,6 +2710,23 @@ export function armarNucleo() {
     return estadoDsh();
   });
   manejar("dsh:probar", (_e, proveedor: unknown, url: unknown) => probarProveedor(proveedor, url));
+  // Créditos de API de Claude (Ajustes > Plan y cupos). La clave entra por `creditos:clave` y no sale por ningún canal. Pegarla y elegir
+  // el día son sólo de la PC (`SOLO_PC_TAILNET`); el interruptor gasta plata: por la tailnet sólo se puede bajar a «nunca».
+  const ctxCreditos = () => ({ env: process.env, home: homeDe(process.env, plataformaActual()), plat: plataformaActual(), state: PA_STATE, io: { out: () => {}, err: () => {} } });
+  manejar("creditos:leer", (e) => estadoCreditos(ctxCreditos(), tailnet(e)));
+  manejar("creditos:clave", async (_e, clave: unknown) => {
+    await conectarCreditos(ctxCreditos(), clave);
+    return estadoCreditos(ctxCreditos(), false);
+  });
+  manejar("creditos:dia", async (_e, dia: unknown) => {
+    await ponerDiaCreditos(dia);
+    return estadoCreditos(ctxCreditos(), false);
+  });
+  manejar("creditos:modo", async (e, modo: unknown) => {
+    if (tailnet(e) && modo !== "nunca") throw errorT("main.soloPc");
+    await ponerModoCreditos(ctxCreditos(), modo);
+    return estadoCreditos(ctxCreditos(), tailnet(e));
+  });
   // Conectores (Ajustes > Conectores y el `/mcp` de un líder): los servidores MCP propios de Trama (`mcp.json`; los valores secretos van a `claves.env` y no vuelven)
   // y lo que ve un líder de cada motor. Guardar y quitar son sólo de la PC: `SOLO_PC_TAILNET`.
   manejar("mcp:estado", (_e, x: { motor?: unknown; local?: unknown; fresco?: unknown } | undefined) => estadoMcp(x?.motor, x?.local === true, x?.fresco === true));

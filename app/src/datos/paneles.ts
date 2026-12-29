@@ -31,6 +31,8 @@ import type { Conector, Inventario } from "../../electron/conectores-claude";
 import type { Catalogo, EstadoCatalogos, PluginCatalogo } from "../../electron/plugins-claude";
 import type { CatalogoDescubrir, Previa, ResultadoInstalar } from "../../electron/descubrir";
 import type { NombreClave } from "../../electron/claves";
+import { FORMA_CLAVE_CREDITOS, type EstadoCreditos, type ModoCreditos } from "../../electron/creditos-claude-tipos";
+import { creditosDe, proximoDia } from "./fixtures-creditos";
 import type { EstadoOpencodeUi } from "../../electron/opencode-ajustes";
 import type { VistaPlanGo } from "../../electron/opencode-go";
 import type { VistaPlanes } from "../../electron/costo-planes-texto";
@@ -206,6 +208,11 @@ export interface FuentePaneles {
   instalarDsh(): Promise<EstadoDsh>;
   /** Guarda (o, con `null`, borra) una API key; devuelve el estado. La key no vuelve. */
   claveDsh(nombre: NombreClave, valor: string | null): Promise<EstadoDsh>;
+  /** Créditos de API de Claude: el estado, pegar la clave (no vuelve), cuándo usarlos y qué día se renuevan. */
+  creditos(): Promise<EstadoCreditos>;
+  guardarClaveCreditos(clave: string): Promise<EstadoCreditos>;
+  modoCreditos(modo: ModoCreditos): Promise<EstadoCreditos>;
+  diaCreditos(dia: number | null): Promise<EstadoCreditos>;
   /** Prueba un proveedor con la key guardada (`GET /models`; Ollama, `/api/tags`); nunca rechaza por no contestar. */
   probarDsh(proveedor: ProveedorDshUi, url?: string): Promise<Prueba>;
   /** Conectores: lo que ve un líder de ese motor (`claude mcp list` y los propios de Trama). `fresco`: sin la caché de medio minuto. */
@@ -337,6 +344,7 @@ let modelosFijos: EstadoModelos | undefined;
 let presetsFijos: EstadoPresets | undefined;
 /** DeepSeek Harness de los fixtures (instalado o no, con qué keys): vive mientras la página. */
 let dshFijo: EstadoDsh | undefined;
+let creditosFijos: EstadoCreditos | null = null;
 let mcpFijo: VistaServidorMcp[] = ESTADO_MCP_FIJOS(MODO.variante);
 let mcpApagadosFijo: string[] = ESTADO_MCP_APAGADOS(MODO.variante);
 let conectoresFijos: Inventario = CONECTORES_FIJOS(MODO.variante);
@@ -495,6 +503,28 @@ const fija: FuentePaneles = {
     if (MODO.variante === "dsh-falla") throw new Error(textoT("main.dshInstalarFallo", { cmd: "npm i -g @deepseek-ai/dsh", e: "npm error code EACCES\nnpm error path /usr/lib/node_modules" }));
     dshFijo = { ...(dshFijo ?? ESTADO_DSH(MODO.variante)), instalado: true, versionDsh: "0.2.1" };
     return structuredClone(dshFijo);
+  },
+  async creditos() {
+    await espera(60);
+    creditosFijos ??= creditosDe(MODO.variante);
+    return { ...creditosFijos };
+  },
+  async guardarClaveCreditos(clave) {
+    await espera(300);
+    if (!FORMA_CLAVE_CREDITOS.test(clave.trim())) throw new Error(textoT("main.creditosClave"));
+    const antes = creditosFijos ?? creditosDe(MODO.variante);
+    creditosFijos = { ...creditosDe("cr-nuevo"), modo: antes.conectado ? antes.modo : "nunca", dia: antes.dia, renueva: antes.renueva };
+    return { ...creditosFijos };
+  },
+  async modoCreditos(modo) {
+    await espera(80);
+    creditosFijos = { ...(creditosFijos ?? creditosDe(MODO.variante)), modo };
+    return { ...creditosFijos };
+  },
+  async diaCreditos(dia) {
+    await espera(80);
+    creditosFijos = { ...(creditosFijos ?? creditosDe(MODO.variante)), dia, renueva: dia === null ? null : Math.floor(proximoDia(dia) / 1000) };
+    return { ...creditosFijos };
   },
   async claveDsh(nombre, valor) {
     await espera(120);
@@ -1024,6 +1054,18 @@ const conPa = (m: NonNullable<typeof main>): FuentePaneles => ({
   },
   async instalarDsh() {
     return (await m.paneles.instalarDsh().catch(fallar)) as EstadoDsh;
+  },
+  async creditos() {
+    return (await m.paneles.creditos().catch(fallar)) as EstadoCreditos;
+  },
+  async guardarClaveCreditos(clave) {
+    return (await m.paneles.guardarClaveCreditos(clave).catch(fallar)) as EstadoCreditos;
+  },
+  async modoCreditos(modo) {
+    return (await m.paneles.modoCreditos(modo).catch(fallar)) as EstadoCreditos;
+  },
+  async diaCreditos(dia) {
+    return (await m.paneles.diaCreditos(dia).catch(fallar)) as EstadoCreditos;
   },
   async claveDsh(nombre, valor) {
     return (await m.paneles.claveDsh(nombre, valor).catch(fallar)) as EstadoDsh;

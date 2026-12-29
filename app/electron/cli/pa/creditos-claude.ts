@@ -29,7 +29,7 @@ export const MINIMO_USD = 1;
  * `creditosClaudeDia` lo escribe la persona y Trama no puede comprobarlo: si fuera posterior al día real, contar desde él dejaría afuera
  * gasto del ciclo de verdad. Sirve para decir cuándo se renuevan y para levantar el corte por saldo, nunca para dejar de contar.
  */
-const VENTANA_MS = 31 * 86_400_000;
+export const VENTANA_MS = 31 * 86_400_000;
 
 export type ModoCreditos = "nunca" | "cuando-no-alcance" | "siempre";
 /** Lo que hace falta saber de la máquina (un `Pa` sirve). */

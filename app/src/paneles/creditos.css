@@ -1,0 +1,480 @@
+/* Ajustes > Plan y cupos > Créditos de Claude (AjustesCreditos.tsx). Sólo tokens; el ancho se mira contra la tarjeta, no la ventana. */
+.cr {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--esp-3);
+  padding: var(--esp-4);
+  border-radius: var(--r-lg);
+  background: var(--capa-card);
+  box-shadow: inset 0 0 0 1px var(--capa-div);
+  container: creditos / inline-size;
+}
+.cr p,
+.cr h3,
+.cr h4 {
+  margin: 0;
+}
+.cr p {
+  max-width: 34rem;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.cr-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2);
+}
+.cr-logo {
+  display: grid;
+  width: 1rem;
+  height: 1rem;
+  place-items: center;
+  color: var(--apagado);
+}
+.cr-logo svg {
+  width: 1rem;
+  height: 1rem;
+}
+.cr-cab h3 {
+  color: var(--texto);
+  font-size: var(--letra-6);
+  font-weight: 600;
+}
+.cr-est {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1);
+  margin-left: auto;
+  padding: var(--esp-1) var(--esp-2-5);
+  border-radius: var(--r-cap);
+  font-size: var(--letra-4);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.cr-est[data-tono="ok"] {
+  background: var(--ok-tinte);
+  color: var(--ok);
+}
+.cr-est[data-tono="aviso"] {
+  background: var(--decision-fondo);
+  color: var(--decision-texto);
+}
+.cr-est[data-tono="critico"] {
+  background: var(--fallo-fondo);
+  color: var(--fallo-texto);
+}
+
+.cr-que {
+  color: var(--texto);
+  font-size: var(--letra-6);
+}
+.cr-nota {
+  color: var(--texto-4);
+  font-size: var(--letra-4);
+}
+
+/* --- Los tres pasos --- */
+.cr-pasos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cr-paso-t {
+  display: flex;
+  width: 100%;
+  min-height: 2rem;
+  align-items: center;
+  gap: var(--esp-2-5);
+  padding: var(--esp-1) 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--texto-5);
+  font: inherit;
+  font-size: var(--letra-5);
+  text-align: left;
+  cursor: pointer;
+}
+.cr-paso-t:hover .cr-paso-n {
+  color: var(--texto);
+}
+.cr-num {
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  place-items: center;
+  border-radius: var(--r-cap);
+  background: var(--capa-tile);
+  font-size: var(--letra-4);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.cr-paso[data-estado="actual"] .cr-paso-t {
+  color: var(--texto);
+  font-weight: 600;
+}
+.cr-paso[data-estado="actual"] .cr-num {
+  background: var(--acento);
+  color: var(--acento-texto);
+}
+.cr-paso[data-estado="hecho"] .cr-num {
+  background: var(--ok);
+  color: var(--sup-0);
+}
+.cr-paso-n {
+  min-width: 0;
+}
+.cr-hecho {
+  margin-left: auto;
+  color: var(--ok);
+  font-size: var(--letra-4);
+  font-weight: 500;
+}
+.cr-paso-c {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--esp-2);
+  padding: var(--esp-1) 0 var(--esp-2) calc(1.5rem + var(--esp-2-5));
+  color: var(--texto-2);
+  font-size: var(--letra-5);
+}
+
+/* --- El dibujo de la otra página --- */
+.cr-dibujo {
+  overflow: hidden;
+  max-width: 24rem;
+  border-radius: var(--r-md);
+  background: var(--fondo);
+  box-shadow: inset 0 0 0 1px var(--capa-div);
+  user-select: none;
+}
+.cr-dibujo-url {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  padding: var(--esp-1-5) var(--esp-2-5);
+  overflow: hidden;
+  background: var(--capa-tile);
+  color: var(--texto-4);
+  font-size: var(--letra-3);
+  white-space: nowrap;
+}
+.cr-dibujo-pag {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--esp-2);
+  padding: var(--esp-2-5) var(--esp-3) var(--esp-3);
+  color: var(--texto);
+  font-size: var(--letra-4);
+}
+.cr-dibujo-lista {
+  min-width: 11rem;
+  padding: var(--esp-1) var(--esp-2);
+  border-radius: var(--r-sm);
+  box-shadow: inset 0 0 0 1px var(--capa-track);
+  color: var(--texto-4);
+}
+.cr-dibujo-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2-5);
+}
+.cr-dibujo-btn {
+  padding: var(--esp-1-5) var(--esp-3);
+  border-radius: var(--r-sm);
+  background: var(--texto);
+  color: var(--fondo);
+  font-weight: 600;
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+.cr-dibujo-aca {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1);
+  color: var(--tinta-acento);
+  font-weight: 600;
+}
+
+.cr-ojo,
+.cr-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-1-5);
+  font-size: var(--letra-4);
+}
+.cr-ojo {
+  color: var(--decision-texto);
+}
+.cr-error {
+  color: var(--fallo-texto);
+}
+.cr-ojo > svg,
+.cr-error > svg {
+  flex: none;
+  margin-top: 0.125rem;
+}
+
+.cr-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+}
+.cr .ui-btn {
+  min-height: 2rem;
+}
+.cr-enlace {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+/* --- La clave --- */
+.cr-pegar {
+  display: flex;
+  max-width: 28rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--esp-2);
+}
+.cr-campo {
+  display: flex;
+  width: 100%;
+  min-height: 2.5rem;
+  box-sizing: border-box;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: 0 var(--esp-3);
+  border-radius: var(--r-md);
+  background: var(--capa-input);
+  box-shadow: inset 0 0 0 1px var(--borde-6);
+  color: var(--texto-5);
+}
+.cr-campo:focus-within {
+  box-shadow: inset 0 0 0 2px var(--acento);
+}
+.cr-campo > svg {
+  flex: none;
+}
+.cr-campo input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--texto);
+  font: inherit;
+  font-size: var(--letra-5);
+}
+.cr-campo input::placeholder {
+  color: var(--texto-7);
+}
+
+/* --- Conectado --- */
+.cr-saldo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+}
+.cr-cifra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--esp-2);
+  font-variant-numeric: tabular-nums;
+}
+.cr-cifra b {
+  color: var(--texto);
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.cr-cifra span {
+  color: var(--texto-3);
+  font-size: var(--letra-5);
+}
+.cr-saldo[data-cero] .cr-cifra b {
+  color: var(--decision-texto);
+}
+.cr-barra {
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: var(--r-cap);
+  background: var(--capa-track);
+}
+.cr-barra i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--acento);
+  transition: width var(--t-smooth);
+}
+
+.cr-caja {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+  padding: var(--esp-3);
+  border-radius: var(--r-md);
+  color: var(--texto);
+  font-size: var(--letra-5);
+}
+.cr-caja b {
+  font-size: var(--letra-6);
+}
+.cr-caja[data-tono="aviso"] {
+  background: var(--decision-fondo);
+  box-shadow: inset 0 0 0 1px var(--decision-borde);
+}
+.cr-caja[data-tono="critico"] {
+  background: var(--fallo-fondo);
+  box-shadow: inset 0 0 0 1px var(--fallo-borde);
+}
+
+.cr-bloque {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  padding-top: var(--esp-3);
+  border-top: 1px solid var(--capa-div);
+}
+.cr-bloque h4 {
+  color: var(--texto);
+  font-size: var(--letra-5);
+  font-weight: 600;
+}
+.cr-modos {
+  display: grid;
+  grid-template-columns: 1fr 1.7fr 1fr;
+  gap: var(--esp-1);
+  padding: var(--esp-1);
+  border-radius: var(--r-lg);
+  background: var(--fondo);
+}
+.cr-modos button {
+  display: flex;
+  min-width: 0;
+  min-height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-1-5);
+  padding: var(--esp-1) var(--esp-2);
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--texto-3);
+  font: inherit;
+  font-size: var(--letra-4);
+  font-weight: 500;
+  cursor: pointer;
+}
+.cr-modos button > svg {
+  flex: none;
+}
+.cr-modos button:hover:not(:disabled) {
+  background: var(--capa-hover);
+  color: var(--texto);
+}
+.cr-modos button[aria-pressed="true"] {
+  background: var(--acento-tinte);
+  box-shadow: inset 0 0 0 1px var(--acento);
+  color: var(--texto);
+  font-weight: 600;
+}
+.cr-modos button:disabled {
+  cursor: default;
+}
+.cr-modos button:disabled:not([aria-pressed="true"]) {
+  color: var(--texto-5);
+  opacity: 0.6;
+}
+
+.cr-dia {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-2);
+}
+.cr-dia label {
+  display: flex;
+  flex-direction: column;
+  color: var(--texto);
+  font-size: var(--letra-5);
+}
+.cr-dia small {
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+}
+.cr-dia select {
+  width: 8rem;
+}
+
+.cr-guardada {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-1-5);
+  color: var(--texto-4);
+  font-size: var(--letra-4);
+}
+.cr-guardada > svg {
+  flex: none;
+  margin-top: 0.125rem;
+}
+.cr-chica {
+  color: var(--texto-5);
+  font-size: var(--letra-3);
+}
+
+.cr-enpc {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-2-5);
+  padding: var(--esp-3);
+  border-radius: var(--r-md);
+  box-shadow: inset 0 0 0 1px var(--capa-div);
+  font-size: var(--letra-4);
+}
+.cr-enpc > svg {
+  flex: none;
+  color: var(--acento);
+}
+.cr-enpc > span {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-0-5);
+  color: var(--texto-4);
+}
+.cr-enpc b {
+  color: var(--texto);
+  font-size: var(--letra-5);
+}
+
+/* Angosto: las tres posiciones una debajo de la otra, y todo lo que se toca con alto de dedo. */
+@container creditos (max-width: 30rem) {
+  .cr-modos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cr-modos button {
+    min-height: var(--blanco-dedo);
+    justify-content: flex-start;
+    padding-inline: var(--esp-3);
+    font-size: var(--letra-5);
+  }
+  .cr-paso-t,
+  .cr .ui-btn,
+  .cr-campo,
+  .cr-dia select {
+    min-height: var(--blanco-dedo);
+  }
+}
