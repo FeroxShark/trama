@@ -327,8 +327,11 @@ async function corridaCelular(tema, w, alto) {
     await espera(500);
     await a.en(() => { const c = document.querySelector(".conv"); c.dataset.mismo = "si"; c.scrollTop = 120; window.__alto = c.scrollTop; });
     const medio = await a.en(() => { const r = document.querySelector(".migas-chat .ruta").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
-    await tirar(medio.x, medio.y, medio.x, medio.y + 40);
-    ok(await hasta(cerrado), `${que}: un tirón corto y lento no lo deja abierto`);
+    await tirar(medio.x, medio.y, medio.x, medio.y + 40, false);
+    // Quieto antes de soltar: con la máquina cargada los movimientos llegan juntos y parecería un tirón rápido.
+    await espera(150);
+    await toque("touchEnd");
+    ok(await hasta(cerrado), `${que}: un tirón corto, sin envión, no lo deja abierto`);
     await tirar(medio.x, medio.y, medio.x + 4, medio.y + 420);
     ok(await hasta(abierto), `${que}: tirando de la cabecera del chat baja el mapa`);
     for (const n of [1, 3, 9]) await revisar(n);
