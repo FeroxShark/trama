@@ -262,3 +262,7 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Desde el celular se pregunta siempre** (dueño: «sí pero no automático, te tiene que preguntar»). Manda el motor (`electron/pago-celular.ts`): todo canal que pone un modelo lo rechaza sin `pagoConfirmado` (`main.pagoSinConfirmar`) y la ventana pregunta (`src/datos/pago.ts`, `hilo/PreguntaPago.tsx`). Un canal nuevo con modelo va en `CANALES_CON_MODELO` y en la lista del preload.
 - **Nunca automático:** `pa` no lanza uno que la persona no eligió (Ajustes para esa tarea, la ventana o `--ok-dueno`) y `abrir_lider` lo rechaza. `reparto` tampoco lo elige solo. Por tarea, desde el celular se ve apagado.
 
+
+## Cómo llegan los avisos al chat (2026-12-29)
+
+- **Sin desfile (`src/hilo/avisos-llegada.ts`, lo puro en `avisos-llegada-logica.ts`):** la animación es sólo para lo que llega con el chat a la vista (ventana visible, con foco y un gesto en los últimos 5 min), de a un vuelo por vez; tres o más juntos son uno solo que dice cuántos. Lo que llegó sin mirar (otro aparato, de fondo, el chat cerrado) queda quieto en su lugar y una sola cápsula «N avisos nuevos» lleva al primero. «Hasta dónde vio» es la última vez que tocó ese chat en ese aparato (`vistoDe`). Si los avisos ya se ven, la cápsula queda hasta que se usa la conversación o se escribe. Prueba de ventana: `scripts/prueba-avisos-llegan.mjs`.
