@@ -201,6 +201,7 @@ Un modelo se ve igual en toda la app (`src/ui/MarcaModelo.tsx`, lógica pura en 
 
 - Una línea por hilo (28 px), elegida por el dueño contra dos líneas (`maquetas/rediseno-0.4/barra-densa-b.html`): entran 26 hilos en vez de 6. A cambio, lo que no entra va al tooltip.
 - A la derecha, siempre en este orden: frase tierna, modelo y esfuerzo, rayito, palabra o píldora, tiempo. Si falta lugar cede primero la frase, después el título; el modelo no cede.
+- En la fila de un chat de «Calientes» nada se aplasta ni se pisa: lo que no entra se va entero, en orden: esfuerzo, máquina, dibujo del modelo (siguen en el globo y para el lector de pantalla). Quedan el estado y el tiempo, que si al lado no entra sube al renglón del título (`useEnFila`, piezas.tsx). Lo mide `scripts/prueba-cortados.mjs`.
 - CSS sólo con tokens; textos en `es.ts` y `en.ts`; movimiento por `latido.ts` y con `prefers-reduced-motion` respetado.
 
 ## Flecha en el chat y barra angosta (computadora)

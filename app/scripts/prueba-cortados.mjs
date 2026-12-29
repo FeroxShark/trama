@@ -3,6 +3,8 @@
 // estados de captura (src/modo.ts) en español e inglés, con letra 15 y 17, a 1898×1058, 1366×768 y 412×915, y
 // mide cada texto contra lo que lo recorta. Un texto FIJO de la interfaz (está en el diccionario) cortado es un
 // error; lo que escribe la persona o viene de sus datos (títulos, rutas, nombres) puede llevar «…» y sólo se lista.
+// Además, en los renglones de las filas de la barra mide lo que se pisa o se sale, dibujos y textos sólo para la vista incluidos
+// («high» encima del ícono de la máquina, «56 min» cortado contra el borde): eso falla siempre.
 //   npx vite build && npx tsc -p tsconfig.electron.json && node scripts/prueba-cortados.mjs
 //   --estados=lider,ajustes   sólo esos estados (con sus variantes)    --idiomas=es    --letras=17
 //   --parte=2/4               una de cada cuatro tareas (el CI las reparte en varias máquinas)
@@ -126,7 +128,11 @@ const ESTADOS = CAPTURAS.flatMap((c) => [
   ...(VARIANTES[c] ?? []).map((v) => ({ captura: c, variante: v })),
   ...(c === "ajustes" ? AJUSTES.map((h) => ({ captura: c, hash: `ajustes/${h}` })) : []),
 ]).filter((e) => !soloEstados || soloEstados.includes(e.captura));
-const nombre = (e) => e.captura + (e.variante ? `[${e.variante}]` : "") + (e.hash ? `#${e.hash.split("/")[1]}` : "");
+// El chat abierto, con la columna angosta: es la fila que más datos lleva (estado, modelo, esfuerzo, máquina y tiempo).
+for (const zona of [290, 330]) {
+  if (!soloEstados || soloEstados.includes("calientes")) ESTADOS.push({ captura: "calientes", variante: "dosmaq", elegir: "s-act-q1", zona });
+}
+const nombre = (e) => e.captura + (e.variante ? `[${e.variante}]` : "") + (e.hash ? `#${e.hash.split("/")[1]}` : "") + (e.zona ? `@${e.zona}px` : "");
 
 // ---------------------------------------------------------------- qué es un texto fijo
 
@@ -308,6 +314,62 @@ function medir(ajenos) {
   return salida;
 }
 
+/**
+ * Los renglones de las filas de la barra: nada encima de otra cosa ni fuera de su fila. Mira lo que se dibuja (textos y dibujos),
+ * también lo que es sólo para la vista (`aria-hidden`), que `medir` saltea. Lo que lleva «…» está bien.
+ */
+function medirFilas() {
+  const salida = [];
+  const rango = document.createRange();
+  // El logo de la izquierda lleva su dibujito encima a propósito.
+  const ADORNO = ".lch, .corona, .llamado, .pt-prensa, .g-punto";
+  const nombreDe = (e) => e.tagName.toLowerCase() + [...e.classList].slice(0, 2).map((c) => `.${c}`).join("");
+  for (const renglon of document.querySelectorAll(".cal-r1, .cal-r2, .fila.lider, .fila.wbtn")) {
+    if (!renglon.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+    const fila = renglon.closest("button") ?? renglon;
+    const marco = fila.getBoundingClientRect();
+    const piezas = [];
+    const sumar = (duenio, r, dicho) => {
+      let { left: l, right: d, top: t, bottom: b } = r;
+      let cortada = 0;
+      for (let e = duenio; e && e !== fila; e = e.parentElement) {
+        const cs = getComputedStyle(e);
+        const c = e.getBoundingClientRect();
+        if (cs.overflowX === "visible") continue;
+        if (c.width <= 2 && cs.position === "absolute") return; // sólo para el lector de pantalla
+        if (cs.textOverflow !== "ellipsis") cortada = Math.max(cortada, d - c.right, c.left - l);
+        l = Math.max(l, c.left);
+        d = Math.min(d, c.right);
+      }
+      if (d - l < 0.5 || b - t < 0.5) return;
+      const falta = Math.max(cortada, d - marco.right + 1, marco.left + 1 - l);
+      if (falta > 1.5) salida.push({ fila: true, selector: `${nombreDe(renglon)} > ${nombreDe(duenio)}`, textos: [dicho], falta: Math.ceil(falta), tipo: "se corta" });
+      piezas.push({ duenio, l, d, t, b, dicho });
+    };
+    for (const el of [renglon, ...renglon.querySelectorAll("*")]) {
+      if (el.closest(ADORNO) || (el.closest("svg") && el.tagName !== "svg")) continue;
+      if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+      if (el.tagName === "svg") sumar(el, el.getBoundingClientRect(), `dibujo ${[...el.classList].pop() ?? ""}`);
+      for (const n of el.childNodes) {
+        if (n.nodeType !== 3 || !n.textContent.trim()) continue;
+        rango.selectNodeContents(n);
+        for (const r of rango.getClientRects()) sumar(el, r, n.textContent.trim().slice(0, 60));
+      }
+    }
+    for (let i = 0; i < piezas.length; i++) {
+      for (let j = i + 1; j < piezas.length; j++) {
+        const a = piezas[i];
+        const z = piezas[j];
+        if (a.duenio === z.duenio || a.duenio.contains(z.duenio) || z.duenio.contains(a.duenio)) continue;
+        const x = Math.min(a.d, z.d) - Math.max(a.l, z.l);
+        const y = Math.min(a.b, z.b) - Math.max(a.t, z.t);
+        if (x > 1 && y > 2) salida.push({ fila: true, selector: `${nombreDe(renglon)} > ${nombreDe(a.duenio)}`, textos: [`${a.dicho} / ${z.dicho}`], falta: Math.ceil(x), tipo: "se pisa" });
+      }
+    }
+  }
+  return salida;
+}
+
 /** Espera a que la página quede quieta: sin cambios en el DOM un rato y con las fuentes puestas. */
 function quieta(minimo, calma, tope) {
   return new Promise((listo) => {
@@ -421,20 +483,31 @@ async function recorrer(pagina, estado, idioma) {
       document.head.append(e);
     });
     if (!(await pagina.en(quieta, 700, 250, 4000))) throw new Error("la página no pintó");
+    // Abrir un chat y angostar la columna es cosa de la computadora.
+    if (estado.elegir && dedo) continue;
+    if (estado.elegir) {
+      await pagina.en((id) => document.querySelector(`[data-lider="${id}"]`).click(), estado.elegir);
+      await pagina.en(quieta, 400, 250, 3000);
+      await pagina.en((ancho) => {
+        const e = document.createElement("style");
+        e.textContent = `.acople-zona { width: ${ancho}px !important; }`;
+        document.head.append(e);
+      }, estado.zona);
+    }
     for (const tam of tamanos) {
       await medidasDe(tam);
       for (const letra of LETRAS) {
         await pagina.en((l) => document.documentElement.style.setProperty("--letra", String(l)), letra);
         await pagina.en(quieta, 250, 150, 1500);
-        const hallazgos = await pagina.en(medir, AJENOS);
+        const hallazgos = [...(await pagina.en(medir, AJENOS)), ...(await pagina.en(medirFilas))];
         medidas++;
         let cortes = 0;
         for (const h of hallazgos) {
-          const clave = h.titulo ? null : claveDeHallazgo(h, estado.captura);
+          const clave = h.fila ? "fila de la barra" : h.titulo ? null : claveDeHallazgo(h, estado.captura);
           const excepcion = EXCEPCIONES.find((x) => x.texto === clave || h.selector.includes(x.texto));
           const pendiente = PENDIENTES.find((x) => x.ancho === tam.ancho && x.claves.includes(clave) && h.selector.includes(x.selector) && h.falta <= x.hasta);
           if (pendiente) pendiente.visto = true;
-          const clase = h.ajeno ? "ajeno" : excepcion ? "excepcion" : pendiente ? "pendiente" : clave ? "fijo" : "dato";
+          const clase = h.fila ? "fijo" : h.ajeno ? "ajeno" : excepcion ? "excepcion" : pendiente ? "pendiente" : clave ? "fijo" : "dato";
           if (clase === "fijo" || clase === "pendiente") cortes++;
           const k = `${clase}|${idioma}|${h.selector}|${h.textos[0]}`;
           const donde = `${nombre(estado)} ${tam.ancho} letra ${letra}`;
@@ -494,6 +567,6 @@ const arreglados = entera ? PENDIENTES.filter((x) => !x.visto) : [];
 if (arreglados.length) console.log(`\nYa no aparecen, sacalos de PENDIENTES: ${arreglados.map((x) => x.que).join("; ")}`);
 console.log(`\nDatos cortados (nombres, rutas, pedidos): ${datos.length}; sin forma de leerlos enteros: ${sinLectura.length}`);
 if (DETALLE) console.log(datos.map((h) => `${linea(h)}${h.legible ? "" : " | SIN TÍTULO"}`).join("\n"));
-console.log(`\nTextos fijos cortados: ${fijos.length}`);
+console.log(`\nTextos fijos cortados, o filas con algo pisado: ${fijos.length}`);
 if (fijos.length) console.log(fijos.map(linea).join("\n"));
 process.exit(fijos.length || rotos.length ? 1 : 0);

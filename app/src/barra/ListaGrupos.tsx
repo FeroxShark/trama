@@ -34,7 +34,7 @@ import { latir } from "./latido";
 import { EtiquetaMaquina } from "./Maquina";
 import { MarcaProyecto } from "./MarcaProyecto";
 import { alTocarProyecto, chatsDelMenu, MenuProyecto, type ChatMenu } from "./MenuProyecto";
-import { Reloj } from "./piezas";
+import { Reloj, useEnFila } from "./piezas";
 import { estiloProyecto } from "./Riel";
 import { esTactil, useAngosto } from "../angosto";
 import "./lista-grupos.css";
@@ -329,15 +329,17 @@ function Renglon({ c, g, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente
   const Icono = ICONO_ESTADO[c.estado];
   const dibujo = compacta ? null : g.gesto !== "quieto" ? <Dibujito g={g} /> : corre ? <Girando size={11} strokeWidth={2.4} /> : <Icono size={11} strokeWidth={2.4} />;
   const frase = !compacta && g.frase;
+  const cuerpo = useEnFila();
   return (
     <button type="button" className="cal-abrir" data-renglon="" data-lider={l.id} aria-current={elegida ? "true" : undefined} data-tip={ayuda()} onPointerEnter={alEntrar} onFocus={alEntrar} onClick={() => alAbrir(l.id)}>
       <LogoChat sid={l.id} modelo={l.modelo} estado={c.estado} gesto={g.gesto} marca={dibujo} />
-      <span className="cal-cuerpo">
+      <span className="cal-cuerpo" ref={cuerpo}>
         <span className="cal-r1">
           <span className="cal-tit-chat" data-titulo="">{titulo}</span>
           {celu}
           {elegida ? null : <EtiquetaMaquina maquina={l.maquina} size={14} soloOtra />}
-          {elegida ? null : <Queda modelo={l.modelo} vence={l.cache_vence} />}
+          {/* En el abierto va abajo; acá sólo si abajo no entra (lista-grupos.css). */}
+          <Queda modelo={l.modelo} vence={l.cache_vence} />
         </span>
         <span className="cal-r2">
           {compacta ? (
