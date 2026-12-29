@@ -2056,6 +2056,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "pregunta.foto.ver": "Ver la foto en grande",
   "pregunta.foto.verDe": "Ver en grande la foto de «{opcion}»",
   "pregunta.foto.falta": "La foto ya no está",
+  "pregunta.foto.agrandar": "Agrandar",
   "pregunta.noContestada": "No se contestó",
   "pregunta.opciones": "Opciones",
   "pregunta.navegar": "Preguntas de la tanda",

@@ -2068,6 +2068,7 @@ export const en = {
   "pregunta.foto.ver": "Open the photo",
   "pregunta.foto.verDe": "Open the photo of “{opcion}”",
   "pregunta.foto.falta": "The photo is gone",
+  "pregunta.foto.agrandar": "Enlarge",
   "pregunta.noContestada": "Not answered",
   "pregunta.opciones": "Options",
   "pregunta.navegar": "Questions in this batch",

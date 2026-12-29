@@ -170,6 +170,7 @@ import { Dictar } from "./Dictar";
 import { DictadoEnCaja } from "./DictadoEnCaja";
 import { Logo } from "./Logos";
 import { PreguntasDelChat, PreguntasEnLugar, type PreguntaEscena } from "./Preguntas";
+import { usePlegarAlContestar } from "./plegar-al-contestar";
 import { abiertasDelChat, esPreguntaDeHilo, sigueAbierta, tandasPendientes } from "./preguntas-logica";
 import { BORRADOR_IMAGENES_BASE64, BORRADOR_IMAGENES_MAX, IMAGENES_MAX, type Imagen } from "../../electron/imagenes";
 import { separarAdjuntos } from "../../electron/adjunto";
@@ -1527,6 +1528,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       const e = sacarDeLaCaja(clave, { crudo, t, desde: pag ? desdeCuando(t, dichos()) : null, archivos, imagenes: imgs });
       const antes = adjuntos;
       for (const a of antes) quitarAdjunto(clave, a.id);
+      // Un comando (`/compact`) no contesta nada.
+      if (!t.startsWith("/")) plegarBandeja();
       if (tarde && ahora !== crudo) escribir(ahora);
       else {
         setTexto(""); setCaret(0);
@@ -2051,6 +2054,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const sinDetalle = ocupado && !pasando && !errorEnTarjeta && !l?.caido && (app ? !vivo.ind.hace : compacta === null);
   const desdePedido = useMemo(() => sinDetalle ? items.findLast((x) => x.tipo === "yo")?.ts : null, [sinDetalle, items]);
   const compoRef = useRef<HTMLDivElement>(null);
+  const plegarBandeja = usePlegarAlContestar(compoRef, preguntas.map((p) => p.clave));
   const casaLogo = useMemo(
     () => ({
       get current() {

@@ -13,3 +13,17 @@ export function formaDe(fotos: readonly Pick<Foto, "ancho" | "alto">[]): number 
   const forma = menor < 1 && Math.max(...formas) > 1.2 ? 1 : menor;
   return Math.round(Math.min(3, Math.max(0.45, forma)) * 1000) / 1000;
 }
+
+const forma = (f: Pick<Foto, "ancho" | "alto">) => (f.ancho > 0 && f.alto > 0 ? f.ancho / f.alto : SIN_MEDIDA);
+
+/** La proporción de UNA foto de opción: su marco la copia, así se ve entera y sin franjas. Los topes sólo frenan una tira imposible. */
+export const formaPropia = (f: Pick<Foto, "ancho" | "alto">): number => Math.round(Math.min(3.2, Math.max(0.3, forma(f))) * 1000) / 1000;
+
+/** Parada: claramente más alta que ancha (una captura de celular). Cuadrada o casi cuenta como acostada. */
+export const esParada = (f: Pick<Foto, "ancho" | "alto">): boolean => forma(f) < 0.9;
+
+/** Cómo se acomoda un grupo: todas paradas van lado a lado, todas acostadas una abajo de la otra, y mezcladas, cada una con su forma. */
+export function acomodoDe(fotos: readonly Pick<Foto, "ancho" | "alto">[]): "paradas" | "acostadas" | "mezcla" {
+  const paradas = fotos.filter(esParada).length;
+  return paradas === 0 ? "acostadas" : paradas === fotos.length ? "paradas" : "mezcla";
+}

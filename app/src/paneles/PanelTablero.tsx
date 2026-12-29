@@ -8,7 +8,7 @@ import { Check, Copy, Send, Undo2, X } from "lucide-react";
 import { fuenteTablero } from "../datos/fuenteTablero";
 import { useNombreProyecto } from "../datos/proyectos";
 import { numero, type Item, type ItemId, type Tablero } from "../datos/tablero";
-import { FotoDePregunta, grupoConFotos, OpcionConFoto } from "../hilo/FotosPregunta";
+import { FotoDePregunta, OpcionConFoto, useGrupoConFotos } from "../hilo/FotosPregunta";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { avanceRenglones, contestadoComo, gruposDelProyecto, opcionesDe, TODOS } from "./panel-tablero-logica";
@@ -221,7 +221,7 @@ type PropsPregunta = {
 
 function Pregunta({ de, i, ocupado, escrito, alEscribir, alContestar, alCerrar }: PropsPregunta) {
   const ops = opcionesDe(i);
-  const conFotos = ops.some((o) => o.foto);
+  const fotos = useGrupoConFotos(ops);
   const texto = escrito.trim();
   const ayuda = ops.length ? t("pd.otraPh") : t("pd.respondePh");
   const mandar = () => {
@@ -233,10 +233,10 @@ function Pregunta({ de, i, ocupado, escrito, alEscribir, alContestar, alCerrar }
       {i.contexto.trim() ? <p className="ptab-ctx">{i.contexto.trim()}</p> : null}
       <FotoDePregunta foto={i.foto} />
       {ops.length ? (
-        <div className={conFotos ? "fp-grupo" : undefined}>
-          <div className="ptab-ops" {...grupoConFotos(ops)} role="group" aria-label={titulo(i)}>
+        <div className={fotos.hay ? "fp-grupo" : undefined}>
+          <div className="ptab-ops" {...fotos.atributos} role="group" aria-label={titulo(i)}>
             {ops.map((o) => (
-              <OpcionConFoto key={o.id} grupo={conFotos} foto={o.foto} nombre={o.texto}>
+              <OpcionConFoto key={o.id} grupo={fotos} foto={o.foto} nombre={o.texto} elige>
                 <button
                   type="button"
                   className="ptab-op"

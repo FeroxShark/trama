@@ -263,19 +263,13 @@
   background: var(--capa-card);
   border-color: var(--contorno-isla);
 }
-.lt-nec-zona .tp[data-escena] .fp-marco {
+/* Las fotos de las opciones van enteras: estos dos topes dicen cuánto pueden medir de alto las paradas y las acostadas. */
+.lt-nec-zona .pide.tp[data-escena] {
+  --fp-alto: clamp(11rem, 30vh, 18rem);
+  --fp-tope: 16rem;
+}
+.lt-nec-zona .tp[data-escena] .fp-unica .fp-marco {
   max-height: 12rem;
-}
-/* La foto de cada opción, recortada desde arriba a un alto parejo: una captura entera de una página no se come la bandeja. Entera, con la lupa. */
-.lt-nec-zona .tp[data-escena] .fp-op > .fp-marco {
-  height: var(--nec-foto, 10rem);
-  max-height: none;
-  flex: none;
-  aspect-ratio: auto;
-}
-.lt-nec-zona .tp[data-escena] .fp-op .fp-ver img {
-  object-fit: cover;
-  object-position: 50% 0;
 }
 .lt-nec-zona .tp[data-escena] .fp-unica {
   width: min(100%, calc(12rem * var(--fp-forma)));
@@ -351,18 +345,12 @@
     font-size: var(--letra-4);
   }
   .lt-nec-zona .pide.tp[data-escena] {
-    --nec-foto: 9rem;
+    --fp-alto: 16rem;
     max-height: min(32rem, 56dvh);
     gap: var(--esp-1-5);
   }
-  /* Dos opciones con foto lado a lado en el celular, como en el boceto. */
-  .lt-nec-zona .tp[data-escena] .tp-ops[data-fotos="2"],
-  .lt-nec-zona .tp[data-escena] .tp-ops[data-fotos="4"] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--esp-2);
-  }
-  .lt-nec-zona .tp[data-escena] .fp-marco {
-    max-height: 7.5rem;
+  .lt-nec-zona .tp[data-escena] .fp-unica .fp-marco {
+    max-height: 9rem;
   }
   .lt-nec-zona .tp[data-escena] .fp-unica {
     width: min(100%, calc(9rem * var(--fp-forma)));
@@ -383,7 +371,6 @@
 /* Con el teclado del celular abierto escribiendo en la respuesta propia: todo sigue, más chico, y las opciones se alcanzan deslizando. */
 @media (max-width: 35rem) and (max-height: 40rem) {
   .lt-nec-zona .pide.tp[data-escena] {
-    --nec-foto: 5rem;
     max-height: none;
   }
   .lt-nec-zona .tp[data-escena] .tp-q {

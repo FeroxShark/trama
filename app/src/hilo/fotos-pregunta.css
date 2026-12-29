@@ -11,6 +11,21 @@
   overflow: hidden;
   background: var(--control-relleno);
 }
+.fp-foto {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.fp-foto img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transition: opacity var(--t-snappy) ease-out;
+}
 .fp-ver {
   position: absolute;
   inset: 0;
@@ -27,9 +42,12 @@
   transition: opacity var(--t-snappy) ease-out;
 }
 @starting-style {
-  .fp-ver img {
+  :is(.fp-ver, .fp-foto) img {
     opacity: 0;
   }
+}
+[data-midiendo] .fp-marco img {
+  visibility: hidden;
 }
 .fp-lupa {
   position: absolute;
@@ -147,6 +165,127 @@
   [data-fotos="4"]:is(.tp-ops, .pd-ops) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+}
+
+/* ---------- una opción que se toca: la foto elige y agrandar es su botón, afuera de la foto ---------- */
+/* Acostada (y la que no dice su forma): la foto a lo ancho y abajo su texto con el botón al costado. */
+.fp-op[data-elige] {
+  display: grid;
+  grid-template:
+    "foto foto" auto
+    "op ver" 1fr
+    / minmax(0, 1fr) auto;
+}
+.fp-op[data-elige] > .fp-marco {
+  grid-area: foto;
+  width: min(100%, calc(var(--fp-tope, 16rem) * var(--fp-propia, 1.6)));
+  max-height: none;
+  aspect-ratio: var(--fp-propia, 1.6);
+  justify-self: center;
+}
+.fp-op[data-elige] > button:not(.fp-ver) {
+  grid-area: op;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fp-op[data-elige] > .fp-agrandar {
+  position: static;
+  display: flex;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  grid-area: ver;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-1-5);
+  border-top: 1px solid var(--contorno-isla);
+  border-left: 1px solid var(--contorno-isla);
+  color: var(--texto-2);
+  cursor: zoom-in;
+  font: inherit;
+  font-size: var(--letra-4);
+}
+.fp-op[data-elige] > .fp-agrandar > span {
+  display: none;
+}
+.fp-op[data-elige] > .fp-agrandar:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+@media (hover: hover) and (pointer: fine) {
+  .fp-op[data-elige] > .fp-agrandar:hover:not(:disabled) {
+    background: var(--control-relleno);
+    color: var(--texto-1);
+  }
+  .fp-op[data-elige]:has(> .fp-marco > .fp-foto:hover) {
+    border-color: var(--borde-3);
+  }
+}
+.fp-op[data-elige]:has(> .fp-marco > .fp-foto:active) {
+  border-color: var(--isla-borde-activo);
+}
+
+/* Todas paradas: lado a lado, cada una entera y con su texto y su botón abajo. La columna no pasa del ancho con que la más alta mide
+   `--fp-alto`. Con tres entran las tres (salvo que no haya lugar); con dos o cuatro, de a dos. */
+[data-forma="paradas"][data-fotos]:is(.tp-ops, .pd-ops, .ptab-ops, .vd-ops) {
+  --fp-col: minmax(0, max(8.5rem, calc(var(--fp-alto, 18rem) * var(--fp-forma))));
+  display: grid;
+  grid-template-columns: repeat(2, var(--fp-col));
+  justify-content: center;
+  gap: var(--esp-2);
+}
+@container (min-width: 17rem) {
+  [data-forma="paradas"][data-fotos="3"]:is(.tp-ops, .pd-ops, .ptab-ops, .vd-ops) {
+    grid-template-columns: repeat(3, var(--fp-col));
+  }
+}
+[data-forma="paradas"] > .fp-op[data-elige] {
+  grid-template:
+    "foto" auto
+    "op" 1fr
+    "ver" auto
+    / minmax(0, 1fr);
+}
+[data-forma="paradas"] > .fp-op[data-elige] > .fp-marco {
+  width: min(100%, calc(var(--fp-alto, 18rem) * var(--fp-propia)));
+}
+[data-forma="paradas"] > .fp-op[data-elige] > button:not(.fp-ver) {
+  align-content: flex-start;
+  padding-inline: var(--esp-2);
+  font-size: var(--letra-4);
+  line-height: 1.3;
+}
+[data-forma="paradas"] > .fp-op[data-elige] .tp-op-nombre {
+  flex-wrap: wrap;
+}
+[data-forma="paradas"] > .fp-op[data-elige] > .fp-agrandar {
+  border-left: 0;
+}
+[data-forma="paradas"] > .fp-op > .fp-agrandar > span {
+  display: inline;
+}
+
+/* Mezcladas: una abajo de la otra, y la parada pone su texto al costado para no dejar franjas. */
+[data-forma="mezcla"][data-fotos]:is(.tp-ops, .pd-ops, .ptab-ops, .vd-ops) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--esp-2-5);
+}
+.fp-op[data-elige][data-parada] {
+  grid-template:
+    "foto op" 1fr
+    "foto ver" auto
+    / auto minmax(0, 1fr);
+}
+.fp-op[data-elige][data-parada] > .fp-marco {
+  width: min(9rem, calc(var(--fp-tope-parada, 13rem) * var(--fp-propia)));
+  align-self: center;
+}
+.fp-op[data-elige][data-parada] > button:not(.fp-ver) {
+  border-left: 1px solid var(--contorno-isla);
+  border-top: 0;
+}
+.fp-op[data-elige][data-parada] > .fp-agrandar > span {
+  display: inline;
 }
 
 /* La tarjeta del chat se ajusta a su texto; con fotos toma todo el ancho y va en columna. */

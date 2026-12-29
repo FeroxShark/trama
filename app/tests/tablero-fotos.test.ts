@@ -14,7 +14,7 @@ import { argsFotos } from "../electron/cli/pa/ganchos.ts";
 import { desdeItem } from "../src/datos/pendientes.ts";
 import { validar } from "../src/datos/tablero.ts";
 import { tarjetaDeItem } from "../src/hilo/preguntas-logica.ts";
-import { formaDe } from "../src/hilo/fotos-forma.ts";
+import { acomodoDe, formaDe, formaPropia } from "../src/hilo/fotos-forma.ts";
 import { POSIX } from "./plataforma.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
 
@@ -211,4 +211,14 @@ test("el marco de un grupo de fotos es uno solo: manda la más alta, y mezcladas
   assert.equal(formaDe([f(412, 915), f(412, 800)]), 0.45);
   assert.equal(formaDe([f(412, 915), f(1600, 900)]), 1);
   assert.equal(formaDe([f(0, 0)]), 1.6);
+});
+
+test("las paradas van lado a lado, las acostadas apiladas y mezcladas cada una con su forma", () => {
+  const f = (ancho: number, alto: number) => ({ ancho, alto });
+  assert.equal(acomodoDe([f(444, 768), f(412, 915), f(1440, 2934)]), "paradas");
+  // Casi cuadrada (898×838) o cuadrada cuenta como acostada; sin medida, como una captura común.
+  assert.equal(acomodoDe([f(898, 838), f(600, 600), f(0, 0)]), "acostadas");
+  assert.equal(acomodoDe([f(412, 915), f(1920, 1080)]), "mezcla");
+  assert.equal(formaPropia(f(444, 768)), 0.578);
+  assert.equal(formaPropia(f(100, 2000)), 0.3);
 });
