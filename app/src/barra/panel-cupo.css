@@ -1,4 +1,4 @@
-// Estilos del panel acoplable de Cupo, sólo con tokens de diseño y responsivo por container queries.
+/* Estilos del panel acoplable de Cupo, sólo con tokens de diseño y responsivo por container queries. */
 .panel-cupo {
   display: flex;
   flex-direction: column;
@@ -73,17 +73,32 @@
   color: var(--inactivo);
 }
 
+.pc-scroll > * {
+  flex: none;
+}
+
 .pc-error {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--esp-2);
-  margin: var(--esp-3);
+  margin: 0;
   padding: var(--esp-2-5) var(--esp-3);
   border-radius: var(--r-md);
   border: 1px solid var(--cupo-agotado-borde);
   background: var(--cupo-agotado-fondo);
   color: var(--cupo-agotado-texto);
   font-size: var(--letra-4);
+}
+
+.pc-error svg {
+  flex: none;
+  margin-top: 0.15rem;
+}
+
+.pc-error span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .pc-bloque {

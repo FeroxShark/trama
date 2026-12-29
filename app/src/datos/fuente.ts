@@ -1863,6 +1863,8 @@ const usoFixture = (): Uso => {
   }
   if (MODO.real || MODO.boceto) return USO_REAL;
   if (MODO.captura === "uso-sin-hora") return USO_SIN_HORA;
+  // La lectura falló con un error largo, como los de Windows: se tiene que poder leer entero.
+  if (MODO.variante === "uso-falla") return { version: 1, error: `reparto falló (timeout tras 15s)\n${Array.from({ length: 40 }, (_, i) => `    at paso${i} (C:\\Users\\ana\\AppData\\Local\\Programs\\Trama\\resources\\app\\dist-electron\\cli\\reparto.js:${100 + i}:17)`).join("\n")}` };
   if (MODO.captura === "uso-sin-dato" || MODO.variante === "sin-uso") return { version: 1, ts: 0, five_hour: null, seven_day: null };
   if (MODO.variante === "cupos-google") return USO_GOOGLE;
   if (MODO.variante === "cupos-regalo") return USO_REGALO;

@@ -597,7 +597,7 @@ async function cupoDeMision() {
   for (const [que, captura, variante, ancho, alto] of [
     ["suelto", "mision", "", 1280, 520],
     ["suelto, barra muy usada", "mision", "real", 1366, 640],
-    ["suelto, sin ninguna lectura", "mision", "contexto", 1024, 480],
+    ["la lectura falló con un error largo", "mision", "uso-falla", 1280, 640],
   ]) {
     const a = await abrir(captura, variante, ancho, alto);
     try {

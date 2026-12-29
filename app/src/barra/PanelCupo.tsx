@@ -201,14 +201,14 @@ export function PanelCupo() {
         </button>
       </div>
 
-      {error ? (
-        <p className="pc-error" role="alert">
-          <IcCerrar size={14} strokeWidth={2.2} aria-hidden="true" />
-          <span>{textoMain(error)}</span>
-        </p>
-      ) : null}
-
       <div className="pc-scroll">
+        {/* Adentro de lo que baja: un error de Windows puede traer muchos renglones, y afuera quedaba cortado sin forma de leerlo. */}
+        {error ? (
+          <p className="pc-error" role="alert">
+            <IcCerrar size={14} strokeWidth={2.2} aria-hidden="true" />
+            <span>{textoMain(error)}</span>
+          </p>
+        ) : null}
         {!error ? (
           <Fragment>
             {ritmo ? (

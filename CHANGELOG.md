@@ -12,6 +12,7 @@
 - **Antigravity se actualiza con un botón en Linux,** sin contraseña ni terminal.
 - **En el celular se ven las imágenes del chat, estén en la carpeta que estén.** Las que el modelo muestra o mira, las de los ayudantes y las de las preguntas. Si una no se puede ver, ahora dice por qué.
 - **La barra para saltar por el chat ya está en el celular, y en las dos marca las decisiones.** Apoyás el dedo en el borde derecho, corrés y soltás donde querés ir. Tocás un rombo y ves la pregunta, las opciones que había y cuál elegiste; si una te espera, queda avisada arriba.
+- **La pantalla de uso que se abre desde Misión ahora baja hasta el final.** Con la ventana baja quedaba cortada. Si falla la lectura, el motivo también se lee entero.
 
 ## 0.4.17
 
