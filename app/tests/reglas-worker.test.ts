@@ -200,7 +200,7 @@ const PERMITE = [
   "echo 'guardalo en ~/.secretos/x' > docs/uso.md",
   "git commit -m 'Documentar la carpeta .secretos/'",
 ];
-const MENSAJE = "Es un archivo de secretos (formato .secretos/ o .secreto). No lo leas: si hace falta un dato, pedíselo al líder o usá el script que lo consume";
+const MENSAJE = "Es un archivo de secretos (.secretos/, *.secreto o el claves.env de Trama). No lo leas: si hace falta un dato, pedíselo al líder o usá el script que lo consume";
 
 test("secretos: ningún motor lee .secreto ni .secretos/, y nombrarlos sigue permitido", () => {
   const dir = carpetaTemporal("trama-secretos-");

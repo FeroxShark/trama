@@ -97,6 +97,7 @@ const APOYO = [
   "cierre-cupo-textos.mjs", "nota-compactar-textos.mjs", // textos de los avisos
   "reglas-worker.mjs", "reglas-worker.sh", "reglas-worker.json", // la tabla de reglas (reglas-worker.test.ts, y acá en `carga`)
   "recortar-salida.mjs", // corre los tests y acorta su salida (hooks-mjs.test.ts)
+  "clave-creditos.mjs", // `apiKeyHelper` de los créditos, no es una guardia (pa-creditos-claude.test.ts)
   "registrar-guardia-codex.mjs", // instalador (reglas-worker.test.ts)
 ];
 

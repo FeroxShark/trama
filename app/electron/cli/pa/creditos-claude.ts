@@ -260,6 +260,12 @@ export function errorDeCreditos(texto: string): Corte["motivo"] | null {
   return null;
 }
 
+/** La regla de permisos de Claude Code que deja claves.env fuera de Read, Grep, Glob y de los comandos que reconoce. La guardia de los workers va aparte. */
+export function reglaClaves(env: Env, plat: Plataforma): string {
+  const claves = plat === "win32" ? clavesEnv(env, plat).replace(/\\/g, "/") : clavesEnv(env, plat);
+  return `Read(//${claves.replace(/^([A-Za-z]):/, (_m, l: string) => l.toLowerCase()).replace(/^\//, "")})`;
+}
+
 /** El settings de la corrida con la clave por `apiKeyHelper`, la API oficial fija y claves.env fuera del alcance de Read. */
 export function settingsConCreditos(x: Ctx, settings: string, o: { hooks: string; node?: string }): string {
   const barra = (p: string) => (x.plat === "win32" ? p.replace(/\\/g, "/") : p);
@@ -269,8 +275,7 @@ export function settingsConCreditos(x: Ctx, settings: string, o: { hooks: string
   const s = JSON.parse(settings) as { apiKeyHelper?: string; env?: Record<string, string>; permissions?: { deny?: string[] } };
   s.apiKeyHelper = `${/[\s'"]/.test(node) ? comillasShell(node, plataforma) : node} ${comillasShell(`${barra(o.hooks)}/clave-creditos.mjs`, plataforma)} ${comillasShell(claves, plataforma)}`;
   s.env = { ...s.env, ANTHROPIC_BASE_URL: "https://api.anthropic.com" };
-  const regla = `Read(//${claves.replace(/^([A-Za-z]):/, (_m, l: string) => l.toLowerCase()).replace(/^\//, "")})`;
-  s.permissions = { ...s.permissions, deny: [...(s.permissions?.deny ?? []), regla] };
+  s.permissions = { ...s.permissions, deny: [...new Set([...(s.permissions?.deny ?? []), reglaClaves(x.env, x.plat)])] };
   return JSON.stringify(s);
 }
 
