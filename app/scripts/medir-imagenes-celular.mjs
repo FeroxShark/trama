@@ -42,16 +42,19 @@ async function medir() {
   const app = path.resolve(args.slice(2).find((a, i, l) => !a.startsWith("--") && !["--red", "--foto"].includes(l[i - 1])) ?? path.join(import.meta.dirname, ".."));
   const tmp = carpetaTemporal("trama-medir-img-");
   const de = (...p) => path.join(tmp, ...p);
-  for (const d of ["pa", "hilos", "sesiones", "tablero", "home", "claude", "img", "proy"]) mkdirSync(de(d));
+  for (const d of ["pa", "hilos", "sesiones", "tablero", "home", "claude", "proy"]) mkdirSync(de(d));
+  // Adentro del proyecto: en la zona que se ve desde lejos (la HOME de prueba está en /tmp, así que /tmp no cuenta), como las capturas
+  // de verdad. Sólo lo de la zona queda guardado en el teléfono.
+  mkdirSync(de("proy", "img"));
 
   // Imágenes parecidas a las de verdad: una captura con ruido suave, una foto de cámara, un WebP y una animación.
   const ff = (...a) => execFileSync("ffmpeg", ["-v", "error", "-y", ...a], { timeout: 60_000 });
   const mandel = (t) => `mandelbrot=size=${t}:rate=12`;
-  ff("-f", "lavfi", "-i", mandel("1600x900"), "-frames:v", "1", "-vf", "noise=alls=2:allf=t", de("img", "captura.png"));
-  ff("-f", "lavfi", "-i", mandel("4032x3024"), "-frames:v", "1", "-vf", "noise=alls=8:allf=t", "-q:v", "4", de("img", "camara.jpg"));
-  ff("-f", "lavfi", "-i", mandel("1600x1200"), "-frames:v", "1", "-vf", "noise=alls=8:allf=t", "-c:v", "libwebp", "-quality", "90", de("img", "foto.webp"));
-  ff("-f", "lavfi", "-i", "testsrc2=size=640x400:rate=12:duration=2.5", "-vf", "noise=alls=9:allf=t,split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=bayer", de("img", "animacion.gif"));
-  const img = (n) => de("img", n);
+  ff("-f", "lavfi", "-i", mandel("1600x900"), "-frames:v", "1", "-vf", "noise=alls=2:allf=t", de("proy", "img", "captura.png"));
+  ff("-f", "lavfi", "-i", mandel("4032x3024"), "-frames:v", "1", "-vf", "noise=alls=8:allf=t", "-q:v", "4", de("proy", "img", "camara.jpg"));
+  ff("-f", "lavfi", "-i", mandel("1600x1200"), "-frames:v", "1", "-vf", "noise=alls=8:allf=t", "-c:v", "libwebp", "-quality", "90", de("proy", "img", "foto.webp"));
+  ff("-f", "lavfi", "-i", "testsrc2=size=640x400:rate=12:duration=2.5", "-vf", "noise=alls=9:allf=t,split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=bayer", de("proy", "img", "animacion.gif"));
+  const img = (n) => de("proy", "img", n);
   const copias = ["1", "2", "3"].flatMap((k) => ["captura.png", "camara.jpg", "animacion.gif"].map((n) => (execFileSync("cp", [img(n), img(`${k}-${n}`)]), img(`${k}-${n}`))));
 
   const chats = {
