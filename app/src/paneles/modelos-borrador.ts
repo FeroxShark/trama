@@ -36,6 +36,7 @@ import {
   NOTA_TAREA_PCT_DEFECTO,
   NOTA_TAREA_PCT_MAX,
   NOTA_TAREA_PCT_MIN,
+  OPCIONES_MAX,
   notaPctValido,
   notaTareaPctValido,
   PERFILES,
@@ -67,7 +68,7 @@ import { defDe, effortDeModelo, TABLA } from "../hilo/modelos";
 
 export { DESTRABAR_MODELOS };
 export { AGY, CUPO_MAX, CUPO_MIN, EXCLUIR_MAX, FAMILIAS, GEMINI, GOOGLE_CODIGO_FABRICA, PERFILES, SIN_CUPO, TIPOS, TOPE_FABRICA, URL_OLLAMA };
-export { TOPE_VIVOS_DEFECTO, TOPE_VIVOS_UI_MAX };
+export { OPCIONES_MAX, TOPE_VIVOS_DEFECTO, TOPE_VIVOS_UI_MAX };
 export type { CuandoOrq, Eleccion, EstiloOrq, Local, ModoOrq, Perfil, SinCupo, Tipo };
 
 /** Los topes van como texto mientras se escriben; el resto es la config tal cual. */
@@ -459,13 +460,38 @@ export function elegirWorker(b: Borrador, tipo: Tipo, id: string): Borrador {
 
 export function elegirEffortWorker(b: Borrador, tipo: Tipo, effort: string): Borrador {
   const e = b.workers[tipo];
-  return e && esClaude(e.modelo) ? { ...b, workers: { ...b.workers, [tipo]: { ...e, effort } } } : b;
+  if (!e || !esClaude(e.modelo)) return b;
+  // La primera opción es la de `modelo`/`effort`: van juntas.
+  const opciones = e.opciones?.map((o) => (o.modelo === e.modelo ? { ...o, effort } : o));
+  return { ...b, workers: { ...b.workers, [tipo]: { ...e, effort, ...(opciones ? { opciones } : {}) } } };
+}
+
+/** Sólo lo que va al archivo: el esfuerzo es de Claude (en los demás va en el nombre del modelo). */
+const soloEleccion = ({ modelo, effort }: Eleccion): Eleccion => ({ modelo, ...(effort && esClaude(modelo) ? { effort } : {}) });
+
+/** Las elecciones de un tipo: con `modelo` en la primera y, si son dos o más, todas en `opciones`; sin ninguna, «que elija Trama». */
+function conEleccionesDeTarea(b: Borrador, tipo: Tipo, elecciones: Eleccion[]): Borrador {
+  const [primera] = elecciones;
+  if (!primera) return soltarModeloTarea(b, tipo);
+  return { ...b, workers: { ...b.workers, [tipo]: { ...primera, fijo: true, ...(elecciones.length > 1 ? { opciones: elecciones } : {}) } } };
 }
 
 /** La elección hecha para un tipo en la pantalla: con la marca gana aun con Automático prendido (no lo apaga). */
 export function fijarModeloTarea(b: Borrador, tipo: Tipo, eleccion: Eleccion): Borrador {
-  const { modelo, effort } = eleccion;
-  return { ...b, workers: { ...b.workers, [tipo]: { modelo, ...(effort && esClaude(modelo) ? { effort } : {}), fijo: true } } };
+  return conEleccionesDeTarea(b, tipo, [soloEleccion(eleccion)]);
+}
+
+/** Lo que la persona eligió para un tipo, en orden; vacío = «que elija Trama» (una entrada sin la marca no cuenta). */
+export function opcionesDeTarea(b: Borrador, tipo: Tipo): Eleccion[] {
+  const e = b.workers[tipo];
+  return e?.fijo ? (e.opciones ?? [e]).map(soloEleccion) : [];
+}
+
+/** Suma ese modelo a los elegidos del tipo o, si ya estaba, lo saca. Con `OPCIONES_MAX` elegidos no entra otro. */
+export function alternarModeloTarea(b: Borrador, tipo: Tipo, eleccion: Eleccion): Borrador {
+  const antes = opcionesDeTarea(b, tipo);
+  if (antes.some((o) => o.modelo === eleccion.modelo)) return conEleccionesDeTarea(b, tipo, antes.filter((o) => o.modelo !== eleccion.modelo));
+  return antes.length < OPCIONES_MAX ? conEleccionesDeTarea(b, tipo, [...antes, soloEleccion(eleccion)]) : b;
 }
 
 /** «Que elija Trama»: saca la entrada del tipo. */
@@ -533,9 +559,14 @@ export function agregarLocal(b: Borrador, url: string, modelo: string): Borrador
 
 /** Quita un local y lo que lo usaba vuelve a "como hoy" (no queda una elección que apunte a algo que no existe). */
 export function quitarLocal(b: Borrador, id: string): Borrador {
-  const workers = { ...b.workers };
-  for (const t of TIPOS) if (workers[t]?.modelo === id) delete workers[t];
-  const r: Borrador = { ...b, workers, locales: b.locales.filter((l) => l.id !== id) };
+  // De las tareas sale sólo ese modelo: los otros elegidos quedan.
+  let sin = b;
+  for (const t of TIPOS) {
+    const e = sin.workers[t];
+    if (e?.opciones?.some((o) => o.modelo === id)) sin = conEleccionesDeTarea(sin, t, opcionesDeTarea(sin, t).filter((o) => o.modelo !== id));
+    else if (e?.modelo === id) sin = soltarModeloTarea(sin, t);
+  }
+  const r: Borrador = { ...sin, locales: b.locales.filter((l) => l.id !== id) };
   if (r.lider?.modelo === id) delete r.lider;
   if (r.orquestacion.modelo?.modelo === id) delete r.orquestacion.modelo;
   return r;

@@ -460,7 +460,11 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
     const r = (l.rub = resolverRubrica(l.rubrica, modelos, io));
     if (r.rc === 3) io.err(`pa: rúbrica (${r.norm}): fila ${r.fila} no se lanza. ${r.nota}\n`);
     if (r.rc) salir(r.rc);
-    if (!l.modeloDeM) {
+    const elegidos = l.modeloDeM ? null : modelos.lista(l.tipo || r.tipo)?.opciones;
+    if (elegidos && !elegidos.some((o) => o.modelo === r.modelo)) {
+      io.err(`pa: rúbrica (${r.norm}) → fila ${r.fila} daba ${r.modelo}, pero para esta tarea la persona eligió otros en Trama: elijo entre ésos.\n`);
+      if (r.tipo && !l.tipo) l.tipo = r.tipo;
+    } else if (!l.modeloDeM) {
       l.modelo = r.modelo;
       l.modeloDeM = true;
       if (r.effort && !l.esfuerzo) {
@@ -473,6 +477,23 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
   }
 
   if (l.lanza) exigirTipo(l, pa);
+
+  // Con varios modelos elegidos en Trama para la tarea, el jefe tiene la última palabra, pero dentro de la lista. Lo que sigue o audita
+  // otra corrida (y el hijo de --async, que ya viene revisado) va como siempre.
+  const lista = l.lanza && !l.seguir ? modelos.lista(l.tipo || (l.leer ? "lectura" : "")) : null;
+  const enLista = (m: string) => lista?.opciones.find((o) => o.modelo.toLowerCase() === m.toLowerCase());
+  const mano = lista && l.modelo && !env.PA_ASYNC && !l.seguirCon && !l.retomaDe && !l.actualizar && !l.auditar;
+  if (mano) {
+    const o = enLista(l.modelo);
+    if (!o)
+      corta(
+        pa,
+        2,
+        `pa: no lancé nada: para ${l.tipo || "esta tarea"} la persona eligió en Trama ${lista.opciones.map((x) => `${x.modelo}${x.effort ? ` (effort ${x.effort})` : ""}`).join(", ")}, y '${l.modelo}' no está. Usá -m con uno de ésos, o sacá -m y elige reparto entre ellos.`,
+      );
+    l.modelo = o!.modelo;
+    if (o!.effort && !l.esfuerzo && !modelos.effortApagado(o!.modelo, o!.effort)) ponerEffort(o!.effort);
+  }
 
   // Sin -m, si reparto está en auto, reparto elige modelo y effort según calidad y cupo libre. Con --seguir se conserva el modelo
   // de la corrida que se retoma. Si reparto falla o vence el tope, cae a modelos.json o al default.
@@ -554,16 +575,29 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
   // no se puede usar, elige reparto y se avisa; sin cupo manda sin_cupo.
   let fijoDescartado = false;
   let delFijo = false;
+  /** Por qué en esta llamada no se puede usar un modelo elegido en Trama ("" = se puede; el cupo se mira aparte). */
+  const porQueNoVa = async (m: string): Promise<string> => {
+    const claude = m.toLowerCase().startsWith("claude-");
+    return (esCodex(m) ? codexPorUso(pa, await cuentaDeCodex(m, l, pa, deps)) : "") ||
+      (modelos.entrena(m) ? "usa tus datos para entrenar" : "") ||
+      (modelos.excluidoPor(m) !== null ? "está excluido en modelos.json" : "") ||
+      (claude && modelos.effortsPermitidosDe(m)?.length === 0 ? "tiene todos los esfuerzos apagados" : "") ||
+      (!claude && !esLocal(m) && (l.aca || l.conMcp || l.maxBudget) ? "no sirve con --aca, --mcp ni --max-budget-usd" : "");
+  };
+  // Con dos o más, reparto elige sólo entre ésos (con cualquier `reparto`); si no contesta, queda como con uno solo: el primero.
+  const yaNo: string[] = [];
+  if (lista && !l.modelo && !env.PA_ASYNC && env.PA_REPARTO !== "0" && (l.tarea || l.actualizar) && reparto.ejecutable() && deps.proyectoRuta(l.proyecto) !== null) {
+    for (const o of lista.opciones) if (await porQueNoVa(o.modelo)) yaNo.push(o.modelo);
+    // si ninguno va y hay que salir de la lista, que tampoco salga de un motor que no sirve para esta llamada
+    if (l.aca || l.conMcp || l.maxBudget) yaNo.push("agy:*", "gemini-*", "codex:*", "grok:*", "dsh:*", "opencode:*");
+    delFijo = await elegirConReparto(l.tipo || (l.leer ? "lectura" : "codigo-acotado"), yaNo);
+  }
   const fj = !l.modelo && l.lanza && !l.seguir && modelos.reparto() === "auto" ? modelos.fijado(l.tipo || (l.leer ? "lectura" : "")) : null;
   if (fj) {
     const m = fj.modelo;
     const tipoF = l.tipo || (l.leer ? "lectura" : "codigo-acotado");
     const claude = m.toLowerCase().startsWith("claude-");
-    let no = (esCodex(m) ? codexPorUso(pa, await cuentaDeCodex(m, l, pa, deps)) : "") ||
-      (modelos.entrena(m) ? "usa tus datos para entrenar" : "") ||
-      (modelos.excluidoPor(m) !== null ? "está excluido en modelos.json" : "") ||
-      (claude && modelos.effortsPermitidosDe(m)?.length === 0 ? "tiene todos los esfuerzos apagados" : "") ||
-      (!claude && !esLocal(m) && (l.aca || l.conMcp || l.maxBudget) ? "no sirve con --aca, --mcp ni --max-budget-usd" : "");
+    let no = await porQueNoVa(m);
     let sinCupo: { vuelve: string } | null = null;
     if (!no && !esLocal(m)) {
       const enTabla = reparto.ejecutable() ? sinCupoHasta(await tablaReparto(deps), m) : null;
@@ -657,7 +691,7 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
   // El candado de siempre sigue: si agy no puede correr (plugin, privacidad), cae al equivalente Claude. Cada sustitución se anota (reparto --registrar).
   l.sustituidoDe = "";
   if (
-    l.lanza && !l.seguir && !env.PA_ASYNC && l.modeloPedido && !l.exacto && !l.aca && !l.conMcp && !l.maxBudget && (l.tarea || l.actualizar) &&
+    l.lanza && !l.seguir && !env.PA_ASYNC && l.modeloPedido && !mano && !l.exacto && !l.aca && !l.conMcp && !l.maxBudget && (l.tarea || l.actualizar) &&
     /^claude-(opus|sonnet)-/i.test(l.modelo) && reparto.sustituir && reparto.ejecutable() && modelos.reparto() === "auto" && !l.vinoDeReparto
   ) {
     const r = await reparto.sustituir(l.modelo, { tipo: l.tipo || (l.leer ? "lectura" : ""), effort: l.esfuerzo.toLowerCase() });
@@ -723,7 +757,7 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
   // veces). Si reparto no da otro, sigue el camino de siempre (el equivalente Claude, o 95/96).
   l.chequeado = "";
   if (l.lanza && l.vinoDeReparto && !env.PA_ASYNC && l.repartoTipoRelanzable) {
-    const noDisp: string[] = [];
+    const noDisp: string[] = [...yaNo];
     for (let vuelta = 0; vuelta < 4; vuelta++) {
       const m = l.modelo.toLowerCase();
       let motivo = "";
@@ -765,7 +799,8 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
       else env.PA_EFFORT = esf0.env;
       l.vinoDeReparto = false;
       const dio = await elegirConReparto(l.repartoTipoRelanzable, noDisp);
-      if (dio && l.modelo !== antes.modelo) continue;
+      // con sin_cupo «esperar» o «fallar» no se sale de lo que eligió la persona
+      if (dio && l.modelo !== antes.modelo && (!lista || enLista(l.modelo) || politica().sinCupo === "otro")) continue;
       l.modelo = antes.modelo;
       l.esfuerzo = antes.esfuerzo;
       l.esfuerzoFlag = antes.flag;

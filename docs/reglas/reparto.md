@@ -186,3 +186,19 @@ Pasaba: `frontend` y `codigo-multi` daban Fable (59, x2,5) habiendo Opus (62, x1
 - `workers.<tipo> = { modelo, effort?, fijo: true }` de `modelos.json` (lo pone la pantalla «Modelos») gana también con `reparto: "auto"`, sin apagarlo. Sin `fijo`
   la entrada sigue dormida en automático. `-m` gana siempre. Si está excluido, entrena, Codex va por uso o no tiene cupo con `sin_cupo: "otro"`, elige `reparto` y
   `pa` avisa; `fallar` no lanza (96) y `esperar` hace la cola de siempre. Lo cubre `tests/modelo-fijado.test.ts`.
+
+### Varios modelos para una tarea (2026-12-29, sólo en el TS)
+
+- `workers.<tipo> = { modelo, effort?, fijo: true, opciones?: [{ modelo, effort? }, …] }`. `opciones` va sólo con dos o más, sin repetidos, hasta `OPCIONES_MAX` (6);
+  `modelo`/`effort` son siempre los de la primera, así una Trama vieja anda con esa. `effort` en una opción = lo fijó la persona; sin él lo pone la tarea.
+- Todo se lee con `opcionesDe` (`modelos-tipos.ts`): lo roto se saltea, y si la primera no coincide con `modelo`/`effort` (lo cambió una Trama vieja, que deja la
+  clave) la lista entera no cuenta. El borrador usa `opcionesDeTarea` y `alternarModeloTarea`.
+- `reparto --tipo` elige sólo entre ésas (`elegirEntre`), con cualquier `reparto`. No aplican las reglas de «no conviene» (calidad mínima, sin dato de AA,
+  historial, el más caro, dominados, Opus de cero, `uso_por_modelo`, sólo a pedido, de pago); sí cupo, `excluir`, `efforts_permitidos`, lo que no está instalado o
+  no sirve. Van primero las que tienen cupo ya y, entre ésas, las que llegan a la calidad de la tarea; después decide el puntaje (o el costo en `ahorro`/`agresivo`).
+- Sin cupo ninguna: con `sin_cupo: "otro"` elige el reparto libre y lo dice (`fuera_de_lista`); con `fallar`/`esperar` sale la que antes vuelve con
+  `todo_lleno` y `pa` hace lo de siempre. Si ninguna se puede usar (apagadas, sin instalar), elige libre y lo dice.
+- `--json` suma `opciones: [{ modelo, effort, nombre, estado, detalle, cupo_libre, vuelve, elegida }]`, con `estado` = `con_cupo`, `espera`, `sin_cupo` o `no_sirve`.
+- En `pa`, el líder elige dentro de la lista: `-m` de afuera no lanza (sale 2) y dice cuáles son; uno de adentro lleva su effort fijado y no se cambia por su par de
+  agy. `--seguir`, `--seguir-con`, `--actualizar`, `--auditar` y el hijo de `--async` no se revisan. `--rubrica` no le gana a la lista.
+  `reparto --resumen` (lo que lee el líder) y `pa --modelos` nombran las opciones. Lo cubre `tests/modelos-opciones.test.ts`.
