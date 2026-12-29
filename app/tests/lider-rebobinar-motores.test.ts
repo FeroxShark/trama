@@ -237,11 +237,12 @@ test("Ramificar desde Gemini: un líder nuevo en otro motor (Claude) arranca con
   assert.equal(o.cortes, undefined);
   assert.deepEqual((await vista(sid)).filter((f: string) => f.startsWith("user:")), ["user: alfa", "user: beta"]);
   // El primer mensaje abre la sesión de Claude (nueva) con el relevo en el prompt de sistema.
-  const k = llamadasClaude().length;
   await lider.mandar({ sid: nuevo, texto: "gamma", modelo: "claude-opus-5-5", effort: "high" });
   await hasta(() => de(nuevo, "fin").length === 1);
-  const c = llamadasClaude().slice(k).find((l) => l.args.includes("--session-id"))!;
-  assert.ok(c, "sesión nueva de Claude");
+  // Se busca por su sesión y no contando llamadas: `ramificar` ya lanza el proceso, que puede anotarse antes o después de `mandar`.
+  const suya = () => llamadasClaude().find((l) => l.args.includes("--session-id") && l.args[l.args.indexOf("--session-id") + 1] === nuevo);
+  await hasta(() => !!suya(), undefined, "sesión nueva de Claude");
+  const c = suya()!;
   assert.equal(c.args[c.args.indexOf("--session-id") + 1], nuevo);
   assert.ok(!c.args.includes("--resume") && !c.args.includes("--fork-session"));
   const relevo = readFileSync(c.args[c.args.indexOf("--append-system-prompt-file") + 1], "utf8");

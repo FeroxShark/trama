@@ -144,7 +144,17 @@ jobs:
         with:
           node-version: 22
       - name: ffmpeg e ImageMagick (los GIF y las fotos de las escenas)
-        run: (command -v ffmpeg && command -v convert) || (sudo apt-get update && sudo apt-get install -y ffmpeg imagemagick)
+        timeout-minutes: 6
+        # La descarga a veces se cuelga: hasta 3 intentos, cada uno cortado a los 110 s (los tres entran en los 6 min).
+        # `dpkg --configure -a` arregla lo que haya dejado a medias un intento cortado durante la instalación.
+        run: |
+          if command -v ffmpeg && command -v convert; then exit 0; fi
+          red="-o Acquire::Retries=3 -o Acquire::http::Timeout=30"
+          for i in 1 2 3; do
+            if sudo timeout -k 5 110 sh -c "dpkg --configure -a; apt-get $red update && apt-get $red install -y ffmpeg imagemagick"; then exit 0; fi
+            echo "ffmpeg e ImageMagick: falló o se colgó el intento $i de 3"
+          done
+          exit 1
       - name: app - dependencias
         working-directory: app
         run: npm ci
