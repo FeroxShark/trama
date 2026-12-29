@@ -18,6 +18,8 @@ export type ModoLogo = {
   gesto: GestoLogo;
   /** Se prende con un interruptor del menú (el plan es un permiso y ya tiene el suyo). */
   interruptor: boolean;
+  /** La caja ya la escribe en otro lado (el renglón del permiso): sobre el botón no se repite. */
+  palabraAfuera?: boolean;
   /** La explicación del interruptor. */
   ayuda?: "esfuerzo.ultracodeTip" | "esfuerzo.fastTip" | "modosLogo.fastCodexTip";
   /** Modelos que el proveedor tiene para este modo. */
@@ -28,7 +30,7 @@ export const MODOS_LOGO: readonly ModoLogo[] = [
   { id: "ultracode", proveedor: "claude", palabra: "esfuerzo.ultracode", icono: Workflow, gesto: "equipo", interruptor: true, ayuda: "esfuerzo.ultracodeTip", permite: esClaudeOficial },
   { id: "fast", proveedor: "claude", palabra: "esfuerzo.fast", icono: Zap, gesto: "estela", interruptor: true, ayuda: "esfuerzo.fastTip", permite: soportaFast },
   { id: "fast", proveedor: "chatgpt", palabra: "esfuerzo.fast", icono: Zap, gesto: "estela", interruptor: true, ayuda: "modosLogo.fastCodexTip", permite: soportaFastCodex },
-  { id: "plan", proveedor: "permiso", palabra: "modo.plan", icono: Columns2, gesto: "plan", interruptor: false, permite: () => true },
+  { id: "plan", proveedor: "permiso", palabra: "modo.plan", icono: Columns2, gesto: "plan", interruptor: false, palabraAfuera: true, permite: () => true },
 ];
 
 /** De quién son los interruptores de un modelo. */

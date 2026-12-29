@@ -115,7 +115,7 @@ async function abrir(idioma) {
         const ml = caja.querySelector(".ml");
         const r = (e) => e.getBoundingClientRect();
         const seVe = (e) => {
-          if (getComputedStyle(e).visibility === "hidden") return false;
+          if (!e.getClientRects().length || getComputedStyle(e).visibility === "hidden") return false;
           for (let x = e; x && x !== caja; x = x.parentElement) if (getComputedStyle(x).opacity === "0") return false;
           return true;
         };
@@ -124,6 +124,7 @@ async function abrir(idioma) {
           gestos: ml?.dataset.gestos ?? "",
           entra: ml?.dataset.entra ?? "",
           palabras: chips.map((c) => c.textContent),
+          permiso: caja.querySelector('[data-aviso="permiso"]')?.textContent ?? "",
           iconos: chips.every((c) => !!c.querySelector("svg")),
           adentro: chips.every((c) => r(c).left >= 0 && r(c).right <= innerWidth && r(c).width > 0),
           sinPisarse: chips.every((c, i) => !i || r(c).left >= r(chips[i - 1]).right),
@@ -216,7 +217,7 @@ for (const idioma of ["es", "en"]) {
       await a.tocar(PLAN);
       await espera(500);
       v = await a.ver();
-      ok(v.gestos === "plan" && v.palabras.join() === plan && v.piezas === 1, `${que}: modo plan, la lista (${v.gestos}; ${v.palabras})`);
+      ok(v.gestos === "plan" && !v.palabras.length && v.permiso.includes(plan) && v.piezas === 1, `${que}: modo plan, la lista (${v.gestos}; ${v.permiso})`);
       await a.foto(`${idioma}-${donde}-4-plan`);
       await a.tema("claro");
       await espera(250);
@@ -225,7 +226,7 @@ for (const idioma of ["es", "en"]) {
       await a.tocar(ULTRA);
       await a.tocar(FAST);
       v = await a.ver();
-      ok(v.palabras.length === 3 && v.adentro && v.sinPisarse, `${que}: las tres palabras entran (${v.palabras})`);
+      ok(v.palabras.join() === "Ultracode,Fast" && v.permiso.includes(plan) && v.piezas === 3 && v.adentro && v.sinPisarse, `${que}: los tres a la vez: equipo y lista, sin estela (${v.palabras}; ${v.piezas})`);
       await a.foto(`${idioma}-${donde}-5-todo`);
 
       // Un modelo que no puede: Fast prendido se apaga al elegirlo y el interruptor dice por qué.
