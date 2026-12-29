@@ -259,10 +259,17 @@ await hastaFines(antes + 27);
 ok((await cuantas("corre")) === 27, "entrar estando en consola no repite la entrada: sigue corriendo");
 // Un comando más corto que la entrada: termina de entrar y muestra cómo salió.
 await cargar();
-await poner("entra");
-await todas("entra");
-await poner("falla");
-ok((await cuantas("entra")) === 27, "un comando más corto que la entrada la deja terminar");
+// Todo adentro de la página: con la máquina cargada, entre dos pedidos de afuera la entrada ya terminó.
+const cortas = await en(async () => {
+  const boton = (e) => document.querySelector(`[data-consola="${e}"]`).click();
+  const entrando = () => document.querySelectorAll(".cbdemo-fila-consola .co[data-e=entra] > .co-cuerpo").length;
+  boton("entra");
+  for (let i = 0; i < 400 && entrando() < 27; i++) await new Promise((r) => setTimeout(r, 5));
+  boton("falla");
+  await new Promise((r) => setTimeout(r, 0));
+  return entrando();
+});
+ok(cortas === 27, `un comando más corto que la entrada la deja terminar (${cortas} de 27 siguen entrando)`);
 await todas("falla");
 await hastaFines(27);
 await espera(200);

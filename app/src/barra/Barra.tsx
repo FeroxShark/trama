@@ -2897,9 +2897,10 @@ export function Barra() {
     else abrirLiderNuevo();
   };
   useEffect(() => alPedirChat(() => volverAlChat.current()), []);
-  // «Qué cambió» se abre sola al entrar, con todo cargado, salvo que algo esté esperando a la persona.
+  // «Qué cambió» se abre sola al entrar, con todo cargado, salvo que el chat abierto esté esperando a la persona. Los demás no cuentan:
+  // quien tiene varios casi siempre tiene uno esperando, y no la vería nunca.
   const hayPedido = useRef(false);
-  hayPedido.current = lideres.some((l) => !l.caido && (l.pide || l.espera?.motivo === "pide" || l.espera?.motivo === "pregunta"));
+  hayPedido.current = lideres.some((l) => !l.caido && activa === LIDER + l.id && (l.pide || l.espera?.motivo === "pide" || l.espera?.motivo === "pregunta"));
   const cargado = listosLideres && hilos !== null;
   useEffect(() => {
     if (cargado) void entrarQueCambio(() => hayPedido.current);
