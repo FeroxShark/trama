@@ -164,12 +164,11 @@ export function LugarFlujo({ clave, ve, lugar, grafo, detalle, justo, agrandado,
     const c = ladoChat.current;
     if (!antes || !c || (antes.hueco === hueco && (antes.lugar === lugar || !hueco))) return;
     const eje: Eje = lugar === "arriba" ? "Y" : "X";
-    const charla = c.querySelector<HTMLElement>(":scope > .conv-zona");
     const quieto = antes.clave !== clave || antes.total !== total || !antes.total || tirando || antes.tirando || reducido();
     const mx = m ? corrido(m, eje) : 0;
     const cx = corrido(c, "X");
     if (quieto) {
-      for (const n of [m, c, charla]) cortar(n);
+      for (const n of [m, c]) cortar(n);
       saliendo.current = 0;
       if (!hueco) setDibujado(0);
       return;
@@ -178,7 +177,7 @@ export function LugarFlujo({ clave, ve, lugar, grafo, detalle, justo, agrandado,
     const fuera = (h: number) => (lugar === "arriba" ? -h : h);
     if (antes.hueco && hueco && (antes.lugar !== lugar || !alCostado)) {
       // En otro lugar entra desde el suyo; si sólo cambió de medida, ya está donde va.
-      for (const n of antes.lugar !== lugar ? [m, c, charla] : []) cortar(n);
+      for (const n of antes.lugar !== lugar ? [m, c] : []) cortar(n);
       saliendo.current = 0;
       if (antes.lugar === lugar || !m) return;
       if (lugar === "flotando") asomar(m, true);
@@ -189,11 +188,8 @@ export function LugarFlujo({ clave, ve, lugar, grafo, detalle, justo, agrandado,
       // El chat queda centrado en su lugar: se corre la mitad de lo que se corre el borde del mapa. Al plegar no hay chat que mover.
       if (tira || antes.plegado) deslizar(c, "X", 0, 0);
       else deslizar(c, "X", cx + (hueco - antes.hueco) / 2, 0);
-    } else if (lugar === "arriba" && charla) {
-      // Leyendo lo último, los mensajes no se mueven de donde se ven; si no, bajan y suben con el borde de la franja.
-      const alFinal = charla.scrollHeight - charla.clientHeight - charla.scrollTop < Math.max(hueco, antes.hueco) + 40;
-      if (!alFinal) deslizar(charla, "Y", corrido(charla, "Y") + antes.hueco - hueco, 0);
     }
+    // Arriba no hay chat que mover: la conversación se ancla abajo (`anclarFondo`) y la franja sólo cubre o descubre lo de más arriba.
     if (!m) return;
     if (hueco) {
       // Volvió a mitad de la salida: arranca de donde se veía.
@@ -323,24 +319,26 @@ export function LugarFlujo({ clave, ve, lugar, grafo, detalle, justo, agrandado,
       ) : null}
       {medida ? (
         <div ref={ladoMapa} className="flujo-lugar-mapa" inert={!hueco} style={estiloMapa} onPointerDown={agarrar} onKeyDown={llevar}>
-          {lugar === "flotando" ? null : <div
-            role="separator"
-            tabIndex={0}
-            className="flujo-lugar-divisor"
-            data-activo={tirando || undefined}
-            data-fijo={tira || undefined}
-            aria-orientation={franja ? "horizontal" : "vertical"}
-            aria-label={tr(franja ? "flujoLugar.divisorAlto" : "flujoLugar.divisor")}
-            aria-valuemin={Math.round(limites.min)}
-            aria-valuemax={Math.round(Math.max(limites.max, limites.va))}
-            aria-valuenow={Math.round(limites.va)}
-            title={tira ? undefined : tr(franja ? "flujoLugar.divisorAltoTip" : "flujoLugar.divisorTip")}
-            onPointerDown={tirar}
-            onDoubleClick={() => {
-              if (!tira) poner(null);
-            }}
-            onKeyDown={tecla}
-          />}
+          {lugar === "flotando" ? null : (
+            <div
+              role="separator"
+              tabIndex={0}
+              className="flujo-lugar-divisor"
+              data-activo={tirando || undefined}
+              data-fijo={tira || undefined}
+              aria-orientation={franja ? "horizontal" : "vertical"}
+              aria-label={tr(franja ? "flujoLugar.divisorAlto" : "flujoLugar.divisor")}
+              aria-valuemin={Math.round(limites.min)}
+              aria-valuemax={Math.round(Math.max(limites.max, limites.va))}
+              aria-valuenow={Math.round(limites.va)}
+              title={tira ? undefined : tr(franja ? "flujoLugar.divisorAltoTip" : "flujoLugar.divisorTip")}
+              onPointerDown={tirar}
+              onDoubleClick={() => {
+                if (!tira) poner(null);
+              }}
+              onKeyDown={tecla}
+            />
+          )}
           {tira || !alCostado ? null : (
             <button type="button" className="flujo-lugar-plegar" aria-label={tr("flujo.plegarChat")} title={tr("flujo.plegarChat")} onClick={() => alPlegar(true)}>
               <ChevronsLeft size={13} strokeWidth={2} aria-hidden />

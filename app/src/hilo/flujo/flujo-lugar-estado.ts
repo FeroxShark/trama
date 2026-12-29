@@ -1,6 +1,6 @@
 // Cuándo se ve el mapa y dónde va: junta lo que tocó la persona con lo que pasa en el chat abierto. Las reglas salen de `flujo-lugar.ts`.
 // Sin React ni DOM: lo prueba `tests/flujo-lugar.test.ts`.
-import { anchoJusto, encajarEnColumnas, ubicarMapa, type EnColumnas } from "./flujo-mapa.ts";
+import { anchoJusto, encajarEnColumnas, M, ubicarMapa, type EnColumnas } from "./flujo-mapa.ts";
 import { DIVISOR, lugarTras, repartir, seVe, type LugarFlujo } from "./flujo-lugar.ts";
 import type { GrafoFlujo } from "./flujo-logica";
 
@@ -71,7 +71,7 @@ export function leerElegido(crudo: string | null): number | null {
 }
 
 /** Cómo se acomoda el mapa en columnas en cada lugar; al costado no va en columnas. */
-export const COLUMNAS: Record<Exclude<LugarMapa, "costado">, EnColumnas> = { arriba: { modo: "baja" }, flotando: { modo: "junta", pie: true } };
+export const COLUMNAS: Record<Exclude<LugarMapa, "costado">, EnColumnas> = { arriba: { modo: "baja" }, flotando: { modo: "junta", pie: M.pie } };
 
 /** Lo que mide la cabecera del mapa, con su línea (px con la letra en 16). */
 export const CABECERA = 46;

@@ -82,8 +82,9 @@ export type MedidasMapa = {
   pasos?: ReadonlyMap<string, number>;
 };
 
-/** `baja`: lo menos alto que se pueda (arriba del chat). `junta`: lo menos ancho que entre (flotando). */
-export type EnColumnas = { modo: "baja" | "junta"; pie?: boolean };
+/** `baja`: lo menos alto que se pueda (arriba del chat). `junta`: lo menos ancho que entre (flotando).
+ *  `pie`: lo que se guarda debajo del líder para los controles (px con la letra en 16, a tamaño real). */
+export type EnColumnas = { modo: "baja" | "junta"; pie?: number };
 
 /** El líder a la izquierda y los ayudantes por filas, en las columnas que hagan falta. Cada uno con los que cuelgan de él va en un solo bloque. */
 export function ubicarEnColumnas(nodos: readonly NodoFlujo[], aristas: readonly AristaFlujo[], m: MedidasMapa, c: EnColumnas): Mapa {
@@ -104,7 +105,7 @@ export function ubicarEnColumnas(nodos: readonly NodoFlujo[], aristas: readonly 
   const sangria = (Math.max(1, ...lista.map((x) => x.nivel)) - 1) * M.sangria * u;
   const x0 = margen + M.lider * u + calle;
   const libre = m.ancho + 1 - x0 - margen + calle;
-  const pie = c.pie ? M.pie * u : margen;
+  const pie = c.pie ? c.pie * u : margen;
   const medir = (columnas: number, con: boolean) => {
     const altos = bloques.map((b) => b.map((x) => altoCarta(x.nodo, m.pasos?.get(x.nodo.id) ?? 0, con) * u));
     const altoBloque = altos.map((hs) => hs.reduce((s, h) => s + h, 0) + sep * (hs.length - 1));
@@ -155,7 +156,7 @@ const TAMANOS = [1, 0.95, 0.9, 0.85, 0.8] as const;
 export function encajarEnColumnas(nodos: readonly NodoFlujo[], aristas: readonly AristaFlujo[], m: MedidasMapa, c: EnColumnas): { mapa: Mapa; z: number } {
   let real: Mapa | null = null;
   for (const z of TAMANOS) {
-    const mapa = ubicarEnColumnas(nodos, aristas, { ...m, ancho: m.ancho / z, alto: m.alto / z }, c);
+    const mapa = ubicarEnColumnas(nodos, aristas, { ...m, ancho: m.ancho / z, alto: m.alto / z }, { ...c, pie: c.pie ? c.pie / z : 0 });
     if (mapa.w * z <= m.ancho + 1 && mapa.h * z <= m.alto + 1) return { mapa, z };
     real ??= mapa;
   }

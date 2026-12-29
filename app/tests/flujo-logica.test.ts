@@ -625,7 +625,7 @@ test("en columnas ninguna flecha pasa por encima de una tarjeta y ninguna tarjet
         for (const modo of ["baja", "junta"] as const)
           for (const alto of [240, 420, 900]) {
             const { nodos, aristas } = ramas(n, hondo);
-            const { mapa } = encajarEnColumnas(nodos, aristas, { ancho, alto }, { modo, pie: modo === "junta" });
+            const { mapa } = encajarEnColumnas(nodos, aristas, { ancho, alto }, { modo, pie: modo === "junta" ? 52 : 0 });
             const donde = `${n} ayudantes, ${ancho}x${alto}, ${modo}${hondo ? ", con nietos" : ""}`;
             const cajas = [...mapa.cajas];
             for (const [id, c] of cajas) {

@@ -145,13 +145,6 @@
 .flujo-lugar[data-lugar="arriba"] .flujo-lugar-divisor:is(:hover, :focus-visible, [data-activo])::after {
   background: var(--acento);
 }
-/* Mientras baja o sube con la franja, la conversación no se recorta contra el borde nuevo. */
-.flujo-lugar[data-lugar="arriba"] > .flujo-lugar-chat {
-  overflow: visible;
-}
-.flujo-lugar[data-lugar="arriba"] > .flujo-lugar-chat > .caja-zona {
-  z-index: 1;
-}
 
 /* Flotando: un recuadro sobre el chat. Se corre con `translate`; `transform` queda para entrar y salir. */
 .flujo-lugar[data-lugar="flotando"] > .flujo-lugar-mapa {

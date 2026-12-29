@@ -135,11 +135,12 @@ const preparar = () => {
   z.scrollTop = Math.round((z.scrollHeight - z.clientHeight) / 2);
   window.__chat = { z, t, cajas: document.querySelector(".flujo-lugar-chat") };
 };
+/** `top`: el último renglón a la vista. El chat se ancla ahí (`anclarFondo`): lo que cambie de alto no corre lo que se lee. */
 const chatIgual = () => {
   const c = window.__chat;
   const z = document.querySelector(".flujo-lugar-chat .conv-zona");
   const t = document.querySelector(".flujo-lugar-chat .caja textarea");
-  return { mismo: z === c.z && t === c.t && document.querySelector(".flujo-lugar-chat") === c.cajas, texto: t.value, top: Math.round(z.scrollTop) };
+  return { mismo: z === c.z && t === c.t && document.querySelector(".flujo-lugar-chat") === c.cajas, texto: t.value, top: Math.round(z.scrollTop + z.clientHeight) };
 };
 
 async function sigueIgual(a, top, que) {

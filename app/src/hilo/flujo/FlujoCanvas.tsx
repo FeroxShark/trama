@@ -667,17 +667,19 @@ export function FlujoCanvas({
             </Tooltip>
           </>
         )}
-        {achicado ? null : <Tooltip texto={tr(maximizado ? "flujo.restaurar" : "flujo.maximizar")} lado="abajo">
-          <button
-            type="button"
-            className="flujo-cab-btn"
-            aria-label={tr(maximizado ? "flujo.restaurar" : "flujo.maximizar")}
-            aria-pressed={maximizado}
-            onClick={alAlternarMaximizar}
-          >
-            {maximizado ? <Minimize2 size={16} strokeWidth={1.8} /> : <Maximize2 size={16} strokeWidth={1.8} />}
-          </button>
-        </Tooltip>}
+        {achicado ? null : (
+          <Tooltip texto={tr(maximizado ? "flujo.restaurar" : "flujo.maximizar")} lado="abajo">
+            <button
+              type="button"
+              className="flujo-cab-btn"
+              aria-label={tr(maximizado ? "flujo.restaurar" : "flujo.maximizar")}
+              aria-pressed={maximizado}
+              onClick={alAlternarMaximizar}
+            >
+              {maximizado ? <Minimize2 size={16} strokeWidth={1.8} /> : <Maximize2 size={16} strokeWidth={1.8} />}
+            </button>
+          </Tooltip>
+        )}
         {lugar === "flotando" ? (
           <Tooltip texto={tr(achicado ? "flujoLugar.agrandar" : "flujoLugar.achicar")} lado="abajo">
             <button type="button" className="flujo-cab-btn" data-achicar="" aria-label={tr(achicado ? "flujoLugar.agrandar" : "flujoLugar.achicar")} aria-expanded={!achicado} onClick={() => alAchicar(!achicado)}>
