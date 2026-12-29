@@ -289,7 +289,7 @@ const sirve = (i: number, tam: Tam) => tam !== "mini" || (i !== 4 && i !== 10);
 
 // ---------- la marca chica: distingue a las blancas (y el sello de Antigravity) ----------
 type Sello = { hueco: string; dibujo: string };
-function selloDe(marca: Marca, tam: Tam, datos: Datos): Sello | null {
+function selloDe(marca: Marca, tam: Tam, datos: Datos, id: string): Sello | null {
   const circulo = (cx: number, cy: number, r: number) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#000"/>`;
   if (tam === "mini") {
     // ChatGPT, el nudo hexagonal abierto; el modelo local, su nodo lleno.
@@ -303,7 +303,7 @@ function selloDe(marca: Marca, tam: Tam, datos: Datos): Sello | null {
   if (marca === "agy") {
     const [cx, cy, r] = [82, 82, 14];
     const claude = `<svg x="${f(cx - r * 0.72)}" y="${f(cy - r * 0.72)}" width="${f(r * 1.44)}" height="${f(r * 1.44)}" viewBox="0 0 24 24"><path fill="#000" d="${datos.claude}"/></svg>`;
-    return { hueco: circulo(cx, cy, r + 3), dibujo: `${mascara("sello", claude)}<circle mask="url(#sello)" cx="${cx}" cy="${cy}" r="${r}" fill="${TINTA}"/>` };
+    return { hueco: circulo(cx, cy, r + 3), dibujo: `${mascara(id + "s", claude)}<circle mask="url(#${id}s)" cx="${cx}" cy="${cy}" r="${r}" fill="${TINTA}"/>` };
   }
   if (marca === "gpt") return { hueco: circulo(50, 50, 13), dibujo: logoReal("gpt", datos, "s", 22).tinta };
   if (marca === "grok") return { hueco: circulo(50, 50, 12), dibujo: logoReal("grok", datos, "s", 25).tinta };
@@ -318,7 +318,7 @@ function selloDe(marca: Marca, tam: Tam, datos: Datos): Sello | null {
 
 /** El cerebro (`piezas`) con el hueco de la marca chica abierto y la marca encima. `op`: cuánto de la marca se ve. */
 function conSello(marca: Marca, tam: Tam, datos: Datos, id: string, piezas: Cuadro, op: number): Cuadro {
-  const s = op > 0 ? selloDe(marca, tam, datos) : null;
+  const s = op > 0 ? selloDe(marca, tam, datos, id) : null;
   if (!s) return piezas;
   const abrir = (d: string) => (d ? `${mascara(id, `<g opacity="${f(op)}">${s.hueco}</g>`)}<g mask="url(#${id})">${d}</g>` : "");
   const marcaChica = `<g opacity="${f(op)}">${s.dibujo}</g>`;
