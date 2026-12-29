@@ -316,6 +316,7 @@ const puente = {
     creditos: (): Promise<unknown> => invocar("creditos:leer"),
     guardarClaveCreditos: (clave: string): Promise<unknown> => invocar("creditos:clave", clave),
     modoCreditos: (modo: string): Promise<unknown> => invocar("creditos:modo", modo),
+    reiniciarCreditos: (): Promise<unknown> => invocar("creditos:reiniciar"),
     diaCreditos: (dia: number | null): Promise<unknown> => invocar("creditos:dia", dia),
     estadoNvidia: (): Promise<unknown> => invocar("nvidia:estado"),
     guardarModelosNvidia: (lista: string[]): Promise<unknown> => invocar("nvidia:modelos", lista),

@@ -3,9 +3,12 @@
 // contrato que comparten la app y el motor (motor/dsh): si cambia uno, cambia el otro. Una key ya puesta en el entorno del proceso gana.
 // Las keys son de escritura: la interfaz nunca las recibe de vuelta, sólo si hay o no (`hayClaves`).
 // Node puro: los tests lo usan directo (`TRAMA_CLAVES` cambia la ruta).
-import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { chmod, mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises";
 import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { conReintento } from "./cli/base/archivo.ts";
+import { tomar } from "./cli/base/lock.ts";
 import { errorT } from "./errores.ts";
 import { configTrama } from "./rutas.ts";
 
@@ -106,14 +109,45 @@ async function escribir(ruta: string, hoy: Partial<Record<NombreClave, string>>,
   await reemplazar(ruta, texto);
 }
 
-/** Escribe el archivo entero en 0600 (tmp + rename en la misma carpeta, creada en 0700). */
+/**
+ * Una escritura por vez, entre llamadas y entre procesos: leer, cambiar y reemplazar van juntos, o dos a la vez pisan una clave. El lock
+ * se suelta solo si el proceso muere (cli/base/lock.ts).
+ */
+async function conCandado<T>(ruta: string, f: () => Promise<T>): Promise<T> {
+  const lock = await tomar(ruta, { esperarMs: 10_000 });
+  if (!lock) throw errorT("main.clavesOcupado");
+  try {
+    return await f();
+  } finally {
+    await lock.liberar();
+  }
+}
+
+/**
+ * Escribe el archivo entero en 0600 (la carpeta, en 0700): un temporal propio, al disco, y `rename` encima. Si se corta, queda el de antes
+ * entero. Va con el candado tomado: por eso puede sacar los temporales que haya dejado un corte (tienen claves adentro).
+ */
 async function reemplazar(ruta: string, texto: string) {
   const dir = path.dirname(ruta);
   await mkdir(dir, { recursive: true, mode: 0o700 });
-  const tmp = `${ruta}.trama-${process.pid}.tmp`;
-  await writeFile(tmp, texto, { mode: 0o600 });
-  await chmod(tmp, 0o600);
-  await rename(tmp, ruta);
+  const prefijo = `${path.basename(ruta)}.trama-`;
+  for (const n of await readdir(dir)) if (n.startsWith(prefijo) && n.endsWith(".tmp")) await rm(path.join(dir, n), { force: true });
+  const tmp = `${ruta}.trama-${process.pid}-${randomUUID()}.tmp`;
+  try {
+    const f = await open(tmp, "wx", 0o600);
+    try {
+      await f.writeFile(texto);
+      await f.sync();
+    } finally {
+      await f.close();
+    }
+    await chmod(tmp, 0o600);
+    // En Windows un antivirus puede tener el archivo un momento.
+    await conReintento(() => rename(tmp, ruta));
+  } catch (e) {
+    await rm(tmp, { force: true }).catch(() => {});
+    throw e;
+  }
 }
 
 /**
@@ -121,12 +155,14 @@ async function reemplazar(ruta: string, texto: string) {
  * que hubiera, conserva todo lo demás y deja el archivo en 0600. El valor lo valida quien llama.
  */
 export async function guardarLineaSuelta(nombre: string, valor: string, ruta = rutaClaves()): Promise<void> {
-  const anterior = await readFile(ruta, "utf8").catch((e: NodeJS.ErrnoException) => {
-    if (e.code === "ENOENT") return "";
-    throw e;
+  await conCandado(ruta, async () => {
+    const anterior = await readFile(ruta, "utf8").catch((e: NodeJS.ErrnoException) => {
+      if (e.code === "ENOENT") return "";
+      throw e;
+    });
+    const otras = (anterior.match(/[^\n]*\n|[^\n]+$/g) ?? []).filter((l) => /^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=/.exec(l)?.[1] !== nombre).join("");
+    await reemplazar(ruta, `${otras}${otras && !otras.endsWith("\n") ? "\n" : ""}${nombre}=${valor}\n`);
   });
-  const otras = (anterior.match(/[^\n]*\n|[^\n]+$/g) ?? []).filter((l) => /^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=/.exec(l)?.[1] !== nombre).join("");
-  await reemplazar(ruta, `${otras}${otras && !otras.endsWith("\n") ? "\n" : ""}${nombre}=${valor}\n`);
 }
 
 /** Guarda (valor) o borra (`null`) valores de servidores MCP, todos de una vez; el resto del archivo queda como estaba. Valida antes de escribir. */
@@ -135,13 +171,15 @@ export async function guardarClavesMcp(cambios: Record<string, string | null>, r
     if (!esClaveMcp(n)) throw errorT("main.claveNombre", { v: String(n).slice(0, 40) });
     if (v !== null && (typeof v !== "string" || !validoMcp(v.trim()))) throw errorT("main.mcpValor");
   }
-  const hoy = await leerClaves(ruta);
-  const mcp = await leerClavesMcp(ruta);
-  for (const [n, v] of Object.entries(cambios)) {
-    if (v === null) delete mcp[n];
-    else mcp[n] = v.trim();
-  }
-  await escribir(ruta, hoy, mcp);
+  await conCandado(ruta, async () => {
+    const hoy = await leerClaves(ruta);
+    const mcp = await leerClavesMcp(ruta);
+    for (const [n, v] of Object.entries(cambios)) {
+      if (v === null) delete mcp[n];
+      else mcp[n] = v.trim();
+    }
+    await escribir(ruta, hoy, mcp);
+  });
 }
 
 /** Un valor que cabe en una línea sin comillas: sin espacios, saltos ni nulos (una key de verdad no los tiene). */
@@ -155,11 +193,13 @@ const valido = (v: string) => v.length > 0 && v.length <= 512 && !/[\s\0"'\\]/.t
 export async function guardarClave(nombre: unknown, valor: string | null, ruta = rutaClaves()): Promise<Record<NombreClave, boolean>> {
   if (!esNombreClave(nombre)) throw errorT("main.claveNombre", { v: String(nombre).slice(0, 40) });
   if (valor !== null && (typeof valor !== "string" || !valido((valor = valor.trim())))) throw errorT("main.claveValor");
-  const hoy = await leerClaves(ruta);
-  if (valor === null) delete hoy[nombre];
-  else hoy[nombre] = valor;
-  await escribir(ruta, hoy, await leerClavesMcp(ruta));
-  return hayClaves(hoy);
+  return conCandado(ruta, async () => {
+    const hoy = await leerClaves(ruta);
+    if (valor === null) delete hoy[nombre];
+    else hoy[nombre] = valor;
+    await escribir(ruta, hoy, await leerClavesMcp(ruta));
+    return hayClaves(hoy);
+  });
 }
 
 /** Qué keys hay (sólo si hay, nunca el valor). Las del entorno del proceso cuentan: son las que ganan. */

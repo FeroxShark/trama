@@ -145,7 +145,7 @@ import { vistaCurva } from "./curva-datos.ts";
 import { refrescarPlanes, vistaPlanes } from "./costo-planes.ts";
 import { fijarPlanDia, leerPlanDia } from "./plan-dia.ts";
 import { guardarClave, leerClaves } from "./claves.ts";
-import { conectarCreditos, estadoCreditos, ponerDiaCreditos, ponerModoCreditos } from "./creditos-claude-ajustes.ts";
+import { conectarCreditos, empezarCuentaCreditos, estadoCreditos, ponerDiaCreditos, ponerModoCreditos } from "./creditos-claude-ajustes.ts";
 import { estadoAA, refrescarAA } from "./artificial-analysis.ts";
 import { descartarSetup, setupDeEstaMaquina } from "./setup.ts";
 import { cuentasDeEstaMaquina, programarSondeoAgy } from "./cuentas.ts";
@@ -237,7 +237,7 @@ const manejadores = new Map<string, Manejador>();
  * en `SOLO_PC_TAILNET` porque el dueño tiene que poder aprobar o rechazar desde el celular en la tailnet (su chequeo propio exige
  * ventana o cliente tailnet identificado y rechaza navegador sin identidad y motor/MCP).
  */
-export const SOLO_PC_TAILNET: ReadonlySet<string> = new Set(["routing:guardar", "ajustes:guardar", "orq:leccionesGuardar", "limpieza:guardar", "limpieza:aplicar", "orq:mdAplicar", "orq:agentsGuardar", "orq:mdFusionar", "proyectos:renombrar", "proyectos:logo", "proyectos:papelera", "historialChats:borrar", "cuentas:quitar", "vram:liberar", "locales:prender", "locales:apagar", "claude:actualizar", "agy:actualizar", "codex:actualizar", "opencode:actualizar", "dsh:clave", "dsh:instalar", "dsh:probar", "aa:refrescar", "mcp:guardar", "mcp:quitar", "mcp:fijarApagado", "conectores:alternar", "apagados:fijar", "presets:guardar", "orquestador:encargar", "sudo:pedir", "contexto:capturarBase", "contexto:auditar", "contexto:aplicarHallazgo", "plugins:agregarCatalogo", "plugins:instalar", "plugins:quitar", "descubrir:instalar", "opencode:planGuardar", "nvidia:modelos", "nvidia:probar", "memoria:reindexar", "memoria:configGuardar", "creditos:clave", "creditos:dia"]);
+export const SOLO_PC_TAILNET: ReadonlySet<string> = new Set(["routing:guardar", "ajustes:guardar", "orq:leccionesGuardar", "limpieza:guardar", "limpieza:aplicar", "orq:mdAplicar", "orq:agentsGuardar", "orq:mdFusionar", "proyectos:renombrar", "proyectos:logo", "proyectos:papelera", "historialChats:borrar", "cuentas:quitar", "vram:liberar", "locales:prender", "locales:apagar", "claude:actualizar", "agy:actualizar", "codex:actualizar", "opencode:actualizar", "dsh:clave", "dsh:instalar", "dsh:probar", "aa:refrescar", "mcp:guardar", "mcp:quitar", "mcp:fijarApagado", "conectores:alternar", "apagados:fijar", "presets:guardar", "orquestador:encargar", "sudo:pedir", "contexto:capturarBase", "contexto:auditar", "contexto:aplicarHallazgo", "plugins:agregarCatalogo", "plugins:instalar", "plugins:quitar", "descubrir:instalar", "opencode:planGuardar", "nvidia:modelos", "nvidia:probar", "memoria:reindexar", "memoria:configGuardar", "creditos:clave", "creditos:dia", "creditos:reiniciar"]);
 
 /** Canales cuyos argumentos nunca pueden aparecer en logs o diagnósticos de RPC/IPC. */
 export const CANALES_SENSIBLES: ReadonlySet<string> = new Set(["sudo:aprobar", "sudo:aprobarTablero", "trama:actualizar", "creditos:clave"]);
@@ -2716,6 +2716,11 @@ export function armarNucleo() {
   manejar("creditos:leer", (e) => estadoCreditos(ctxCreditos(), tailnet(e)));
   manejar("creditos:clave", async (_e, clave: unknown) => {
     await conectarCreditos(ctxCreditos(), clave);
+    return estadoCreditos(ctxCreditos(), false);
+  });
+  manejar("creditos:reiniciar", async (e) => {
+    if (tailnet(e)) throw errorT("main.soloPc");
+    await empezarCuentaCreditos(ctxCreditos());
     return estadoCreditos(ctxCreditos(), false);
   });
   manejar("creditos:dia", async (_e, dia: unknown) => {

@@ -200,6 +200,7 @@ export const CANALES = [
   ["creditos:clave", "invoke"],
   ["creditos:modo", "invoke"],
   ["creditos:dia", "invoke"],
+  ["creditos:reiniciar", "invoke"],
   ["mcp:estado", "invoke"],
   ["mcp:lista", "invoke"],
   ["mcp:guardar", "invoke"],

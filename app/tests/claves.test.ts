@@ -3,9 +3,11 @@
 import { test, after } from "node:test";
 import { soloPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { readdirSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
-import { analizarClaves, conClaves, guardarClave, guardarClavesMcp, hayClaves, leerClaves, rutaClaves } from "../electron/claves.ts";
+import { analizarClaves, conClaves, guardarClave, guardarClavesMcp, guardarLineaSuelta, hayClaves, leerClaves, rutaClaves } from "../electron/claves.ts";
 import { cambiarIdioma, textoMain } from "../src/i18n/index.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
 
@@ -109,4 +111,35 @@ test("guardar y borrar claves conserva reportes, comentarios y líneas ajenas", 
   await guardarClave("OPENCODE_API_KEY", null, ruta);
   await guardarClavesMcp({ MCP_PRUEBA__E_TOKEN: null }, ruta);
   assert.equal(readFileSync(ruta, "utf8"), ajenas);
+});
+
+test("varias escrituras a la vez no pierden ninguna clave", async () => {
+  const ruta = nueva();
+  await Promise.all([
+    guardarClave("OPENCODE_API_KEY", "a", ruta),
+    guardarClave("DEEPSEEK_API_KEY", "b", ruta),
+    guardarClavesMcp({ MCP_X__E_TOKEN: "c" }, ruta),
+    guardarLineaSuelta("SUELTA", "d", ruta),
+    guardarClave("NVIDIA_API_KEY", "e", ruta),
+  ]);
+  const lineas = readFileSync(ruta, "utf8").trim().split("\n").sort();
+  assert.deepEqual(lineas, ["DEEPSEEK_API_KEY=b", "MCP_X__E_TOKEN=c", "NVIDIA_API_KEY=e", "OPENCODE_API_KEY=a", "SUELTA=d"]);
+});
+
+test("cortar el proceso en medio de las escrituras deja el archivo entero, y el temporal que quede se saca", async () => {
+  const ruta = nueva();
+  const largo = "x".repeat(200_000);
+  await guardarLineaSuelta("LARGA", largo, ruta);
+  const modulo = new URL("../electron/claves.ts", import.meta.url).href;
+  const hijo = spawn(process.execPath, ["--input-type=module", "-e", `const c = await import(${JSON.stringify(modulo)}); for (let i = 0; ; i++) { await c.guardarLineaSuelta("VUELTA", String(i), ${JSON.stringify(ruta)}); process.stdout.write("."); }`], { stdio: ["ignore", "pipe", "inherit"], windowsHide: true });
+  await once(hijo.stdout!, "data");
+  const fin = once(hijo, "exit");
+  hijo.kill("SIGKILL");
+  await fin;
+  const quedo = readFileSync(ruta, "utf8");
+  assert.ok(quedo.startsWith(`LARGA=${largo}\n`), "la línea larga sigue entera");
+  assert.match(quedo.slice(largo.length + 7), /^VUELTA=\d+\n$/);
+  writeFileSync(`${ruta}.trama-1-viejo.tmp`, "resto");
+  await guardarLineaSuelta("VUELTA", "fin", ruta);
+  assert.deepEqual(readdirSync(path.dirname(ruta)), ["claves.env"]);
 });

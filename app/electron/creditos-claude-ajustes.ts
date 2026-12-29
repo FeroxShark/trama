@@ -2,8 +2,7 @@
 // El gasto lo decide el motor (cli/pa/creditos-claude.ts); acá no se paga nada. La clave entra, se escribe en claves.env y no vuelve:
 // ningún valor de retorno ni error la lleva. Quién puede llamar cada cosa lo decide nucleo.ts.
 import {
-  claveCreditos, cuentaDe, desdeCiclo, desdeConteo, leerLibro, MINIMO_USD, TOPE_CICLO_USD, VENTANA_MS, CLAVE_CREDITOS, type Ctx, type Libro,
-} from "./cli/pa/creditos-claude.ts";
+  claveCreditos, cuentaDe, desdeCiclo, desdeConteo, leerLibro, MINIMO_USD, TOPE_CICLO_USD, VENTANA_MS, CLAVE_CREDITOS, type Ctx, type Libro, reiniciarLibro } from "./cli/pa/creditos-claude.ts";
 import { Modelos } from "./cli/pa/modelos.ts";
 import { guardarLineaSuelta, rutaClaves } from "./claves.ts";
 import { FORMA_CLAVE_CREDITOS, MODOS_CREDITOS, type EstadoCreditos, type ModoCreditos } from "./creditos-claude-tipos.ts";
@@ -78,7 +77,7 @@ export function estadoCreditos(x: Ctx, soloPc: boolean, ahora = Date.now()): Est
 
 /**
  * Guarda la clave pegada en claves.env. Conectar no prende el gasto: si no había una clave, queda en «nunca» aunque el archivo dijera
- * otra cosa (primero eso, así no hay un instante con clave y gasto prendido). Cambiar una clave rota conserva lo elegido.
+ * otra cosa (primero eso, así no hay un instante con clave y gasto prendido). Si ya había una, cambiarla (esté rota o no) conserva lo elegido.
  */
 export async function conectarCreditos(x: Ctx, clave: unknown): Promise<void> {
   const v = typeof clave === "string" ? clave.trim() : "";
@@ -96,6 +95,16 @@ export async function ponerModoCreditos(x: Ctx, modo: unknown): Promise<void> {
   if (!(MODOS_CREDITOS as readonly unknown[]).includes(modo)) throw errorT("main.modelosForma");
   if (modo !== "nunca" && !conectado(x)) throw errorT("main.creditosSinClave");
   await ponerCreditosClaude({ modo: modo as ModoCreditos }, rutaModelos());
+}
+
+/**
+ * Con la anotación del gasto perdida o rota: empieza de cero, y queda en «nunca» hasta que la persona lo vuelva a prender (primero eso,
+ * así no hay un instante con la cuenta en cero y el gasto prendido). Con la anotación sana no toca nada.
+ */
+export async function empezarCuentaCreditos(x: Ctx): Promise<void> {
+  if (leerLibro(x.state)) return;
+  await ponerCreditosClaude({ modo: "nunca" }, rutaModelos());
+  if (!(await reiniciarLibro(x))) throw errorT("main.creditosNoGuardo");
 }
 
 export async function ponerDiaCreditos(dia: unknown): Promise<void> {

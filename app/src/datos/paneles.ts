@@ -213,6 +213,7 @@ export interface FuentePaneles {
   guardarClaveCreditos(clave: string): Promise<EstadoCreditos>;
   modoCreditos(modo: ModoCreditos): Promise<EstadoCreditos>;
   diaCreditos(dia: number | null): Promise<EstadoCreditos>;
+  reiniciarCreditos(): Promise<EstadoCreditos>;
   /** Prueba un proveedor con la key guardada (`GET /models`; Ollama, `/api/tags`); nunca rechaza por no contestar. */
   probarDsh(proveedor: ProveedorDshUi, url?: string): Promise<Prueba>;
   /** Conectores: lo que ve un líder de ese motor (`claude mcp list` y los propios de Trama). `fresco`: sin la caché de medio minuto. */
@@ -520,6 +521,9 @@ const fija: FuentePaneles = {
     await espera(80);
     creditosFijos = { ...(creditosFijos ?? creditosDe(MODO.variante)), modo };
     return { ...creditosFijos };
+  },
+  async reiniciarCreditos() {
+    return { ...(await this.creditos()), problema: null, modo: "nunca" };
   },
   async diaCreditos(dia) {
     await espera(80);
@@ -1063,6 +1067,9 @@ const conPa = (m: NonNullable<typeof main>): FuentePaneles => ({
   },
   async modoCreditos(modo) {
     return (await m.paneles.modoCreditos(modo).catch(fallar)) as EstadoCreditos;
+  },
+  async reiniciarCreditos() {
+    return (await m.paneles.reiniciarCreditos().catch(fallar)) as EstadoCreditos;
   },
   async diaCreditos(dia) {
     return (await m.paneles.diaCreditos(dia).catch(fallar)) as EstadoCreditos;

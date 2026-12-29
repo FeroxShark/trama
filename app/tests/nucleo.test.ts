@@ -451,7 +451,8 @@ test("créditos de Claude: desde el celular no se pega la clave ni se prende el 
   const leerConfigCruda = () => JSON.parse(readFileSync(modelos, "utf8")) as Record<string, unknown>;
   try {
     const ventana = { sender: {} };
-    assert.ok(nucleo.SOLO_PC_TAILNET.has("creditos:clave") && nucleo.SOLO_PC_TAILNET.has("creditos:dia"));
+    assert.ok(nucleo.SOLO_PC_TAILNET.has("creditos:clave") && nucleo.SOLO_PC_TAILNET.has("creditos:dia") && nucleo.SOLO_PC_TAILNET.has("creditos:reiniciar"));
+    await assert.rejects(cel("creditos:reiniciar"), /main\.soloPc/);
     await assert.rejects(cel("creditos:clave", CLAVE), /main\.soloPc/);
     await assert.rejects(nucleo.llamarRemoto("creditos:clave", [CLAVE], "cel"), /main\.soloPc/);
     await assert.rejects(cel("creditos:dia", 5), /main\.soloPc/);

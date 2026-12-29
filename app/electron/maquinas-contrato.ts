@@ -224,6 +224,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "creditos:clave": "local",
   "creditos:modo": "local",
   "creditos:dia": "local",
+  "creditos:reiniciar": "local",
   // Conectores (servidores MCP propios): de esta máquina, como el resto de Ajustes.
   "mcp:estado": "local",
   "mcp:lista": "local",

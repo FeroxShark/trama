@@ -110,6 +110,23 @@ export function leerLibro(state: string): Libro | null {
   }
 }
 
+/** Un libro vacío en lugar del que se perdió o se rompió (queda al lado, como `.roto`). Si se lee bien, no se toca. */
+export async function reiniciarLibro(x: Ctx): Promise<boolean> {
+  mkdirSync(x.state, { recursive: true });
+  const archivo = archivoLibro(x.state);
+  const lock = await tomar(archivo, { plat: x.plat, env: x.env, esperarMs: 30_000 }).catch(() => null);
+  if (!lock) return false;
+  try {
+    if (leerLibro(x.state)) return true;
+    if (existsSync(archivo)) renameSync(archivo, `${archivo}.roto`);
+    writeFileSync(archivo, JSON.stringify({ cargos: [], reservas: {} }));
+    writeFileSync(marcaLibro(x.state), "");
+    return true;
+  } finally {
+    await lock.liberar();
+  }
+}
+
 export type Cuenta = { gastado: number; reservado: number; libre: number; corte: Corte | null };
 
 /** Desde cuándo cuenta lo gastado: lo más viejo entre los últimos 31 días y el ciclo según el día (que puede sumar un día, nunca sacar). */

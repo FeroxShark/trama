@@ -245,6 +245,21 @@ function Problema({ e, alGuardar }: { e: EstadoCreditos; alGuardar: (e: EstadoCr
         <p>{t(que)}</p>
         {e.problema === "agotado" && e.vuelve ? <p>{t("cr.agotadoVuelve", { fecha: fechaLarga(e.vuelve) })}</p> : null}
       </div>
+      {e.problema !== "sin-cuenta" ? null : e.soloPc ? (
+        <div className="cr-enpc">
+          <Monitor size={18} aria-hidden />
+          <span>
+            <b>{t("cr.reiniciarCel")}</b>
+          </span>
+        </div>
+      ) : (
+        <>
+          <p>{t("cr.reiniciarQue", { tope: e.tope })}</p>
+          <div className="cr-acciones">
+            <Boton onClick={() => void fuentePaneles.reiniciarCreditos().then(alGuardar, () => {})}>{t("cr.reiniciar")}</Boton>
+          </div>
+        </>
+      )}
       {!clave ? null : e.soloPc ? (
         <div className="cr-enpc">
           <Monitor size={18} aria-hidden />

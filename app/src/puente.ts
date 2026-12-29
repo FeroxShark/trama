@@ -443,6 +443,7 @@ export type Main = {
     guardarClaveCreditos(clave: string): Promise<unknown>;
     modoCreditos(modo: string): Promise<unknown>;
     diaCreditos(dia: number | null): Promise<unknown>;
+    reiniciarCreditos(): Promise<unknown>;
     estadoNvidia(): Promise<unknown>;
     /** Guarda qué modelos de NIM se ofrecen (sólo desde la PC); devuelve el estado de después o rechaza con el motivo. */
     guardarModelosNvidia(lista: string[]): Promise<unknown>;
