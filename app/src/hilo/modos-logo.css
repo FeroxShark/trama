@@ -196,3 +196,7 @@
     transition: none !important;
   }
 }
+/* Igual cuando el logo está afuera, en la escena de trabajo: queda la palabra y el gesto vuelve con él. */
+.ml:has(.ml-centro [style*="opacity: 0"]) :is(.ml-orbita, .ml-estela, .ml-plan) {
+  opacity: 0;
+}
