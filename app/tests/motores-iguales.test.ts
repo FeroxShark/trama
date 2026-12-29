@@ -308,7 +308,7 @@ testPosix("Gemini y ChatGPT: el hash del commit pasa sólo en un pedido de --aud
     writeFileSync(registro, JSON.stringify({ projects: [{ name: "demo", path: r.dir }] }));
     const env = { HOME: fuera, PATH: `${fuera}:${process.env.PATH}`, PROYECTOS_REGISTRY: registro, HILOS_CODEX: path.join(fuera, "codex") };
     const motores = motoresDe({ env, plat: "linux", home: fuera } as never);
-    const llamada = { proyecto: "demo", tarea: `Commit que se audita: ${git("rev-parse", "HEAD")}. Mirá ese commit.`, modeloPedido: true, cuentaEnv: [] };
+    const llamada = { proyecto: "demo", tarea: `Commit que se audita: ${git("rev-parse", "HEAD")}. Mirá ese commit.`, modeloPedido: true, cuentaEnv: [], pagoOk: "" };
     try {
       for (const chequear of [motores.chequearGemini!, motores.chequearCodex!]) {
         assert.equal(textoDe(await chequear("m", { ...llamada, auditarSha: git("rev-parse", "HEAD") } as never)), "");

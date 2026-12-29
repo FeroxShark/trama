@@ -427,7 +427,8 @@ test("descartar: no toca el puesto si su .running tiene un proceso vivo, aunque 
 });
 
 test("integrar: el .running de la corrida propia no la frena", async () => {
-  const s = armar({ PA_CORRIDA: ID });
+  const s = armar();
+  s.pa.env.PA_CORRIDA = ID; // la pone `pa` en su copia del entorno; quien llega con ella es un worker y no integra
   corridaEnWorktree(s);
   huerfanoVivo(s, "", ID);
   assert.equal(await cmdIntegrar(s.x, ID), 0, s.err());
