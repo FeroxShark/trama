@@ -528,6 +528,7 @@ test("-m a,b,c: saltea apagados y enfriados, sigue con 96 y se queda con el prim
   const args = ["-m", "claude-fable-5-1,claude-opus-5-6,claude-haiku-5-5,claude-sonnet-5-6", "tarea"];
   const intentos: [string, string][] = [];
   const rc = await correrLista(args, escanear(args, {}, "Gonza"), new Modelos({ ...d.env, TRAMA_MODELOS: f }, io), io, {
+    env: {},
     enfriado: (m) => (m === "claude-opus-5-6" ? "las 15:00" : null),
     intento: (a, resto) => (intentos.push([a[1]!, resto]), a[1] === "claude-haiku-5-5" ? 96 : 0),
   });
