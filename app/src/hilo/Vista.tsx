@@ -65,6 +65,7 @@ import type { Subagente } from "../../electron/subagentes";
 import { activo as subActivo } from "../barra/subagentes-logica";
 import type { GrafoFlujo } from "./flujo/flujo-logica";
 import { justoDe } from "./flujo/flujo-lugar-estado";
+import { FlujoCelular } from "./flujo/FlujoCelular";
 import { LugarFlujo } from "./flujo/LugarFlujo";
 import { useLugarMapa } from "./flujo/useLugarFlujo";
 import type { AccionesCajon } from "./flujo/InspectorNodo";
@@ -187,9 +188,20 @@ export function Vista({
   }, [t]);
 
   const chatLider = !h && Boolean(lider || liderNuevo);
-  const flujoAbierto = Boolean(chatLider && !sub && flujo?.disponible && flujo.abierto);
+  const flujoAbierto = Boolean(chatLider && !sub && flujo?.disponible && flujo.abierto && !angosto);
   // Sin lugar al costado no le saca nada al chat: se ve sólo si la persona lo pide, y entonces el chat se pliega.
   const mostrarFlujo = flujoAbierto && (flujoEntra || chatPlegado);
+  // En el celular baja desde la cabecera y sólo si la persona lo pide: arranca cerrado en cada chat.
+  const conFlujoCel = Boolean(angosto && lider && !h && !sub && flujo?.disponible);
+  const [flujoCelDe, setFlujoCelDe] = useState<string | null>(null);
+  const cerrarFlujoCel = useCallback(() => {
+    setFlujoCelDe(null);
+    cerrarDetalleRef.current?.();
+  }, []);
+  const cerrarDetalleRef = useRef(flujo?.alCerrarDetalle);
+  cerrarDetalleRef.current = flujo?.alCerrarDetalle;
+  const abrirFlujoCel = () => setFlujoCelDe(lider?.id ?? null);
+  useEffect(() => setFlujoCelDe(null), [lider?.id, h?.id, sub?.clave, angosto]);
   const alternarFlujo = () => {
     if (!flujo) return;
     if (mostrarFlujo) {
@@ -231,6 +243,26 @@ export function Vista({
     </>
   ) : null;
 
+  /** El mismo mapa en la PC, con su ventanita, y en el celular, a pantalla completa. */
+  const pintarMapa = (v: { achicado: boolean; alAchicar: (achicado: boolean) => void } | { celular: { alVolver: () => void } }) =>
+    flujo ? (
+      <Suspense fallback={null}>
+        <FlujoCanvas
+          alElegirLugar={elegirLugarMapa}
+          {...("celular" in v ? { ...v, lugar: "costado" as const, achicado: false, alAchicar: () => {} } : { ...v, lugar: lugarMapa })}
+          grafo={flujo.grafo}
+          seleccionado={flujo.seleccionado}
+          alSeleccionar={flujo.alSeleccionar}
+          maximizado={flujo.maximizado}
+          alAlternarMaximizar={flujo.alAlternarMaximizar}
+          lider={lider}
+          acciones={flujo.acciones}
+          alCerrarDetalle={flujo.alCerrarDetalle}
+          tituloSesion={lider ? lider.nombre || tr("lider.sesionJefe") : tr("lider.nuevo")}
+        />
+      </Suspense>
+    ) : null;
+
   return (
     <main
       className="hilo"
@@ -240,7 +272,7 @@ export function Vista({
       style={chatLider ? { "--modo-bypass-corto": JSON.stringify(tr("modo.bypassCorto")) } as CSSProperties : undefined}
     >
       {angosto ? <Filos alLista={alAlternarBarra} alMision={alMision} /> : null}
-      <header className={chatLider ? "migas migas-chat" : "migas"}>
+      <header className={chatLider ? "migas migas-chat" : "migas"} data-flujo-cel={conFlujoCel ? "" : undefined}>
         <Lado etq={lado} alAlternar={alAlternarBarra} esperan={angosto && lider && lideres ? otrosEsperan(lideres.values(), lider.id) : 0} />
         {h && estado ? (
           <>
@@ -339,7 +371,7 @@ export function Vista({
         ) : null}
         {/* Quieto, Settle (a uno de la app también lo cierra); respondiendo, Cerrar líder (sólo los de la app). */}
         {angosto && !h && lider ? (
-          <MasDeLider key={lider.id} l={lider} flujo={flujo} ramas={settleLider} alSettle={alSettleLider} alCerrar={alCerrarLider} />
+          <MasDeLider key={lider.id} l={lider} flujo={flujo && { ...flujo, abierto: false, alAlternar: abrirFlujoCel }} ramas={settleLider} alSettle={alSettleLider} alCerrar={alCerrarLider} />
         ) : !h && lider && !lider.remota && settleLider !== null ? (
           <SettleLider
             key={lider.id}
@@ -411,26 +443,7 @@ export function Vista({
               }
             />
           }
-          mapa={(ventanita) =>
-            flujo ? (
-              <Suspense fallback={null}>
-                <FlujoCanvas
-                  lugar={lugarMapa}
-                  alElegirLugar={elegirLugarMapa}
-                  {...ventanita}
-                  grafo={flujo.grafo}
-                  seleccionado={flujo.seleccionado}
-                  alSeleccionar={flujo.alSeleccionar}
-                  maximizado={flujo.maximizado}
-                  alAlternarMaximizar={flujo.alAlternarMaximizar}
-                  lider={lider}
-                  acciones={flujo.acciones}
-                  alCerrarDetalle={flujo.alCerrarDetalle}
-                  tituloSesion={lider ? lider.nombre || tr("lider.sesionJefe") : tr("lider.nuevo")}
-                />
-              </Suspense>
-            ) : null
-          }
+          mapa={(ventanita) => (angosto ? null : pintarMapa(ventanita))}
         />
       ) : (
         <div className="vacio">
@@ -438,6 +451,7 @@ export function Vista({
         </div>
       )}
       </MaquinaDelChat.Provider>
+      {conFlujoCel ? <FlujoCelular key={lider!.id} abierto={flujoCelDe === lider!.id} alAbrir={abrirFlujoCel} alCerrar={cerrarFlujoCel} mapa={(alVolver) => pintarMapa({ celular: { alVolver } })} /> : null}
     </main>
   );
 }

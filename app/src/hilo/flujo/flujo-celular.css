@@ -1,0 +1,166 @@
+/* El mapa de flujo en el celular (FlujoCelular.tsx): a pantalla completa, de arriba hacia abajo. El lugar de cada tarjeta lo pone
+   `flujo-mapa.ts` (`celular`); acá van la hoja, lo que se toca (44 px o más, en px: no se achica con la letra) y la letra (13 px o más). */
+@media (max-width: 35rem) {
+  /* Con el mapa a mano, la cabecera del chat se tira hacia abajo. `pan-x`: los costados siguen siendo de los paneles. */
+  .hilo > .migas-chat[data-flujo-cel] {
+    position: relative;
+    touch-action: pan-x;
+  }
+  .hilo > .migas-chat[data-flujo-cel]::after,
+  .fcel-asa::after {
+    position: absolute;
+    left: 50%;
+    width: 2.25rem;
+    height: 0.25rem;
+    border-radius: var(--r-cap);
+    background: var(--borde-6);
+    content: "";
+    pointer-events: none;
+    translate: -50% 0;
+  }
+  .hilo > .migas-chat[data-flujo-cel]::after {
+    bottom: 0.125rem;
+  }
+
+  .fcel {
+    position: absolute;
+    z-index: 60;
+    inset: 0;
+    overflow: clip;
+    pointer-events: none;
+  }
+  .fcel[data-abierto] {
+    pointer-events: auto;
+  }
+  .fcel-hoja {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    outline: none;
+    background: var(--fondo);
+    will-change: transform;
+  }
+  .fcel[data-fundida] > .fcel-hoja {
+    opacity: 0;
+    transition: opacity 0.15s ease-out;
+  }
+  .fcel-asa {
+    position: relative;
+    height: 44px;
+    flex: none;
+    border: 0;
+    background: var(--fondo);
+    touch-action: pan-x;
+  }
+  .fcel-asa::after {
+    bottom: 0.75rem;
+  }
+  .fcel-asa:focus-visible {
+    outline: 2px solid var(--acento);
+    outline-offset: -4px;
+  }
+
+  .fcel .flujo-cab {
+    height: 3.5rem;
+    gap: 0;
+    padding: 0 var(--esp-1) 0 var(--esp-3-5);
+    touch-action: pan-x;
+    user-select: none;
+  }
+  .fcel .flujo-cab-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .fcel .flujo-hist-btn {
+    height: 44px;
+  }
+  .fcel .flujo-stage {
+    cursor: default;
+  }
+  .flujo-rollo {
+    position: absolute;
+    inset: 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+  .flujo-rollo > div {
+    position: relative;
+  }
+
+  .fcel .flujo-hist-pop {
+    right: var(--esp-2);
+    width: min(22rem, calc(100% - var(--esp-4)));
+  }
+  .fcel .flujo-hist-cab {
+    font-size: var(--letra-6);
+  }
+  .fcel .flujo-hist-fila {
+    min-height: 44px;
+    gap: var(--esp-2);
+  }
+  .fcel :is(.flujo-hist-cab > span, .flujo-hist-fila, .flujo-hist-t) {
+    font-size: var(--letra-5);
+  }
+  .fcel .flujo-hist-lista {
+    overscroll-behavior: contain;
+  }
+
+  /* El detalle: sube desde abajo y el mapa se queda con el resto. */
+  .fcel .flujo-cajon {
+    max-height: 60%;
+    gap: var(--esp-2-5);
+    padding: var(--esp-3) var(--esp-3-5);
+    background: var(--sup-0);
+    overscroll-behavior: contain;
+    animation: fcel-cajon 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .fcel .flujo-nodo[data-tarjeta="lider-baja"] > .flujo-meta {
+    grid-column: 2 / 4;
+  }
+  .fcel .flujo-pill {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--esp-1);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .fcel .flujo-cajon-tit {
+    font-size: var(--letra-7);
+  }
+  .fcel .flujo-cajon-acciones {
+    order: 2;
+    width: 100%;
+    gap: var(--esp-2);
+  }
+  .fcel .flujo-cajon-btn {
+    height: 44px;
+    min-width: 44px;
+    flex: 1 1 auto;
+    font-size: var(--letra-6);
+  }
+  .fcel .flujo-cajon-cerrar {
+    flex: none;
+  }
+  .fcel :is(.flujo-pill, .flujo-cajon-meta, .flujo-cajon-desc, .flujo-cajon-caja, .flujo-cajon-caja-hd, .flujo-cajon .maq-m) {
+    font-size: var(--letra-5);
+  }
+}
+@keyframes fcel-cajon {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fcel .flujo-cajon {
+    animation: none;
+  }
+}
+body.quieto .fcel .flujo-cajon {
+  animation: none;
+}

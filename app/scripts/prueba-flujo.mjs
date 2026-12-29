@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // El mapa del Flujo (src/hilo/flujo/) en la app offscreen, con workers de mentira: que entren todos o se deslice, que lo que pasa se
 // anime una vez y que con «reducir movimiento» no se mueva nada. Sale con 1 si algo falla.
-//   npm run build && node scripts/prueba-flujo.mjs        (FOTOS=<carpeta> deja uno, tres, nueve y angosto a 1920x1080, y en claro)
+//   npm run build && node scripts/prueba-flujo.mjs        (FOTOS=<carpeta> deja uno, tres, nueve y angosto a 1920x1080, y en claro;
+//   SOLO=celular o SOLO=pc corre una mitad: el celular va a 412x915 y a 360x780, con el dedo)
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -17,7 +18,7 @@ const ok = (cond, que) => {
   if (!cond) fallas++;
 };
 
-async function abrir(captura, variante, ancho, alto, extra = {}) {
+async function abrir(captura, variante, ancho, alto, extra = {}, celular = false) {
   const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-flujo-"));
   const puerto = 9300 + Math.floor(Math.random() * 600);
   const base = { ...process.env };
@@ -86,8 +87,9 @@ async function abrir(captura, variante, ancho, alto, extra = {}) {
     return r.result?.result?.value;
   };
   await cdp("Page.enable");
-  await cdp("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: 1, mobile: false });
-  for (let i = 0; i < 100 && !(await en(() => !!document.querySelector(".flujo-toggle:not([data-estado-chat]):not([data-boton-dormir])"))); i++) await espera(100);
+  await cdp("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: 1, mobile: celular });
+  if (celular) await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  for (let i = 0; i < 100 && !(await en((c) => !!document.querySelector(c ? ".migas-chat .ruta-tit" : ".flujo-toggle:not([data-estado-chat]):not([data-boton-dormir])"), celular)); i++) await espera(100);
   // Las capturas apagan el puntero en toda la app (para que no salga un hover de casualidad): acá el mouse es la prueba.
   await en(() => document.querySelector(".app").classList.remove("pointer-events-none"));
   const raton = (type, x, y, mas = {}) => cdp("Input.dispatchMouseEvent", { type, x, y, button: "none", ...mas });
@@ -256,6 +258,138 @@ async function corrida(tema) {
   }
 }
 
+/** El mapa del celular: baja desde la cabecera, se lee entero, el dedo lo desplaza y no recarga el chat. */
+async function corridaCelular(tema, w, alto) {
+  const a = await abrir("lider-formato", "", w, alto, tema === "claro" ? { HILOS_TEMA: "claro" } : {}, true);
+  const que = `celular ${w}, ${tema}`;
+  const suf = `${w === 412 ? "" : `-${w}`}${tema === "claro" ? "-claro" : ""}`;
+  const hasta = async (fn, ...args) => {
+    for (let i = 0; i < 60; i++) {
+      if (await a.en(fn, ...args)) return true;
+      await espera(50);
+    }
+    return false;
+  };
+  const son = (n) => hasta((x) => document.querySelectorAll(".flujo-nodo").length === x, n + 1);
+  const toque = (type, x, y) => a.cdp("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+  const tirar = async (x0, y0, x1, y1, soltar = true) => {
+    await toque("touchStart", x0, y0);
+    for (let i = 1; i <= 8; i++) {
+      await toque("touchMove", x0 + ((x1 - x0) * i) / 8, y0 + ((y1 - y0) * i) / 8);
+      await espera(16);
+    }
+    if (soltar) await toque("touchEnd");
+  };
+  const tocar = async (sel, i = 0) => {
+    // Quieto desde hace 10 cuadros: un toque con el mapa todavía andando sólo lo frena, como en el teléfono.
+    const p = await a.en(async (s, n) => {
+      const lugar = () => { const r = document.querySelectorAll(s)[n]?.getBoundingClientRect(); return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; };
+      let antes = lugar();
+      for (let quieto = 0, cuadros = 0; quieto < 10 && cuadros < 300; cuadros++) {
+        await new Promise(requestAnimationFrame);
+        const ahora = lugar();
+        quieto = ahora && antes && ahora.x === antes.x && ahora.y === antes.y ? quieto + 1 : 0;
+        antes = ahora;
+      }
+      return antes;
+    }, sel, i);
+    if (!p) return ok(false, `${que}: no está ${sel}`);
+    await toque("touchStart", p.x, p.y);
+    await toque("touchEnd");
+  };
+  const abierto = () => { const h = document.querySelector(".fcel[data-abierto] .fcel-hoja"); return !!h && !h.style.transform && !!h.querySelector(".flujo-nodo"); };
+  const cerrado = () => !document.querySelector(".fcel");
+  /** Letra de menos de 13 px, texto cortado, lo que se sale de la pantalla y lo que se toca con menos de 44 px. */
+  const leer = () => {
+    const f = document.querySelector(".fcel-hoja");
+    const ve = (e) => e.getClientRects().length && !e.closest(".flujo-solo-lector, svg");
+    const textos = [...f.querySelectorAll("*")].filter((e) => ve(e) && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
+    const nombre = (e) => `${e.className}:${e.textContent.slice(0, 24)}`;
+    return {
+      chica: textos.filter((e) => parseFloat(getComputedStyle(e).fontSize) < 13).map(nombre),
+      cortado: textos.filter((e) => !e.matches(".flujo-cajon *") && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline").map(nombre),
+      afuera: [...f.querySelectorAll(".flujo-nodo, button")].filter((e) => { const r = e.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }).map(nombre),
+      dedo: [...f.querySelectorAll("button, .flujo-nodo")].filter((e) => { const r = e.getBoundingClientRect(); return r.width < 43.5 || r.height < 43.5; }).map(nombre),
+    };
+  };
+  const revisar = async (n) => {
+    await a.en(poner, TAREAS, n, {});
+    await son(n);
+    await espera(1500);
+    const cs = await a.en(() => { const r = [...document.querySelectorAll(".flujo-nodo")].map((e) => e.getBoundingClientRect()); return r.some((x, i) => r.some((y, j) => j > i && x.top < y.bottom - 1 && y.top < x.bottom - 1)); });
+    const m = await a.en(leer);
+    ok(!cs && Object.values(m).every((l) => !l.length), `${que}, ${n}: se lee entero, sin pisarse, y todo se puede tocar ${JSON.stringify(m)}`);
+    await a.foto(`celu-${{ 1: "uno", 3: "tres", 9: "nueve" }[n]}${suf}`);
+  };
+  try {
+    await a.en((s) => void (window.__sid = s), "s-fix-c7");
+    await a.en(poner, TAREAS, 1, {});
+    await espera(500);
+    await a.en(() => { const c = document.querySelector(".conv"); c.dataset.mismo = "si"; c.scrollTop = 120; window.__alto = c.scrollTop; });
+    const medio = await a.en(() => { const r = document.querySelector(".migas-chat .ruta").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    await tirar(medio.x, medio.y, medio.x, medio.y + 40, false);
+    // Quieto antes de soltar: con la máquina cargada los movimientos llegan juntos y parecería un tirón rápido.
+    await espera(150);
+    await toque("touchEnd");
+    ok(await hasta(cerrado), `${que}: un tirón corto, sin envión, no lo deja abierto`);
+    await tirar(medio.x, medio.y, medio.x + 4, medio.y + 420);
+    ok(await hasta(abierto), `${que}: tirando de la cabecera del chat baja el mapa`);
+    for (const n of [1, 3, 9]) await revisar(n);
+    // Con menos alto del que hace falta, el dedo desplaza y no cierra ni abre nada.
+    await a.cdp("Emulation.setDeviceMetricsOverride", { width: w, height: 600, deviceScaleFactor: 1, mobile: true });
+    await espera(400);
+    await tirar(w / 2, 480, w / 2, 200);
+    ok((await hasta(() => document.querySelector(".flujo-rollo").scrollTop > 100)) && (await a.en(abierto)) && !(await a.en(() => !!document.querySelector(".flujo-cajon"))), `${que}: el dedo desplaza el mapa, sin cerrarlo ni abrir un detalle`);
+    await a.cdp("Emulation.setDeviceMetricsOverride", { width: w, height: alto, deviceScaleFactor: 1, mobile: true });
+    await espera(400);
+    await tocar(".flujo-nodo", 4);
+    const conDetalle = await hasta(() => !!document.querySelector(".fcel .flujo-cajon"));
+    await espera(400);
+    const m = await a.en(leer);
+    const elegida = await a.en(() => { const n = document.querySelector('.flujo-nodo[data-sel="true"]')?.getBoundingClientRect(), s = document.querySelector(".flujo-rollo").getBoundingClientRect(); return !!n && n.top >= s.top - 1 && n.bottom <= s.bottom + 1; });
+    ok(conDetalle && elegida && Object.values(m).every((l) => !l.length), `${que}: tocar una tarjeta abre su detalle y la deja a la vista ${JSON.stringify(m)}`);
+    await a.foto(`celu-detalle${suf}`);
+    await tocar(".fcel .flujo-cajon-cerrar");
+    await hasta(() => !document.querySelector(".flujo-cajon"));
+    // De costado es de los paneles: hacia Misión, el mapa espera abierto; hacia la lista, se cierra y queda el chat.
+    const quieta = (x) => hasta((n) => Math.abs(document.querySelector(".hilo").getBoundingClientRect().left - n) < 1, x);
+    await tirar(w - 60, 300, 40, 306);
+    ok((await hasta(() => document.querySelector(".app").hasAttribute("data-mision"))) && (await quieta(-w)), `${que}: de costado se abre Misión`);
+    await espera(300);
+    await tirar(60, 300, w - 40, 306);
+    ok((await quieta(0)) && (await espera(300), await a.en(abierto)), `${que}: y al volver el mapa sigue ahí`);
+    await tirar(60, 300, w - 40, 306);
+    ok((await hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"))) && (await quieta(w)), `${que}: hacia el otro lado se abre la lista`);
+    await espera(300);
+    await tirar(w - 60, 300, 40, 306);
+    ok((await quieta(0)) && (await hasta(cerrado)), `${que}: y al volver está el chat`);
+    await espera(300);
+    await tirar(medio.x, medio.y, medio.x, medio.y + 420);
+    await hasta(abierto);
+    await espera(300);
+    await tirar(w / 2, alto - 24, w / 2, alto - 440);
+    ok(await hasta(cerrado), `${que}: subiéndolo desde abajo se cierra`);
+    const igual = await a.en(() => { const c = document.querySelector(".conv"); return c.dataset.mismo === "si" && Math.abs(c.scrollTop - window.__alto) < 2 && !document.querySelector(".hilo [inert]"); });
+    ok(igual, `${que}: el chat es el mismo, donde estaba`);
+    await espera(200);
+    await tirar(medio.x, medio.y, medio.x, medio.y + 420);
+    await hasta(abierto);
+    await a.en(() => history.back());
+    ok(await hasta(cerrado), `${que}: el Atrás del teléfono lo cierra`);
+    await a.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await espera(300);
+    await tocar(".cab-mas");
+    await hasta(() => [...document.querySelectorAll('[role="menuitem"]')].some((b) => b.textContent.includes("flujo")));
+    await a.en(() => [...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent.includes("flujo"))?.click());
+    ok(await hasta(abierto), `${que}: también se abre desde el menú, sin deslizarse`);
+    await tocar('.fcel [aria-label="Volver al chat"]');
+    ok(await hasta(cerrado), `${que}: el botón vuelve al chat`);
+  } finally {
+    a.cerrar();
+  }
+}
+
 const temas = process.env.TEMA ? [process.env.TEMA] : ["oscuro", "claro"];
-await Promise.all(temas.map(corrida));
+const solo = process.env.SOLO;
+await Promise.all([...(solo === "celular" ? [] : temas.map(corrida)), ...(solo === "pc" ? [] : temas.flatMap((t) => [corridaCelular(t, 412, 915), corridaCelular(t, 360, 780)]))]);
 process.exit(fallas ? 1 : 0);

@@ -64,6 +64,9 @@ function cerrarMenuAlVolver() {
   return true;
 }
 
+/** El mapa de flujo del celular (hilo/flujo/FlujoCelular.tsx): la única hoja que deja pasar a los paneles de los costados. */
+export const CAPA_FLUJO = "flujo";
+
 /**
  * El "atrás" del celular (el gesto o el botón de Android): con algo abierto hay una entrada de más
  * en el historial, y volver la gasta en vez de irse de Trama. Devuelve el volver del botón de la app,
@@ -87,7 +90,9 @@ export function useAtras(abierto: boolean, volver: () => void, capa?: string) {
     return () => removeEventListener("popstate", alVolver);
   }, [abierto, volver, capa]);
   return useCallback(() => {
-    if (capa ? history.state?.tramaCapa === capa : history.state?.trama === MARCA) history.back();
+    // Con el mapa de flujo bajado hay dos entradas propias, la del chat y la suya: ir a la lista gasta las dos.
+    if (!capa && history.state?.trama === MARCA && history.state.tramaCapa === CAPA_FLUJO) history.go(-2);
+    else if (capa ? history.state?.tramaCapa === capa : history.state?.trama === MARCA) history.back();
     else volver();
   }, [volver, capa]);
 }

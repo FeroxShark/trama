@@ -3,6 +3,8 @@
 ## Sin publicar
 
 - **El mapa de Flujo es otro.** Cada ayudante muestra su logo, qué está haciendo y sus últimos pasos, y sólo se mueve cuando pasa algo. Ocupa el ancho justo al costado, se guarda solo cuando terminan todos, y abrirlo o cerrarlo ya no recarga el chat.
+- **El mapa de Flujo va donde vos quieras.** Al costado del chat, arriba o flotando: se elige en su cabecera y queda guardado.
+- **El mapa de Flujo también está en el celular.** Lo bajás desde la cabecera del chat y lo subís para volver.
 - **La caja de escribir ya no se corta con el chat bajito.** Si abrís un panel abajo o achicás la ventana, la animación se recoge en un renglón y la caja se ve entera.
 - **«Te espera» ya no lista lo que contestaste.** Cuenta sólo las preguntas que siguen abiertas, con el mismo número en Misión, en «Cómo va» y en la lista de chats. Lo que contestás escribiendo en el chat también cierra las preguntas de los ayudantes que anotaron en otro proyecto.
 - **En la lista de chats ya no se enciman los datos.** Con la lista angosta, la fila saca primero el esfuerzo y después la computadora, que siguen al pasar el mouse. El estado y el tiempo quedan siempre.

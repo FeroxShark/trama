@@ -3,6 +3,8 @@
 ## Unreleased
 
 - **The Flow map is a new one.** Each helper shows its logo, what it is doing and its latest steps, and it only moves when something happens. It takes just the width it needs on the side, puts itself away when everyone finishes, and opening or closing it no longer reloads the chat.
+- **The Flow map goes wherever you want.** Beside the chat, on top or floating: you choose in its header and it is remembered.
+- **The Flow map is on the phone too.** Pull it down from the chat header and push it up to go back.
 - **The message box is no longer cut off when the chat is short.** If you open a panel below or shrink the window, the animation folds into one line and the whole box stays in view.
 - **“Waiting for you” no longer lists what you already answered.** It counts only the questions that are still open, with the same number in Mission, in “Status” and in the chat list. Answering by typing in the chat now also closes questions from workers that were filed under another project.
 - **Details no longer pile up in the chat list.** When the list is narrow, the row drops the effort first and then the computer, both still shown on hover. The status and the time always stay.
