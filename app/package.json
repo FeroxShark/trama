@@ -15,6 +15,7 @@
     "postinstall": "node node_modules/electron/install.js",
     "test": "node scripts/chequeo-esperas.mjs && node scripts/chequeo-colores.mjs && node scripts/chequeo-i18n.mjs && node scripts/test.mjs",
     "prueba": "node scripts/prueba-todas.mjs",
+    "prueba:cambio": "node scripts/prueba-cambio.mjs",
     "visual": "node scripts/visual.mjs",
     "humo": "node scripts/humo-motor.mjs",
     "test:paridad": "node scripts/test.mjs --paridad",

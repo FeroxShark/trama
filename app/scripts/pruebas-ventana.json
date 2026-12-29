@@ -1,0 +1,394 @@
+{
+ "//": "Qué mira cada prueba de ventana (scripts/prueba-*.mjs). Rutas desde app/: un archivo (arrastra lo que importa, salvo `sinSeguir`) o un prefijo (carpeta/ o comienzo de nombre). `s`: segundos medidos en la PC (ordena y reparte). `ci`: el trabajo del CI que la corre, o false con su motivo. `vistas`: la prueba entera pasa el tope de prueba-todas, así que se corre de a una vista (variables de entorno suyas), en partes distintas del CI.",
+ "todo": ["index.html", "vite.config.ts", "package.json", "package-lock.json", "tsconfig.json", "tsconfig.electron.json", "src/main.tsx", "src/tokens.css", "src/index.css", "src/datos/fuente.ts", "electron/preload.cts", "scripts/electron-aislado.mjs", "scripts/desplegar-carpetas.mjs", "scripts/temporales.mjs", "scripts/claude-falso.mjs", "scripts/pa-falso.sh", "scripts/falsos/", "scripts/prueba-todas.mjs", "electron/sesion-prueba.ts", "electron/turno.ts", "electron/aislar.ts", "../motor/scripts/guardia_pruebas.py"],
+ "corto": ["paneles", "formato", "uso", "acciones", "visor"],
+ "sinSeguir": ["src/App.tsx", "src/barra/Barra.tsx", "src/hilo/Lider.tsx", "src/paneles/Ajustes.tsx", "electron/main.ts", "electron/nucleo.ts", "electron/motor.ts"],
+ "estados": [
+  [
+   "src/recorrido/",
+   ["recorrido"]
+  ],
+  [
+   "src/privado/",
+   ["privado"]
+  ],
+  [
+   "src/paneles/(Estadisticas|estadisticas|GraficoCurva|CurvaModelos|curva)",
+   ["estadisticas"]
+  ],
+  [
+   "src/paneles/(Ramas|ramas)",
+   ["ramas"]
+  ],
+  [
+   "src/paneles/Bienvenida|src/paneles/bienvenida",
+   ["bienvenida"]
+  ],
+  [
+   "src/paneles/(Tablero|PanelTablero|TableroNuevo|tablero|panel-tablero|Repasar|repaso|LimpiarTablero|limpiar-tablero)",
+   ["tablero"]
+  ]
+ ],
+ "pruebas": {
+  "acciones": {
+   "s": 15,
+   "ci": "linux",
+   "mira": ["src/barra/Barra.tsx", "src/barra/Fila.tsx", "src/barra/DetalleWorker.tsx", "src/barra/SinTerminar.tsx", "src/barra/sin-terminar.ts", "src/hilo/Lider.tsx", "src/hilo/Worker.tsx", "src/hilo/Selector.tsx", "src/hilo/Preguntas.tsx", "src/hilo/ColaSudo.tsx", "src/hilo/Parar.tsx", "src/hilo/Sistema.tsx", "src/paneles/PasoLanzar.tsx", "src/paneles/Ramas.tsx", "electron/main.ts", "electron/nucleo.ts", "electron/cola.ts", "electron/aislar.ts", "electron/compacta-real.ts", "electron/autointegrar.ts", "electron/orquestacion.ts", "electron/orquestador.ts", "electron/lider.ts", "electron/pa.ts"]
+  },
+  "actividad": {
+   "s": 90,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/hilo/Actividad.tsx", "src/hilo/Turno.tsx", "src/hilo/Techo.tsx", "src/hilo/techo-logica.ts", "src/hilo/techo-caja.css", "electron/lider.ts", "electron/lider-arma.ts", "electron/cola.ts", "electron/trabajo-stream.ts", "electron/pasos-stream.ts", "src/barra/latido-compositor.ts"]
+  },
+  "actualizar-celu": {
+   "s": 23,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/barra/ActualizarCelu.tsx", "src/barra/actualizar-celu.css", "src/barra/AvisoCelu.tsx", "electron/actualizacion-trama.ts", "electron/actualizador.ts", "electron/clave-pc.ts", "electron/remoto.ts", "electron/remoto-armar.ts", "electron/remoto-config.ts", "electron/remoto-https.ts", "electron/remoto-cliente.ts", "electron/tailnet.ts", "electron/token.ts", "electron/llave.ts", "electron/identidad.ts", "scripts/motor-actualizar-falso.mjs"]
+  },
+  "adjuntar": {
+   "s": 35,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/hilo/Adjuntar.tsx", "src/hilo/adjuntar-celular.css", "src/hilo/adjuntar-subida.css", "src/hilo/MenuClip.tsx", "src/hilo/iconos-clip.tsx", "src/hilo/Lider.tsx", "src/hilo/Visor.tsx", "src/hilo/VisorImagen.tsx", "src/hilo/VisorArchivo.tsx", "src/hilo/visor-marco.css", "src/hilo/Imagenes.tsx", "src/datos/subir-por-partes.ts", "electron/adjunto.ts", "electron/imagenes.ts"]
+  },
+  "ajustes": {
+   "s": 8,
+   "ci": "linux-ventana",
+   "mira": ["src/paneles/Ajustes.tsx", "src/paneles/AjustesPlanes.tsx", "src/paneles/AjustesNav.tsx", "src/paneles/AjustesPiezas.tsx", "src/paneles/AjustesEditar.tsx", "src/paneles/AjustesAutocompact.tsx", "src/paneles/Maquinas.tsx", "electron/ajustes-editar.ts", "electron/valida-ajustes.ts", "electron/remoto-config.ts", "electron/preferencias.ts"]
+  },
+  "cabecera-pisa": {
+   "s": 19,
+   "ci": "linux-ventana",
+   "mira": ["src/hilo/Lider.tsx", "src/hilo/CabeceraModelo.tsx", "src/hilo/cabecera-composer.css", "src/hilo/MasCabecera.tsx", "src/hilo/LogoCabecera.tsx", "src/hilo/CuentaLider.tsx", "src/barra/cabecera-act.css", "src/barra/CabeceraAct.tsx"]
+  },
+  "caja-teclado": {
+   "s": 22,
+   "ci": "linux-ventana",
+   "mira": ["src/hilo/compositor.css", "src/hilo/cabecera-composer.css", "src/hilo/Dictar.tsx", "src/hilo/Adjuntar.tsx", "src/hilo/Lider.tsx", "src/hilo/celular-chat.css", "src/hilo/filos-celular.css", "src/hilo/Filos.tsx", "src/hilo/HojaCelular.tsx", "src/hilo/EstadoCelular.tsx", "src/barra/celular-lista.css", "src/paneles/celular.css", "src/paneles/celular-paneles.css", "src/deslizar.ts", "src/angosto.ts", "src/hilo/Preguntas.tsx", "src/hilo/Techo.tsx", "src/hilo/techo-caja.css"]
+  },
+  "celular": {
+   "s": 135,
+   "ci": "linux-ventana",
+   "mira": ["src/barra/", "src/hilo/celular-chat.css", "src/hilo/filos-celular.css", "src/hilo/Filos.tsx", "src/hilo/HojaCelular.tsx", "src/hilo/EstadoCelular.tsx", "src/barra/celular-lista.css", "src/paneles/celular.css", "src/paneles/celular-paneles.css", "src/deslizar.ts", "src/angosto.ts", "src/hilo/Lider.tsx", "src/hilo/compositor.css", "src/paneles/Maquinas.tsx", "src/paneles/maquinas-panel.css", "electron/maquinas.ts", "electron/maquinas-config.ts", "electron/maquina-cliente.ts", "electron/remoto.ts", "electron/identidad.ts"]
+  },
+  "chat-activo": {
+   "s": 59,
+   "ci": "linux",
+   "mira": ["src/hilo/Turno.tsx", "src/hilo/Texto.tsx", "src/hilo/Actividad.tsx", "src/hilo/Lider.tsx", "src/hilo/seguir.ts", "src/hilo/vivo.ts", "src/barra/latido-compositor.ts", "src/datos/fuente.ts", "electron/lider.ts"]
+  },
+  "cliente": {
+   "s": 27,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["electron/motor.ts", "electron/motor-socket.ts", "electron/ventana-cliente.ts", "electron/ventana-motor.ts", "electron/ventana-canales.ts", "electron/llave.ts", "electron/relevo-motor.ts", "electron/canales/"]
+  },
+  "compactando": {
+   "s": 13,
+   "ci": "linux",
+   "mira": ["src/hilo/HiloPasos.tsx", "src/hilo/Actividad.tsx", "src/barra/Fila.tsx", "src/barra/latido.ts", "electron/compactando.ts", "electron/compacta-quieto.ts", "electron/contexto-jsonl.ts", "electron/transcripts.ts", "electron/pasos.ts", "scripts/hook-compactando.sh"]
+  },
+  "compartir": {
+   "s": 54,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/compartir/", "public/", "electron/sesiones-web.ts", "electron/remoto.ts"]
+  },
+  "conectores": {
+   "s": 5,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/paneles/AjustesConectores.tsx", "src/paneles/TiendaAgregar.tsx", "src/paneles/TiendaDescubrir.tsx", "src/paneles/TiendaDetalle.tsx", "src/paneles/TiendaTarjetas.tsx", "src/paneles/tienda.css", "electron/descubrir.ts", "electron/plugins-claude.ts", "electron/conectores-claude.ts", "electron/skills-catalogo.ts", "electron/usos-historial.ts", "electron/mcp-config.ts"]
+  },
+  "consolas-windows": {
+   "s": 1,
+   "ci": "windows",
+   "mira": ["electron/cli/base/", "../motor/hooks/resumen-modelos.mjs"]
+  },
+  "contencion": {
+   "s": 9,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/ErrorBoundary.ts", "src/errores.ts", "electron/contencion.ts", "electron/log.ts"]
+  },
+  "cortados": {
+   "s": 660,
+   "ci": "textos-cortados",
+   "mira": ["src/modo.ts", "src/paneles/ajustes-nav.ts"]
+  },
+  "dictado-caja": {
+   "s": 14,
+   "ci": "linux-ventana",
+   "mira": ["src/hilo/compositor.css", "src/hilo/cabecera-composer.css", "src/hilo/Dictar.tsx", "src/hilo/Adjuntar.tsx", "src/hilo/Lider.tsx", "src/hilo/celular-chat.css", "src/hilo/filos-celular.css", "src/hilo/Filos.tsx", "src/hilo/HojaCelular.tsx", "src/hilo/EstadoCelular.tsx", "src/barra/celular-lista.css", "src/paneles/celular.css", "src/paneles/celular-paneles.css", "src/deslizar.ts", "src/angosto.ts", "electron/dictado.ts"]
+  },
+  "escena-trabaja": {
+   "s": 320,
+   "ci": "linux-ventana",
+   "mira": ["src/hilo/LogoTrabaja.tsx", "src/hilo/escena-trabaja.css", "src/hilo/EscenaWorker.tsx", "src/hilo/Escenas.tsx", "src/hilo/logo-trabaja-muestra.tsx", "src/hilo/Fondo.tsx"],
+   "vistas": [
+    {
+     "env": {
+      "VISTA": "pc"
+     },
+     "s": 170
+    },
+    {
+     "env": {
+      "VISTA": "celu"
+     },
+     "s": 150
+    }
+   ]
+  },
+  "escribir-celular": {
+   "s": 33,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/hilo/compositor.css", "src/hilo/cabecera-composer.css", "src/hilo/Dictar.tsx", "src/hilo/Adjuntar.tsx", "src/hilo/Lider.tsx", "src/paneles/Ajustes", "src/paneles/ajustes", "src/poner-texto.ts", "electron/remoto.ts", "electron/remoto-armar.ts", "electron/remoto-config.ts", "electron/remoto-https.ts", "electron/remoto-cliente.ts", "electron/tailnet.ts", "electron/token.ts", "electron/llave.ts", "electron/identidad.ts"]
+  },
+  "estilos": {
+   "s": 6,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/estilos-ventana.css", "src/vidrio.ts", "src/popovers-vidrio.css", "src/paneles/AjustesApariencia.tsx", "src/paneles/apariencia.css", "src/paneles/paneles-vidrio.css", "src/paneles/ajustes-vidrio.css", "src/apariencia.ts", "electron/vidrio.ts"]
+  },
+  "filos": {
+   "s": 15,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/hilo/celular-chat.css", "src/hilo/filos-celular.css", "src/hilo/Filos.tsx", "src/hilo/HojaCelular.tsx", "src/hilo/EstadoCelular.tsx", "src/barra/celular-lista.css", "src/paneles/celular.css", "src/paneles/celular-paneles.css", "src/deslizar.ts", "src/angosto.ts", "src/filos-logica.ts", "src/barra/Calientes.tsx", "src/barra/ListaPlana.tsx", "src/barra/ListaGrupos.tsx", "src/paneles/PanelMision.tsx", "src/paneles/mision.css"]
+  },
+  "fondo": {
+   "s": 250,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/fondo.ts", "src/fondo-puro.ts", "src/fondo-foto.ts", "src/fondo-celular.css", "src/temas.ts", "src/temas-colores.css", "src/paneles/AjustesApariencia.tsx", "src/hilo/celular-chat.css", "src/hilo/filos-celular.css", "src/hilo/Filos.tsx", "src/hilo/HojaCelular.tsx", "src/hilo/EstadoCelular.tsx", "src/barra/celular-lista.css", "src/paneles/celular.css", "src/paneles/celular-paneles.css", "src/deslizar.ts", "src/angosto.ts"]
+  },
+  "formato": {
+   "s": 6,
+   "ci": "linux-ventana",
+   "mira": ["src/hilo/Texto.tsx", "src/hilo/Turno.tsx", "src/hilo/chat-limpio.css", "src/hilo/Llamada.tsx"]
+  },
+  "galeria": {
+   "s": 39,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/hilo/Visor.tsx", "src/hilo/VisorImagen.tsx", "src/hilo/VisorArchivo.tsx", "src/hilo/visor-marco.css", "src/hilo/Imagenes.tsx", "src/imagen-animada.ts", "electron/imagenes.ts", "electron/imagen-miniatura.ts", "electron/imagen-remota.ts"]
+  },
+  "gemini-razon": {
+   "s": 91,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/hilo/Actividad.tsx", "src/hilo/Turno.tsx", "src/hilo/Llamada.tsx", "electron/agy-stream.ts", "electron/agy-puente.ts", "electron/agy-llamada.ts", "scripts/agy-falso.mjs"]
+  },
+  "gestos": {
+   "s": 74,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/hilo/Visor.tsx", "src/hilo/VisorImagen.tsx", "src/hilo/VisorArchivo.tsx", "src/hilo/visor-marco.css", "src/hilo/Imagenes.tsx", "electron/archivo-ver.ts"]
+  },
+  "gif-celular": {
+   "s": 4,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["electron/imagen-miniatura.ts", "electron/imagen-local.ts", "electron/imagen-disco.ts", "electron/imagen-ruta.ts", "electron/archivo-ver.ts", "electron/imagenes.ts", "electron/remoto.ts", "electron/remoto-armar.ts", "electron/remoto-config.ts", "electron/remoto-https.ts", "electron/remoto-cliente.ts", "electron/tailnet.ts", "electron/token.ts", "electron/llave.ts", "electron/identidad.ts"]
+  },
+  "gif-visor": {
+   "s": 9,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/hilo/Visor.tsx", "src/hilo/VisorImagen.tsx", "src/hilo/VisorArchivo.tsx", "src/hilo/visor-marco.css", "src/hilo/Imagenes.tsx", "src/imagen-animada.ts", "electron/imagen-miniatura.ts", "electron/archivo-ver.ts", "electron/imagenes.ts", "electron/remoto.ts", "electron/remoto-armar.ts", "electron/remoto-config.ts", "electron/remoto-https.ts", "electron/remoto-cliente.ts", "electron/tailnet.ts", "electron/token.ts", "electron/llave.ts", "electron/identidad.ts"]
+  },
+  "historial": {
+   "s": 3,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/paneles/Estadisticas.tsx", "src/paneles/estadisticas-vista.css", "src/paneles/Registro.tsx", "src/paneles/registro-pantalla.css", "src/datos/registro.ts", "electron/registro.ts"]
+  },
+  "iniciar": {
+   "s": 100,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/paneles/Tablero.tsx", "src/paneles/PanelTablero.tsx", "src/paneles/TableroNuevo.tsx", "src/paneles/panel-tablero.css", "src/paneles/tablero-logica.css", "src/paneles/tablero-pestanas.css", "src/paneles/tablero-vista.css", "src/paneles/pendientes.css", "src/datos/tablero", "src/datos/pendientes.ts", "electron/tablero.ts", "electron/pendientes.ts", "electron/cli/tablero", "../motor/bin/tablero", "src/datos/iniciar.ts", "src/datos/dueno.ts", "electron/dueno.ts"]
+  },
+  "lanzar": {
+   "s": 4,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/paneles/PasoLanzar.tsx", "src/paneles/Ramas.tsx", "src/paneles/ramas-tarjetas.css", "electron/pa.ts"]
+  },
+  "llave": {
+   "s": 1,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["electron/motor.ts", "electron/motor-socket.ts", "electron/ventana-cliente.ts", "electron/ventana-motor.ts", "electron/ventana-canales.ts", "electron/llave.ts", "electron/relevo-motor.ts", "electron/canales/", "electron/remoto.ts", "electron/remoto-armar.ts", "electron/remoto-config.ts", "electron/remoto-https.ts", "electron/remoto-cliente.ts", "electron/tailnet.ts", "electron/token.ts", "electron/llave.ts", "electron/identidad.ts", "electron/main.ts"]
+  },
+  "mision-tablero": {
+   "s": 36,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/paneles/PanelMision.tsx", "src/paneles/TarjetaMision.tsx", "src/paneles/mision.css", "src/paneles/Tablero.tsx", "src/paneles/PanelTablero.tsx", "src/paneles/TableroNuevo.tsx", "src/paneles/panel-tablero.css", "src/paneles/tablero-logica.css", "src/paneles/tablero-pestanas.css", "src/paneles/tablero-vista.css", "src/paneles/pendientes.css", "src/datos/tablero", "src/datos/pendientes.ts", "electron/tablero.ts", "electron/pendientes.ts", "electron/cli/tablero", "../motor/bin/tablero"]
+  },
+  "motor": {
+   "s": 12,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["electron/motor.ts", "electron/motor-socket.ts", "electron/ventana-cliente.ts", "electron/ventana-motor.ts", "electron/ventana-canales.ts", "electron/llave.ts", "electron/relevo-motor.ts", "electron/canales/", "electron/remoto.ts", "electron/remoto-armar.ts", "electron/remoto-config.ts", "electron/remoto-https.ts", "electron/remoto-cliente.ts", "electron/tailnet.ts", "electron/token.ts", "electron/llave.ts", "electron/identidad.ts", "electron/main.ts", "electron/reinicio.ts", "electron/reinicio-marcas.ts", "electron/volver.ts", "electron/relanzar.ts"]
+  },
+  "orden": {
+   "s": 21,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/barra/Barra.tsx", "src/barra/Fila.tsx", "src/barra/arrastre.ts", "src/barra/arbol.ts", "src/barra/ListaGrupos.tsx", "src/barra/lista-grupos.css", "src/barra/Calientes.tsx", "electron/nombres.ts", "electron/proyectos-alias.ts"]
+  },
+  "paneles": {
+   "s": 2,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/paneles/Panel.tsx", "src/paneles/PanelCargando.tsx", "src/paneles/ErrorCarga.tsx", "src/paneles/Estadisticas.tsx", "src/paneles/Ajustes.tsx", "src/paneles/paneles.css", "src/datos/errorpa.ts", "src/datos/paneles.ts", "electron/paneles.ts"]
+  },
+  "pasos": {
+   "s": 76,
+   "ci": "linux-ventana",
+   "mira": ["src/hilo/HiloPasos.tsx", "src/hilo/hilo-pasos.css"]
+  },
+  "pendientes": {
+   "s": 16,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/paneles/Tablero.tsx", "src/paneles/PanelTablero.tsx", "src/paneles/TableroNuevo.tsx", "src/paneles/panel-tablero.css", "src/paneles/tablero-logica.css", "src/paneles/tablero-pestanas.css", "src/paneles/tablero-vista.css", "src/paneles/pendientes.css", "src/datos/tablero", "src/datos/pendientes.ts", "electron/tablero.ts", "electron/pendientes.ts", "electron/cli/tablero", "../motor/bin/tablero"]
+  },
+  "preguntas": {
+   "s": 6,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/hilo/Preguntas.tsx", "src/hilo/HojaCelular.tsx", "src/hilo/hoja-celular.css", "src/hilo/tarjeta-pregunta.css", "src/hilo/FotosPregunta.tsx", "src/hilo/fotos-pregunta.css", "src/hilo/Dictar.tsx", "electron/preguntas.ts", "electron/preguntas-chat.ts", "electron/lideres-mcp.ts", "electron/mcp.ts", "electron/dictado.ts"]
+  },
+  "rayitas": {
+   "s": 14,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/hilo/Rayitas.tsx", "src/hilo/tira-rayitas.css"]
+  },
+  "recorrido": {
+   "s": 25,
+   "ci": "linux-ventana",
+   "mira": ["src/recorrido/"]
+  },
+  "recorrido-real": {
+   "s": 18,
+   "ci": "linux-ventana",
+   "mira": ["src/recorrido/", "electron/preguntas.ts", "electron/preguntas-chat.ts", "electron/lideres-mcp.ts", "electron/imagenes-nombradas.ts"]
+  },
+  "relanzar": {
+   "s": 32,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/barra/Reinicio.tsx", "src/barra/AvisoNovedades.tsx", "src/reinicio.ts", "src/volver.ts", "src/actualizando.ts", "electron/main.ts", "electron/relanzar.ts", "electron/reinicio.ts", "electron/reinicio-marcas.ts", "electron/reiniciar-ventana.ts", "electron/volver.ts", "electron/arranque.ts", "electron/arranque-seguro.ts"]
+  },
+  "remoto": {
+   "s": 36,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["electron/remoto.ts", "electron/remoto-armar.ts", "electron/remoto-config.ts", "electron/remoto-https.ts", "electron/remoto-cliente.ts", "electron/tailnet.ts", "electron/token.ts", "electron/llave.ts", "electron/identidad.ts", "src/Conexion.tsx", "src/pc.ts"]
+  },
+  "renglones": {
+   "s": 35,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/barra/Calientes.tsx", "src/barra/calientes-logica.ts", "src/barra/calientes-islas.css", "src/barra/ResumenWorkers.tsx", "src/barra/resumen-workers.css", "src/barra/menu-proyecto.css"]
+  },
+  "repasar": {
+   "s": 13,
+   "ci": "linux",
+   "mira": ["src/paneles/Repasar.tsx", "src/paneles/repaso-vista.css", "src/paneles/Tablero.tsx", "src/paneles/PanelTablero.tsx", "src/paneles/TableroNuevo.tsx", "src/paneles/panel-tablero.css", "src/paneles/tablero-logica.css", "src/paneles/tablero-pestanas.css", "src/paneles/tablero-vista.css", "src/paneles/pendientes.css", "src/datos/tablero", "src/datos/pendientes.ts", "electron/tablero.ts", "electron/pendientes.ts", "electron/cli/tablero", "../motor/bin/tablero", "src/datos/repaso-vivo.ts"]
+  },
+  "reposo": {
+   "s": 38,
+   "ci": "linux",
+   "mira": ["src/barra/Calientes.tsx", "src/barra/calientes-islas.css", "src/barra/latido-compositor.ts", "src/barra/latido.ts", "src/barra/Fila.tsx", "src/hilo/Actividad.tsx", "src/hilo/PildoraTrabajando.tsx", "src/hilo/Techo.tsx", "src/hilo/Hace.tsx", "src/reloj.ts", "src/movimiento-estilos.css"]
+  },
+  "respuesta-larga": {
+   "s": 11,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/hilo/VerTodo.tsx", "src/hilo/ver-todo.css", "src/hilo/Turno.tsx", "src/hilo/Texto.tsx", "src/hilo/entero-logica.css", "src/hilo/Entero.tsx"]
+  },
+  "rueda-chat": {
+   "s": 270,
+   "ci": "linux-ventana",
+   "mira": ["src/hilo/rueda-chat.ts", "src/hilo/barra-chat.css", "src/hilo/Lider.tsx", "src/hilo/Fondo.tsx", "src/hilo/EstadoChat.tsx", "src/hilo/estado-chat.css", "src/hilo/solapa-cola.css"]
+  },
+  "salir": {
+   "s": 5,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/paneles/Salir.tsx", "electron/main.ts", "electron/procesos.ts", "electron/scope.ts"]
+  },
+  "scroll-lideres": {
+   "s": 205,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/hilo/Lider.tsx", "src/hilo/seguir.ts", "src/hilo/Turno.tsx"]
+  },
+  "stream": {
+   "s": 16,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/hilo/Turno.tsx", "src/hilo/Texto.tsx", "src/hilo/vivo.ts", "src/hilo/Lider.tsx", "electron/lider.ts", "electron/lider-arma.ts", "electron/cola.ts", "electron/trabajo-stream.ts", "electron/pasos-stream.ts"]
+  },
+  "tablero": {
+   "s": 30,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/paneles/Tablero.tsx", "src/paneles/PanelTablero.tsx", "src/paneles/TableroNuevo.tsx", "src/paneles/panel-tablero.css", "src/paneles/tablero-logica.css", "src/paneles/tablero-pestanas.css", "src/paneles/tablero-vista.css", "src/paneles/pendientes.css", "src/datos/tablero", "src/datos/pendientes.ts", "electron/tablero.ts", "electron/pendientes.ts", "electron/cli/tablero", "../motor/bin/tablero"]
+  },
+  "teclado": {
+   "s": 19,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/atajos.ts", "src/foco.ts", "src/tokens.css", "src/paneles/Atajos.tsx", "src/paneles/Ajustes.tsx", "src/paneles/AjustesNav.tsx", "src/paneles/Tablero.tsx", "src/barra/Barra.tsx", "src/barra/Fila.tsx"]
+  },
+  "trabaja-conectado": {
+   "s": 210,
+   "ci": "linux-ventana",
+   "mira": ["src/hilo/LogoTrabaja.tsx", "src/hilo/escena-trabaja.css", "src/hilo/Lider.tsx", "src/hilo/vivo.ts", "src/hilo/trabajando.ts", "electron/lider.ts", "electron/lider-arma.ts", "electron/cola.ts", "electron/trabajo-stream.ts", "electron/pasos-stream.ts"]
+  },
+  "traer": {
+   "s": 2,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/hilo/Lider.tsx", "electron/lider.ts", "electron/terminal.ts", "electron/terminal-lanzar.ts", "electron/wayland.ts", "electron/sesiones.ts"]
+  },
+  "uso": {
+   "s": 4,
+   "ci": "linux",
+   "mira": ["src/barra/CuposRiel.tsx", "src/barra/cupos-riel-logica.ts", "src/barra/cuposVista.ts", "src/barra/cuposTextos.ts", "src/barra/cuposNombres.ts", "src/barra/cuposNota.ts", "src/barra/PanelCupo.tsx", "src/barra/panel-cupo.css", "src/barra/riel-estilos.css", "src/barra/Riel.tsx", "src/barra/LogoUso.tsx", "electron/uso.ts", "electron/cupos.ts", "electron/statusline.ts", "electron/uso-cuentas.ts", "electron/reinicios-cupo.ts"]
+  },
+  "ventana-vieja": {
+   "s": 1,
+   "ci": false,
+   "motivo": "necesita la carpeta de una versión anterior como argumento; sin él no prueba nada",
+   "mira": ["electron/motor.ts", "electron/motor-socket.ts", "electron/ventana-cliente.ts", "electron/ventana-motor.ts", "electron/ventana-canales.ts", "electron/llave.ts", "electron/relevo-motor.ts", "electron/canales/"]
+  },
+  "vigia": {
+   "s": 13,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["electron/vigia.ts", "electron/huerfanos.ts", "electron/sesiones.ts", "electron/avisos-worker.ts", "src/avisos-worker.ts", "src/barra/AvisoWorkers.tsx", "src/barra/Fila.tsx"]
+  },
+  "visor": {
+   "s": 4,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/hilo/Visor.tsx", "src/hilo/VisorImagen.tsx", "src/hilo/VisorArchivo.tsx", "src/hilo/visor-marco.css", "src/hilo/Imagenes.tsx"]
+  },
+  "volver": {
+   "s": 8,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/volver.ts", "src/datos/sin-mandar.ts", "electron/volver.ts", "electron/borradores.ts", "electron/main.ts", "electron/reinicio-marcas.ts"]
+  }
+ }
+}
