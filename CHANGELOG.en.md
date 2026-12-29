@@ -5,6 +5,7 @@
 - **Chat notices now arrive.** When a background task finishes, a helper comes back or another chat writes to you, the notice comes in with its own logo and its own movement.
 - **Dictating looks different.** While you talk, the logo drops into the box and beats with your voice. Then it writes what you said right there, word by word, without covering anything.
 - **Helpers that finished leave the list on their own after five minutes,** even if others from the same chat are still working.
+- **On the phone, moving between the sides follows your finger all the way.** If you change your mind and go back, it goes back. The edges are now half as thick.
 
 ## 0.4.16
 

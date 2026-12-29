@@ -5,6 +5,7 @@
 - **Los avisos del chat ahora llegan.** Cuando termina una tarea de fondo, vuelve un ayudante o te escribe otro chat, el aviso entra con su propio logo y su movimiento.
 - **Dictar se ve distinto.** Mientras hablás, el logo baja a la caja y late con tu voz. Después escribe ahí mismo lo que dijiste, palabra por palabra, sin tapar nada.
 - **Los ayudantes que terminaron se van solos de la lista a los cinco minutos,** aunque otros del mismo chat sigan trabajando.
+- **En el celular, pasar de un costado al otro sigue a tu dedo en todo el recorrido.** Si te arrepentís y volvés, vuelve. Los bordes ahora son la mitad de finos.
 
 ## 0.4.16
 
