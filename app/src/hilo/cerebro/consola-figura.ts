@@ -131,8 +131,8 @@ function cursorMini(marca: Marca, datos: Datos): string {
   const c = liso(marca, datos);
   const [x, y, w, h] = [57, 71, 41, 24];
   if (marca === "claude") return bloque(x, y, w, h, h / 2, c);
-  // una estrella aplastada
-  if (marca === "gemini") return forma(estrella(x + w / 2, y + 6, w / 2 + 2, 20), "url(#G)") + bloque(x + 6, y + 8, w - 12, h - 8, 5, "url(#G)");
+  // un rayo de la estrella, acostado: puntas en los dos extremos
+  if (marca === "gemini") return forma(`M${x} ${y + h / 2}Q${x + w / 2} ${y - 7} ${x + w} ${y + h / 2}Q${x + w / 2} ${y + h + 7} ${x} ${y + h / 2}Z`, "url(#G)");
   if (marca === "agy") {
     const [, der, izq, abajo] = google(datos);
     return bloque(x, y, w / 3, h, 0, izq) + bloque(x + w / 3, y, w / 3, h, 0, abajo) + bloque(x + (2 * w) / 3, y, w / 3, h, 0, der);
