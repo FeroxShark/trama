@@ -1,82 +1,49 @@
-// Mapa vivo: grafo Líder → Subagentes/Orquestadores → Workers con zoom, pan, arrastre de tarjetas, resalte de cadena,
-// historial de ocultos y cajón del nodo elegido. Sin animaciones continuas: nada se repinta si no cambia un dato.
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
-  type WheelEvent as ReactWheelEvent,
-} from "react";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Clock,
-  Cpu,
-  Crown,
-  Maximize2,
-  Minimize2,
-  Pause,
-  Play,
-  Scan,
-  ShieldCheck,
-  XCircle,
-} from "lucide-react";
+// Mapa vivo: el líder y sus ayudantes con flechas rectas, a tamaño real. Zoom, mover, arrastrar tarjetas, historial de ocultos y cajón
+// del elegido. El lugar de cada cosa sale de `flujo-mapa.ts`. Sólo se mueve cuando pasa algo, y sólo con transform y opacity.
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { AlertTriangle, Check, CheckCircle2, Clock, Cpu, Crown, Maximize2, Minimize2, Minus, Pause, Play, Plus, Scan, ShieldCheck, X, XCircle } from "lucide-react";
 import { t as tr } from "../../i18n";
 import { useIdioma } from "../../i18n/react";
 import type { Lider } from "../../datos/contrato";
+import { decir } from "../actividad-logica";
+import { sinMovimiento } from "../cerebro/LogoCerebro";
+import { LogoHijo } from "../LogoTrabaja";
+import { escenaDeWorker } from "../trabajando";
+import type { Trabajando } from "../trabajando-tipos";
+import { usePasos } from "../usePasos";
+import { useWorkerVivo } from "../useWorkerVivo";
+import { frasePaso } from "../worker-datos";
 import { CajonNodo, type AccionesCajon } from "./InspectorNodo";
-import {
-  cadenaRelacionada,
-  calcularEncuadre,
-  curvaPuertos,
-  type AristaFlujo,
-  type Camara,
-  type EstadoNodo,
-  type GrafoFlujo,
-  type NodoFlujo,
-  type NodoHistorial,
-} from "./flujo-logica";
+import { novedadesDe, pasosDeVista, SIN_HECHOS, sumarHechos, trazoDe, type Hechos, type PasoHecho } from "./flujo-etiquetas";
+import { cadenaRelacionada, type EstadoNodo, type GrafoFlujo, type NodoFlujo, type NodoHistorial } from "./flujo-logica";
+import { activosDe } from "./flujo-lugar";
+import { camaraEntera, camaraJusta, cuadrosDeViaje, flechasDe, M, sujetar, ubicarMapa, type Caja, type Camara, type Camino } from "./flujo-mapa";
 import "./flujo.css";
 import { Tooltip } from "../../ui/apoyo";
 import { soloCierra } from "../../toque-afuera";
 
-const COLOR_ESTADO: Record<EstadoNodo, string> = {
-  lider: "var(--fam-sonnet)",
-  orq: "var(--probar)",
-  run: "var(--acento)",
-  decision: "var(--aviso)",
-  error: "var(--critico)",
-  verify: "var(--ok)",
-  ok: "var(--ok)",
-  queue: "var(--inactivo)",
-  pausa: "var(--carpeta)",
-};
+const ESTADOS: readonly EstadoNodo[] = ["lider", "orq", "run", "decision", "error", "verify", "ok", "queue", "pausa"];
 
 function iconoEstado(e: EstadoNodo) {
   switch (e) {
     case "lider":
-      return <Crown size={11} strokeWidth={2} aria-hidden />;
+      return <Crown size={13} strokeWidth={2} aria-hidden />;
     case "orq":
-      return <Cpu size={11} strokeWidth={2} aria-hidden />;
+      return <Cpu size={13} strokeWidth={2} aria-hidden />;
     case "run":
-      return <Play size={11} strokeWidth={2} aria-hidden />;
+      return <Play size={13} strokeWidth={2} aria-hidden />;
     case "decision":
-      return <AlertTriangle size={11} strokeWidth={2} aria-hidden />;
+      return <AlertTriangle size={13} strokeWidth={2} aria-hidden />;
     case "error":
-      return <XCircle size={11} strokeWidth={2} aria-hidden />;
+      return <XCircle size={13} strokeWidth={2} aria-hidden />;
     case "verify":
-      return <ShieldCheck size={11} strokeWidth={2} aria-hidden />;
+      return <ShieldCheck size={13} strokeWidth={2} aria-hidden />;
     case "ok":
-      return <CheckCircle2 size={11} strokeWidth={2} aria-hidden />;
+      return <CheckCircle2 size={13} strokeWidth={2} aria-hidden />;
     case "queue":
-      return <Clock size={11} strokeWidth={2} aria-hidden />;
+      return <Clock size={13} strokeWidth={2} aria-hidden />;
     case "pausa":
-      return <Pause size={11} strokeWidth={2} aria-hidden />;
+      return <Pause size={13} strokeWidth={2} aria-hidden />;
   }
 }
 
@@ -102,13 +69,6 @@ function textoEstadoNodo(e: EstadoNodo): string {
       return tr("flujo.estado.pausa");
   }
 }
-
-function textoEtiquetaArista(k: AristaFlujo["etiquetaClave"]): string {
-  return tr(`flujo.arista.${k}` as "flujo.arista.encargo");
-}
-
-/** Los cables que llevan etiqueta: sólo lo que pide mirar o espera. */
-const CON_ETIQUETA: ReadonlySet<EstadoNodo> = new Set(["decision", "error", "orq", "queue"]);
 
 const formatearCuenta = (s: number): string => (s < 60 ? `${s} s` : `${Math.ceil(s / 60)} m`);
 
@@ -146,6 +106,103 @@ function arrastrar(alMover: (e: PointerEvent) => void, alAplicar: (e: PointerEve
   window.addEventListener("pointercancel", soltar);
 }
 
+const MUDA_MS = 260;
+const VIAJE_MS = 620;
+const SUAVE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+/** Lo que llega apenas se abre el mapa (los datos entran de a tandas) ya estaba: no se anima. */
+const RECIEN_ABIERTO_MS = 1500;
+
+const puesto = (x: number, y: number, s = 1) => `translate(${x}px, ${y}px) scale(${s})`;
+const enRem = () => (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16;
+
+type ViajeFlujo = { clave: string; camino: Camino; vuelta: boolean; tono: EstadoNodo; espera: number };
+
+/** El encargo que va o el resultado que vuelve, por la flecha, una sola vez. */
+function Viaje({ v, alFin }: { v: ViajeFlujo; alFin: (clave: string) => void }) {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const cuadros = cuadrosDeViaje(v.camino, v.vuelta).map(({ x, y, offset }) => ({ transform: puesto(x, y), offset, opacity: 1 }));
+    const an = ref.current?.animate(cuadros, { duration: VIAJE_MS, delay: v.espera, easing: "ease-in-out" });
+    // El reloj, por si la animación no avisa (ventana oculta): nada queda en el aire.
+    const red = window.setTimeout(() => alFin(v.clave), VIAJE_MS + v.espera);
+    return () => {
+      window.clearTimeout(red);
+      an?.cancel();
+    };
+  }, [v, alFin]);
+  return <i ref={ref} className="flujo-viaje" data-tipo={v.tono} aria-hidden="true" />;
+}
+
+/** El modelo como lo entiende el logo: el id entero, no su nombre lindo. */
+const modeloDeLogo = (n: NodoFlujo, lider: Lider | null | undefined) => n.hilo?.modelo ?? n.subagente?.modelo ?? n.encargo?.modelo ?? (n.tipo === "lider" ? (lider?.modelo ?? null) : null);
+
+function Estado({ e }: { e: EstadoNodo }) {
+  return (
+    <span className="flujo-est" data-estado={e}>
+      {iconoEstado(e)}
+      {textoEstadoNodo(e)}
+    </span>
+  );
+}
+
+function Tarjeta({ n, lider, escena, hace, pasos, espera }: { n: NodoFlujo; lider: Lider | null | undefined; escena: Trabajando | null; hace: string; pasos: readonly PasoHecho[]; espera: string }) {
+  const logo = (
+    <span className="flujo-logo" aria-hidden="true">
+      <LogoHijo modelo={modeloDeLogo(n, lider)} escena={escena} deEntrada />
+    </span>
+  );
+  if (n.tipo === "lider") {
+    return (
+      <>
+        {logo}
+        <strong className="flujo-tit">{n.titulo}</strong>
+        <Estado e={n.estado} />
+        <span className="flujo-hace">{espera || hace}</span>
+        <span className="flujo-meta">{n.modelo}</span>
+        {n.contexto ? <span className="flujo-meta flujo-ctx">{n.contexto}</span> : null}
+      </>
+    );
+  }
+  const seVa = n.expiraEnS != null ? tr("flujo.seOcultaEn", { t: formatearCuenta(n.expiraEnS) }) : undefined;
+  const tiempo = (
+    <Tooltip texto={seVa} alPaso>
+      <span className="flujo-tiempo">{n.tiempo}</span>
+    </Tooltip>
+  );
+  if (n.estado === "ok") {
+    return (
+      <>
+        {logo}
+        <strong className="flujo-tit">{n.titulo}</strong>
+        <Estado e="ok" />
+        {tiempo}
+      </>
+    );
+  }
+  return (
+    <>
+      {logo}
+      <strong className="flujo-tit">{n.titulo}</strong>
+      {tiempo}
+      <span className="flujo-hace">{hace}</span>
+      <span className="flujo-linea">
+        <Estado e={n.estado} />
+        <span className="flujo-meta">{n.modelo}</span>
+      </span>
+      {pasos.length ? (
+        <ul className="flujo-pasos">
+          {pasos.map((p) => (
+            <li key={p.id} data-fallo={p.fallo ? "" : undefined}>
+              {p.fallo ? <X size={12} strokeWidth={2.2} aria-label={tr("flujo.estado.error")} /> : <Check size={12} strokeWidth={2.2} aria-hidden />}
+              <span>{p.texto}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </>
+  );
+}
+
 export type PropsFlujoCanvas = {
   grafo: GrafoFlujo;
   seleccionado: string | null;
@@ -171,107 +228,217 @@ export function FlujoCanvas({
 }: PropsFlujoCanvas) {
   useIdioma();
   const stageRef = useRef<HTMLDivElement>(null);
+  const mundoRef = useRef<HTMLDivElement>(null);
+  const cablesRef = useRef<SVGSVGElement>(null);
   const nodoRefs = useRef(new Map<string, HTMLDivElement>());
+  const idFlechas = useId().replace(/\W/g, "");
+  const idPuntos = `flujo-puntos-${idFlechas}`;
 
-  const [cam, setCam] = useState<Camara>({ x: 24, y: 24, z: 0.92 });
+  const [tam, setTam] = useState({ w: 0, h: 0, u: 1 });
+  /** La cámara que puso la persona; sin ella, la justa (100 %, centrada o desde arriba). */
+  const [camSuya, setCamSuya] = useState<Camara | null>(null);
   const [arrastrandoFondo, setArrastrandoFondo] = useState(false);
+  const tirandoNodo = useRef(false);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [desplazamientos, setDesplazamientos] = useState<Record<string, { dx: number; dy: number }>>({});
-  const [alturas, setAlturas] = useState<ReadonlyMap<string, number>>(new Map());
-  const [tamStage, setTamStage] = useState({ w: 720, h: 480 });
+  const [viajes, setViajes] = useState<ViajeFlujo[]>([]);
   const [histAbierto, setHistAbierto] = useState(false);
   const histBtnRef = useRef<HTMLButtonElement>(null);
   const histPopRef = useRef<HTMLDivElement>(null);
   const idHist = useId();
+  const liderId = grafo.nodos[0]?.id ?? "";
 
-  // Nodos efectivos aplicando corrimientos manuales del usuario (sin mutar la lógica pura).
-  const nodosConPos = useMemo<NodoFlujo[]>(
-    () =>
-      grafo.nodos.map((n) => {
-        const d = desplazamientos[n.id];
-        return d ? { ...n, x: n.x + d.dx, y: n.y + d.dy } : n;
-      }),
-    [grafo.nodos, desplazamientos],
-  );
-  const mapaNodos = useMemo(() => new Map(nodosConPos.map((n) => [n.id, n])), [nodosConPos]);
-
-  const entradas = useMemo(() => new Set(grafo.aristas.map((a) => a.a)), [grafo.aristas]);
-  const salidas = useMemo(() => new Set(grafo.aristas.map((a) => a.de)), [grafo.aristas]);
-  const cadena = useMemo(() => cadenaRelacionada(grafo.aristas, hoverId), [grafo.aristas, hoverId]);
-
-  // Medir sólo cuando cambia el contenido de las tarjetas: arrastrar una no fuerza ningún reflow.
-  const firmaContenido = grafo.nodos.map((n) => `${n.id}:${n.subtitulo.length}:${n.expiraEnS != null ? 1 : 0}`).join("|");
-  useLayoutEffect(() => {
-    const next = new Map<string, number>();
-    for (const [id, el] of nodoRefs.current) next.set(id, el.offsetHeight);
-    setAlturas((prev) => (next.size === prev.size && [...next].every(([id, h]) => prev.get(id) === h) ? prev : next));
-  }, [firmaContenido]);
-
-  const encuadrar = useCallback(
-    (lista = nodosConPos, alts = alturas) => {
-      const el = stageRef.current;
-      const w = el?.clientWidth || tamStage.w;
-      const h = el?.clientHeight || tamStage.h;
-      const extras =
-        lista.length === 1
-          ? [...lista, { id: "__vacio", x: lista[0].x + lista[0].w + 96, y: lista[0].y + 8, w: 256 }]
-          : lista;
-      setCam(calcularEncuadre(extras, alts, w, h));
-    },
-    [nodosConPos, alturas, tamStage.w, tamStage.h],
-  );
-
-  // Al cambiar el líder o la cantidad de nodos, reencuadrar automáticamente para que nada quede fuera de vista.
-  const firmaGrafo = `${grafo.nodos[0]?.id ?? ""}:${grafo.nodos.length}`;
-  const encuadrarRef = useRef(encuadrar);
-  encuadrarRef.current = encuadrar;
-  useEffect(() => {
+  // En otro chat se empieza de nuevo.
+  const [deQuien, setDeQuien] = useState(liderId);
+  if (deQuien !== liderId) {
+    setDeQuien(liderId);
+    setCamSuya(null);
     setDesplazamientos({});
-    const id = requestAnimationFrame(() => encuadrarRef.current(grafo.nodos));
-    return () => cancelAnimationFrame(id);
-  }, [firmaGrafo]);
+    setViajes([]);
+  }
 
   useLayoutEffect(() => {
     const el = stageRef.current;
     if (!el) return;
-    const actualizar = () => setTamStage({ w: el.clientWidth || 720, h: el.clientHeight || 480 });
-    actualizar();
+    const medir = () => {
+      const s = { w: el.clientWidth, h: el.clientHeight, u: enRem() };
+      setTam((a) => (a.w === s.w && a.h === s.h && a.u === s.u ? a : s));
+    };
+    medir();
     if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(actualizar);
+    const ro = new ResizeObserver(medir);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
 
+  // Lo que hace cada uno: un solo pedido para todos los que corren.
+  const corren = grafo.nodos.filter((n) => n.estado === "run" && n.hilo).map((n) => n.hilo!.id);
+  const vivo = useWorkerVivo(corren, null, corren.length > 0, stageRef);
+  const hechosRef = useRef<Hechos>(SIN_HECHOS);
+  const hechos = useMemo(() => (hechosRef.current = sumarHechos(hechosRef.current, vivo.vistas)), [vivo.vistas]);
+  // Los pasos de antes de abrir sólo se leen con uno solo: `fuente.pasosSoltar()` no distingue de quién es. Con el cajón abierto los lee él.
+  const solo = corren.length === 1 && !seleccionado ? corren[0]! : null;
+  const vistaPasos = usePasos(solo);
+
+  const activos = activosDe(grafo.resumen);
+  const datos = new Map(
+    grafo.nodos.map((n) => {
+      const vista = n.estado === "run" && n.hilo ? vivo.vistas.get(n.hilo.id) : undefined;
+      const escena: Trabajando | null = vista ? { ...escenaDeWorker(vista.paso), desde: 0, workers: [], resumen: null } : null;
+      const ahora = escena ? (escena.dicho ? decir(escena.dicho) : tr("trabaja.pensando")) : "";
+      const viejos = vista && n.hilo!.id === solo && vistaPasos?.hay ? pasosDeVista(vistaPasos.pasos, vista.paso?.id, (p) => frasePaso(p, false)) : [];
+      const vistos = vista ? (hechos.get(n.hilo!.id)?.lista ?? []).map((p) => ({ id: p.id, texto: decir(p.dicho, "v"), fallo: p.fallo })) : [];
+      return [n.id, { escena, hace: ahora ? (n.sinLider ? `${tr("barra.sinJefe")} · ${ahora}` : ahora) : n.subtitulo, pasos: viejos.length ? viejos : vistos }] as const;
+    }),
+  );
+
+  const cuantos = JSON.stringify([...datos].map(([id, d]) => [id, d.pasos.length]));
+  const mapa = useMemo(
+    () => ubicarMapa(grafo.nodos, grafo.aristas, { ancho: tam.w, alto: tam.h, u: tam.u, pasos: new Map(JSON.parse(cuantos) as [string, number][]) }),
+    [grafo.nodos, grafo.aristas, tam, cuantos],
+  );
+  const soloLider = grafo.nodos.length === 1;
+  const cajaLider = mapa.cajas.get(liderId);
+  /** El lugar del primero, con sus palabras, mientras no hay nadie. */
+  const vacio: Caja | null = soloLider && cajaLider ? { x: Math.max(M.margen * tam.u, (mapa.w - M.carta * tam.u) / 2), y: cajaLider.y + cajaLider.h + M.calle * tam.u, w: Math.min(M.carta * tam.u, mapa.w - M.margen * 2 * tam.u), h: M.altoLiderBajo * tam.u } : null;
+  const medida = { w: mapa.w, h: vacio ? vacio.y + vacio.h + M.margen * tam.u : mapa.h };
+  // Con lo que la persona corrió a mano.
+  const cajas = useMemo(() => new Map([...mapa.cajas].map(([id, c]) => [id, desplazamientos[id] ? { ...c, x: c.x + desplazamientos[id]!.dx, y: c.y + desplazamientos[id]!.dy } : c])), [mapa.cajas, desplazamientos]);
+  const flechas = useMemo(() => flechasDe(grafo.aristas, cajas, liderId, mapa.forma, tam.u), [grafo.aristas, cajas, liderId, mapa.forma, tam.u]);
+  const cadena = useMemo(() => cadenaRelacionada(grafo.aristas, hoverId), [grafo.aristas, hoverId]);
+  const cam = camSuya ?? camaraJusta(medida, tam.w, tam.h);
+  const camRef = useRef(cam);
+  camRef.current = cam;
+
+  // ---------- lo que se mueve ----------
+  const antes = useRef<{ lider: string; desde: number; tam: typeof tam; cam: Camara; estados: ReadonlyMap<string, EstadoNodo>; cajas: ReadonlyMap<string, Caja> } | null>(null);
+  const mudanzas = useRef(new Map<string, Animation>());
+  useLayoutEffect(() => {
+    if (!tam.w) return;
+    const a = antes.current;
+    const estados = new Map(grafo.nodos.map((n) => [n.id, n.estado]));
+    const mismo = a?.lider === liderId;
+    const desde = mismo ? a.desde : performance.now();
+    antes.current = { lider: liderId, desde, tam, cam, estados, cajas };
+    if (!mismo || a.tam !== tam || tirandoNodo.current || performance.now() - desde < RECIEN_ABIERTO_MS || document.hidden || sinMovimiento()) return;
+
+    const nov = novedadesDe(a.estados, estados);
+    const cl = cajas.get(liderId);
+    let mudo = nov.nacen.length > 0;
+    const animar = (id: string, el: Element, de: string, a2: string, ms: number, opacidad?: number) => {
+      const an = el.animate([{ transform: de, ...(opacidad == null ? {} : { opacity: opacidad }) }, { transform: a2, ...(opacidad == null ? {} : { opacity: 1 }) }], { duration: ms, easing: SUAVE });
+      mudanzas.current.set(id, an);
+      an.onfinish = an.oncancel = () => {
+        if (mudanzas.current.get(id) === an) mudanzas.current.delete(id);
+      };
+    };
+    for (const [id, c] of cajas) {
+      const el = nodoRefs.current.get(id);
+      const vieja = a.cajas.get(id);
+      if (!el) continue;
+      if (!vieja) {
+        // Nace de la tarjeta del líder.
+        if (cl) animar(id, el, puesto(cl.x + cl.w / 2 - c.w * 0.15, cl.y + cl.h / 2 - c.h * 0.15, 0.3), puesto(c.x, c.y), 380, 0);
+        continue;
+      }
+      if (vieja.x !== c.x || vieja.y !== c.y) {
+        // Si todavía venía en camino, sigue desde donde se la ve.
+        const viene = mudanzas.current.get(id);
+        const de = viene ? getComputedStyle(el).transform : puesto(vieja.x, vieja.y);
+        viene?.cancel();
+        animar(id, el, de, puesto(c.x, c.y), MUDA_MS);
+        mudo = true;
+      }
+      // El alto cambia de una; lo que se ve achicarse es el fondo.
+      if (vieja.h !== c.h) el.querySelector(".flujo-fondo")?.animate([{ transform: `scaleY(${vieja.h / c.h})` }, { transform: "none" }], { duration: MUDA_MS, easing: SUAVE });
+    }
+    if (mudo) cablesRef.current?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }], { duration: MUDA_MS });
+    // La vista se acomoda con ellas sólo si la eligió el mapa.
+    if (mudo && !camSuya && a.cam.z === cam.z && (a.cam.x !== cam.x || a.cam.y !== cam.y)) mundoRef.current?.animate([{ transform: puesto(a.cam.x, a.cam.y, a.cam.z) }, { transform: puesto(cam.x, cam.y, cam.z) }], { duration: MUDA_MS, easing: SUAVE });
+    for (const id of [...nov.piden, ...nov.terminan]) {
+      nodoRefs.current.get(id)?.querySelector(".flujo-est svg")?.animate([{ transform: "scale(0.4)", opacity: 0 }, { transform: "scale(1.35)", opacity: 1, offset: 0.6 }, { transform: "none", opacity: 1 }], { duration: 420, easing: "ease-out" });
+    }
+    const marca = Math.round(performance.now());
+    const nuevos = flechas.flatMap((f): ViajeFlujo[] => {
+      const v = { clave: `${f.id}:${marca}`, camino: f.camino, tono: f.tipo };
+      if (nov.nacen.includes(f.a)) return [{ ...v, tono: "run", vuelta: false, espera: 240 }];
+      return nov.piden.includes(f.a) || nov.terminan.includes(f.a) ? [{ ...v, vuelta: true, espera: 0 }] : [];
+    });
+    if (nuevos.length) setViajes((vs) => [...vs, ...nuevos]);
+  });
+  const quitarViaje = useCallback((clave: string) => setViajes((vs) => vs.filter((v) => v.clave !== clave)), []);
+
+  // ---------- la vista ----------
   const hacerZoom = useCallback(
     (delta: number, cx?: number, cy?: number) => {
       const rect = stageRef.current?.getBoundingClientRect();
-      const px = cx !== undefined && rect ? cx - rect.left : (rect?.width ?? tamStage.w) / 2;
-      const py = cy !== undefined && rect ? cy - rect.top : (rect?.height ?? tamStage.h) / 2;
-      setCam((prev) => {
-        const nz = Math.max(0.35, Math.min(1.65, Math.round((prev.z + delta) * 100) / 100));
-        const wx = (px - prev.x) / prev.z;
-        const wy = (py - prev.y) / prev.z;
-        return { z: nz, x: Math.round(px - wx * nz), y: Math.round(py - wy * nz) };
+      const px = cx !== undefined && rect ? cx - rect.left : tam.w / 2;
+      const py = cy !== undefined && rect ? cy - rect.top : tam.h / 2;
+      setCamSuya((suya) => {
+        const c = suya ?? camRef.current;
+        const z = Math.max(0.35, Math.min(1.65, Math.round((c.z + delta) * 100) / 100));
+        return { z, x: Math.round(px - ((px - c.x) / c.z) * z), y: Math.round(py - ((py - c.y) / c.z) * z) };
       });
     },
-    [tamStage.w, tamStage.h],
+    [tam.w, tam.h],
   );
-
-  const alRueda = (e: ReactWheelEvent<HTMLDivElement>) => {
+  const noEntra = medida.w > tam.w + 1 || medida.h > tam.h + 1;
+  // La rueda agranda y achica, como siempre; con más ayudantes de los que entran, desliza (y con Ctrl, el zoom).
+  const rueda = useRef<(e: WheelEvent) => void>(() => {});
+  rueda.current = (e) => {
+    if ((e.target as Element).closest(".flujo-hist-pop")) return;
     e.preventDefault();
-    hacerZoom(e.deltaY < 0 ? 0.08 : -0.08, e.clientX, e.clientY);
+    if (e.ctrlKey || e.metaKey || !noEntra) return hacerZoom(e.deltaY < 0 ? 0.08 : -0.08, e.clientX, e.clientY);
+    const paso = e.deltaMode === 1 ? 20 : 1;
+    const [dx, dy] = e.shiftKey && !e.deltaX ? [e.deltaY, 0] : [e.deltaX, e.deltaY];
+    setCamSuya((suya) => {
+      const c = suya ?? camRef.current;
+      return sujetar({ ...c, x: c.x - dx * paso, y: c.y - dy * paso }, medida, tam.w, tam.h);
+    });
   };
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const alRodar = (e: WheelEvent) => rueda.current(e);
+    // A mano y no pasiva: con `onWheel` de React no se puede frenar el desplazamiento de afuera.
+    el.addEventListener("wheel", alRodar, { passive: false });
+    return () => el.removeEventListener("wheel", alRodar);
+  }, []);
+
+  /** Trae una tarjeta a la vista si quedó afuera (con el teclado, o tapada al abrirse su detalle). */
+  const asomar = useCallback(
+    (id: string) => {
+      const c = cajas.get(id);
+      if (!c || !tam.w) return;
+      const v = camRef.current;
+      const eje = (ini: number, largo: number, lugar: number, cam0: number) => {
+        const m = M.margen * tam.u;
+        const p = cam0 + ini * v.z;
+        if (p < m || largo * v.z > lugar - m * 2) return cam0 + m - p;
+        return p + largo * v.z > lugar - m ? cam0 + lugar - m - (p + largo * v.z) : cam0;
+      };
+      const x = Math.round(eje(c.x, c.w, tam.w, v.x));
+      const y = Math.round(eje(c.y, c.h, tam.h, v.y));
+      if (x !== v.x || y !== v.y) setCamSuya({ ...v, x, y });
+    },
+    [cajas, tam],
+  );
+  useEffect(() => {
+    if (seleccionado) asomar(seleccionado);
+    // Sólo al elegirla o al cambiar el lugar: si después la persona mueve el mapa, manda ella.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seleccionado, tam]);
 
   const alBajarFondo = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest(".flujo-nodo,.flujo-hud,.flujo-hist-pop")) return;
-    setArrastrandoFondo(true);
     const x0 = e.clientX;
     const y0 = e.clientY;
-    const cam0 = { ...cam };
+    const cam0 = camRef.current;
+    setArrastrandoFondo(true);
     arrastrar(
       () => {},
-      (e2) => setCam((c) => ({ ...c, x: Math.round(cam0.x + (e2.clientX - x0)), y: Math.round(cam0.y + (e2.clientY - y0)) })),
+      (e2) => setCamSuya({ ...cam0, x: Math.round(cam0.x + (e2.clientX - x0)), y: Math.round(cam0.y + (e2.clientY - y0)) }),
       () => setArrastrandoFondo(false),
     );
   };
@@ -286,7 +453,10 @@ export function FlujoCanvas({
     let movio = false;
     arrastrar(
       (e2) => {
-        if (Math.hypot(e2.clientX - x0, e2.clientY - y0) / z0 > 4) movio = true;
+        if (!movio && Math.hypot(e2.clientX - x0, e2.clientY - y0) / z0 > 4) {
+          movio = tirandoNodo.current = true;
+          mudanzas.current.get(n.id)?.cancel();
+        }
       },
       (e2) => {
         if (!movio) return;
@@ -295,7 +465,8 @@ export function FlujoCanvas({
         setDesplazamientos((prev) => ({ ...prev, [n.id]: { dx, dy } }));
       },
       (cancelado) => {
-        if (!movio && !cancelado) alSeleccionar(n.id);
+        if (movio) requestAnimationFrame(() => (tirandoNodo.current = false));
+        else if (!cancelado) alSeleccionar(n.id);
       },
     );
   };
@@ -307,9 +478,10 @@ export function FlujoCanvas({
     }
   };
 
+  const encuadrar = () => setCamSuya(camaraEntera(vacio ? [...cajas.values(), vacio] : cajas.values(), tam.w, tam.h));
   const ordenar = () => {
     setDesplazamientos({});
-    requestAnimationFrame(() => encuadrar(grafo.nodos, alturas));
+    setCamSuya(null);
   };
 
   const hayOcultos = grafo.ocultos.length > 0;
@@ -357,15 +529,15 @@ export function FlujoCanvas({
   if (grafo.resumen.listo) resumenPartes.push(tr("flujo.res.listo", { n: grafo.resumen.listo }));
   const resumenTexto = resumenPartes.length ? resumenPartes.join(" · ") : tr("flujo.res.sinWorkers");
 
-  const soloLider = nodosConPos.length === 1 ? nodosConPos[0] : null;
-  const ranuraVacia = soloLider ? { x: soloLider.x + soloLider.w + 96, y: soloLider.y + 4, w: 256, h: 96 } : null;
+  const espera = grafo.nodos[0]?.estado === "lider" && activos ? (activos === 1 ? tr("flujo.esperaUno") : tr("flujo.esperaVarios", { n: activos })) : "";
 
   return (
-    <section className="flujo-panel" aria-label={tr("flujo.aria")}>
+    <section className="flujo-panel" aria-label={tr("flujo.cabTitulo", { nombre: tituloSesion })}>
       <header className="flujo-cab">
-        <Cpu size={14} strokeWidth={1.9} style={{ color: "var(--probar)", flex: "none" }} aria-hidden />
-        <span className="flujo-cab-tit">{tr("flujo.cabTitulo", { nombre: tituloSesion })}</span>
-        <span className="flujo-cab-resumen">{resumenTexto}</span>
+        <div className="flujo-cab-txt">
+          <span className="flujo-cab-tit">{tr("flujo.titulo")}</span>
+          <span className="flujo-cab-resumen">{resumenTexto}</span>
+        </div>
         {hayOcultos ? (
           <Tooltip texto={tr("flujo.historialAria")} lado="abajo">
             <button
@@ -382,8 +554,8 @@ export function FlujoCanvas({
           </Tooltip>
         ) : null}
         <Tooltip texto={tr("flujo.encuadrar")} lado="abajo">
-          <button type="button" className="flujo-cab-btn" aria-label={tr("flujo.encuadrar")} onClick={() => encuadrar()}>
-            <Scan size={14} strokeWidth={1.8} />
+          <button type="button" className="flujo-cab-btn" aria-label={tr("flujo.encuadrar")} onClick={encuadrar}>
+            <Scan size={16} strokeWidth={1.8} />
           </button>
         </Tooltip>
         <Tooltip texto={tr(maximizado ? "flujo.restaurar" : "flujo.maximizar")} lado="abajo">
@@ -394,149 +566,87 @@ export function FlujoCanvas({
             aria-pressed={maximizado}
             onClick={alAlternarMaximizar}
           >
-            {maximizado ? <Minimize2 size={14} strokeWidth={1.8} /> : <Maximize2 size={14} strokeWidth={1.8} />}
+            {maximizado ? <Minimize2 size={16} strokeWidth={1.8} /> : <Maximize2 size={16} strokeWidth={1.8} />}
           </button>
         </Tooltip>
       </header>
 
-      <div
-        ref={stageRef}
-        className="flujo-stage"
-        data-arrastrando={arrastrandoFondo ? "true" : undefined}
-        onWheel={alRueda}
-        onPointerDown={alBajarFondo}
-      >
-        {/* Grilla arquitectónica plana en SVG (sin degradados CSS) */}
+      <div ref={stageRef} className="flujo-stage" data-arrastrando={arrastrandoFondo ? "true" : undefined} onPointerDown={alBajarFondo}>
         <svg className="flujo-grid-bg" aria-hidden="true">
           <defs>
-            <pattern id="flujoGridDots" width="22" height="22" patternUnits="userSpaceOnUse">
+            <pattern id={idPuntos} width="22" height="22" patternUnits="userSpaceOnUse">
               <circle cx="1.5" cy="1.5" r="1" fill="currentColor" opacity="0.09" />
             </pattern>
           </defs>
-          <rect width="100%" height="100%" fill="url(#flujoGridDots)" />
+          <rect width="100%" height="100%" fill={`url(#${idPuntos})`} />
         </svg>
 
-        <div className="flujo-mundo" style={{ transform: `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.z})` }}>
-          <svg className="flujo-svg" viewBox="0 0 1600 1100" aria-hidden="true">
+        <div ref={mundoRef} className="flujo-mundo" style={{ transform: puesto(cam.x, cam.y, cam.z) }}>
+          <svg ref={cablesRef} className="flujo-svg" aria-hidden="true">
             <defs>
-              {(Object.entries(COLOR_ESTADO) as [EstadoNodo, string][]).map(([k, c]) => (
-                <g key={k}>
-                  <marker id={`flujo-arr-${k}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
-                    <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill={c} />
-                  </marker>
-                  <marker id={`flujo-arr-rev-${k}`} viewBox="0 0 10 10" refX="2" refY="5" markerWidth="8" markerHeight="8" orient="auto">
-                    <path d="M 9 1.5 L 1.5 5 L 9 8.5 z" fill={c} />
-                  </marker>
-                </g>
+              {ESTADOS.map((k) => (
+                <marker key={k} id={`${idFlechas}-${k}`} viewBox="0 0 10 10" refX="7" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+                  <path className="flujo-punta" data-tipo={k} d="M 0 0.5 L 9 5 L 0 9.5 z" />
+                </marker>
               ))}
             </defs>
-
-            {grafo.aristas.map((a) => {
-              const n1 = mapaNodos.get(a.de);
-              const n2 = mapaNodos.get(a.a);
-              if (!n1 || !n2) return null;
-              const curva = curvaPuertos(n1, n2, alturas.get(n1.id) ?? 108, alturas.get(n2.id) ?? 108);
-              const dim = Boolean(cadena && !(cadena.has(a.de) && cadena.has(a.a)));
-              const etq = textoEtiquetaArista(a.etiquetaClave);
-              const lblW = Math.max(46, etq.length * 6.4 + 14);
-              return (
-                <g key={a.id} className={dim ? "flujo-dim" : undefined}>
-                  <path
-                    className="flujo-cable"
-                    data-tipo={a.tipo}
-                    d={curva.d}
-                    markerStart={a.inversa ? `url(#flujo-arr-rev-${a.tipo})` : undefined}
-                    markerEnd={!a.inversa ? `url(#flujo-arr-${a.tipo})` : undefined}
-                  />
-                  {CON_ETIQUETA.has(a.tipo) ? (
-                    <>
-                      <rect className="flujo-etq-bg" data-tipo={a.tipo} x={curva.mx - lblW / 2} y={curva.my - 10} width={lblW} height={20} rx={10} />
-                      <text className="flujo-etq-txt" data-tipo={a.tipo} x={curva.mx} y={curva.my + 0.5}>
-                        {etq}
-                      </text>
-                    </>
-                  ) : null}
-                </g>
-              );
-            })}
-
-            {/* Cable guía suave cuando todavía no se lanzaron workers */}
-            {soloLider && ranuraVacia ? (() => {
-              const curva = curvaPuertos(soloLider, ranuraVacia, alturas.get(soloLider.id) ?? 108, ranuraVacia.h);
+            {flechas.map((f) => {
+              const punta = `url(#${idFlechas}-${f.tipo})`;
               return (
                 <path
-                  className="flujo-cable"
-                  data-tipo="queue"
-                  d={curva.d}
-                  markerEnd="url(#flujo-arr-queue)"
+                  key={f.id}
+                  className={`flujo-cable${cadena && !(cadena.has(f.de) && cadena.has(f.a)) ? " flujo-dim" : ""}`}
+                  data-tipo={f.tipo}
+                  d={trazoDe(f.camino, 8 * tam.u)}
+                  markerStart={f.inversa ? punta : undefined}
+                  markerEnd={f.inversa ? undefined : punta}
                 />
               );
-            })() : null}
+            })}
+            {vacio && cajaLider ? <path className="flujo-cable" data-tipo="queue" d={`M ${cajaLider.x + cajaLider.w / 2} ${cajaLider.y + cajaLider.h} V ${vacio.y - 3}`} markerEnd={`url(#${idFlechas}-queue)`} /> : null}
           </svg>
 
-          {nodosConPos.map((n) => {
-            const dim = Boolean(cadena && !cadena.has(n.id));
-            const tieneIn = entradas.has(n.id);
-            const tieneOut = salidas.has(n.id) || Boolean(soloLider);
-            const estTexto = textoEstadoNodo(n.estado);
-            return (
-              <div
-                key={n.id}
-                ref={(el) => {
-                  if (el) nodoRefs.current.set(n.id, el);
-                  else nodoRefs.current.delete(n.id);
-                }}
-                role="button"
-                tabIndex={0}
-                className={`flujo-nodo${dim ? " flujo-dim" : ""}`}
-                data-estado={n.estado}
-                data-sel={seleccionado === n.id ? "true" : undefined}
-                data-expira={n.expiraEnS != null ? "true" : undefined}
-                aria-label={`${n.titulo}, ${estTexto}`}
-                aria-pressed={seleccionado === n.id}
-                style={{ left: n.x, top: n.y, width: n.w }}
-                onPointerDown={(e) => alBajarNodo(n, e)}
-                onKeyDown={(e) => alTeclaNodo(n.id, e)}
-                onMouseEnter={() => setHoverId(n.id)}
-                onMouseLeave={() => setHoverId(null)}
-              >
-                {tieneIn ? <span className="flujo-puerto" data-lado="in" aria-hidden="true" /> : null}
-                {tieneOut ? <span className="flujo-puerto" data-lado="out" aria-hidden="true" /> : null}
+          {viajes.map((v) => (
+            <Viaje key={v.clave} v={v} alFin={quitarViaje} />
+          ))}
 
-                <div className="flujo-nodo-cab">
-                  <span className="flujo-dot" data-estado={n.estado} aria-hidden="true" />
-                  <span className="flujo-nodo-tit">{n.titulo}</span>
-                  <span className="flujo-pill" data-estado={n.estado}>
-                    {iconoEstado(n.estado)}
-                    {estTexto}
-                  </span>
-                </div>
+          {tam.w
+            ? grafo.nodos.map((n) => {
+                const c = cajas.get(n.id);
+                if (!c) return null;
+                const d = datos.get(n.id)!;
+                const dim = Boolean(cadena && !cadena.has(n.id));
+                return (
+                  <div
+                    key={n.id}
+                    ref={(el) => {
+                      if (el) nodoRefs.current.set(n.id, el);
+                      else nodoRefs.current.delete(n.id);
+                    }}
+                    role="button"
+                    tabIndex={0}
+                    className={`flujo-nodo${dim ? " flujo-dim" : ""}`}
+                    data-estado={n.estado}
+                    data-tarjeta={n.tipo === "lider" ? (mapa.forma === "baja" ? "lider-baja" : "lider") : n.estado === "ok" ? "lista" : "ayudante"}
+                    data-sel={seleccionado === n.id ? "true" : undefined}
+                    aria-label={[n.titulo, textoEstadoNodo(n.estado), n.tipo === "lider" ? espera || d.hace : d.hace, n.modelo, n.tiempo].filter(Boolean).join(", ")}
+                    aria-pressed={seleccionado === n.id}
+                    style={{ transform: puesto(c.x, c.y), width: c.w, height: c.h }}
+                    onPointerDown={(e) => alBajarNodo(n, e)}
+                    onKeyDown={(e) => alTeclaNodo(n.id, e)}
+                    onFocus={(e) => e.currentTarget.matches(":focus-visible") && asomar(n.id)}
+                    onMouseEnter={() => setHoverId(n.id)}
+                    onMouseLeave={() => setHoverId(null)}
+                  >
+                    <span className="flujo-fondo" aria-hidden="true" />
+                    <Tarjeta n={n} lider={lider} escena={d.escena} hace={d.hace} pasos={mapa.conPasos ? d.pasos : []} espera={n.tipo === "lider" ? espera : ""} />
+                  </div>
+                );
+              })
+            : null}
 
-                <p className="flujo-nodo-sub">{n.subtitulo}</p>
-
-                {n.expiraEnS != null ? (
-                  <>
-                    <span className="flujo-nodo-expira">{tr("flujo.seOcultaEn", { t: formatearCuenta(n.expiraEnS) })}</span>
-                    <div className="flujo-expira-bar" data-estado={n.estado} aria-hidden="true">
-                      <i style={{ width: `${n.expiraPct ?? 0}%` }} />
-                    </div>
-                  </>
-                ) : null}
-
-                <div className="flujo-nodo-pie">
-                  {n.modelo ? <span>{n.modelo}</span> : null}
-                  {n.contexto ? <span>· {n.contexto}</span> : null}
-                  {n.tiempo ? <span className="flujo-nodo-pie-fin">{n.tiempo}</span> : null}
-                </div>
-              </div>
-            );
-          })}
-
-          {ranuraVacia ? (
-            <div
-              className="flujo-ranura-vacia"
-              style={{ left: ranuraVacia.x, top: ranuraVacia.y, width: ranuraVacia.w, minHeight: ranuraVacia.h }}
-            >
+          {vacio ? (
+            <div className="flujo-ranura-vacia" style={{ transform: puesto(vacio.x, vacio.y), width: vacio.w, minHeight: vacio.h }}>
               <strong>{tr("flujo.vacioTitulo")}</strong>
               <span>{tr("flujo.vacioSub")}</span>
             </div>
@@ -546,19 +656,15 @@ export function FlujoCanvas({
         <div className="flujo-hud" role="toolbar" aria-label={tr("flujo.controles")}>
           <Tooltip texto={tr("flujo.alejar")}>
             <button type="button" className="flujo-hud-btn" onClick={() => hacerZoom(-0.12)} aria-label={tr("flujo.alejar")}>
-              −
+              <Minus size={14} strokeWidth={2} aria-hidden />
             </button>
           </Tooltip>
           <span className="flujo-zoom-val">{Math.round(cam.z * 100)}%</span>
           <Tooltip texto={tr("flujo.acercar")}>
             <button type="button" className="flujo-hud-btn" onClick={() => hacerZoom(0.12)} aria-label={tr("flujo.acercar")}>
-              +
+              <Plus size={14} strokeWidth={2} aria-hidden />
             </button>
           </Tooltip>
-          <span className="flujo-hud-sep" aria-hidden="true" />
-          <button type="button" className="flujo-hud-btn" onClick={() => encuadrar()}>
-            {tr("flujo.encuadrar")}
-          </button>
           <button type="button" className="flujo-hud-btn" onClick={ordenar}>
             {tr("flujo.ordenar")}
           </button>
@@ -572,7 +678,6 @@ export function FlujoCanvas({
             role="dialog"
             aria-label={tr("flujo.historialTitulo")}
             tabIndex={-1}
-            onWheel={(e) => e.stopPropagation()}
           >
             <div className="flujo-hist-cab">
               <strong>{tr("flujo.historialTitulo")}</strong>
