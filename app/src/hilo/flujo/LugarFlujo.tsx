@@ -308,7 +308,7 @@ export function LugarFlujo({ clave, ve, lugar, grafo, detalle, justo, agrandado,
 
   return (
     <div ref={caja} className="flujo-lugar" data-lugar={lugar} data-tirando={tirando || undefined}>
-      <div ref={ladoChat} className="flujo-lugar-chat" data-plegado={tira || undefined} inert={tira} style={tira ? { width: total - (entra ? suelto.mapa + DIVISOR * u : 0) } : lugar === "arriba" ? { top: hueco } : alCostado ? { right: hueco } : undefined}>
+      <div ref={ladoChat} className="flujo-lugar-chat" data-plegado={tira || undefined} inert={tira} style={tira ? { width: total - (entra ? suelto.mapa + DIVISOR * u : 0) } : lugar === "arriba" ? { top: hueco, right: 0 } : { right: alCostado ? hueco : 0 }}>
         {chat}
       </div>
       {tira ? (
