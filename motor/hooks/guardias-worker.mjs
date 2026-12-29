@@ -739,8 +739,9 @@ function guardiaSecretos(motor, herramienta, entrada, cwd, env, siempre = false,
   if (typeof entrada.command !== "string") return null;
   // En Windows el «Bash» de Codex, Gemini y los demás puede ser PowerShell: se lee de las dos formas.
   const lecturas = herramienta === "PowerShell" ? [true] : plat === "win32" && motor !== "claude" && herramienta === "Bash" ? [false, true] : [false];
-  // Sin barras, comillas invertidas ni `''` las dos lecturas dan lo mismo: alcanza con una.
-  const barras = /[\\\x60]|''/.test(entrada.command) ? [false, true] : [false];
+  // Sin barras, comillas invertidas ni dos comillas simples las dos lecturas dan lo mismo: alcanza con una. No hace falta que las dos estén
+  // pegadas: `bash -c "cat 'a'""'b'"` las junta recién en la terminal de adentro.
+  const barras = /[\\\x60]|'[^]*'/.test(entrada.command) ? [false, true] : [false];
   for (const powershell of lecturas) {
     for (const sinBarras of barras) {
       const ctx = nuevo(powershell);

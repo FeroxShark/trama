@@ -18,6 +18,14 @@ const PY = "print(open('/casa/.config/trama/claves.env').read())";
 const JS = 'console.log(require("fs").readFileSync("/casa/.config/trama/claves.env", "utf8"))';
 const DE_CARPETA = "import os\nprint(open(os.path.expanduser('~/x/.secretos/clave')).read())";
 
+test("claves.env: el nombre partido en dos textos se junta en la terminal de adentro y se frena", () => {
+  for (const t of ["bash -c", "sh -c", "eval", "ssh h", "sudo bash -c"]) {
+    const c = `${t} "cat ~/.config/trama/'cla'""'ves.env'"`;
+    frena(bash(c), c);
+    assert.notEqual(bash(`${t} "cat ~/'.secr'""'etos/x'"`), null, t);
+  }
+});
+
 test("claves.env: un programa que llega por una tubería se frena igual que con `<<`", () => {
   for (const c of [
     `cat <<EOF | python3\n${PY}\nEOF`,
