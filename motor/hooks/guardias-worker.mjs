@@ -952,7 +952,9 @@ function grupoLanza(grupo, dado) {
   let a = grupo;
   let porXargs = false;
   let envuelto = "";
-  for (;;) {
+  for (let vueltas = 0; ; vueltas++) {
+    // Cada vuelta saca un prefijo (`A=1`, `<x`, `env`): doscientos seguidos no es trabajo, y seguirlos en un texto enorme tarda segundos.
+    if (vueltas > 200) return true;
     // `2>/dev/null pa x`: lo que se redirige puede ir adelante.
     const redirige = /^\d+$/.test(a[0]) && /^[<>]$/.test(a[1]) ? 1 : 0;
     if (/^[<>]$/.test(a[redirige] ?? "")) {
@@ -1104,7 +1106,7 @@ function grupoLanza(grupo, dado) {
     return (datos.length ? datos.slice(0, 50).map((x) => con(citado(x))) : [molde]).some((x) => otro(x, false));
   }
   if (bin === "at" || bin === "batch") return !resto.some((x) => /^-[lrdcV]$/.test(x)) && porLaEntrada(false);
-  if (bin === "schtasks") return otro(resto[resto.findIndex((x) => /^\/tr$/i.test(x)) + 1] ?? "", false);
+  if (bin === "schtasks") return resto.some((x, i) => /^\/tr$/i.test(resto[i - 1] ?? "") && otro(x, false));
   if (/^(?:npm|pnpm|yarn)$/.test(bin)) {
     const [sub, ...args] = desdePositional(/^(?:-C|-w|--(?:prefix|workspace|dir|filter|cwd|package))$/);
     return /^(?:exec|x|dlx)$/.test(sub ?? "") && grupoLanza(["npx", ...(args.indexOf("--") > args.length - desdePositional(CORRE_A_OTRO.get("npx")[0], args).length ? args.filter((x) => x !== "--") : args)], fijo);
@@ -1113,7 +1115,14 @@ function grupoLanza(grupo, dado) {
     const e = resto.findIndex((x) => /^(?:-e|-x|--)$/.test(x));
     return corre(e >= 0 ? resto.slice(e + 1) : /^(?:kitty|foot|wt)$/.test(bin) ? desdePositional(/^-[TdpwDo]$/) : []);
   }
-  if (bin === "cmd") return otro(resto.filter((x) => !/^\/\w(?::\w+)?$/.test(x)).map((x) => x.replace(/^\/[ck](?=\w)/i, "")).join(" ").replace(/(^|[&|(]\s*)call\s+/gi, "$1"), false);
+  if (bin === "cmd") {
+    // `start "titulo" /b pa x`, `if exist . pa x` y `call pa x` corren `pa x`.
+    const suelta = (t) => t.replace(/(^|[&|(]\s*)(?:(?:call|if\s+(?:\/i\s+)?(?:not\s+)?(?:exist\s+(?:"[^"]*"|\S+)|(?:defined|errorlevel)\s+\S+|\S+\s*==\s*\S+))\s+)+/gi, "$1").replace(/(^|[&|(]\s*)start\s+"[^"]*"/gi, "$1start");
+    const partes = resto.filter((x) => !/^\/\w(?::\w+)?$/.test(x)).map((x) => x.replace(/^\/[ck](?=\w)/i, ""));
+    // `cmd /c "C:\Program Files\trama\pa.cmd" x`: el programa, con su carpeta, es una sola palabra.
+    const conEspacios = /^(?:[a-z]:|%\w+%)?[\\/][^"&|<>]*\s[^"&|<>]*\.(?:cmd|exe|bat|ps1)$/i.test(partes[0] ?? "");
+    return otro(suelta(partes.join(" ")), false) || (conEspacios && seguir(partes));
+  }
   if (bin === "." || bin === "source") return powershell ? seguir(resto) : esPa(resto) || (resto.at(-1) === "<" && porLaEntrada(false));
   if (TERMINAL.test(bin)) {
     const ps = bin === "pwsh" || bin === "powershell";
@@ -1121,10 +1130,10 @@ function grupoLanza(grupo, dado) {
     if (junto) return otro(valor(junto), true);
     const archivo = ps && resto.map((x) => /^-f(?:ile)?:([^]+)$/i.exec(x)?.[1]).find(Boolean);
     if (archivo) return esPa([archivo]) || ES_OTRO.test(binario(archivo));
-    const suelto = desdePositional(ps ? /^-(?:executionpolicy|ep|ex|inputformat|outputformat|workingdirectory|wd|version|windowstyle|w|configurationname)$/i : /^(?:[-+][oO]|--rcfile|--init-file)$/);
+    const suelto = desdePositional(ps ? /^-(?:executionpolicy|ep|ex|inputformat|outputformat|workingdirectory|wd|version|windowstyle|w|configurationname)$/i : /^(?:[-+][a-zA-Z]*[oO]|--rcfile|--init-file)$/);
     const suyas = resto.slice(0, resto.length - suelto.length);
     const c = suyas.findIndex((x) => (ps ? /^-c(?:o\w*)?$/i : /^-[a-zA-Z]*c[a-zA-Z]*$/).test(x));
-    if (c >= 0 && !(ps && resto[c + 1] === "-")) return otro(ps ? resto.slice(c + 1).map(valor).join(" ") : valor(resto.slice(c + 1).find((x, j, d) => !/^-./.test(x) && !/^[-+][oO]$/.test(d[j - 1] ?? "")) ?? ""), ps);
+    if (c >= 0 && !(ps && resto[c + 1] === "-")) return otro(ps ? resto.slice(c + 1).map(valor).join(" ") : valor(resto.find((x, j) => j > c && !/^-./.test(x) && !/^[-+][a-zA-Z]*[oO]$/.test(resto[j - 1])) ?? ""), ps);
     if (!ps && suyas.some((x) => /^-\w*n\w*$/.test(x))) return false; // sólo revisa la sintaxis
     const script = resto.includes("<") || c >= 0 ? [] : suelto;
     if (!script.length) return porLaEntrada(ps);
@@ -1159,7 +1168,9 @@ function grupoLanza(grupo, dado) {
       } else if (que) args.push(resto[i]);
       else que = resto[i];
     }
-    return !!que && seguir([que, ...args.join(" ").split(/[\s,]+/).filter(Boolean)]);
+    // `-ArgumentList '-c', 'pa demo x'`: cada texto es un argumento entero, o varios.
+    const enteros = args.some((x) => /\s/.test(x)) ? args.flatMap((x) => x.split(/\s*,\s*/)).filter(Boolean) : [];
+    return !!que && (seguir([que, ...args.join(" ").split(/[\s,]+/).filter(Boolean)]) || (enteros.length > 0 && seguir([que, ...enteros])));
   }
   // `python3 guardia_pruebas.py -- pa demo x`
   if (/^(?:python[\d.]*|py)$/.test(bin) && /(?:guardia_pruebas\.py|\$\{?PA_GUARDIA\}?)$/.test(resto.slice(0, Math.max(0, resto.indexOf("--"))).join(" "))) return seguir(resto.slice(resto.indexOf("--") + 1));

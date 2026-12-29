@@ -842,3 +842,36 @@ test("la revisión contra la versión publicada: 133 comandos de trabajo pasan y
   // Un programa que corre a otro miles de veces: contesta igual, sin caerse.
   for (const [t, c] of [["Bash", "npm exec ".repeat(15_000)], ["PowerShell", ". ".repeat(40_000)], ["PowerShell", "pwsh ".repeat(15_000)], ["Bash", "tmux new ".repeat(15_000)], ["Bash", "screen ".repeat(20_000)]] as [string, string][]) assert.doesNotMatch(ver(`${c}echo pa`, t) ?? "", /error interno/);
 });
+
+test("la revisión de cierre: opciones de bash juntas, cmd con carpetas, títulos o condiciones y Start-Process con textos enteros", () => {
+  const ver = (command: string, tool_name = "Bash") => (guardiasWorker as Guardia)("claude", { tool_name, tool_input: { command }, cwd: "/tmp" }, { HOME: "/home/ana" });
+  const frenan = [
+    ["Bash", "bash -euo pipefail -c 'pa demo x'"],
+    ["Bash", "bash -ceuo pipefail 'pa demo x'"],
+    ["Bash", "bash -eo pipefail -c 'codex exec corregir'"],
+    ["PowerShell", "Start-Process bash -ArgumentList '-c', 'opencode run corregir'"],
+    ["PowerShell", "Start-Process bash -ArgumentList '-c', 'env -u PA_WORKER pa demo x'"],
+    ["PowerShell", "cmd /c \"C:\\Program Files\\trama\\pa.cmd\" demo x"],
+    ["Bash", "cmd /c \"C:\\Program Files\\nodejs\\codex.cmd\" exec corregir"],
+    ["PowerShell", "cmd /c 'start \"titulo\" /b pa demo x'"],
+    ["PowerShell", "cmd /c \"if exist . pa demo x\""],
+    ["PowerShell", "cmd /c \"if not exist C:\\x call pa demo x\""],
+    ["PowerShell", "schtasks /create /tn x /tr \"pa demo x\""],
+  ] as [string, string][];
+  for (const [t, c] of frenan) assert.match(ver(c, t) ?? "pasó", FRENO, `${t}: ${c}`);
+  const pasan = [
+    ["Bash", "bash -euo pipefail -c 'grep -rn pa src | head'"],
+    ["Bash", "bash -euo pipefail scripts/armar.sh pa demo"],
+    ["PowerShell", "Start-Process notepad -ArgumentList 'C:\\notas de pa\\pa demo.txt'"],
+    ["PowerShell", "Start-Process node -ArgumentList 'scripts/ver.mjs', 'pa demo x'"],
+    ["PowerShell", "cmd /c \"C:\\Program Files\\Git\\cmd\\git.exe\" log -- pa"],
+    ["PowerShell", "cmd /c 'start \"pa\" notepad pa.txt'"],
+    ["PowerShell", "cmd /c \"if exist pa.cmd echo pa demo\""],
+    ["PowerShell", "cmd /c \"if exist pa del notas.txt\""],
+    ["PowerShell", "schtasks /query /tn pa"],
+    ["PowerShell", "cmd /c \"C:\\Program Files\\trama\\pa.cmd\" --hilos"],
+  ] as [string, string][];
+  for (const [t, c] of pasan) assert.equal(ver(c, t), null, `${t}: ${c}`);
+  // Miles de prefijos seguidos: contesta sin recorrer todo de nuevo por cada uno.
+  for (const x of ["<x ", "{ ", "! ", "A=1 ", "env ", "sudo ", "time "]) assert.match(ver(`${x.repeat(40_000)}pa demo x`) ?? "pasó", FRENO, x);
+});
