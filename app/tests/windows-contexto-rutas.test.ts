@@ -6,6 +6,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { nombreDueno, type Pa } from "../electron/cli/pa/entorno.ts";
 import { carpetaProyectos, denyEspejo, mapaDe } from "../electron/cli/pa/lanzar.ts";
+import { reglaClaves } from "../electron/cli/pa/creditos-claude.ts";
 import { mismaCarpeta } from "../electron/cli/pa/hilos.ts";
 import { carpetaProyectosClaude } from "../electron/cli/pa/worktrees.ts";
 import { excluida } from "../electron/contexto-desglose.ts";
@@ -149,4 +150,12 @@ test("CTX-56: en Windows la carpeta de proyectos de Claude respeta CLAUDE_CONFIG
   const pw = (env: Record<string, string>) => ({ env, home: HOME_W, plat: "win32" }) as unknown as Pa;
   assert.equal(carpetaProyectosClaude(pw({ CLAUDE_CONFIG_DIR: "D:\\claude" })), "D:\\claude\\projects");
   assert.equal(carpetaProyectosClaude(pw({})), "C:\\Users\\Ana\\.claude\\projects");
+});
+
+test("la regla de claves.env en Windows es //c/Users/… (barras normales), también con un plat que no es win32", () => {
+  const env = { LOCALAPPDATA: "C:\\Users\\Ana\\AppData\\Local" };
+  const esperada = "Read(//c/Users/Ana/AppData/Local/trama/config/claves.env)";
+  assert.equal(reglaClaves(env, "win32"), esperada);
+  // un path con unidad (TRAMA_CLAVES) se normaliza aunque el plat sea linux: no se mezcla con rutas reales
+  assert.equal(reglaClaves({ TRAMA_CLAVES: "C:\\Users\\Ana\\AppData\\Local\\trama\\config\\claves.env" }, "linux"), esperada);
 });

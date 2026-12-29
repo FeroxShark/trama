@@ -279,7 +279,9 @@ export function errorDeCreditos(texto: string): Corte["motivo"] | null {
 
 /** La regla de permisos de Claude Code que deja claves.env fuera de Read, Grep, Glob y de los comandos que reconoce. La guardia de los workers va aparte. */
 export function reglaClaves(env: Env, plat: Plataforma): string {
-  const claves = plat === "win32" ? clavesEnv(env, plat).replace(/\\/g, "/") : clavesEnv(env, plat);
+  let claves = clavesEnv(env, plat);
+  // Con unidad (C:\…) las barras son `\` aunque el plat no sea win32 (un path.join del host Windows): Claude Code quiere //c/Users/…
+  if (plat === "win32" || /^[A-Za-z]:[\\/]/.test(claves)) claves = claves.replace(/\\/g, "/");
   return `Read(//${claves.replace(/^([A-Za-z]):/, (_m, l: string) => l.toLowerCase()).replace(/^\//, "")})`;
 }
 
