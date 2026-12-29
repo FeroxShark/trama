@@ -45,7 +45,7 @@ import { ENV_FUERA, modoCreditos, prepararPago, reglaClaves, settingsDe, type Pa
 import { Modelos } from "./modelos.ts";
 import { baseNota, umbralesNota } from "../../modelos-tipos.ts";
 import { anotarRestos, crearTemporal, encierroLector, limpiarRestos, type Restos } from "./encierro.ts";
-import { avisarFalta, conDueno, type Env, type Pa } from "./entorno.ts";
+import { avisarFalta, conDueno, valorEnv, type Env, type Pa } from "./entorno.ts";
 import {
   campoJson,
   decisionDe,
@@ -339,7 +339,11 @@ export function rastroDe(pa: Pa, c: Pick<Corrida, "slug" | "ts" | "leer" | "pues
 
 /** La carpeta de configuración de Claude que ve el worker: la de la cuenta (`CLAUDE_CONFIG_DIR`) o `~/.claude`. */
 export function configClaudeDe(pa: Pa, c?: Pick<Corrida, "cuentaEnv">): string {
-  return c?.cuentaEnv?.poner?.CLAUDE_CONFIG_DIR || pa.env.CLAUDE_CONFIG_DIR || path.join(pa.home, ".claude");
+  const puesta = c?.cuentaEnv?.poner?.CLAUDE_CONFIG_DIR;
+  if (puesta) return puesta;
+  const quitada = (c?.cuentaEnv?.quitar ?? []).some((k) => (pa.plat === "win32" ? k.toUpperCase() === "CLAUDE_CONFIG_DIR" : k === "CLAUDE_CONFIG_DIR"));
+  const heredada = quitada ? undefined : valorEnv(pa.env, "CLAUDE_CONFIG_DIR", pa.plat);
+  return heredada || caminoDe(pa.plat).join(pa.home, ".claude");
 }
 
 /**
@@ -1114,8 +1118,15 @@ export function entornoClaude(l: Lanzamiento): Env {
   if (l.pagoApi) for (const k of ENV_FUERA) delete e[k];
   // un local: las ANTHROPIC_* del servidor van SÓLO en este proceso (regla de facturación)
   if (l.c.local) Object.assign(e, entornoOllama({}, l.c.local.url, l.c.local.modelo));
-  for (const k of l.c.cuentaEnv?.quitar ?? []) delete e[k];
-  Object.assign(e, l.c.cuentaEnv?.poner ?? {});
+  const sacar = l.c.cuentaEnv?.quitar ?? [];
+  const poner = l.c.cuentaEnv?.poner ?? {};
+  if (l.pa.plat === "win32") {
+    const mayus = new Set([...sacar, ...Object.keys(poner)].map((k) => k.toUpperCase()));
+    for (const k of Object.keys(e)) if (mayus.has(k.toUpperCase())) delete e[k];
+  } else {
+    for (const k of sacar) delete e[k];
+  }
+  Object.assign(e, poner);
   // Con la copia de `nota-compactar` en sus settings, la registrada por la persona no corre en este worker (ver el hook).
   e.TRAMA_NOTA_SESION = l.settings?.includes("--de-trama") ? l.c.sid : undefined;
   for (const k of Object.keys(e)) if (e[k] === undefined) delete e[k];
@@ -1386,8 +1397,15 @@ export function pedirUsoClaude(
 ): Promise<Lectura | null> {
   if (o.senal?.aborted) return Promise.resolve(null);
   const env: Env = { ...pa.env };
-  for (const k of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", ...(c.cuentaEnv?.quitar ?? [])]) delete env[k];
-  Object.assign(env, c.cuentaEnv?.poner ?? {});
+  const sacarUso = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", ...(c.cuentaEnv?.quitar ?? [])];
+  const ponerUso = c.cuentaEnv?.poner ?? {};
+  if (pa.plat === "win32") {
+    const mayus = new Set([...sacarUso, ...Object.keys(ponerUso)].map((k) => k.toUpperCase()));
+    for (const k of Object.keys(env)) if (mayus.has(k.toUpperCase())) delete env[k];
+  } else {
+    for (const k of sacarUso) delete env[k];
+  }
+  Object.assign(env, ponerUso);
   for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k];
   const bin = o.claude ?? resolverClaude(env, pa.home, pa.esEjecutable ?? ((f) => esEjecutable(f, pa.plat)), pa.plat);
   const argv = argvUso();

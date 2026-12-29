@@ -29,11 +29,18 @@ export interface EntornoCuenta {
   sacar?: string[];
   poner?: Record<string, string>;
 }
-export function conCuenta(env: Env, c?: EntornoCuenta): Env {
+export function conCuenta(env: Env, c?: EntornoCuenta, plat: Plataforma = plataformaActual()): Env {
   if (!c) return env;
   const r: Env = { ...env };
-  for (const k of c.sacar ?? []) delete r[k];
-  return { ...r, ...(c.poner ?? {}) };
+  const sacar = c.sacar ?? [];
+  const poner = c.poner ?? {};
+  if (plat === "win32") {
+    const mayus = new Set([...sacar, ...Object.keys(poner)].map((k) => k.toUpperCase()));
+    for (const k of Object.keys(r)) if (mayus.has(k.toUpperCase())) delete r[k];
+  } else {
+    for (const k of sacar) delete r[k];
+  }
+  return { ...r, ...poner };
 }
 
 /** `cuenta_env` (`env -u A -u B K=V …`) como lo entienden `entornoClaude` y `armarLlamada`. */
@@ -195,7 +202,7 @@ export function armarLlamada(d: DatosLlamada): Llamada {
       args,
       stdin,
       cwd: d.rutaTrabajo,
-      env: conCuenta({ ...base, ...exporta, ...baseDe(d.ts) }, d.cuenta),
+      env: conCuenta({ ...base, ...exporta, ...baseDe(d.ts) }, d.cuenta, plat),
       exporta,
       stdout: transcript,
       stderr,
@@ -235,7 +242,7 @@ export function armarLlamada(d: DatosLlamada): Llamada {
       args,
       stdin: promptCon(),
       cwd: d.rutaTrabajo,
-      env: conCuenta(conShims({ ...base, ...baseDe(d.ts) }, plat), d.cuenta),
+      env: conCuenta(conShims({ ...base, ...baseDe(d.ts) }, plat), d.cuenta, plat),
       exporta: {},
       stdout: transcript,
       stderr,
@@ -249,7 +256,7 @@ export function armarLlamada(d: DatosLlamada): Llamada {
 
   if (d.motor === "grok") {
     // Lo que se escribe afuera del worktree lo frena el sandbox: un `target` compartido con el tree principal no serviría.
-    const { CARGO_TARGET_DIR: _, ...deGrok } = conCuenta(conShims({ ...base, ...baseDe(d.ts) }, plat), d.cuenta);
+    const { CARGO_TARGET_DIR: _, ...deGrok } = conCuenta(conShims({ ...base, ...baseDe(d.ts) }, plat), d.cuenta, plat);
     const g = armarGrok({
       modelo: d.modelo,
       prompt: d.grok?.cierre ? d.prompt : promptCon(),
@@ -302,7 +309,7 @@ export function armarLlamada(d: DatosLlamada): Llamada {
   const clave = k ? dshClave(k, d.env, plat) : "";
   if (oc) {
     // opencode usa el login de la persona (su HOME/XDG): ninguna key de pa viaja. Una cuenta agregada va sólo en este proceso.
-    env = conCuenta({ ...(d.web === false ? sinWebOpencode(env) : env), HILOS_OPENCODE: opencodeBin(d.env, plat) }, d.cuenta);
+    env = conCuenta({ ...(d.web === false ? sinWebOpencode(env) : env), HILOS_OPENCODE: opencodeBin(d.env, plat) }, d.cuenta, plat);
     // NVIDIA NIM: la key de claves.env viaja sólo a este proceso (opencode la toma de NVIDIA_API_KEY); nunca se imprime.
     if (clave) env[k] = clave;
   } else {

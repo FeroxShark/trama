@@ -9,7 +9,8 @@ import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, o
 import path from "node:path";
 import { sesionClaudeVencida } from "../credenciales-claude.ts";
 import { envSinNavegador, fijarAlmacenAgy, hallarAgy, hallarClaude, hallarCodex, hallarGrok, paraLanzar } from "../binario.ts";
-import { homeDe, plataformaActual } from "../rutas.ts";
+import { homeDe, plataformaActual, type Plataforma } from "../rutas.ts";
+import { escribirAtomicoSync } from "./base/archivo.ts";
 import { unirEnlace } from "./base/compartir.ts";
 import { borrarSinSeguir, type OpcionesEnlace } from "./base/enlaces.ts";
 import { enPath, esEjecutable } from "./base/buscar.ts";
@@ -105,6 +106,8 @@ export class Cuentas {
 
   /** Cómo se enlaza (los tests inyectan el symlink/hardlink para simular Windows). */
   opcEnlace: OpcionesEnlace = {};
+  /** `renameSync` al guardar `cuentas.json` (los tests simulan un `EPERM` del antivirus en Windows). */
+  opcRenombrar?: (de: string, a: string) => void;
 
   err = (m: string) => this.io.err(`cuentas: ${m}\n`);
   print = (s: string) => this.io.out(s + "\n");
@@ -194,12 +197,11 @@ export class Cuentas {
   /** Escribe cuentas.json con `ent`; las "preferidas" siguen como estaban (o `pref`), sin las que apuntan a una cuenta que ya no está. */
   guardar(ent: Ent[], pref?: Record<string, string>) {
     const p = this.ruta();
-    mkdirSync(path.dirname(path.resolve(p)), { recursive: true });
     const ids = new Map(ent.map((e) => [e.id, e.proveedor] as const));
     const vivas = Object.fromEntries(Object.entries(pref ?? this.leerPreferidas()).filter(([k, v]) => ids.get(v) === k));
-    const tmp = `${p}.${process.pid}`;
-    writeFileSync(tmp, JSON.stringify({ version: VERSION, cuentas: ent, ...(Object.keys(vivas).length ? { preferidas: vivas } : {}) }, null, 2) + "\n");
-    renameSync(tmp, p);
+    const contenido = JSON.stringify({ version: VERSION, cuentas: ent, ...(Object.keys(vivas).length ? { preferidas: vivas } : {}) }, null, 2) + "\n";
+    // En Windows el antivirus puede tener `cuentas.json` un instante (EPERM/EBUSY): reintenta y limpia el temporal.
+    escribirAtomicoSync(p, contenido, { renombrar: this.opcRenombrar });
   }
 
   async conCandado<T>(f: () => T | Promise<T>): Promise<T> {
@@ -245,10 +247,16 @@ export class Cuentas {
     return [{ CODEX_HOME: c.dir! }, ["OPENAI_API_KEY"]];
   }
 
-  envDe(c: Cuenta): Env {
+  envDe(c: Cuenta, plat: Plataforma = plataformaActual()): Env {
     const e: Env = { ...this.env };
     const [poner, sacar] = this.entorno(c);
-    for (const v of sacar) delete e[v];
+    if (plat === "win32") {
+      // En Windows las variables no distinguen mayúsculas, pero esta copia del entorno sí: se sacan escritas como estén.
+      const mayus = new Set([...sacar, ...Object.keys(poner)].map((k) => k.toUpperCase()));
+      for (const k of Object.keys(e)) if (mayus.has(k.toUpperCase())) delete e[k];
+    } else {
+      for (const v of sacar) delete e[v];
+    }
     Object.assign(e, poner);
     return e;
   }

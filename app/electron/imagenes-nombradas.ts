@@ -4,7 +4,7 @@
 // nunca con lo que diga quien pide. Se lee con el mismo parser con que se dibuja, así lo que va en un bloque de código,
 // en una cita, en texto de la persona o en la salida de una página web / herramienta nunca cuenta.
 import { accionDeHerramienta, rutaDeHerramienta } from "./archivo-ruta.ts";
-import { claveRutaImagen, rutaImagen } from "./imagen-ruta.ts";
+import { claveRutaImagen, rutaAbsoluta, rutaImagen } from "./imagen-ruta.ts";
 import { abrirSobre } from "./mensaje-lider.ts";
 import { bloques, trozos, type Bloque, type Lista } from "./markdown.ts";
 import type { Paso } from "./pasos.ts";
@@ -74,15 +74,23 @@ function agregarClave(out: Set<string>, candidata: unknown, plat?: Plataforma): 
   if (k) out.add(k);
 }
 
+/** Agrega una ruta de herramienta de archivos (o varias absolutas unidas con `, `, como el `file_change` de Codex). */
+function agregarRutaDeHerramienta(out: Set<string>, r: string, plat?: Plataforma): void {
+  if (r.includes(", ")) {
+    const partes = r.split(", ");
+    if (partes.every((p) => rutaAbsoluta(p))) {
+      for (const parte of partes) agregarClave(out, parte, plat);
+      return;
+    }
+  }
+  agregarClave(out, r, plat);
+}
+
 /** Las rutas de imagen que abrió, escribió o preguntó una llamada a herramienta del modelo (nunca Bash, WebFetch ni resultados). */
 function agregarDeHerramienta(out: Set<string>, nombre: string, entrada: Record<string, unknown>, plat?: Plataforma): void {
   if (accionDeHerramienta(nombre)) {
     const r = rutaDeHerramienta(nombre, entrada);
-    if (r) {
-      if (rutaImagen(r)) agregarClave(out, r, plat);
-      // Codex `file_change` une varias rutas con `, ` en un solo `Write`/`Edit`.
-      else if (r.includes(", ")) for (const parte of r.split(", ")) agregarClave(out, parte, plat);
-    }
+    if (r) agregarRutaDeHerramienta(out, r, plat);
     return;
   }
   // El plan que se muestra para aprobar es texto del modelo.
@@ -148,7 +156,7 @@ export function rutasDePasos(pasos: readonly Paso[], plat?: Plataforma): Set<str
     for (const p of lista) {
       const d = p.detalle;
       if (d.clase === "leer" || d.clase === "escribir" || d.clase === "editar") {
-        agregarClave(out, d.ruta, plat);
+        agregarRutaDeHerramienta(out, d.ruta, plat);
         // Un texto fallado es el error del motor o de la API, no algo que escribió el modelo.
       } else if (d.clase === "texto" && p.estado !== "fallo") {
         if (d.texto.t.includes("![") || d.texto.t.includes("`")) {
@@ -169,9 +177,11 @@ export function rutasDePasos(pasos: readonly Paso[], plat?: Plataforma): Set<str
 /** Las claves exactas de las fotos de preguntas presentes en la vista del tablero (`vista.json`). Nunca abre carpetas enteras. */
 export function rutasDeTablero(vista: unknown, plat?: Plataforma): Set<string> {
   const out = new Set<string>();
-  const cols = (vista as { columnas?: Record<string, unknown> } | null)?.columnas;
-  if (!cols || typeof cols !== "object") return out;
-  for (const lista of Object.values(cols)) {
+  if (!vista || typeof vista !== "object") return out;
+  const v = vista as { columnas?: Record<string, unknown>; hecho?: unknown; pospuestos?: unknown };
+  // En `vista.json` real (cli/tablero.ts), `hecho` (Recorrido) y `pospuestos` van en la raíz, no adentro de `columnas`.
+  const listas: unknown[] = [...(v.columnas && typeof v.columnas === "object" ? Object.values(v.columnas) : []), v.hecho, v.pospuestos];
+  for (const lista of listas) {
     if (!Array.isArray(lista)) continue;
     for (const it of lista) {
       if (!it || typeof it !== "object") continue;

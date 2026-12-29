@@ -248,12 +248,22 @@ export function planDeCuentaEnUso(env: Env, home: string): "pro" | "max" | null 
   }
 }
 
+/** Valor de `clave` en `env`, sin distinguir mayúsculas en Windows (una copia del entorno es sensible a mayúsculas). */
+export function valorEnv(env: Env, clave: string, plat: Plataforma = plataformaActual()): string | undefined {
+  if (env[clave] !== undefined) return env[clave];
+  if (plat !== "win32") return undefined;
+  const meta = clave.toUpperCase();
+  for (const [k, x] of Object.entries(env)) if (k.toUpperCase() === meta && x !== undefined) return x;
+  return undefined;
+}
+
 /** ¿El `CLAUDE_CONFIG_DIR` que llega es la carpeta de una cuenta agregada? Uno propio de la persona se respeta. */
 export function heredaCuentaClaude(pa: Pa): boolean {
-  if (!pa.env.CLAUDE_CONFIG_DIR) return false;
+  const dir = valorEnv(pa.env, "CLAUDE_CONFIG_DIR", pa.plat);
+  if (!dir) return false;
   const camino = caminoDe(pa.plat);
   const igual = (d: string) => (pa.plat === "win32" ? camino.resolve(d).toLowerCase() : camino.resolve(d));
-  const heredada = igual(pa.env.CLAUDE_CONFIG_DIR);
+  const heredada = igual(dir);
   return cuentasClaude(pa.env, pa.home, pa.plat).some((c) => igual(c.dir) === heredada);
 }
 

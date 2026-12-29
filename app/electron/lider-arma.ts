@@ -254,9 +254,10 @@ export function argvLider({ modelo, effort, sid, nombre, resume, modo = MODO_DEF
 export function entornoLider(env: Env, home: string): Env {
   const out: Env = {};
   for (const [k, v] of Object.entries(env)) {
+    const mayus = k.toUpperCase();
     // CLAUDE_CONFIG_DIR queda: la app lee transcripts, sesiones y consumo de ahí, y el líder tiene que escribir en el mismo lugar.
-    if ((/^CLAUDE/.test(k) && k !== "CLAUDE_CONFIG_DIR") || /^ANTHROPIC_/.test(k)) continue;
-    if (/^PA_/.test(k) && k !== "PA_STATE") continue;
+    if ((mayus.startsWith("CLAUDE") && mayus !== "CLAUDE_CONFIG_DIR") || mayus.startsWith("ANTHROPIC_")) continue;
+    if (mayus.startsWith("PA_") && mayus !== "PA_STATE") continue;
     out[k] = v;
   }
   out[clavePath(env)] = pathConLocal(env, home);
