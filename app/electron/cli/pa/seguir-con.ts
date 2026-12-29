@@ -1,7 +1,7 @@
 // `pa <proyecto> --seguir-con <modelo> --id <id> ["<pedido extra>"]`: sigue la MISMA conversación de la corrida <id> con otro modelo (o
 // motor). Como no se puede retomar la sesión de un modelo en otro, arma un traspaso del transcript de esa corrida
-// (electron/resumen-traspaso.ts) y lo lanza como tarea de una corrida limpia en el mismo puesto y la misma rama (lo hace `retomaDe` en
-// orquesta.ts, igual que --actualizar). El encargo original y el pedido extra van siempre enteros; si hay que recortar por tamaño, se
+// (electron/resumen-traspaso.ts) y lo lanza como tarea de una corrida limpia en la misma rama (lo hace `retomaDe` en
+// orquesta.ts, igual que --actualizar), en el puesto que la tenga abierta o, si ninguno, en cualquiera libre. El encargo original y el pedido extra van siempre enteros; si hay que recortar por tamaño, se
 // recorta sólo el resumen de lo hecho y se avisa. Acá está sólo el armado de la tarea y sus validaciones (los `exit 2`); el resto es lanzar.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";

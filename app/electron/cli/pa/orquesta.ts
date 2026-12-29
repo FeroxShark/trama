@@ -604,6 +604,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
     aca: l.aca,
     juego: o.juego,
     tsRetomada,
+    sesionLimpia: Boolean(l.retomaDe),
     async: Boolean(env.PA_ASYNC),
     // tope de workers vivos por grupo de cupo (`tope_vivos`): el modelo y la cuenta se leen cada vez, porque la espera de cupo los cambia
     cupo: {

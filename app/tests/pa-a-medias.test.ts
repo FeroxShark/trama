@@ -128,6 +128,24 @@ test("un puesto con algo a medias de otra corrida se saltea, diciendo cuál y po
   await b.soltarTodo();
 });
 
+test("--seguir-con: con el puesto viejo ocupado y la rama sin abrir en ninguna carpeta, va a cualquier otro", async () => {
+  const s = armar({ PA_PUESTOS: "2" });
+  await corrida(s);
+  // el puesto 1 pasa a otra corrida, que sigue viva
+  const viva = new Admision(s.proy(DOS), {});
+  await viva.tomarPuesto();
+  assert.equal(viva.puesto, "1", s.io());
+  assert.equal((await prepararWorktree(s.proy(DOS), "", "1")).codigo, 0, s.io());
+  const p = s.proy("20261110-120000-3");
+  assert.equal(await puestoParaRetomar(p, UNO), "1", "--seguir necesita la carpeta del chat");
+  assert.equal(await puestoParaRetomar(p, UNO, true), "");
+  const a = new Admision(p, { tsRetomada: UNO, sesionLimpia: true });
+  await a.tomarPuesto();
+  assert.equal(a.puesto, "2", s.io());
+  await a.soltarTodo();
+  await viva.soltarTodo();
+});
+
 test("seguir una corrida cuyo puesto quedó a medias por otra: va a otro puesto", async () => {
   const s = armar({ PA_PUESTOS: "2" });
   const { wt } = await corrida(s);

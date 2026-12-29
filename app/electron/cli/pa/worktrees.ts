@@ -1249,11 +1249,14 @@ export async function puestoActualDeRama(x: Proyecto, retomada: string): Promise
  * hay un worker vivo, la admisión lo frena sin mover ni pisar la rama). Si no está abierta en ningún puesto de worker, cae al de
  * la `.corrida` (su transcript vive bajo ese cwd). Sin rama a la que volver (integrada, descartada o corrió en el tree principal),
  * "": cualquier puesto libre, con rama nueva. Al tree principal sólo se va con --aca.
+ * Con `sesionLimpia` (--seguir-con) no hay transcript que buscar: si la rama no está abierta en ninguna carpeta, "" y va a
+ * cualquier puesto libre, sin esperar al viejo.
  */
-export async function puestoParaRetomar(x: Proyecto, retomada: string): Promise<string> {
+export async function puestoParaRetomar(x: Proyecto, retomada: string, sesionLimpia = false): Promise<string> {
   if (!(await ramaRetomable(x, retomada))) return "";
   const actual = await puestoActualDeRama(x, retomada);
   if (actual) return actual;
+  if (sesionLimpia) return "";
   const p = puestoDeCorrida(x, path.join(x.dir, `${retomada}.corrida`));
   return esPuestoNumerado(p) ? p : "";
 }
