@@ -86,6 +86,8 @@ export type MarcasChat = {
   mensajes: MarcaMensaje[];
   decisiones: DecisionMarca[];
   tablero?: TableroRefMarca[];
+  /** Se pidió desde una vista que sólo leyó la cola: cuánto hay que sumarle a sus números para llegar a los de acá. */
+  desplazamiento?: number;
 };
 
 /** Un mensaje que mandó la app en nombre de la persona (una revisión, un debate, un chat limpio): se ve como tarjeta, no como globo suyo. */
