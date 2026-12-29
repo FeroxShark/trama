@@ -328,6 +328,8 @@ function entreComillas(antes) {
 
 /** El programa que lee un heredoc como código, si alguno de estas palabras lo es. El destino de un `>` no cuenta. */
 function lector(tramo) {
+  // `grep bash` busca una palabra, y `bash -c 'grep x'` ya tiene qué correr: ninguno corre lo que le llega.
+  if (/^\s*(?:e|f)?grep\s/.test(tramo) || /^\s*(?:ba|z|da|k)?sh\s+-l?c\s+(["'])(?:grep|wc|sort|head|tail|jq)\b[^|;&$\x60"']*\1\s*$/.test(tramo)) return undefined;
   const palabras = tramo.replace(/>+[ \t]*[^\s|;&]+/g, " ").split(/[\s()$\x60"']+/).map(nombre);
   return palabras.find((p) => SHELL.test(p) || INTERPRETE.test(p)) ?? (/(?:^|\s)(?:source|\.)\s+\/dev\/(?:stdin|fd\/0)(?!\S)/.test(tramo) ? "bash" : undefined);
 }
