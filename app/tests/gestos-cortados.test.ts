@@ -250,7 +250,8 @@ test("avisos que llegan en pleno vuelo: el número que suman se va con el vuelo"
   const num = logo.querySelector(".av-llevo")!;
   assert.equal(num.textContent, "3");
   vs[0]!.sacar();
-  assert.equal(logo.querySelector(".av-llevo"), null, "no queda el número suelto en el logo");
+  // Sin `assert.equal`: al fallar compararía el árbol entero, con sus vueltas, y se come la memoria de la máquina.
+  assert.ok(logo.querySelector(".av-llevo") === null, "no queda el número suelto en el logo");
   assert.ok(num.animaciones.every((a) => a.cortada));
   for (const v of vs.slice(1)) v.sacar();
   chat.remove();

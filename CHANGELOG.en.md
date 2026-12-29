@@ -1,5 +1,13 @@
 # Changes
 
+## Unreleased
+
+- **On Windows, chats and helpers respect the Claude account you chose better.** The choice is no longer lost if the antivirus is holding the file, and a helper no longer carries on with the previous account.
+- **More images show up on your phone.** Also those in questions you already answered or postponed, and those from a helper that touched several files at once.
+- **A helper that finished no longer shows as working.** It happened with those left halfway or that kept going on their own. One waiting for something from you no longer says it finished.
+- **What a helper did before carrying on by itself is no longer lost.** If the second part fails, you still get the first one, and the check by another model is not skipped.
+- **Phone gestures no longer get stuck.** A second finger, a notification or turning the phone no longer leave the map, the sheets or the chat bar halfway.
+
 ## 0.4.20
 
 - **On your phone, the bar on the right grabs on the first try.** It looks the same as before, but it no longer lets go if the chat is still moving or your finger comes in a little slanted. A short tap on that edge no longer opens Mission by accident: its tab is still there, and so is swiping sideways.

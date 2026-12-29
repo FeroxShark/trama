@@ -1,5 +1,13 @@
 # Cambios
 
+## Sin publicar
+
+- **En Windows, los chats y los ayudantes respetan mejor la cuenta de Claude que elegiste.** La elección ya no se pierde si el antivirus tiene tomado el archivo, y un ayudante ya no sigue con la cuenta anterior.
+- **Más imágenes se ven desde el celular.** También las de las preguntas que ya contestaste o pospusiste, y las de un ayudante que tocó varios archivos juntos.
+- **Un ayudante que terminó deja de figurar trabajando.** Pasaba con los que quedaban a medias o seguían solos. El que espera un dato tuyo ya no dice que terminó.
+- **Lo que hizo un ayudante que siguió solo ya no se pierde.** Si la segunda parte falla, igual te llega lo de la primera, y la revisión de otro modelo no se saltea.
+- **Los gestos del celular ya no quedan trabados.** Un segundo dedo, una notificación o girar el teléfono ya no dejan a medias el mapa, las hojas ni la barra del chat.
+
 ## 0.4.20
 
 - **En el celular, la barra de la derecha se agarra a la primera.** Se ve igual que antes, pero ya no se suelta si el chat todavía se viene moviendo o si el dedo entra un poco torcido. Un toque corto en ese borde ya no abre Misión sin querer: sigue estando su pestaña, y también deslizar de costado.
