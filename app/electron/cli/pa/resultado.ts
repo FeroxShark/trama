@@ -191,7 +191,7 @@ export async function mostrarResultado(pa: Pa, json: string): Promise<void> {
 export function claudeFalla(pa: Pa, rc: string, error = ""): void {
   const conocido = pa.env.CLAUDE_CONOCIDO || path.join(pa.home, ".local", "bin", "claude");
   if (rc === "84") {
-    pa.io.err(`pa: claude no está en el PATH de este proceso (PATH=${pa.env.PATH ?? ""}). No está roto: existe en ${conocido}.\n`);
+    pa.io.err(`pa: claude no está en el PATH de este proceso (PATH=${pa.env.PATH ?? pa.env.Path ?? ""}). No está roto: existe en ${conocido}.\n`);
     pa.io.err(`pa: agregá ${path.dirname(conocido)} al PATH del servicio/timer/cron que llama a pa. NO hace falta reinstalar claude.\n`);
     return;
   }

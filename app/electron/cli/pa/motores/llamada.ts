@@ -130,8 +130,14 @@ const segundos = (x: string | undefined, d: number) => (x && /^[0-9]+$/.test(x) 
  * `pa` (`PA_NODE`; el que lanza la carcasa nativa es el que trae Trama). Cada .cmd cae a `node` del PATH si falta `PA_NODE`.
  */
 export function conShims(env: Env, plat: Plataforma): Env {
-  const r: Env = { ...env, PATH: `${codexShims(env)}${delimitadorDe(plat)}${env.PATH ?? ""}` };
-  if (plat === "win32") r.PA_NODE = env.PA_NODE || process.execPath;
+  // En Windows la variable suele llamarse `Path` y en una copia del entorno (un objeto común) `env.PATH` no la ve.
+  const r: Env = { ...env };
+  if (plat === "win32") {
+    // Una sola: con `Path` y `PATH` juntas, el hijo se queda con una de las dos.
+    for (const k of Object.keys(r)) if (k.toUpperCase() === "PATH") delete r[k];
+    r.PA_NODE = env.PA_NODE || process.execPath;
+  }
+  r.PATH = `${codexShims(env)}${delimitadorDe(plat)}${env.PATH ?? env.Path ?? ""}`;
   return r;
 }
 

@@ -1182,7 +1182,7 @@ export function claudeFalla(pa: Pa, rc: 81 | 84, error: string): string {
   const conocido = pa.env.CLAUDE_CONOCIDO || cam.join(pa.home, ".local", "bin", pa.plat === "win32" ? "claude.exe" : "claude");
   if (rc === 84) {
     return (
-      `pa: claude no está en el PATH de este proceso (PATH=${pa.env.PATH ?? ""}). No está roto: existe en ${conocido}.\n` +
+      `pa: claude no está en el PATH de este proceso (PATH=${pa.env.PATH ?? pa.env.Path ?? ""}). No está roto: existe en ${conocido}.\n` +
       `pa: agregá ${cam.dirname(conocido)} al PATH del servicio/timer/cron que llama a pa. NO hace falta reinstalar claude.\n`
     );
   }
