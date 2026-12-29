@@ -6,16 +6,19 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNod
 import { ArrowDown, ArrowRight, Check, ChevronLeft, ChevronRight, Copy, Download, FolderOpen, ImageIcon, Link2, Maximize, RotateCcw, RotateCw, Scan, Share2, SquareArrowOutUpRight, ZoomIn, ZoomOut } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { abribleConSistema } from "../../electron/archivo-ruta";
-import { nombreDe } from "../../electron/imagen-ruta";
+import { nombreDe, rutaImagen } from "../../electron/imagen-ruta";
 import type { MotivoImagen } from "../../electron/imagenes";
 import { compartirAnimada, copiarConAviso, copiarImagen } from "../copiar";
 import { esAnimadaDatos } from "../imagen-animada";
 import { fuente } from "../datos/fuente";
+import { medidaDe } from "../datos/medidas-imagen";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import { esVentana } from "../puente";
+import { urlDe } from "./adjuntos";
 import { pedirArchivoVisto } from "./archivo-visto";
+import { mayorYaLeida } from "./imagenes-pedir";
 import { textoFalloImagen } from "./Imagenes";
 import { MaquinaDelChat, SidDelChat } from "./maquina-chat";
 import { MarcoVisor, type Accion } from "./Visor";
@@ -73,7 +76,17 @@ function fotosDe(desde: HTMLElement | null, inicial: FotoGaleria): Juntadas {
 export const VISOR_CARGANDO = MODO.captura === "lider-imagenes" && MODO.variante === "visor";
 
 /** Una foto ya pedida: `src` en `null` si no está (`rota` en falso), no abrió o tiene un `motivo` simple. */
-type Cargada = { src: string | null; rota: boolean; ancho: number; alto: number; motivo?: MotivoImagen };
+type Cargada = { src: string | null; rota: boolean; ancho: number; alto: number; motivo?: MotivoImagen; /** Es la miniatura del chat: la original no llegó. */ previa?: true };
+
+/**
+ * La miniatura que ya está, puesta con la medida de la original para que al llegar ésta nada se mueva. Sin saber esa medida no
+ * hay previa. No se baja ni se copia: eso da siempre el archivo original.
+ */
+function previaDe(ruta: string, maquina: string | null, sid: string | null): Cargada | undefined {
+  const img = mayorYaLeida(ruta, maquina);
+  const medida = img?.medida ?? medidaDe(sid, rutaImagen(ruta)?.ruta ?? ruta);
+  return img && medida ? { src: urlDe(img), rota: false, ancho: medida[0], alto: medida[1], previa: true } : undefined;
+}
 
 async function cargar(f: FotoGaleria, maquina: string | null, sid: string | null): Promise<Cargada> {
   let src = f.src ?? null;
@@ -119,9 +132,16 @@ function useFotos(fotos: readonly FotoGaleria[], i: number, maquina: string | nu
       });
     }
   }, [cuales, maquina, sid]);
+  const previas = useRef(new Map<string, Cargada>());
   return (clave) => {
     const c = guardadas.current.get(clave);
-    return c === "pidiendo" ? undefined : c;
+    if (c && c !== "pidiendo") return c;
+    const ya = previas.current.get(clave);
+    if (ya) return ya;
+    const ruta = VISOR_CARGANDO ? undefined : fotos.find((f) => f.clave === clave)?.ruta;
+    const previa = ruta ? previaDe(ruta, maquina, sid) : undefined;
+    if (previa) previas.current.set(clave, previa);
+    return previa;
   };
 }
 
@@ -217,7 +237,7 @@ function VisorImagen({ fotos, i, paso, alCerrar, devolver, pie }: { fotos: reado
   const de = useFotos(fotos, i, maquina, sid);
   const cargada = de(clave);
   const src = cargada?.src ?? null;
-  const usable = !!src;
+  const usable = !!src && !cargada?.previa;
   const [medidas, setMedidas] = useState({ area: { ancho: 0, alto: 0 } as Tamano, escena: 0 });
   const [limpio, setLimpio] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -352,9 +372,14 @@ function VisorImagen({ fotos, i, paso, alCerrar, devolver, pie }: { fotos: reado
       ruta={ruta}
       icono={<ImageIcon size={15} strokeWidth={1.8} />}
       detalle={
-        usable || paso ? (
+        src || paso ? (
           <>
-            {usable ? <span className="visor-img-chip">{t("visor.medida", { ancho: cargada!.ancho, alto: cargada!.alto })}</span> : null}
+            {src ? <span className="visor-img-chip">{t("visor.medida", { ancho: cargada!.ancho, alto: cargada!.alto })}</span> : null}
+            {cargada?.previa ? (
+              <span className="visor-img-chip" role="status">
+                {t("adjunto.cargando")}
+              </span>
+            ) : null}
             {paso ? (
               <span className="visor-img-chip visor-img-lugar" role="status">
                 {paso.buscando ? t("visor.buscando") : t("visor.posicion", { n: paso.n, total: paso.total })}
@@ -368,7 +393,7 @@ function VisorImagen({ fotos, i, paso, alCerrar, devolver, pie }: { fotos: reado
       aviso={aviso}
       limpio={limpio}
       alMostrarBarra={() => setLimpio(false)}
-      ocupado={cargada === undefined}
+      ocupado={cargada === undefined || !!cargada.previa}
       alCerrar={alCerrar}
       devolver={devolver}
       onKeyDown={(e) => {

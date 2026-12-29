@@ -2,20 +2,18 @@
 // (y en la caja, con × para sacarlas); un clic abre la imagen en el visor de
 // VerArchivo.tsx, con las otras del chat (las de la caja, sólo entre ellas). Un archivo que no es imagen es un chip con su
 // nombre (en la caja, con ×; en el globo, sacado de la línea con su ruta).
-import { memo, useContext, useEffect, useState, type CSSProperties } from "react";
+import { memo, useContext, useEffect, useRef, useState, type CSSProperties } from "react";
 import { FileText, ImageIcon, ImageOff, Lock, X } from "lucide-react";
 import type { ArchivoAdjunto } from "../../electron/adjunto";
-import { esEnPc, esFalloImagen, type EnPc, type FalloImagen, type Imagen, type MotivoImagen } from "../../electron/imagenes";
+import { esEnPc, esFalloImagen, type Imagen, type MotivoImagen } from "../../electron/imagenes";
 import { nombreDe, rutaImagen } from "../../electron/imagen-ruta";
 import { archivoDeRuta } from "../../electron/archivo-ruta";
-import { fuente } from "../datos/fuente";
 import { useMedida, type Medida } from "../datos/medidas-imagen";
-import { esAngosto } from "../angosto";
-import { esVentana } from "../puente";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { esArchivo, urlDe, type Adjunto } from "./adjuntos";
 import { MaquinaDelChat, SidDelChat, TextoVivo } from "./maquina-chat";
+import { decodificar, enPantalla, esImagenVista, hayRed, imagenYaLeida, pedirImagen, TURNO, useCerca, type ImagenLocalResultado } from "./imagenes-pedir";
 import { pedirConReintentos } from "./reintento-imagen";
 import { VerArchivo, VerFotos, VISOR_CARGANDO } from "./VerArchivo";
 
@@ -94,25 +92,7 @@ export const Adjuntos = memo(function Adjuntos({ lista, alQuitar }: { lista: rea
 // (canal `imagen:leer`: sólo rutas absolutas de imágenes, sólo lectura), así se ve igual en Linux, en Windows y en el
 // celular; si no está, una línea con su nombre en vez de un ícono roto.
 
-/** Las ya leídas, para que repintar el mensaje no las vuelva a pedir (pocas: una captura pesa megas). */
-const LEIDAS_MAX = 12;
-const leidas = new Map<string, Imagen>();
-const claveImagen = (ruta: string, maquina: string | null) => (maquina ? `${maquina}\0${ruta}` : ruta);
-
-/**
- * El lado más largo de la miniatura que pide el hilo: lo que la figura mide en píxeles de esta pantalla (28rem, o el ancho
- * entero en el celular), de a 64 para que la caché sirva. Más grande sería traer píxeles que no se van a ver.
- */
-export function anchoMiniatura(): number {
-  const rem = (typeof getComputedStyle === "function" && parseFloat(getComputedStyle(document.documentElement).fontSize)) || 16;
-  const css = esAngosto() ? window.innerWidth : 28 * rem;
-  return Math.min(1024, Math.max(384, Math.ceil((css * (globalThis.devicePixelRatio || 1)) / 64) * 64));
-}
-/** Con red de por medio (un chat de otra máquina, o el navegador) el hilo pide la miniatura; la original, el visor. */
-const anchoDelHilo = (maquina: string | null) => (maquina || !esVentana() ? anchoMiniatura() : undefined);
-
-/** Lo que puede devolver pedir una imagen local: sus bytes, `enPc` (fuera de zona), un motivo simple o `null`. */
-export type ImagenLocalResultado = Imagen | EnPc | FalloImagen | null;
+export { anchoMiniatura, imagenYaLeida, pedirImagen, type ImagenLocalResultado } from "./imagenes-pedir";
 
 /** Clave de texto en palabras simples para una imagen que no se pudo mostrar (nunca «se abre en la PC»). */
 export function motivoDeFalloImagen(img: ImagenLocalResultado): MotivoImagen {
@@ -134,41 +114,55 @@ export function textoFalloImagen(nombre: string, motivo: MotivoImagen): string {
   }
 }
 
-export function pedirImagen(ruta: string, maquina: string | null = null, sid: string | null = null): Promise<ImagenLocalResultado> {
-  const clave = claveImagen(ruta, maquina);
-  if (!maquina) {
-    const ya = leidas.get(clave);
-    if (ya) return Promise.resolve(ya);
-  }
-  return fuente.imagenLocal(ruta, maquina ?? undefined, sid ?? undefined, anchoDelHilo(maquina)).then(
-    (img) => {
-      if (img && !esEnPc(img) && !esFalloImagen(img)) {
-        if (leidas.size >= LEIDAS_MAX) leidas.delete(leidas.keys().next().value!);
-        leidas.set(clave, img);
-      } else if (maquina) {
-        leidas.delete(clave);
-      }
-      return img;
-    },
-    () => null,
-  );
-}
-
-/** La que ya se leyó, para mostrarla en el acto. */
-export const imagenYaLeida = (ruta: string, maquina: string | null = null) => leidas.get(claveImagen(ruta, maquina));
-
-/** La imagen de `ruta`: `undefined` mientras se lee, `null` / fallo si no está o no se puede ver. */
-function useImagenLocal(ruta: string, maquina: string | null): ImagenLocalResultado | undefined {
+/**
+ * La imagen de `ruta`: `undefined` mientras se lee, `null` / fallo si no está o no se puede ver. Se pide cuando `el` (su lugar
+ * en el chat) está en pantalla o por entrar; de algo que se mueve, primero el primer cuadro y después el movimiento.
+ */
+function useImagenLocal(ruta: string, maquina: string | null, el: Element | null): ImagenLocalResultado | undefined {
   const sid = useContext(SidDelChat);
   const vivo = useContext(TextoVivo);
-  const clave = claveImagen(ruta, maquina);
-  const [img, setImg] = useState<ImagenLocalResultado | undefined>(() => (rutaImagen(ruta) ? leidas.get(clave) : null));
+  const clave = maquina ? `${maquina}\0${ruta}` : ruta;
+  const vale = !!rutaImagen(ruta);
+  const cerca = useCerca(el, hayRed(maquina));
+  const [s, setS] = useState<{ clave: string; img: ImagenLocalResultado | undefined }>(() => ({ clave, img: vale ? imagenYaLeida(ruta, maquina) : null }));
+  /** Lo que ya llegó entero: volver a la pantalla no lo pide otra vez. */
+  const hecho = useRef("");
+  const actual = useRef(clave);
+  actual.current = clave;
   useEffect(() => {
-    if (!rutaImagen(ruta)) return void setImg(null);
-    setImg((antes) => leidas.get(clave) ?? (antes && esEnPc(antes) ? antes : undefined));
-    return pedirConReintentos(() => pedirImagen(ruta, maquina, sid), vivo, setImg);
-  }, [ruta, maquina, clave, sid, vivo]);
-  return img;
+    const marca = `${clave}\0${sid ?? ""}\0${vivo}`;
+    if (!vale || !cerca || hecho.current === marca) return;
+    let vigente = true;
+    const poner = (img: ImagenLocalResultado) => actual.current === clave && setS({ clave, img });
+    // Al salir de pantalla, lo que no empezó se saca de la cola.
+    const corte = new AbortController();
+    const señal = corte.signal;
+    const turno = () => (el && !enPantalla(el) ? TURNO.cerca : TURNO.visible);
+    const soltar = pedirConReintentos(
+      () => pedirImagen(ruta, maquina, sid, { cuadro: true, turno, señal }),
+      vivo,
+      (img) => {
+        poner(img);
+        if (!esImagenVista(img) || !img.animada) {
+          if (esImagenVista(img)) hecho.current = marca;
+          return;
+        }
+        void pedirImagen(ruta, maquina, sid, { turno: () => TURNO.animacion, señal }).then(async (entera) => {
+          if (!vigente || !esImagenVista(entera)) return;
+          await decodificar(urlDe(entera));
+          hecho.current = marca;
+          poner(entera);
+        });
+      },
+    );
+    return () => {
+      vigente = false;
+      soltar();
+      corte.abort();
+    };
+  }, [ruta, maquina, clave, sid, vivo, vale, cerca]);
+  if (!vale) return null;
+  return s.clave === clave ? s.img : imagenYaLeida(ruta, maquina);
 }
 
 /**
@@ -176,13 +170,13 @@ function useImagenLocal(ruta: string, maquina: string | null): ImagenLocalResult
  * muestra el motivo en palabras simples (no está más, pesa de más, está protegida, no es una imagen).
  * Con `medida` (ancho y alto del archivo), cargando es el hueco con la forma de la imagen y lista mide lo mismo.
  */
-export function Figura({ img, nombre, ruta, alt, medida }: { img: ImagenLocalResultado | undefined; nombre: string; ruta?: string; alt?: string; medida?: Medida }) {
+export function Figura({ img, nombre, ruta, alt, medida, lugar }: { img: ImagenLocalResultado | undefined; nombre: string; ruta?: string; alt?: string; medida?: Medida; lugar?: (e: Element | null) => void }) {
   useIdioma();
   const [abierta, setAbierta] = useState<HTMLElement | null>(null);
   const forma = medida ? ({ "--img-w": medida[0], "--img-h": medida[1] } as CSSProperties) : undefined;
   if (img === undefined && medida)
     return (
-      <span className="img-local" data-estado="hueco" data-medida="" style={forma} role="status" aria-label={t("adjunto.cargando")}>
+      <span ref={lugar} className="img-local" data-estado="hueco" data-medida="" style={forma} role="status" aria-label={t("adjunto.cargando")}>
         <span className="img-hueco">
           <ImageIcon size={20} strokeWidth={2} aria-hidden="true" />
         </span>
@@ -190,7 +184,7 @@ export function Figura({ img, nombre, ruta, alt, medida }: { img: ImagenLocalRes
     );
   if (img === undefined)
     return (
-      <span className="img-local" data-estado="cargando" role="status">
+      <span ref={lugar} className="img-local" data-estado="cargando" role="status">
         {t("adjunto.cargando")}
       </span>
     );
@@ -210,6 +204,7 @@ export function Figura({ img, nombre, ruta, alt, medida }: { img: ImagenLocalRes
   return (
     <>
       <button
+        ref={lugar}
         type="button"
         className="img-local"
         data-estado="lista"
@@ -231,9 +226,10 @@ export function Figura({ img, nombre, ruta, alt, medida }: { img: ImagenLocalRes
 /** El `![alt](ruta)` de un mensaje: se lee de esta máquina o, en un chat remoto, del host de la sesión. */
 export const ImagenLocal = memo(function ImagenLocal({ ruta, alt }: { ruta: string; alt?: string }) {
   const maquina = useContext(MaquinaDelChat);
-  const img = useImagenLocal(ruta, maquina);
+  const [el, setEl] = useState<Element | null>(null);
+  const img = useImagenLocal(ruta, maquina, el);
   const medida = useMedida(useContext(SidDelChat), rutaImagen(ruta)?.ruta ?? ruta);
-  return <Figura img={img} nombre={nombreDe(ruta)} ruta={ruta} alt={alt} medida={medida} />;
+  return <Figura img={img} nombre={nombreDe(ruta)} ruta={ruta} alt={alt} medida={medida} lugar={setEl} />;
 });
 
 /** El `![alt](data:image/…;base64,…)` de un mensaje: ya trae los bytes. */
