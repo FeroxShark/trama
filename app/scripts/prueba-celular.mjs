@@ -1248,19 +1248,22 @@ try {
     try {
       for (const ancho of ANCHOS) {
         await a.pantalla(ancho);
-        ok(await a.hasta(() => !!document.querySelector(".wk-it"), "pasos"), `${ancho}: ${captura} muestra sus pasos`);
+        ok(await a.hasta(() => !!document.querySelector(".esc-linea li > button"), "pasos"), `${ancho}: ${captura} muestra su línea de tiempo`);
         await espera(300);
         let d = await a.en(desbordes);
         ok(d.length === 0, `${ancho}: ${captura}: nada se sale de la pantalla${d.length ? `: ${d.join(" | ")}` : ""}`);
         let c = await a.en(chicos, DEDO);
         ok(c.length === 0, `${ancho}: ${captura}: todo lo que se toca mide para el dedo${c.length ? `: ${c.join(" | ")}` : ""}`);
-        // Un paso con el dedo abre su detalle ahí mismo y sigue sin salirse ni achicarse.
-        if (await a.tocar(".wk-li:last-child .wk-it")) {
+        // Un momento con el dedo abre su detalle encima y sigue sin salirse ni achicarse.
+        if (await a.tocar(".esc-linea li:has(+ .esc-fin) > button, .esc-linea li:last-child > button")) {
           await espera(300);
           d = await a.en(desbordes);
           ok(d.length === 0, `${ancho}: ${captura}: con un paso abierto nada se sale${d.length ? `: ${d.join(" | ")}` : ""}`);
           c = await a.en(chicos, DEDO);
           ok(c.length === 0, `${ancho}: ${captura}: con un paso abierto todo mide para el dedo${c.length ? `: ${c.join(" | ")}` : ""}`);
+          // El detalle tapa la pantalla: se cierra antes de pasar al ancho que sigue.
+          await a.tocar(".esc-cerrar");
+          await espera(200);
         }
         await a.foto(`${ancho}-${captura}`);
       }
