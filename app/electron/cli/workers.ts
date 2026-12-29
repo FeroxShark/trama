@@ -56,7 +56,7 @@ export const AYUDA: string[] = [
   "  workers                    qué hay corriendo ahora (pa + subagentes)",
   "  workers --json             lo mismo que el default, en JSON (sólo workers vivos; sin huérfanos",
   "                             ni sesiones guardadas), para que otro script lo consuma sin parsear texto",
-  "  workers ver [proyecto]     seguir el chat en vivo (sin proyecto: si hay uno solo, ese)",
+  "  workers ver [proyecto]     seguir el chat en vivo (sin proyecto: si hay uno solo, ese); sin terminal, imprime lo que hay y sale",
   "  workers ver --todo <proy>  igual pero desde el principio de la conversación",
   "  workers ultimo <proyecto>  releer el chat del último worker que terminó",
   "  workers abrir [proyecto]   lo mismo que `ver` pero en una ventana de terminal aparte ($TERMINAL, o la que haya)",
@@ -462,13 +462,16 @@ export async function ver(args: string[], x: Contexto, o: { pollMs?: number; esp
     const d = new Date(Number(inicio) * 1000);
     if (!Number.isNaN(d.getTime())) desde = d.toISOString().slice(0, 19);
   }
-  await seguir(tr, pidDe(f), crearFormateador(formato, x.c, { desde, pensar: x.env.WORKERS_PENSAR === "1" }), x, o.pollMs ?? 200);
-  x.io.out(`\n${C_HEAD}── terminó (${transcurrido(x.ahora(), entero(inicio))}) ──${R}\n`);
+  const termino = await seguir(tr, pidDe(f), crearFormateador(formato, x.c, { desde, pensar: x.env.WORKERS_PENSAR === "1" }), x, o.pollMs ?? 200);
+  x.io.out(`\n${C_HEAD}── ${termino ? "terminó" : "sigue corriendo"} (${transcurrido(x.ahora(), entero(inicio))}) ──${R}\n`);
   return 0;
 }
 
-/** `tail -F --pid=<pid> -n +1 archivo | formatear`: desde el principio, siguiendo, hasta que muera el CLAUDE. */
-async function seguir(archivo: string, pid: string, fmt: ReturnType<typeof crearFormateador>, x: Contexto, pollMs: number): Promise<void> {
+/**
+ * `tail -F --pid=<pid> -n +1 archivo | formatear`: desde el principio, siguiendo, hasta que muera el CLAUDE. Sin terminal interactiva
+ * (lo corre otro programa o un modelo) no se queda siguiendo: imprime lo que hay y sale. Devuelve si el worker terminó.
+ */
+async function seguir(archivo: string, pid: string, fmt: ReturnType<typeof crearFormateador>, x: Contexto, pollMs: number): Promise<boolean> {
   const dec = new StringDecoder("utf8");
   let pos = 0;
   let pendiente = "";
@@ -497,17 +500,24 @@ async function seguir(archivo: string, pid: string, fmt: ReturnType<typeof crear
     pendiente = partes.pop()!;
     for (const l of partes) emitir(fmt.linea(l.replace(/\r$/, "")));
   };
+  let termino = false;
   for (;;) {
     leerNuevo();
     if (!(/^\d+$/.test(pid) && pidVivo(Number(pid)))) {
       leerNuevo();
+      termino = true;
       break;
     }
+    if (!x.io.tty) break;
     await dormir(pollMs);
   }
-  pendiente += dec.end();
-  if (pendiente) emitir(fmt.linea(pendiente));
+  // con el worker vivo, la última línea puede estar a medio escribir: no se muestra
+  if (termino) {
+    pendiente += dec.end();
+    if (pendiente) emitir(fmt.linea(pendiente));
+  }
   emitir(fmt.fin());
+  return termino;
 }
 
 export async function ultimo(args: string[], x: Contexto): Promise<number> {
