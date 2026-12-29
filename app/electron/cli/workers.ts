@@ -18,6 +18,7 @@ import { estadoPa, homeDe } from "../rutas.ts";
 import { estadoTranscriptSync, hayTranscriptSync, leerTranscriptSync, nombresTranscript } from "../transcript-zst.ts";
 import { enPath } from "./base/buscar.ts";
 import { git } from "./base/git.ts";
+import { sinBase } from "./pa/base-rama.ts";
 import { esPrincipal } from "./base/principal.ts";
 import { pidDeRunning, vivo as pidVivo } from "./base/proc.ts";
 import { resolverProyecto } from "./proyecto-ruta.ts";
@@ -317,7 +318,7 @@ export async function listar(x: Contexto): Promise<void> {
       const wt = await git(["-C", repo, "worktree", "list", "--porcelain"]);
       const l1 = wt.codigo === 0 ? wt.salida.split("\n")[0]! : "";
       const ppal = l1.startsWith("worktree ") ? l1.slice(9) : "";
-      const rl = await git(["-C", ppal || repo, "rev-list", "--count", `HEAD..${r}`]);
+      const rl = await git(["-C", ppal || repo, "rev-list", "--count", `HEAD..${r}`, ...(await sinBase(repo, r))]);
       const n = rl.codigo === 0 ? rl.salida.trim() : "0";
       if (/^\d+$/.test(n) && Number(n) > 0) cnt++;
     }

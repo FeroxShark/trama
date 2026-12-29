@@ -224,7 +224,7 @@ export const proyectoEnTexto = (texto: string, proyectos: ProyectoTexto[], home:
 // --- Reubicar un líder por lo que hace --------------------------------------------
 
 /** Flags de `pa` que llevan un valor: ese valor no es el proyecto. */
-const FLAGS_CON_VALOR = new Set(["--tipo", "-m", "--model", "--effort", "-e", "--id", "--cuenta", "--fase", "--tarea", "--subtarea", "--titulo", "--rubrica", "--leccion", "--integrar", "--descartar", "--actualizar", "--auditar", "--decisiones", "--nota", "--brief-archivo"]);
+const FLAGS_CON_VALOR = new Set(["--tipo", "-m", "--model", "--effort", "-e", "--id", "--cuenta", "--fase", "--tarea", "--subtarea", "--titulo", "--rubrica", "--leccion", "--integrar", "--descartar", "--actualizar", "--auditar", "--decisiones", "--nota", "--brief-archivo", "--base"]);
 
 /** El proyecto que nombra un comando que lanza `pa` (`pa puente-usb --tipo …`, `pa --leer puente-usb "…"`): el primer argumento suelto que es un nombre del registry. */
 export function proyectoDeComandoPa(cmd: string, proyectos: ProyectoTexto[]): string | null {

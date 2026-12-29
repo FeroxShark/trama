@@ -10,6 +10,7 @@ import { apartadoDe, comprimidoDe, estadoTranscriptSync, hayTranscriptSync, leer
 import { claveRuta } from "../../proyectos-auto.ts";
 import { registroProyectos, type Plataforma } from "../../rutas.ts";
 import { git } from "../base/git.ts";
+import { sinBase } from "./base-rama.ts";
 import { resolverProyecto } from "../proyecto-ruta.ts";
 import { carpetasDeProyecto, corridaEnCola, esArchivo, leerCampo, listar, nombreRegistry, pidCorridaVivo, runningVivo } from "./corridas.ts";
 import type { Pa } from "./entorno.ts";
@@ -489,7 +490,7 @@ class Hilos {
     const ppal = await this.rutaPpal(s);
     let commits = "";
     if (rama && ppal && this.tieneRef(s, rama)) {
-      const g = await git(["rev-list", "--count", `HEAD..${rama}`], { cwd: ppal, env: this.pa.env });
+      const g = await git(["rev-list", "--count", `HEAD..${rama}`, ...(await sinBase(ppal, rama, this.pa.env))], { cwd: ppal, env: this.pa.env });
       if (g.codigo === 0) commits = g.salida.replace(/\n+$/, "");
     }
     const sid = sidDe(d, id);

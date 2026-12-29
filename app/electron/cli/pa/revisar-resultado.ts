@@ -4,6 +4,7 @@
 // ante la duda se calla: un aviso de más enseña a no leerlo.
 import { realpathSync } from "node:fs";
 import { git } from "../base/git.ts";
+import { desdePropio } from "./base-rama.ts";
 import type { Pa } from "./entorno.ts";
 import { VAR_CORRIDA } from "./procesos-corrida.ts";
 import { verificacionDe, verificadoDe } from "./resultado-lanzar.ts";
@@ -164,11 +165,14 @@ export async function tocadosDe(pa: Pick<Pa, "env">, wt: string): Promise<Tocado
   const principal = /^worktree (.+)$/m.exec((await g(wt, "worktree", "list", "--porcelain")) ?? "")?.[1]?.trim();
   if (!principal || realpathSync(principal) === realpathSync(wt)) return null;
   const main = (await g(principal, "rev-parse", "HEAD"))?.trim();
-  const base = main && (await g(wt, "merge-base", main, "HEAD"))?.trim();
-  if (!base) return null;
+  const comun = main && (await g(wt, "merge-base", main, "HEAD"))?.trim();
+  if (!comun) return null;
+  // con --base, lo que ya traía esa rama no es de esta
+  const actual = (await g(wt, "symbolic-ref", "-q", "HEAD"))?.trim() ?? "";
+  const base = actual ? await desdePropio(wt, actual, comun, pa.env) : comun;
   const cambios = await g(wt, "diff", "--name-only", "--no-renames", base, "--");
   const nuevos = await g(wt, "ls-files", "--others", "--exclude-standard");
-  const commits = await g(wt, "log", "--no-merges", "--no-renames", "--format=%x01%at", "--name-only", `${base}..HEAD`);
+  const commits = await g(wt, "log", "--no-merges", "--no-renames", "--format=%x01%at", "--name-only", `${base}..HEAD`, `^${main}`);
   if (cambios === null || nuevos === null || commits === null) return null;
   const desde = inicioDe(pa.env[VAR_CORRIDA] ?? "");
   const rama = new Set([...lineas(cambios), ...lineas(nuevos)]);

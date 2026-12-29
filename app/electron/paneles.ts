@@ -2,6 +2,7 @@
 // Ramas (integrar, descartar, deshacer) y Estadísticas (`medicion.tsv`). Node
 // puro, como pa.ts, para probarlo desde la terminal con el `pa` falso:
 //   HILOS_PA=scripts/pa-falso.sh node -e 'import("./dist-electron/paneles.js").then(m => m.accionRama(…))'
+import { baseDeRama, sinBase } from "./cli/pa/base-rama.ts";
 import { tituloTarea } from "./titulo-tarea.ts";
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
@@ -503,11 +504,12 @@ export async function lanzarTareaMd(slug: string, tipo: TipoTareaMd = "fusionar"
 const COMMITS = 20;
 
 /** Los commits de la rama que no están en el HEAD del proyecto (`git log`, sin shell); `null` si git no pudo. */
-function commitsDe(ruta: string, rama: string): Promise<string[] | null> {
+async function commitsDe(ruta: string, rama: string): Promise<string[] | null> {
+  const deLaBase = await sinBase(ruta, rama);
   return new Promise((ok) => {
     execFile(
       "git",
-      ["-C", ruta, "log", "--oneline", "--no-decorate", `-${COMMITS + 1}`, `HEAD..${rama}`, "--"],
+      ["-C", ruta, "log", "--oneline", "--no-decorate", `-${COMMITS + 1}`, `HEAD..${rama}`, ...deLaBase, "--"],
       { maxBuffer: 1024 * 1024, windowsHide: true },
       (err, out) => ok(err ? null : String(out).split("\n").filter(Boolean)),
     );
@@ -565,9 +567,12 @@ export async function retomarDatos(h: Parameters<typeof pasarALider>[0] & { esta
 }
 
 /** Los archivos que toca la rama (`git diff --name-only HEAD...rama`); `null` si git no pudo. */
-function archivosDe(ruta: string, rama: string): Promise<string[] | null> {
+async function archivosDe(ruta: string, rama: string): Promise<string[] | null> {
+  const deLaBase = await baseDeRama(ruta, rama);
+  // con --base se compara contra su punta: sus archivos no son de la rama
+  const rango = deLaBase ? [deLaBase, rama] : [`HEAD...${rama}`];
   return new Promise((ok) => {
-    execFile("git", ["-C", ruta, "diff", "--name-only", `HEAD...${rama}`, "--"], { maxBuffer: 1024 * 1024, windowsHide: true }, (err, out) =>
+    execFile("git", ["-C", ruta, "diff", "--name-only", ...rango, "--"], { maxBuffer: 1024 * 1024, windowsHide: true }, (err, out) =>
       ok(err ? null : String(out).split("\n").filter(Boolean)),
     );
   });

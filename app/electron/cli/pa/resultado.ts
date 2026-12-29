@@ -5,6 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { git } from "../base/git.ts";
+import { desdePropio, sinBase } from "./base-rama.ts";
 import { hayTranscriptSync, leerTranscriptSync } from "../../transcript-zst.ts";
 import { esCarpeta, leerCampo, listar } from "./corridas.ts";
 import { avisoReparto } from "./resultado-lanzar.ts";
@@ -118,7 +119,7 @@ export async function ramasSinIntegrar(dir: string, env: Pa["env"], ruta = ""): 
     if (!rama || !esCarpeta(repo)) continue;
     if ((await git(["-C", repo, "rev-parse", "-q", "--verify", `refs/heads/${rama}`], { env })).codigo !== 0) continue;
     const ppal = (await treePrincipal(repo, env)) || repo;
-    const pend = (await gitSal(["-C", ppal, "rev-list", "--count", `HEAD..${rama}`], env)) ?? "0";
+    const pend = (await gitSal(["-C", ppal, "rev-list", "--count", `HEAD..${rama}`, ...(await sinBase(ppal, rama, env))], env)) ?? "0";
     if (!/^[0-9]+$/.test(pend) || Number(pend) === 0) continue;
     r.push([n.replace(/\.corrida$/, ""), rama, pend, (await gitSal(["-C", repo, "log", "-1", "--format=%s", rama], env)) ?? ""]);
   }
@@ -134,7 +135,7 @@ export async function solapamiento(pa: Pa, ruta: string, dir: string, proyecto: 
     if (t === propio) continue;
     const b = await gitSal(["-C", ruta, "merge-base", "HEAD", r], pa.env);
     if (b === null) continue;
-    const suyos = ((await gitSal(["-C", ruta, "diff", "--name-only", b, r], pa.env)) ?? "").split("\n");
+    const suyos = ((await gitSal(["-C", ruta, "diff", "--name-only", await desdePropio(ruta, r, b, pa.env), r], pa.env)) ?? "").split("\n");
     const comun = suyos.filter((x) => lista.includes(x)).slice(0, 5).join(" ");
     if (!comun) continue;
     if (verbo === "entró a main") s += `— ojo: la corrida ${t} (sin integrar) toca lo mismo que acaba de entrar (${comun}): al integrarla puede chocar; si da 80, pa '${proyecto}' --actualizar ${t}.\n`;
@@ -159,7 +160,7 @@ export async function lineaRama(pa: Pa, json: string): Promise<string> {
   const ppal = (await treePrincipal(repo, pa.env)) || repo;
   // la base real es el merge-base con el HEAD (una rama rebaseada con --actualizar ya no sale de `base=`)
   const b = (await gitSal(["-C", ppal, "merge-base", "HEAD", r], pa.env)) ?? bc;
-  const n = (await gitSal(["-C", repo, "rev-list", "--count", `${b}..${r}`], pa.env)) ?? "0";
+  const n = (await gitSal(["-C", repo, "rev-list", "--count", `${b}..${r}`, ...(await sinBase(repo, r, pa.env))], pa.env)) ?? "0";
   const t = leerCampo(c, "origen") || path.basename(json.replace(/\.json$/, ""));
   const p = leerCampo(c, "proyecto") || path.basename(path.dirname(json));
   if (n === "0") {

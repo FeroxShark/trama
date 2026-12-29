@@ -20,6 +20,7 @@ import { raizWindows } from "../../rutas.ts";
 import { anotarMarca, apartarArchivo, carpetaAdentro, coincideMarca, enlazarArchivo, enlazarDir, borrarSinSeguir, esLink } from "../base/enlaces.ts";
 import { git, gitOk, operacionAMedias, parsearWorktrees } from "../base/git.ts";
 import { tomar, type Lock } from "../base/lock.ts";
+import { marcarBase, sinBase } from "./base-rama.ts";
 import { pidDeCorrida, pidDeRunning } from "../base/proc.ts";
 import type { Pa } from "./entorno.ts";
 import { aExcluir, NOMBRES_A_MIRAR, NOMBRES_BUILD, repartir, soloDeFuera, SOLO_HERRAMIENTA, sinContar } from "./dirs-build.ts";
@@ -1099,9 +1100,9 @@ const queDijoGit = (r: { errores: string } | null) => (r?.errores.trim() ? `    
 /**
  * `preparar_worktree`: deja el worktree del puesto (ya tomado) listo. Con `retomada` (el ts de una corrida) vuelve a ESA rama;
  * sin ella, rama nueva `pa/<slug>/<ts>` desde el HEAD del tree principal. --leer, el tree principal (`aca`) y los proyectos sin
- * git o sin commits corren en el tree principal. Si no puede (también si git falta o falla), 87 (con el aviso ya dado).
+ * git o sin commits corren en el tree principal. Con `desde` (--base), la rama nueva sale de esa rama local. Si no puede (también si git falta o falla), 87 (con el aviso ya dado).
  */
-export async function prepararWorktree(x: Proyecto, retomada: string, puesto: string, o: { leer?: boolean } = {}): Promise<Trabajo> {
+export async function prepararWorktree(x: Proyecto, retomada: string, puesto: string, o: { leer?: boolean; desde?: string } = {}): Promise<Trabajo> {
   const ppal: Trabajo = { codigo: 0, rutaTrabajo: x.ruta, rama: "", base: "", usaWorktree: false };
   if (o.leer || puesto === "aca") return ppal;
   const e = await estadoGit(x);
@@ -1110,7 +1111,11 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
     x.pa.io.err(motivo);
     return { ...ppal, codigo: 87 };
   }
-  if (e.estado !== "ok") return { ...ppal, sinCopia: porqueSinCopia(e) };
+  if (e.estado !== "ok") {
+    if (!o.desde) return { ...ppal, sinCopia: porqueSinCopia(e) };
+    x.pa.io.err(`pa: sin copia de trabajo no puedo salir de '${o.desde}' (--base). NO arranco.\n`);
+    return { ...ppal, codigo: 87 };
+  }
   const wt = wtDePuesto(x, puesto);
   const candado = await tomarGit(x, 60_000);
   if (!candado) {
@@ -1164,6 +1169,8 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
         const r = desde ? await g(x, wt, ["checkout", "-qB", rama, desde]) : null;
         if (r?.codigo !== 0) return await fallo(`pa: no pude recrear la rama ${rama} en ${wt}. NO corro en el tree principal.\n${queDijoGit(r)}`);
         base = desde;
+        // la de un --base: al borrarse la rama vacía se fue su marca
+        if ((await g(x, x.ruta, ["merge-base", "--is-ancestor", desde, "HEAD"])).codigo !== 0) await marcarBase(x.ruta, rama, desde, x.pa.env);
         desmarcarRamaVaciaEnCorridas(x.dir, rama, [retomada, leerCampo(c, "origen")].filter(Boolean), baseOk ? undefined : desde);
       } else {
         const r = await g(x, wt, ["checkout", "-q", rama]);
@@ -1175,10 +1182,13 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
         }
       }
     } else {
-      base = (await g(x, x.ruta, ["rev-parse", "HEAD"])).salida.trim();
+      const punta = await g(x, x.ruta, ["rev-parse", "-q", "--verify", o.desde ? `refs/heads/${o.desde}^{commit}` : "HEAD"]);
+      if (o.desde && punta.codigo !== 0) return await fallo(`pa: la rama '${o.desde}' (--base) ya no existe. NO corro.\n`);
+      base = punta.salida.trim();
       rama = `pa/${x.slug}/${x.ts}`;
       const r = await g(x, wt, ["checkout", "-qB", rama, base]);
       if (r.codigo !== 0) return await fallo(`pa: no pude sacar la rama ${rama} en ${wt}. NO corro en el tree principal.\n${queDijoGit(r)}`);
+      if (o.desde && !(await marcarBase(x.ruta, rama, base, x.pa.env))) return await fallo(`pa: no pude anotar la base de ${rama}. NO corro.\n`);
       if (retomada)
         x.pa.io.err(`pa: ${retomada === "-" ? "la sesión que retomo no tiene una rama anotada" : `la rama de la corrida ${retomada} ya no está (¿integrada o descartada?)`}: sigo en un worktree nuevo desde la rama principal, ${rama}.\n`);
     }
@@ -1401,7 +1411,7 @@ export async function borrarRamaVacia(x: Proyecto, rama: string, o: OpcionesRama
       const rBase = await g(x, x.ruta, ["rev-list", "--count", `${base}..${rama}`]);
       if (rBase.codigo !== 0 || rBase.salida.trim() !== "0") return false;
     }
-    const rHead = await g(x, x.ruta, ["rev-list", "--count", `HEAD..${rama}`]);
+    const rHead = await g(x, x.ruta, ["rev-list", "--count", `HEAD..${rama}`, ...(await sinBase(x.ruta, rama, x.pa.env))]);
     if (rHead.codigo !== 0 || rHead.salida.trim() !== "0") return false;
 
     const wr = await wtDeRama(x, rama);

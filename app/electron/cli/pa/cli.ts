@@ -676,6 +676,11 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
     return 0;
   }
 
+  if (l.baseRama && (await git(["-C", p.ruta, "rev-parse", "-q", "--verify", `refs/heads/${l.baseRama}^{commit}`], { env })).codigo !== 0) {
+    io.err(`pa: no existe la rama local '${l.baseRama}' en '${p.slug}' (--base). No lancé nada.\n`);
+    return 2;
+  }
+
   if (l.actualizar) {
     if (l.seguir || l.leer || l.aca) {
       io.err("pa: --actualizar no va con --seguir, --leer ni --aca: es una corrida limpia sobre la rama de esa corrida.\n");
