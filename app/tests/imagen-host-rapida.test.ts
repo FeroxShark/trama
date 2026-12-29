@@ -223,7 +223,8 @@ test("leerImagenConMtime: miniatura achica PNG grande con medidas originales, si
 
   const mini = await leerImagenConMtime(rutaPng, { ancho: 640, conMeta: true });
   assert.ok(mini && "datos" in mini);
-  assert.equal(mini.tipo, "image/png");
+  // La que pese menos de las dos: una captura con ruido, en JPEG.
+  assert.match(mini.tipo, /^image\/(png|jpeg)$/);
   assert.equal(mini.miniatura, true);
   assert.equal(mini.ancho, 1200);
   assert.equal(mini.alto, 675);

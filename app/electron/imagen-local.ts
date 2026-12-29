@@ -6,7 +6,7 @@ import { stat, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { abrirReal, esSecreto, rutaMostrable } from "./archivos-secretos.ts";
 import { BYTES_MEDIDA, medidaDeImagen, miniaturaDeImagen } from "./imagen-miniatura.ts";
-import { rutaImagen, rutaWsl, tipoPorBytes } from "./imagen-ruta.ts";
+import { DE_PRIVADO, rutaImagen, rutaWsl, tipoPorBytes } from "./imagen-ruta.ts";
 import type { EnPc, FalloImagen, Imagen, MotivoImagen } from "./imagenes.ts";
 import { enZona, seVeDeLejos, type Zona } from "./zona-remota.ts";
 
@@ -21,6 +21,8 @@ export type ImagenConMtime = Imagen & {
   alto?: number;
   /** Verdadero si se devolvió una miniatura achicada; al abrir el visor se pide sin `ancho` para traer el original. */
   miniatura?: true;
+  /** Verdadero si es sólo el primer cuadro de una animación: la entera se pide sin `ancho`. */
+  animada?: true;
   /** Verdadero si el archivo estaba fuera de la zona remota y se autorizó sólo porque este líder lo puso en su chat. */
   soloChat?: true;
 };
@@ -123,8 +125,8 @@ function rutaBloqueada(x: unknown): boolean {
 
 /**
  * La imagen de `x` con su `mtime`; si `siMtime` coincide con el `mtime` actual (y la cabecera sigue siendo de imagen),
- * devuelve `{ sinCambio: true, mtime }` sin leer ni mandar los bytes. Con `ancho` > 0 (miniatura para el hilo), achica PNGs
- * grandes a ese lado máximo manteniendo la proporción y nunca toca GIFs; sin `ancho` (el visor), devuelve el original entero.
+ * devuelve `{ sinCambio: true, mtime }` sin leer ni mandar los bytes. Con `ancho` > 0 (miniatura para el hilo), achica a
+ * ese lado máximo manteniendo la proporción; un GIF va entero, o sólo su primer cuadro con `cuadro`. Sin `ancho` (el visor), el original.
  * Con `zona` (quien pide desde lejos), lo de afuera es `enPc`, salvo que `puesta` diga que el chat/worker puso o abrió esa
  * imagen (imagenes-nombradas.ts): ahí se ve igual, si es una imagen de acá por su nombre real, no es de claves y lo es por dentro.
  * Con `conMotivo: true`, cuando no se puede leer devuelve `{ motivo }` (`falta`, `grande`, `protegida`, `noEsImagen`) en vez de `null`.
@@ -136,6 +138,7 @@ export async function leerImagenConMtime(
     plataforma?: NodeJS.Platform;
     siMtime?: number;
     ancho?: number;
+    cuadro?: boolean;
     conMeta?: boolean;
     conMotivo?: boolean;
     zona?: Zona;
@@ -198,7 +201,7 @@ export async function leerImagenConMtime(
         continue;
       }
       const medida = conMeta ? medidaDeImagen(b, tipo) : null;
-      const mini = anchoPedido ? await miniaturaDeImagen(b, tipo, anchoPedido, `${ruta}\0${mtime}\0${anchoPedido}`) : null;
+      const mini = anchoPedido ? await miniaturaDeImagen(b, tipo, anchoPedido, `${ruta}\0${mtime}\0${s.tamano}\0${anchoPedido}`, { cuadro: opciones.cuadro === true, sinDisco: DE_PRIVADO.test(ruta) }) : null;
       const sale = mini ?? { tipo, datos: b };
       return {
         tipo: sale.tipo,
@@ -206,6 +209,7 @@ export async function leerImagenConMtime(
         mtime,
         ...(medida ? { ancho: medida[0], alto: medida[1] } : {}),
         ...(mini ? { miniatura: true as const } : {}),
+        ...(mini?.animada ? { animada: true as const } : {}),
         ...(fuera ? { soloChat: true as const } : {}),
       };
     } catch (e) {

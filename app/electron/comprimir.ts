@@ -13,6 +13,9 @@ export const COMPRIMIR_DESDE = 4 * 1024;
 const conBr = promisify(brotliCompress);
 const conGzip = promisify(gzip);
 
+/** Un cuerpo en base64: sólo el código de Huffman, que le saca justo el tercio que el base64 agrega. Buscar repetidos ahí no encuentra nada. */
+export const comprimirBase64 = (datos: Buffer): Promise<Buffer> => conGzip(datos, { level: 1, strategy: Z.Z_HUFFMAN_ONLY });
+
 /** La mejor que acepta el pedido (`Accept-Encoding`), o `null`: va sin comprimir. */
 export function codificacionDe(req: IncomingMessage): Codificacion | null {
   const acepta = new Set<string>();
@@ -24,7 +27,7 @@ export function codificacionDe(req: IncomingMessage): Codificacion | null {
   return acepta.has("br") ? "br" : acepta.has("gzip") ? "gzip" : null;
 }
 
-/** Un cuerpo que es sobre todo base64 (una foto, un PDF, un audio, un video): ya viene comprimido y sólo gastaría CPU y memoria. */
+/** Un cuerpo que es sobre todo base64 (una foto, un PDF, un audio, un video): ya viene comprimido por dentro: va por `comprimirBase64`. */
 export function esBase64(cuerpo: string): boolean {
   const MUESTRAS = 32;
   const LARGO = 64;

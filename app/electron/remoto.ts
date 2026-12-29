@@ -15,7 +15,7 @@ import { readFile } from "node:fs/promises";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import path from "node:path";
-import { codificacionDe, comprimir, COMPRIMIR_DESDE, enTurno, esBase64, type Codificacion, type Compresor } from "./comprimir.ts";
+import { codificacionDe, comprimir, comprimirBase64, COMPRIMIR_DESDE, enTurno, esBase64, type Codificacion, type Compresor } from "./comprimir.ts";
 import { escapar, icono, iconoPng, manifest, type Identidad } from "./identidad.ts";
 import type { RolLocal } from "./llave.ts";
 import { cliente, type ConfigCliente } from "./remoto-cliente.ts";
@@ -153,8 +153,11 @@ const DE_TEXTO = new Set([".html", ".js", ".css", ".json", ".webmanifest", ".svg
  * antes de escribir: a quien le cortaron el acceso mientras tanto no le sale nada.
  */
 async function entregar(req: IncomingMessage, res: ServerResponse, cabeceras: Record<string, string>, cuerpo: string | Buffer, vale?: () => boolean, apretar: Compresor = comprimir) {
-  const como = cuerpo.length >= COMPRIMIR_DESDE && !(cabeceras["content-type"] === "application/json" && typeof cuerpo === "string" && esBase64(cuerpo)) ? codificacionDe(req) : null;
-  const apretado = como && (await enTurno(() => apretar(typeof cuerpo === "string" ? Buffer.from(cuerpo) : cuerpo, como)).catch(() => null));
+  const base64 = cabeceras["content-type"] === "application/json" && typeof cuerpo === "string" && esBase64(cuerpo);
+  const acepta = cuerpo.length >= COMPRIMIR_DESDE ? codificacionDe(req) : null;
+  // Todo el que acepta `br` acepta `gzip`, y para el base64 alcanza con lo más barato de gzip.
+  const como: Codificacion | null = acepta && base64 ? (/\bgzip\b(?!\s*;\s*q=0(\.0*)?\s*(,|$))/i.test(String(req.headers["accept-encoding"])) ? "gzip" : null) : acepta;
+  const apretado = como && (await enTurno(() => (base64 ? comprimirBase64(Buffer.from(cuerpo as string)) : apretar(typeof cuerpo === "string" ? Buffer.from(cuerpo) : cuerpo, como))).catch(() => null));
   if (vale && !vale()) return void res.destroy();
   res.writeHead(200, { ...cabeceras, vary: "Accept-Encoding", ...(apretado ? { "content-encoding": como! } : {}) });
   res.end(apretado || cuerpo);

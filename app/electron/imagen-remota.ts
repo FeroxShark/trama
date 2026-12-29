@@ -4,6 +4,7 @@
 // cambió el `mtime`, pisa la entrada vieja; si el archivo se borró o el host no responde, devuelve `null`.
 // La miniatura del hilo (`ancho`) y la original del visor son dos entradas distintas.
 import type { DiscoImagenes } from "./imagen-disco.ts";
+import { DE_PRIVADO } from "./imagen-ruta.ts";
 import { esEnPc, esFalloImagen, imagenDe, type EnPc, type FalloImagen, type Imagen } from "./imagenes.ts";
 
 /** Cuántas imágenes remotas como máximo se guardan en memoria. */
@@ -35,9 +36,6 @@ export type OpcionesCacheImagenes = {
   maxBytes?: number;
   disco?: DiscoImagenes;
 };
-
-/** Una ruta de Privado (la bóveda, o como se ve desde adentro de su encierro). */
-const DE_PRIVADO = /^\/boveda(\/|$)|[\\/]trama[\\/]boveda([\\/]|$)/i;
 
 /**
  * ¿Puede quedar en el disco de acá? Sólo lo que el host dice que es de su zona: nada de Privado, nada de lo que dejó ver
