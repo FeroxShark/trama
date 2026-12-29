@@ -281,7 +281,19 @@ async function corridaCelular(tema, w, alto) {
     if (soltar) await toque("touchEnd");
   };
   const tocar = async (sel, i = 0) => {
-    const p = await a.en((s, n) => { const r = document.querySelectorAll(s)[n].getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, sel, i);
+    // Quieto desde hace 10 cuadros: un toque con el mapa todavía andando sólo lo frena, como en el teléfono.
+    const p = await a.en(async (s, n) => {
+      const lugar = () => { const r = document.querySelectorAll(s)[n]?.getBoundingClientRect(); return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; };
+      let antes = lugar();
+      for (let quieto = 0, cuadros = 0; quieto < 10 && cuadros < 300; cuadros++) {
+        await new Promise(requestAnimationFrame);
+        const ahora = lugar();
+        quieto = ahora && antes && ahora.x === antes.x && ahora.y === antes.y ? quieto + 1 : 0;
+        antes = ahora;
+      }
+      return antes;
+    }, sel, i);
+    if (!p) return ok(false, `${que}: no está ${sel}`);
     await toque("touchStart", p.x, p.y);
     await toque("touchEnd");
   };
@@ -331,7 +343,7 @@ async function corridaCelular(tema, w, alto) {
     const conDetalle = await hasta(() => !!document.querySelector(".fcel .flujo-cajon"));
     await espera(400);
     const m = await a.en(leer);
-    const elegida = await a.en(() => { const n = document.querySelector('.flujo-nodo[data-sel="true"]').getBoundingClientRect(), s = document.querySelector(".flujo-rollo").getBoundingClientRect(); return n.top >= s.top - 1 && n.bottom <= s.bottom + 1; });
+    const elegida = await a.en(() => { const n = document.querySelector('.flujo-nodo[data-sel="true"]')?.getBoundingClientRect(), s = document.querySelector(".flujo-rollo").getBoundingClientRect(); return !!n && n.top >= s.top - 1 && n.bottom <= s.bottom + 1; });
     ok(conDetalle && elegida && Object.values(m).every((l) => !l.length), `${que}: tocar una tarjeta abre su detalle y la deja a la vista ${JSON.stringify(m)}`);
     await a.foto(`celu-detalle${suf}`);
     await tocar(".fcel .flujo-cajon-cerrar");
