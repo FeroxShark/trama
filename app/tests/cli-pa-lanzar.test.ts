@@ -9,7 +9,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { testPosix } from "./plataforma.ts";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
-import { alSalir, argsCierre, argsClaude, armarLanzamiento, configClaudeDe, contratoClaude, envDeLaLlamada, HERRAMIENTAS_LEER, lanzarClaude, lineaSkillsDiseno, promptDe, guardarSesion, settingsWorker, skillsDisenoInstaladas, type Corrida } from "../electron/cli/pa/lanzar.ts";
+import { alSalir, argsCierre, argsClaude, armarLanzamiento, configClaudeDe, contratoClaude, entornoClaude, envDeLaLlamada, HERRAMIENTAS_LEER, lanzarClaude, lineaSkillsDiseno, promptDe, guardarSesion, settingsWorker, skillsDisenoInstaladas, type Corrida } from "../electron/cli/pa/lanzar.ts";
 import { plataformaActual } from "../electron/rutas.ts";
 import { anotarTablero, faltaParaLider, medir } from "../electron/cli/pa/ganchos.ts";
 import { campoDe, decisionEsNada, epochReset, verificadoDe } from "../electron/cli/pa/resultado-lanzar.ts";
@@ -492,4 +492,15 @@ testPosix("anotarTablero: con FALTA y líder no anota nada para el dueño; sin l
     assert.equal(/espera-dueno/.test(anotado), espera, anotado || "(nada)");
     rmSync(raiz, { recursive: true, force: true });
   }
+});
+
+testPosix("nota-compactar: el worker lleva la copia de Trama y avisa en el entorno cuál es su sesión, para que la registrada por la persona no corra", () => {
+  const raiz = carpetaTemporal("lanzar-nota-");
+  const pa = paFalso(raiz);
+  pa.env.TRAMA_NOTA_SESION = "la-del-lider-que-lo-lanzo";
+  const l = armarLanzamiento(pa, corrida(raiz));
+  if (l.settings.includes("nota-compactar")) assert.match(l.settings, /--de-trama/);
+  assert.equal(entornoClaude(l).TRAMA_NOTA_SESION, l.settings.includes("--de-trama") ? l.c.sid : undefined);
+  l.settings = "{}";
+  assert.equal(entornoClaude(l).TRAMA_NOTA_SESION, undefined, "sin copia propia, la registrada sigue valiendo (y la del líder no se hereda)");
 });

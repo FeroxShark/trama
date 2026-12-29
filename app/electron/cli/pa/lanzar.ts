@@ -432,7 +432,7 @@ export function settingsWorker(
       baseNotaTokens = baseNota({ tope, ventana });
     }
   }
-  const cmdNota = conNota ? comandoNotaCompactar(hooks, { ...opc, umbral: umbralNota, umbralTarea: umbralTareaNota, base: baseNotaTokens }) : "";
+  const cmdNota = conNota ? comandoNotaCompactar(hooks, { ...opc, umbral: umbralNota, umbralTarea: umbralTareaNota, base: baseNotaTokens, deTrama: true }) : "";
   const porEventoNota: Record<string, Record<string, unknown>[]> = {};
   if (conNota) {
     for (const e of EVENTOS_NOTA_COMPACTAR) {
@@ -1101,6 +1101,8 @@ export function entornoClaude(l: Lanzamiento): Env {
   if (l.c.local) Object.assign(e, entornoOllama({}, l.c.local.url, l.c.local.modelo));
   for (const k of l.c.cuentaEnv?.quitar ?? []) delete e[k];
   Object.assign(e, l.c.cuentaEnv?.poner ?? {});
+  // Con la copia de `nota-compactar` en sus settings, la registrada por la persona no corre en este worker (ver el hook).
+  e.TRAMA_NOTA_SESION = l.settings?.includes("--de-trama") ? l.c.sid : undefined;
   for (const k of Object.keys(e)) if (e[k] === undefined) delete e[k];
   return e;
 }

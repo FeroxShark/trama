@@ -940,6 +940,7 @@ export const en = {
   "pasar.decision": "The DECISION it left me:",
   "pasar.sinDecision": "(I couldn't find it: read it with `pa --hilo`)",
   "pasar.pedido": "Explain in plain words what it needs from me and take it from there.",
+  "main.faltaArchivo": "One of Trama's own files is missing ({archivo}). Antivirus software sometimes deletes it. Reinstalling Trama fixes it.",
   "main.idRaro": "Invalid id: {v}",
   "main.sinTarea": "Worker {v} has no task text: nothing to relaunch",
   "main.enPc": "Open this on the computer",
