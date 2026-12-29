@@ -7,6 +7,7 @@ import type { Tablero } from "../src/datos/tablero.ts";
 import { decisionesDeMensajes, marcasDeChat, marcasDeMensajes, tableroRefsDeMensajes, TOPE_MARCA } from "../electron/marcas-chat.ts";
 import {
   bajoDedo,
+  calado,
   cercana,
   conPregunta,
   deItems,
@@ -16,7 +17,9 @@ import {
   dibujadas,
   distribuir,
   esDecision,
+  gestoEnBarra,
   iguales,
+  lugarDelDedo,
   marcasQueEntran,
   PASO,
   pendienteDeChat,
@@ -307,4 +310,40 @@ test("la actual es la última que empieza arriba del límite", () => {
   const tops = [-500, -20, 130, 900];
   assert.equal(ultimaArriba(4, (k) => tops[k]!, 140), 2);
   assert.equal(ultimaArriba(4, (k) => tops[k]!, -600), -1);
+});
+
+test("lugarDelDedo: la parada de al lado y cuánto se pasó de ella; fuera de la barra, la punta", () => {
+  const ys = [10, 30, 70];
+  assert.deepEqual(lugarDelDedo([], 40), { k: -1, f: 0 });
+  assert.deepEqual(lugarDelDedo(ys, -50), { k: 0, f: 0 });
+  assert.deepEqual(lugarDelDedo(ys, 900), { k: 2, f: 0 });
+  assert.deepEqual(lugarDelDedo(ys, 30), { k: 1, f: 0 });
+  assert.deepEqual(lugarDelDedo(ys, 15), { k: 0, f: 0.25 });
+  // Pasada la mitad ya es la siguiente, con lo que le falta en negativo.
+  assert.deepEqual(lugarDelDedo(ys, 60), { k: 2, f: -0.25 });
+});
+
+test("calado: quieto cerca de la parada, y del medio pasa a la otra sin saltos", () => {
+  assert.equal(calado(0), 0);
+  assert.equal(calado(0.2), 0);
+  assert.equal(calado(-0.15), 0);
+  assert.equal(calado(0.5), 0.5);
+  assert.equal(calado(-0.5), -0.5);
+  // En la mitad entre dos paradas, lo que da una y lo que da la otra caen en el mismo punto del chat.
+  assert.equal(0 + calado(0.5), 1 + calado(-0.5));
+  let antes = calado(-0.5);
+  for (let f = -0.49; f <= 0.5; f += 0.01) {
+    const v = calado(f);
+    assert.ok(v >= antes, `no retrocede en ${f.toFixed(2)}`);
+    antes = v;
+  }
+});
+
+test("gestoEnBarra: de arriba a abajo corre, de costado suelta y un temblor todavía no dice nada", () => {
+  assert.equal(gestoEnBarra(0, 0), "esperar");
+  assert.equal(gestoEnBarra(3, -3), "esperar");
+  assert.equal(gestoEnBarra(1, -12), "correr");
+  assert.equal(gestoEnBarra(-12, 2), "soltar");
+  // En diagonal justa gana correr la barra.
+  assert.equal(gestoEnBarra(6, 6), "correr");
 });
