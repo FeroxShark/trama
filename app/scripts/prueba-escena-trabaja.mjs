@@ -782,7 +782,7 @@ async function probarVida(vista, idioma) {
 
     await poner("corriendo");
     await espera(900);
-    await poner("corriendo", { con: { golpe: golpe("fallo", `f1-${vista}`) } });
+    await poner("corriendo", { con: { golpe: golpe("fallo", `f1-${vista}`), cierre: { id: `f1-${vista}`, como: "falla" } } });
     await espera(160);
     let x = await ver();
     ok(x.anims.length === 0 && x.sacudeConsola.length === 1, `${q} al fallar en consola se sacude una sola vez (consola: ${x.sacudeConsola.join()} ms, logo: ${x.anims.length})`);
@@ -1037,14 +1037,14 @@ async function probarConectado(vista) {
     await espera(160);
     ok((await en(() => document.querySelector(".lt-actor .co")?.dataset.e)) === "corre", `${q} dos comandos seguidos no repiten la entrada`);
 
-    // Comando que termina bien (tiene salida buena real) → leer: muestra tilde (`bien`), vuelve, y recién ahí aparece el ojo.
-    await a.poner("leyendo", { clave: "l2" });
+    // Comando que termina bien (lo dice la herramienta) → leer: muestra tilde (`bien`), vuelve, y recién ahí aparece el ojo.
+    await a.poner("leyendo", { clave: "l2", con: { cierre: { id: `ok-${vista}`, como: "bien" } } });
     await a.hasta("tilde en consola", () => document.querySelector('.lt-actor .co[data-e="bien"]'));
     ok(!(await en(() => !!document.querySelector('.lt-cara[data-cara="ojo"]'))), `${q} mientras muestra el tilde no encima el ojo`);
     await a.hasta("vuelve y aparece el ojo", () => document.querySelector('.lt-cara[data-cara="ojo"]') && !document.querySelector(".lt-actor .co"));
     ok(true, `${q} correr→bien→leer: tilde, vuelta al logo y recién ahí ojo`);
 
-    // Comando sin dato de cómo terminó (`vacio: true`) → leer: vuelve sin tilde ni cruz.
+    // Comando sin dato de cómo terminó (lanzado al fondo o por una tubería: `como: null`) → leer: vuelve sin tilde ni cruz.
     await a.poner("corriendo", { clave: "c3", vacio: true });
     await a.hasta("consola sin salida", () => document.querySelector('.lt-actor .co[data-e="corre"]'));
     await en(() => {
@@ -1055,7 +1055,7 @@ async function probarConectado(vista) {
       });
       window.__obs.observe(document.querySelector(".lt-actor"), { attributes: true, subtree: true, attributeFilter: ["data-e"] });
     });
-    await a.poner("leyendo", { clave: "l3" });
+    await a.poner("leyendo", { clave: "l3", con: { cierre: { id: `ns-${vista}`, como: null } } });
     await a.hasta("vuelve sin marca", () => document.querySelector('.lt-cara[data-cara="ojo"]') && !document.querySelector(".lt-actor .co"));
     ok(!(await en(() => (window.__obs.disconnect(), window.__vioMarca))), `${q} sin saber cómo terminó el comando, vuelve sin tilde ni cruz`);
 
@@ -1065,7 +1065,7 @@ async function probarConectado(vista) {
     await a.poner("corriendo", {
       clave: "c4",
       senales: { novedad: Date.now(), ritmo: null, escucha: null },
-      con: { golpe: { id: `cf-${vista}`, tipo: "fallo", prueba: true, que: { d: "Probar el carrito" } } },
+      con: { golpe: { id: `cf-${vista}`, tipo: "fallo", prueba: true, que: { d: "Probar el carrito" } }, cierre: { id: `cf-${vista}`, como: "falla" } },
     });
     await a.hasta("consola falló", () => document.querySelector('.lt-actor .co[data-e="falla"]'));
     await espera(160);

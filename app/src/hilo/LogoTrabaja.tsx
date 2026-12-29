@@ -75,7 +75,7 @@ import { debeAnimarEntrada, debeEmpezarPlegada } from "./necesita-logica";
 import { MODO } from "../modo";
 import type { PreguntaEscena } from "./Preguntas";
 import { escalaVoz, ESPERA_MS, reaccion, SIN_REACCION, type Reaccion, type Senales } from "./reacciones-logica";
-import type { EstadoTrabajo, Golpe, RenglonTrabajo, Trabajando, WorkerTrabajo } from "./trabajando-tipos";
+import type { EstadoTrabajo, RenglonTrabajo, Trabajando, WorkerTrabajo } from "./trabajando-tipos";
 import "./escena-trabaja.css";
 import "./necesita.css";
 
@@ -1543,111 +1543,52 @@ function useConWorkers(datos: Trabajando, activo: boolean, ref: RefObject<Elemen
   }, [datos, vivo, activo, hayQueVer, equipo]);
 }
 
-type SeguimientoComando = {
+/** Lo que la consola sabe del comando que muestra: cuántos renglones de salida llegaron y cómo terminó. */
+export type SeguimientoComando = {
   clave: string;
   estado: EstadoTrabajo;
-  golpeId: string | null;
+  /** El último cierre ya visto: el que había al montar es de antes y no se marca. */
+  cierreId: string | null;
   renglonesLen: number;
   ultimoRenglon: string;
   renglon: number;
-  tuvoSalidaOk: boolean;
-  tuvoError: boolean;
   resultado: ResultadoConsola;
 };
 
-function inicioComando(d: Trabajando, clave: string, golpe: Golpe | null): SeguimientoComando {
-  const err = d.estado === "corriendo" && d.renglones.some((r) => r.k === "mal");
+export function inicioComando(d: Trabajando, clave: string): SeguimientoComando {
+  const corre = d.estado === "corriendo";
   return {
     clave,
     estado: d.estado,
-    golpeId: golpe?.id ?? null,
-    renglonesLen: d.estado === "corriendo" ? d.renglones.length : 0,
-    ultimoRenglon: d.estado === "corriendo" ? (d.renglones.at(-1)?.texto ?? "") : "",
+    cierreId: d.cierre?.id ?? null,
+    renglonesLen: corre ? d.renglones.length : 0,
+    ultimoRenglon: corre ? (d.renglones.at(-1)?.texto ?? "") : "",
     renglon: 0,
-    tuvoSalidaOk: d.estado === "corriendo" && d.renglones.length > 0 && !err && d.vivo?.id !== null,
-    tuvoError: err,
-    resultado: err ? "falla" : null,
+    resultado: null,
   };
 }
 
-function avanzarComando(prev: SeguimientoComando, d: Trabajando, clave: string, golpe: Golpe | null): SeguimientoComando {
-  const golpeNuevo = golpe && golpe.id !== prev.golpeId ? golpe.tipo : null;
-  const golpeId = golpe?.id ?? prev.golpeId;
-  if (d.estado === "corriendo") {
-    const len = d.renglones.length;
-    const ultimo = d.renglones.at(-1)?.texto ?? "";
-    const err = d.renglones.some((r) => r.k === "mal");
-    const ok = len > 0 && !err && d.vivo?.id !== null;
-    if (prev.estado === "corriendo" && prev.clave === clave) {
-      const sube = len > prev.renglonesLen ? len - prev.renglonesLen : len > 0 && ultimo !== prev.ultimoRenglon ? 1 : 0;
-      const resultado: ResultadoConsola =
-        golpeNuevo === "fallo" || (err && !prev.tuvoError) ? "falla" : golpeNuevo === "pasa" ? "bien" : prev.resultado;
-      if (
-        sube === 0 &&
-        len === prev.renglonesLen &&
-        ultimo === prev.ultimoRenglon &&
-        err === prev.tuvoError &&
-        (prev.tuvoSalidaOk || ok) === prev.tuvoSalidaOk &&
-        resultado === prev.resultado &&
-        golpeId === prev.golpeId
-      ) {
-        return prev;
-      }
-      return {
-        clave,
-        estado: "corriendo",
-        golpeId,
-        renglonesLen: len,
-        ultimoRenglon: ultimo,
-        renglon: prev.renglon + sube,
-        tuvoSalidaOk: prev.tuvoSalidaOk || ok,
-        tuvoError: prev.tuvoError || err,
-        resultado,
-      };
-    }
-    const resultado: ResultadoConsola = golpeNuevo === "fallo" || err ? "falla" : golpeNuevo === "pasa" ? "bien" : null;
-    return {
-      clave,
-      estado: "corriendo",
-      golpeId,
-      renglonesLen: len,
-      ultimoRenglon: ultimo,
-      renglon: prev.renglon,
-      tuvoSalidaOk: ok,
-      tuvoError: err,
-      resultado,
-    };
-  }
-  if (prev.estado === "corriendo") {
-    let resultado: ResultadoConsola = prev.resultado;
-    if (resultado === null) {
-      if (golpeNuevo === "fallo" || (d.estado === "pensando" && d.recien?.fallo === true)) resultado = "falla";
-      else if (golpeNuevo === "pasa" || (d.estado === "pensando" && d.recien && !d.recien.fallo) || prev.tuvoSalidaOk) resultado = "bien";
-    }
-    return {
-      clave,
-      estado: d.estado,
-      golpeId,
-      renglonesLen: 0,
-      ultimoRenglon: "",
-      renglon: prev.renglon,
-      tuvoSalidaOk: false,
-      tuvoError: false,
-      resultado,
-    };
-  }
-  if (prev.clave === clave && prev.estado === d.estado && prev.golpeId === golpeId && prev.resultado === null) return prev;
-  return {
-    clave,
-    estado: d.estado,
-    golpeId,
-    renglonesLen: 0,
-    ultimoRenglon: "",
-    renglon: prev.renglon,
-    tuvoSalidaOk: false,
-    tuvoError: false,
-    resultado: null,
-  };
+export function avanzarComando(prev: SeguimientoComando, d: Trabajando, clave: string): SeguimientoComando {
+  const cierreId = d.cierre?.id ?? prev.cierreId;
+  const nuevo = d.cierre && d.cierre.id !== prev.cierreId ? d.cierre.como : undefined;
+  const corre = d.estado === "corriendo";
+  const renglonesLen = corre ? d.renglones.length : 0;
+  const ultimoRenglon = corre ? (d.renglones.at(-1)?.texto ?? "") : "";
+  // La misma frase sin salida después de haberla tenido es otro comando igual al anterior: no hereda su marca.
+  const sigue = corre && prev.estado === "corriendo" && prev.clave === clave && !(prev.renglonesLen > 0 && !renglonesLen);
+  const sube = !sigue ? 0 : renglonesLen > prev.renglonesLen ? renglonesLen - prev.renglonesLen : renglonesLen > 0 && ultimoRenglon !== prev.ultimoRenglon ? 1 : 0;
+  // Sigue el mismo comando, o se acaba de salir de él: vale lo que se sabía. Uno nuevo, o ya lejos, arranca sin marca.
+  const resultado = nuevo !== undefined ? nuevo : sigue || (!corre && prev.estado === "corriendo") ? prev.resultado : null;
+  if (
+    prev.clave === clave &&
+    prev.estado === d.estado &&
+    prev.cierreId === cierreId &&
+    prev.renglonesLen === renglonesLen &&
+    prev.ultimoRenglon === ultimoRenglon &&
+    prev.resultado === resultado
+  )
+    return prev;
+  return { clave, estado: d.estado, cierreId, renglonesLen, ultimoRenglon, renglon: prev.renglon + sube, resultado };
 }
 
 function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alElegirOpcion, preguntaPanel = null, cajaOcupada = false, alAbrirWorker, alDetalle, detalleAbierto = false, recogida = false, senales = null, nivel, repetir, seccion }: Props & { seccion: RefObject<HTMLElement | null> }) {
@@ -1902,8 +1843,8 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   );
 
   // Seguimiento real de comandos (renglones nuevos y resultado bien/falla) y forma del logo (cerebro / consola / logo).
-  const [cmdEstado, setCmdEstado] = useState<SeguimientoComando>(() => inicioComando(d, clave, golpe));
-  const cmd = avanzarComando(cmdEstado, d, clave, golpe);
+  const [cmdEstado, setCmdEstado] = useState<SeguimientoComando>(() => inicioComando(d, clave));
+  const cmd = avanzarComando(cmdEstado, d, clave);
   if (cmd !== cmdEstado) setCmdEstado(cmd);
   const trabajando = !post && !plegada && (fase === "fuera" || fase === "despide");
   const movActual: Mov = trabajando && !mira && !d.faltan && rea.titulo !== "trabado" ? movDe(d.estado) : "quieto";
@@ -1919,12 +1860,12 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   }, [empresaChat, post, plegada]);
 
   // Las reacciones mueven al logo donde esté: en la escena o, plegada, en la caja. Una vez cada una.
-  // Si la consola ya se sacude al fallar, no se suma la sacudida del logo: una sola.
+  // Si la consola ya se sacude porque falló ese comando, no se suma la sacudida del logo: una sola.
   const reacciona = useRef<HTMLSpanElement>(null);
   const voz = useRef<HTMLSpanElement>(null);
   const logoDeAhora = (dentro: HTMLElement | null) => (plegada ? casa.current : dentro);
   const golpeNuevo = oye && golpe ? `${golpe.tipo}:${golpe.id}` : null;
-  const sacudeConsola = !plegada && formaLogo.tipo === "consola";
+  const sacudeConsola = !plegada && formaLogo.tipo === "consola" && d.cierre?.como === "falla" && d.cierre.id === golpe?.id;
   useEffect(() => {
     if (!golpeNuevo || yaVisto.has(golpeNuevo)) return;
     yaVisto.add(golpeNuevo);

@@ -47,9 +47,10 @@ createRequire(import.meta.url)("react").useSyncExternalStore = (_suscribir: unkn
 
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { createElement: h } = await import("react");
-const { empresaDe, finFormaLogo, formaInicialLogo, pasoFormaLogo } = await import("../src/hilo/LogoTrabaja.tsx");
+const { avanzarComando, empresaDe, finFormaLogo, formaInicialLogo, inicioComando, pasoFormaLogo } = await import("../src/hilo/LogoTrabaja.tsx");
 const { finFormaChat, formaInicialChat, LogoChat, pasoFormaChat } = await import("../src/barra/LogoChat.tsx");
 const { Dibujito } = await import("../src/barra/Dibujito.tsx");
+const { escenaDeWorker } = await import("../src/hilo/trabajando.ts");
 
 const leer = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 
@@ -161,4 +162,36 @@ test("lista de chats: mini cerebro y mini consola sin dibujito en la esquina, y 
   );
   assert.match(htmlCorre, /class="co" data-marca="gemini" data-e="corre" data-tam="mini"/);
   assert.doesNotMatch(htmlCorre, /lch-marca|gm-corre/);
+});
+
+test("cómo terminó el comando: tilde y cruz sólo con el dato real de la herramienta", () => {
+  const cierre = (command: string, resultado: { texto: string; error?: boolean } | null, mas: Record<string, unknown> = {}, id = "t1") =>
+    escenaDeWorker({ id, nombre: "Bash", detalle: command, entrada: { command, ...mas }, resultado, evento: null }).cierre?.como;
+  assert.equal(cierre("npm test", { texto: "ok" }), "bien");
+  assert.equal(cierre("cd app && npm test", { texto: "ok" }), "bien");
+  assert.equal(cierre("npm test", { texto: "Exit code 1", error: true }), "falla");
+  // Sin saber cómo terminó, sin marca: por una tubería, al fondo, rechazado o cortado.
+  assert.equal(cierre("npm test | tail -5", { texto: "" }), null);
+  assert.equal(cierre("npm test", { texto: "Command running in background" }, { run_in_background: true }), null);
+  assert.equal(cierre("npm test", { texto: "The user doesn't want to proceed with this tool use.", error: true }), null);
+  // Todavía corriendo, o la salida que va largando una tarea de fondo: no hay cierre.
+  assert.equal(cierre("npm test", null), undefined);
+  assert.equal(cierre("npm test", { texto: "", error: false }, {}, "fondo"), undefined);
+});
+
+test("la consola marca el cierre del comando que muestra, nunca uno de antes", () => {
+  const escena = (estado: string, mas: Record<string, unknown> = {}) =>
+    ({ clave: "a", estado, que: null, desde: 0, renglones: [], punta: null, paginas: [], imagen: null, workers: [], resumen: null, ...mas }) as unknown as Parameters<typeof inicioComando>[0];
+  // El que ya estaba al entrar al chat no se marca.
+  const viejo = { id: "v", como: "bien" as const };
+  let s = inicioComando(escena("corriendo", { cierre: viejo }), "c1");
+  assert.equal(avanzarComando(s, escena("corriendo", { cierre: viejo }), "c1").resultado, null);
+  // Al pasar a pensar llega cómo terminó.
+  s = avanzarComando(s, escena("pensando", { cierre: { id: "n", como: "falla" } }), "p");
+  assert.equal(s.resultado, "falla");
+  // El siguiente arranca sin marca, y si no se sabe cómo salió se va sin ella.
+  s = avanzarComando(s, escena("corriendo", { cierre: { id: "n", como: "falla" } }), "c2");
+  assert.equal(s.resultado, null);
+  s = avanzarComando(s, escena("leyendo", { cierre: { id: "m", como: null } }), "l");
+  assert.equal(s.resultado, null);
 });
