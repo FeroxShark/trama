@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- Desde el celular ya se puede elegir en un chat un modelo que se paga aparte, siempre con una pregunta antes. Trama nunca lo usa sola.
+
 ## 0.4.18
 
 - **Mientras piensa, el logo se vuelve un cerebro.** Cada modelo tiene el suyo, con sus colores, y se arma con las partes de su propio logo.

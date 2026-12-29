@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- From your phone you can now pick a separately billed model in a chat, always with a question first. Trama never uses it on its own.
+
 ## 0.4.18
 
 - **While it thinks, the logo becomes a brain.** Each model has its own, in its colours, built from the parts of its own logo.

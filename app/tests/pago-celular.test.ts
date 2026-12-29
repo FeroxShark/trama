@@ -6,10 +6,17 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
+import { errorT } from "../electron/errores.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
+    if (spec.startsWith(".") && !path.extname(spec) && ctx.parentURL?.startsWith("file:")) {
+      const ts = path.resolve(path.dirname(fileURLToPath(ctx.parentURL)), spec + ".ts");
+      if (existsSync(ts)) return next(spec + ".ts", ctx);
+    }
     if (spec.startsWith(".") && spec.endsWith(".js") && ctx.parentURL?.includes("/electron/")) {
       const ts = path.join(path.dirname(fileURLToPath(ctx.parentURL)), spec.slice(0, -3) + ".ts");
       if (existsSync(ts)) return next(spec.slice(0, -3) + ".ts", ctx);
@@ -100,4 +107,43 @@ test("el preload repite la misma lista de canales, y ningún canal que recibe un
       return canal && /\bmodelos?\b/.test(cuerpo) && !(canal in P.CANALES_CON_MODELO) && !nucleo.SOLO_PC_TAILNET.has(canal) && !APARTE.has(canal) ? [canal] : [];
     });
   assert.deepEqual(sueltos, [], "reciben un modelo y no piden confirmarlo");
+});
+
+test("la ventana pregunta cuando el motor rechaza y repite el pedido con la marca; sin aceptar, no lo repite", async () => {
+  const codigo = ts.transpileModule(readFileSync(path.join(import.meta.dirname, "..", "electron", "preload.cts"), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const pedidos: any[] = [];
+  const expuesto: Record<string, any> = {};
+  const invoke = async (_c: string, x: any) => {
+    pedidos.push(x);
+    if (!x.pagoConfirmado) throw new Error(errorT(P.CLAVE_PAGO, { v: "v4", id: PAGO }).message);
+    return "sid";
+  };
+  const electron = { contextBridge: { exposeInMainWorld: (n: string, v: unknown) => void (expuesto[n] = v) }, ipcRenderer: { invoke, on() {}, off() {}, send() {} } };
+  runInNewContext(codigo, { require: () => electron, exports: {}, process });
+  let si = false;
+  const preguntas: any[] = [];
+  expuesto.hilos.pago.alPreguntar(async (x: unknown) => (preguntas.push({ ...(x as object) }), si));
+  await assert.rejects(expuesto.hilos.lider.nuevo({ modelo: PAGO }), /pagoSinConfirmar/);
+  assert.equal(pedidos.length, 1);
+  si = true;
+  assert.equal(await expuesto.hilos.lider.nuevo({ modelo: PAGO }), "sid");
+  assert.deepEqual(preguntas.at(-1), { modelo: PAGO, canal: "lider:nuevo", sid: null });
+  assert.deepEqual([...pedidos.at(-1).pagoConfirmado], [PAGO]);
+});
+
+test("lo aceptado en el menú vale para ese chat y ese modelo", async () => {
+  const V = await import("../src/datos/pago.ts");
+  const preguntas: string[] = [];
+  V.ponerPreguntaPago(async (modelo, donde) => (preguntas.push(`${donde} ${modelo}`), true));
+  assert.equal(V.pideAntes(PAGO, "claude-opus-5-6"), false, "en la computadora no se pregunta");
+  V.ponerDesdeElCelular(true);
+  assert.equal(V.pideAntes(PAGO, "claude-opus-5-6"), true);
+  await V.confirmarEnChat("a", PAGO);
+  const pedir = (sid: string, modelo: string, canal = "lider:mandar") => V.responderPago({ sid, modelo, canal });
+  await pedir("a", PAGO);
+  assert.equal(preguntas.length, 1, "el mismo chat y modelo no vuelve a preguntar");
+  await pedir("b", PAGO);
+  await pedir("a", ZEN);
+  await pedir("a", ZEN, "lider:seguirCon");
+  assert.deepEqual(preguntas.slice(1), [`chat ${PAGO}`, `chat ${ZEN}`, `vez ${ZEN}`]);
 });

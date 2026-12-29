@@ -36,6 +36,8 @@ export type Envio = Lectura | { n: number; dif: Dif };
 
 export type Main = {
   bench: Bench;
+  /** La pregunta de un modelo que se paga aparte: quién la contesta cuando el motor rechaza un pedido (datos/pago.ts). */
+  pago?: { alPreguntar(fn: (x: { modelo: string; canal: string; sid: string | null }) => Promise<boolean>): void };
   statusline: { leer(): Promise<Statusline>; sincronizar(): Promise<Statusline>; alCambiar(fn: (s: Statusline) => void): Soltar };
   hilos: {
     leer(): Promise<Lectura>;

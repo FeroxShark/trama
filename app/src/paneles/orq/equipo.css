@@ -1301,6 +1301,12 @@
   flex-wrap: wrap;
   gap: 0 var(--esp-2);
 }
+.el-pago {
+  margin: 0;
+  color: var(--texto-3);
+  font-size: var(--letra-4);
+  line-height: 1.4;
+}
 .el-usar,
 .el-sumar {
   display: inline-flex;
