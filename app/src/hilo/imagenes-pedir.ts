@@ -70,6 +70,14 @@ export function imagenYaLeida(ruta: string, maquina: string | null = null, pide:
   return leidas.get(variante(clave, ancho, false)) ?? leidas.get(variante(clave, ancho, true));
 }
 
+/** La copia más grande ya leída de `ruta`, del tamaño que sea: lo que el visor muestra mientras llega la original. */
+export function mayorYaLeida(ruta: string, maquina: string | null = null): ImagenVista | undefined {
+  const comienzo = `${claveImagen(ruta, maquina)}\0`;
+  let mayor: ImagenVista | undefined;
+  for (const [k, img] of leidas) if (k.startsWith(comienzo) && img.datos.length > (mayor?.datos.length ?? 0)) mayor = img;
+  return mayor;
+}
+
 export function pedirImagen(ruta: string, maquina: string | null = null, sid: string | null = null, pide: Pide = {}): Promise<ImagenLocalResultado> {
   const clave = claveImagen(ruta, maquina);
   const ancho = pide.ancho ?? (hayRed(maquina) ? anchoMiniatura() : undefined);
