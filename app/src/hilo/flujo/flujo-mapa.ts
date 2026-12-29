@@ -1,0 +1,209 @@
+// Dónde va cada cosa en el mapa: el líder, los ayudantes en columna y las flechas, todo a tamaño real (la letra no se achica: si no
+// entra, se desliza). Sin React ni DOM: lo prueba `tests/flujo-logica.test.ts`. Las medidas son px con la letra en 16; `u` las lleva
+// al tamaño de letra elegido.
+import type { AristaFlujo, EstadoNodo, NodoFlujo } from "./flujo-logica";
+
+export type Caja = { x: number; y: number; w: number; h: number };
+/** `recta`: uno arriba del otro. `peine`: el líder a la izquierda. `baja`: el líder arriba y los ayudantes debajo, para poco ancho. */
+export type FormaMapa = "recta" | "peine" | "baja";
+/** El camino de una flecha: horizontal de `x0` a `xt` en `y0`, vertical hasta `y1` y horizontal hasta `x1`. */
+export type Camino = { x0: number; y0: number; xt: number; y1: number; x1: number };
+export type FlechaMapa = { id: string; de: string; a: string; tipo: EstadoNodo; inversa: boolean; camino: Camino };
+export type Mapa = { forma: FormaMapa; w: number; h: number; cajas: ReadonlyMap<string, Caja>; flechas: FlechaMapa[]; conPasos: boolean };
+
+export const M = {
+  carta: 248,
+  cartaMin: 176,
+  lider: 150,
+  altoLider: 152,
+  altoLiderBajo: 84,
+  alto: 66,
+  /** Lo que suma cada paso ya hecho, y el aire de la lista. */
+  paso: 20,
+  airePasos: 8,
+  altoListo: 38,
+  margen: 14,
+  tronco: 20,
+  calle: 42,
+  sangria: 30,
+  /** El menor ancho con el que la forma `baja` se lee. */
+  minimo: 284,
+} as const;
+
+/** Hasta cuántos ayudantes entran los pasos ya hechos en la tarjeta. */
+export const TOPE_CON_PASOS = 3;
+
+/** El ancho justo del mapa puesto al costado: ni un hueco de más. */
+export const anchoJusto = (ayudantes: number, u = 1): number => Math.ceil((ayudantes <= 1 ? M.minimo : M.margen * 2 + M.lider + M.calle + M.carta) * u);
+
+/** Los ayudantes en orden de árbol: cada uno con los que siguen de él debajo, con su nivel (1 = cuelga del líder o va suelto). */
+export function enArbol(nodos: readonly NodoFlujo[], aristas: readonly AristaFlujo[]): { nodo: NodoFlujo; nivel: number; padre: string | null }[] {
+  const lider = nodos[0];
+  if (!lider) return [];
+  const porId = new Map(nodos.map((n) => [n.id, n]));
+  const hijos = new Map<string, string[]>();
+  const conPadre = new Set<string>();
+  for (const a of aristas) {
+    if (!porId.has(a.de) || !porId.has(a.a) || conPadre.has(a.a)) continue;
+    conPadre.add(a.a);
+    hijos.set(a.de, [...(hijos.get(a.de) ?? []), a.a]);
+  }
+  const salida: { nodo: NodoFlujo; nivel: number; padre: string | null }[] = [];
+  const vistos = new Set([lider.id]);
+  const bajar = (id: string, nivel: number, padre: string | null) => {
+    if (vistos.has(id)) return;
+    vistos.add(id);
+    salida.push({ nodo: porId.get(id)!, nivel, padre });
+    for (const h of hijos.get(id) ?? []) bajar(h, nivel + 1, id);
+  };
+  for (const h of hijos.get(lider.id) ?? []) bajar(h, 1, lider.id);
+  // Los sueltos (sin líder en este chat) van al final, y uno que quedó en una vuelta entera no se pierde.
+  for (const n of nodos) bajar(n.id, 1, null);
+  return salida;
+}
+
+const altoCarta = (n: NodoFlujo, pasos: number, con: boolean): number =>
+  n.estado === "ok" ? M.altoListo : con && pasos ? M.alto + M.airePasos + Math.min(3, pasos) * M.paso : M.alto;
+
+/** Dónde entra o sale una flecha en el alto de una tarjeta. */
+const alturaPuerto = (c: Caja, u: number) => c.y + Math.min(c.h / 2, (M.alto / 2) * u);
+
+export type MedidasMapa = {
+  /** El lugar que hay, en px: decide la forma y si entran los pasos. */
+  ancho: number;
+  alto: number;
+  u?: number;
+  /** Cuántos pasos hechos se saben de cada uno. */
+  pasos?: ReadonlyMap<string, number>;
+};
+
+export function ubicarMapa(nodos: readonly NodoFlujo[], aristas: readonly AristaFlujo[], m: MedidasMapa): Mapa {
+  const u = m.u ?? 1;
+  const cajas = new Map<string, Caja>();
+  const lider = nodos[0];
+  if (!lider) return { forma: "recta", w: 0, h: 0, cajas, flechas: [], conPasos: false };
+  const lista = enArbol(nodos, aristas);
+  const n = lista.length;
+  const forma: FormaMapa = n <= 1 ? "recta" : m.ancho + 1 >= anchoJusto(n, u) ? "peine" : "baja";
+  const margen = M.margen * u;
+  const pasosDe = (id: string) => m.pasos?.get(id) ?? 0;
+  const vivos = lista.filter((x) => x.nodo.estado !== "ok").length;
+  const medir = (con: boolean) => {
+    const sep = (con ? 16 : forma === "baja" ? 8 : 6) * u;
+    const altos = lista.map((x) => altoCarta(x.nodo, pasosDe(x.nodo.id), con) * u);
+    return { sep, altos, total: altos.reduce((s, h) => s + h, 0) + sep * Math.max(0, n - 1) };
+  };
+  const arriba = forma === "peine" ? 0 : forma === "baja" ? (M.altoLiderBajo + 18) * u : (M.altoLider + M.calle) * u;
+  const rica = medir(true);
+  // Si por los pasos hubiera que deslizar, los pasos no van: importa más ver a todos.
+  const conPasos = vivos > 0 && vivos <= TOPE_CON_PASOS && arriba + rica.total + margen * 2 <= m.alto;
+  const { sep, altos, total } = conPasos ? rica : medir(false);
+  const sangria = M.sangria * u;
+  const hondo = Math.max(1, ...lista.map((x) => x.nivel)) - 1;
+
+  let x0: number;
+  let y: number;
+  let w: number;
+  let h: number;
+  let carta = M.carta * u;
+  if (forma === "recta") {
+    w = Math.min(Math.max(M.minimo * u, 0), Math.max(m.ancho, (M.cartaMin + 2 * M.margen) * u));
+    carta = Math.min(carta, w - margen * 2);
+    x0 = (w - carta) / 2;
+    cajas.set(lider.id, { x: (w - M.lider * u) / 2, y: margen, w: M.lider * u, h: M.altoLider * u });
+    y = margen + arriba;
+    h = margen + M.altoLider * u + (n ? M.calle * u + total : 0) + margen;
+  } else if (forma === "baja") {
+    w = Math.max(m.ancho, (M.cartaMin + M.calle + M.margen) * u);
+    x0 = M.calle * u;
+    carta = Math.min(carta * 1.4, w - x0 - margen);
+    cajas.set(lider.id, { x: margen, y: margen, w: x0 + carta - margen, h: M.altoLiderBajo * u });
+    w = x0 + carta + margen;
+    y = margen + arriba;
+    h = y + total + margen;
+  } else {
+    x0 = margen + (M.lider + M.calle) * u;
+    w = x0 + carta + hondo * sangria + margen;
+    h = Math.max(total, M.altoLider * u) + margen * 2;
+    y = (h - total) / 2;
+    cajas.set(lider.id, { x: margen, y: (h - M.altoLider * u) / 2, w: M.lider * u, h: M.altoLider * u });
+  }
+  lista.forEach((x, i) => {
+    const corre = (x.nivel - 1) * sangria;
+    // Con poco ancho la sangría se come la tarjeta en vez de salirse.
+    cajas.set(x.nodo.id, { x: x0 + corre, y, w: forma === "peine" ? carta : Math.max(M.cartaMin * u, carta - corre), h: altos[i]! });
+    y += altos[i]! + sep;
+  });
+
+  const flechas = flechasDe(aristas, cajas, lider.id, forma, u);
+  return { forma, w: Math.round(w), h: Math.round(h), cajas, flechas, conPasos };
+}
+
+/** Las flechas para las cajas dadas (también las que la persona corrió a mano). Los que piden algo van al final, encima del resto. */
+export function flechasDe(aristas: readonly AristaFlujo[], cajas: ReadonlyMap<string, Caja>, lider: string, forma: FormaMapa, u = 1): FlechaMapa[] {
+  const orden = (t: EstadoNodo) => (t === "decision" ? 2 : t === "error" ? 1 : 0);
+  return aristas
+    .flatMap((a) => {
+      const de = cajas.get(a.de);
+      const hasta = cajas.get(a.a);
+      return de && hasta ? [{ id: a.id, de: a.de, a: a.a, tipo: a.tipo, inversa: a.inversa, camino: caminoEntre(de, hasta, a.de === lider ? forma : "baja", u) }] : [];
+    })
+    .sort((a, b) => orden(a.tipo) - orden(b.tipo));
+}
+
+/** Sólo tramos rectos con esquina: todas salen por la misma calle, así ninguna cruza una tarjeta ni a otra flecha. */
+export function caminoEntre(de: Caja, a: Caja, forma: FormaMapa, u = 1): Camino {
+  const punta = 3 * u;
+  if (forma === "recta") {
+    const x = de.x + de.w / 2;
+    return { x0: x, y0: de.y + de.h, xt: x, y1: a.y - punta, x1: x };
+  }
+  const y1 = alturaPuerto(a, u);
+  if (forma === "baja") {
+    const x = de.x + M.margen * u;
+    return { x0: x, y0: de.y + de.h, xt: x, y1, x1: a.x - punta };
+  }
+  const x0 = de.x + de.w;
+  return { x0, y0: de.y + de.h / 2, xt: x0 + M.tronco * u, y1, x1: a.x - punta };
+}
+
+/** Los puntos del camino, sin repetidos: por donde viajan el encargo y el resultado. */
+export function puntosDe(c: Camino): [number, number][] {
+  const todos: [number, number][] = [[c.x0, c.y0], [c.xt, c.y0], [c.xt, c.y1], [c.x1, c.y1]];
+  return todos.filter((p, i) => i === 0 || Math.hypot(p[0] - todos[i - 1]![0], p[1] - todos[i - 1]![1]) > 0.5);
+}
+
+/** Los cuadros del viaje a velocidad pareja: el `offset` de cada punto según lo que lleva recorrido. */
+export function cuadrosDeViaje(c: Camino, vuelta: boolean): { x: number; y: number; offset: number }[] {
+  const ps = puntosDe(c);
+  if (vuelta) ps.reverse();
+  const largos = ps.slice(1).map((p, i) => Math.hypot(p[0] - ps[i]![0], p[1] - ps[i]![1]));
+  const total = largos.reduce((s, l) => s + l, 0) || 1;
+  let va = 0;
+  return ps.map(([x, y], i) => ({ x, y, offset: i === 0 ? 0 : i === ps.length - 1 ? 1 : Math.min(1, (va += largos[i - 1]!) / total) }));
+}
+
+export type Camara = { x: number; y: number; z: number };
+
+/** La cámara de siempre, al 100 %: el mapa centrado si entra y, si no, desde arriba y desde el líder. */
+export function camaraJusta(mapa: Pick<Mapa, "w" | "h">, ancho: number, alto: number): Camara {
+  return { x: Math.max(0, Math.round((ancho - mapa.w) / 2)), y: Math.max(0, Math.round((alto - mapa.h) / 2)), z: 1 };
+}
+
+/** «Encuadrar»: todo a la vista, sin agrandar de más. */
+export function camaraEntera(cajas: Iterable<Caja>, ancho: number, alto: number): Camara {
+  const cs = [...cajas];
+  if (!cs.length || ancho <= 0 || alto <= 0) return { x: 0, y: 0, z: 1 };
+  const x0 = Math.min(...cs.map((c) => c.x));
+  const y0 = Math.min(...cs.map((c) => c.y));
+  const w = Math.max(...cs.map((c) => c.x + c.w)) - x0;
+  const h = Math.max(...cs.map((c) => c.y + c.h)) - y0;
+  const z = Math.max(0.35, Math.min(1, Math.floor(Math.min((ancho - M.margen * 2) / w, (alto - M.margen * 2) / h) * 100) / 100));
+  return { x: Math.round((ancho - w * z) / 2 - x0 * z), y: Math.round((alto - h * z) / 2 - y0 * z), z };
+}
+
+/** Deslizar no se lleva el mapa afuera: siempre queda a la vista un pedazo. */
+export function sujetar(c: Camara, mapa: Pick<Mapa, "w" | "h">, ancho: number, alto: number): Camara {
+  const eje = (v: number, largo: number, lugar: number) => (largo <= lugar ? Math.min(Math.max(v, 0), lugar - largo) : Math.min(Math.max(v, lugar - largo), 0));
+  return { x: Math.round(eje(c.x, mapa.w * c.z, ancho)), y: Math.round(eje(c.y, mapa.h * c.z, alto)), z: c.z };
+}

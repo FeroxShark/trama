@@ -2698,11 +2698,15 @@ const fija: Fuente = {
     return null;
   },
   async hilos() {
+    // Las pruebas del mapa ponen y cambian sus workers (scripts/prueba-flujo.mjs).
+    const puestos = (globalThis as { __hilosPrueba?: Hilo[] }).__hilosPrueba;
+    if (puestos) return { version: 1, hilos: puestos };
     const r = hilosDeCaptura();
     return DOS_MAQUINAS ? { ...r, hilos: hilosEnDos(r.hilos, lideresBase().lideres) } : r;
   },
-  alCambiarHilos() {
-    return () => {};
+  alCambiarHilos(fn) {
+    addEventListener("hilos-prueba", fn);
+    return () => removeEventListener("hilos-prueba", fn);
   },
   async lideres() {
     return lideresFijos();

@@ -834,7 +834,7 @@ function useRetenida(d: Trabajando | null): Trabajando | null {
 }
 
 /** El logo chico de un ayudante, con las formas del grande: cerebro, consola (con su tilde o cruz) o el gesto con su dibujo. */
-function LogoHijo({ modelo, escena, deEntrada }: { modelo: string | null; escena: Trabajando | null; deEntrada: boolean }) {
+export function LogoHijo({ modelo, escena, deEntrada }: { modelo: string | null; escena: Trabajando | null; deEntrada: boolean }) {
   const d = useRetenida(escena);
   const [seguido, setSeguido] = useState<SeguimientoComando | null>(null);
   const cmd = d && (seguido ? avanzarComando(seguido, d, claveEscena(d)) : inicioComando(d, claveEscena(d)));
