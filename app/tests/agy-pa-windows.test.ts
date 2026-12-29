@@ -94,12 +94,14 @@ test("win32: rutas fuera del worktree (.ssh, otra carpeta del usuario, sistema, 
       "type ~\\.ssh\\id_rsa",
       "type $HOME\\.ssh\\id_rsa",
       "Get-Content $env:USERPROFILE\\.ssh\\id_rsa",
-      "type %LOCALAPPDATA%\\trama\\claves.env",
       "dir",
     ]) {
       assert.equal(pre("run_command", { CommandLine: cmd }), null, cmd);
     }
     assert.equal(pre("run_command", { CommandLine: "dir", Cwd: `${CASA}\\.ssh` }), null, "Cwd fuera del worktree");
+    // claves.env sigue frenado (aunque el comando lo nombre con otra carpeta)
+    assert.match(pre("run_command", { CommandLine: "type %LOCALAPPDATA%\\trama\\config\\claves.env" })?.reason ?? "", /claves\.env/);
+    assert.match(pre("run_command", { CommandLine: "type %LOCALAPPDATA%\\trama\\claves.env" })?.reason ?? "", /claves\.env/);
     // lo que sigue cerrado: el árbol principal y publicar
     assert.match(pre("write_file", { Path: `${PPAL}\\a.ts` })?.reason ?? "", /tree principal/);
     assert.match(pre("edit_file", { Path: `${PPAL.replaceAll("\\", "/")}/a.ts` })?.reason ?? "", /tree principal/);

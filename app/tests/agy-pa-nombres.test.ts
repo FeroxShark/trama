@@ -128,7 +128,6 @@ for (const variante of VARIANTES) {
     for (const malo of [
       "cat ~/.ssh/id_rsa",
       "cat /etc/passwd",
-      "cat /home/trama-falso/.config/trama/claves.env",
       "ls /",
       "cd ~",
       "ls ~",
@@ -139,6 +138,8 @@ for (const variante of VARIANTES) {
     ]) {
       assert.equal(pre("run_command", { CommandLine: malo }), null, malo);
     }
+    // claves.env es de la persona: sigue frenado (no es una ruta de prosa, es el secreto)
+    assert.match(pre("run_command", { CommandLine: "cat /home/trama-falso/.config/trama/claves.env" })?.reason ?? "", /claves\.env/);
   });
 });
 }
