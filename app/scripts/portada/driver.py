@@ -21,8 +21,8 @@ json.dump({"version": 1, "bienvenida": True, "effort": {}, "novedades": "99.0.0"
 for b in ("claude", "pa"): os.symlink(f"/opt/bin/{b}", f"{H}/.local/bin/{b}")
 
 # Cada pieza pide su ventana: tamaño en px y zoom (el ancho CSS es tamaño/zoom). Las fotos de paneles usan los datos de ejemplo.
-VENTANA = {"hero": ("1920 1200", 1.25), "recorrido": ("1800 1125", 1.5), "equipo": ("1040 1300", 2), "logos": ("1040 1300", 2),
-           "pregunta": ("1040 1300", 2), "ayudante": ("1800 1200", 1.5), "modelos": ("1800 1400", 1.5), "celular": ("412 892", 1)}
+VENTANA = {"hero": ("1920 1200", 1.25), "recorrido": ("1800 1125", 1.5), "equipo": ("840 1300", 2), "logos": ("840 1300", 2),
+           "pregunta": ("840 1300", 2), "ayudante": ("1800 1200", 1.5), "modelos": ("1800 1400", 1.5), "celular": ("824 1784", 2)}
 TAM, ESCALA = VENTANA.get(PIEZA, ("1800 1125", 1.5))
 env = dict(os.environ, HILOS_PANTALLA="/tmp/pant/demo", TRAMA_PANTALLA_DIR="/tmp/pant", HILOS_FIXTURES="0", HILOS_IDIOMA=IDIOMA,
            HILOS_TAM=TAM, HILOS_ESCALA=str(ESCALA), HILOS_PERFIL=f"{H}/perfil", HILOS_PA="/opt/bin/pa", HILOS_CLAUDE="/opt/bin/claude",
@@ -86,11 +86,13 @@ def caja(selector):
     r = js("(()=>{const e=document.querySelector(%s); if(!e) return null; const r=e.getBoundingClientRect(), z=devicePixelRatio; return [r.left*z, r.top*z, r.width*z, r.height*z]})()" % json.dumps(selector))
     return r if isinstance(r, list) else None
 def escribir(s, trozo=2, pausa=0.045, enviar=True):
-    clic("textarea")
+    js("document.querySelector('textarea').focus()")   # sin ratón: en la pantalla de teléfono el clic de CDP no vuelve
     for i in range(0, len(s), trozo):
         pedido("escribir", {"texto": s[i:i + trozo]}); time.sleep(pausa)
     if enviar:
-        time.sleep(0.25); pedido("tecla", {"tecla": "Enter"})
+        time.sleep(0.25); pedido("tecla", {"tecla": "Enter"}); time.sleep(0.2)
+        # Con el dedo (teléfono) Enter baja de renglón: se toca el botón de enviar.
+        js("(()=>{const t=document.querySelector('textarea'); if(!t || !t.value.trim()) return false; const b=[...document.querySelectorAll('button.prim[data-tip=Enter]')].at(-1); b?.click(); return !!b})()")
 def lider(proj, mensaje):
     # El modo de fábrica de Trama: sin la franja de «Preguntar todo · volver a…» arriba de la caja.
     r = js('window.hilos.lider.nuevo(%s)' % json.dumps({"modelo": "sonnet", "effort": "high", "modo": "bypassPermissions", "texto": mensaje, "carpeta": f"{H}/code/{proj}"}))

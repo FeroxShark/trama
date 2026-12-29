@@ -206,7 +206,7 @@ async function turn(text) {
     ctx = 41;
     await pensar(T.piensaLargo, 1200);
     for (const t of T.equipoTareas) await repartir(t, 250);
-    await herramienta("Bash", { command: "pa --esperar", description: T.equipoFin }, { corre: 600000 });
+    await herramienta("Bash", { command: "pa --esperar", description: T.esperarEquipo }, { corre: 600000 });
     return fin();
   }
   if (text === T.pedidoPregunta) {

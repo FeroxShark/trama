@@ -2,7 +2,7 @@
 // lo que se mueve sale a 30-60 cuadros por segundo sin cámara lenta. Corre DENTRO de la caja, lanzada por driver.py, que le habla
 // por stdin, una orden por renglón (contesta `ok …` o `error …`):
 //   ini <carpeta>   empieza a guardar cuadros ahí        fin   corta y deja <carpeta>/lista.txt (concat de ffmpeg, tiempos reales)
-//   marca <nombre>  anota el momento (marcas.json)        celu <ancho> <alto> <escala>   pantalla de teléfono       salir
+//   marca <nombre>  anota el momento (marcas.json)        tactil   pantalla de dedo (teléfono)       salir
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
@@ -53,11 +53,9 @@ async function orden(linea) {
     const s = hasta - t0, r = `${cuadros.length} cuadros en ${s.toFixed(1)} s`;
     carpeta = null;
     return r;
-  } else if (que === "celu") {
-    const [width, height, deviceScaleFactor] = resto.map(Number);
-    await cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor, mobile: true });
+  } else if (que === "tactil") {
+    // Con el dedo (`pointer: coarse`), como en un teléfono; el ancho y la escala ya los da la ventana.
     await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
-    await cdp("Emulation.setEmitTouchEventsForMouse", { enabled: true, configuration: "mobile" });
   }
   return que;
 }
