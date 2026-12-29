@@ -531,7 +531,7 @@ export type Main = {
   agy: {
     version(): Promise<unknown>;
     descartar(): Promise<void>;
-    /** Actualizar: abre una terminal con paru y espera a que la cierren: `{ ok, version | error }`, sin validar. */
+    /** Actualizar: `agy update`, o instalar el oficial si el que se usa es del sistema: `{ ok, version | error }`, sin validar. */
     actualizar(): Promise<unknown>;
     alCambiar(fn: (a: unknown) => void): Soltar;
   };

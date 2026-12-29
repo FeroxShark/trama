@@ -165,6 +165,11 @@ export function lanzarCmd(
  * unidad de systemd o de WSL (`/usr/local/bin`, `/usr/bin`, `~/.antigravity/bin`…). Si no está en ningún lado queda `agy` pelado.
  */
 export function resolverAgy(env: Env, home: string, esEjecutable: (f: string) => boolean = ejecutable, plat: Plataforma = plataformaActual()): string {
+  // Linux: el de ~/.local/bin (el que deja Actualizar) gana sobre el del sistema aunque el PATH no lo traiga primero.
+  if (plat !== "win32" && !env.HILOS_AGY) {
+    const propio = path.posix.join(carpetaBin(env, home, plat), "agy");
+    if (esEjecutable(propio)) return propio;
+  }
   const r = resolverBinario("agy", "HILOS_AGY", env, home, esEjecutable, plat);
   if (r !== "agy") return r;
   if (plat === "win32") {

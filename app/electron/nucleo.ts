@@ -3411,7 +3411,7 @@ export function armarNucleo() {
   // Actualizar: `claude update`; con cuántos líderes de la app quedaron abiertos con la vieja.
   manejar("claude:actualizar", async () => ({ ...(await actualizar()), abiertos: lider.vivos() }));
   manejar("claude:reiniciar", () => lider.reiniciarOciosos());
-  // Lo mismo para Antigravity CLI (Actualizar abre una terminal con paru); sin `agy` instalado el aviso es siempre null.
+  // Lo mismo para Antigravity CLI (Actualizar no pide contraseña ni abre terminal); sin `agy` instalado el aviso es siempre null.
   alCambiarAvisoAgy((a) => enviar("agy:version", a));
   manejar("agy:version", () => leerAvisoAgy());
   manejar("agy:descartar", () => descartarAgy());
