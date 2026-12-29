@@ -2600,7 +2600,6 @@ export const es: { [K in keyof typeof en]: string } = {
   "adjunto.cargando": "Cargando imagen…",
   "adjunto.cerrar": "Cerrar",
   "adjunto.noAbre": "No se pudo abrir la imagen",
-  "imagen.noDisponible": "Imagen no disponible: {nombre}",
   "imagen.falta": "{nombre}: no está más",
   "imagen.grande": "{nombre}: pesa de más",
   "imagen.protegida": "{nombre}: está protegida",

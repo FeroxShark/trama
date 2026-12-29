@@ -73,5 +73,5 @@ test("un `![](ruta real)` de Windows con espacios se pide: mientras llega, se ve
 
 test("una imagen que no está: un aviso chico dentro del párrafo, con el texto alrededor", () => {
   const html = renderToStaticMarkup(h("p", null, "Antes ", h(Figura, { img: null, nombre: "captura 9.png", ruta: FALTA }), " después."));
-  assert.match(html, /^<p>Antes <span class="img-local" data-estado="falta"[^>]*><svg[\s\S]*<span>Imagen no disponible: captura 9\.png<\/span><\/span> después\.<\/p>$/, html);
+  assert.match(html, /^<p>Antes <span class="img-local" data-estado="falta"[^>]*><svg[\s\S]*<span>captura 9\.png: no está más<\/span><\/span> después\.<\/p>$/, html);
 });

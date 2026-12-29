@@ -149,5 +149,5 @@ test("lo mirado lleva su imagen, y «cómo quedó» sólo la que miró después 
   assert.deepEqual((despues.at(-1) as Cierre).imagen, { nombre: "caja.png", imagen: { tipo: "image/png", datos: "BBB" } });
   assert.equal((momentosDe([foto("/c/caja.png", "AAA")]).at(-1) as Cierre).imagen, undefined, "sin cambios no hay cómo quedó");
   const pendiente = momentosDe([cambiar("/p/a.ts"), foto("/c/caja.png", "")]);
-  assert.equal((pendiente.at(-1) as Cierre).imagen, undefined, "sin datos, sólo el nombre");
+  assert.deepEqual((pendiente.at(-1) as Cierre).imagen, { nombre: "caja.png", ruta: "/c/caja.png" }, "sin datos, se lee del disco por su ruta");
 });

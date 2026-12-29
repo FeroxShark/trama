@@ -43,7 +43,9 @@ const CASOS = {
 
 type Archivo = Buffer | { lleva: string };
 
-function discoDe(archivos: Record<string, Archivo>): Disco {
+function discoDe(dados: Record<string, Archivo>): Disco {
+  // Como Windows: `/` y `\\` son la misma separación (la de red no se toca).
+  const archivos = Object.fromEntries(Object.entries(dados).map(([r, x]) => [/^[A-Z]:/.test(r) ? r.replace(/\//g, "\\") : r, x]));
   const hallar = (r: string): Buffer => {
     const a = archivos[r];
     if (!a || !Buffer.isBuffer(a)) throw new Error("no está");

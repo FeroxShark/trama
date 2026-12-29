@@ -211,7 +211,8 @@ function fichasDe(clase: Clase, de: Suelto[]): Ficha[] {
     porRuta.set(k, x);
     if (clase === "miro") {
       x.ficha.imagen = imagenDe(p) ?? x.ficha.imagen;
-      if (!x.ficha.imagen && ruta && rutaImagen(ruta)) x.ficha.ruta = ruta;
+      // Sin sus datos (llegan diferidos), se lee del disco; si la lectura falló, no hubo imagen.
+      if (!x.ficha.imagen && !p.resultado?.error && ruta && rutaImagen(ruta)) x.ficha.ruta = ruta;
     }
     if (clase !== "cambio") continue;
     const c = lineasCambiadas(p);
@@ -230,7 +231,7 @@ function comoQuedo(xs: Suelto[]): Cierre["imagen"] {
     const ruta = rutaDe(p);
     const imagen = imagenDe(p);
     if (imagen) return { nombre: ocultarSecretos(nombreArchivo(ruta)), imagen };
-    if (ruta && rutaImagen(ruta)) return { nombre: ocultarSecretos(nombreArchivo(ruta)), ruta };
+    if (!p.resultado?.error && ruta && rutaImagen(ruta)) return { nombre: ocultarSecretos(nombreArchivo(ruta)), ruta };
   }
   return undefined;
 }

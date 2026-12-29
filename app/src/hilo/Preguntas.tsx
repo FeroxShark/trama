@@ -274,38 +274,36 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
     const es = tanda ? esDe(tanda) : null;
     const e = es && t.q !== undefined ? es[t.q] : undefined;
     return (
-      <SidDelChat.Provider value={sid}>
-        <TarjetaPregunta
-          t={t}
-          n={actual + 1}
-          total={hoja ? 1 : total}
-          plegada={false}
-          compacta
-          hoja={hoja}
-          enEscena={escena}
-          sinTitulo={sinTitulo}
-          alPlegar={() => {}}
-          campo={{ escribir: (x, origen) => escribir(t, x, origen) }}
-          borradorDe={chat}
-          elegidas={e?.elegidas ?? []}
-          otro={e?.otro ?? null}
-          animar={cambio && !MODO.quieto}
-          navegacion={
-            total > 1 && !hoja
-              ? {
-                  puedeAnterior: actual > 0,
-                  puedeSiguiente: actual < total - 1,
-                  anterior: () => mover(-1),
-                  siguiente: () => mover(1),
-                }
-              : undefined
-          }
-          ocupada={ocupadas.has(t.clave) || (!!tanda && ocupadas.has(tanda.id))}
-          alElegir={(o, origen) => elegir(t, o, origen)}
-          alEnviar={tanda && !mandaSola(tanda.preguntas) ? { listo: completo(tanda.preguntas, es!), mandar: (origen) => enviarTanda(tanda, es!, origen) } : undefined}
-          alSaltar={!t.opciones.length || !!tanda ? () => descartar(t, tanda) : undefined}
-        />
-      </SidDelChat.Provider>
+      <TarjetaPregunta
+        t={t}
+        n={actual + 1}
+        total={hoja ? 1 : total}
+        plegada={false}
+        compacta
+        hoja={hoja}
+        enEscena={escena}
+        sinTitulo={sinTitulo}
+        alPlegar={() => {}}
+        campo={{ escribir: (x, origen) => escribir(t, x, origen) }}
+        borradorDe={chat}
+        elegidas={e?.elegidas ?? []}
+        otro={e?.otro ?? null}
+        animar={cambio && !MODO.quieto}
+        navegacion={
+          total > 1 && !hoja
+            ? {
+                puedeAnterior: actual > 0,
+                puedeSiguiente: actual < total - 1,
+                anterior: () => mover(-1),
+                siguiente: () => mover(1),
+              }
+            : undefined
+        }
+        ocupada={ocupadas.has(t.clave) || (!!tanda && ocupadas.has(tanda.id))}
+        alElegir={(o, origen) => elegir(t, o, origen)}
+        alEnviar={tanda && !mandaSola(tanda.preguntas) ? { listo: completo(tanda.preguntas, es!), mandar: (origen) => enviarTanda(tanda, es!, origen) } : undefined}
+        alSaltar={!t.opciones.length || !!tanda ? () => descartar(t, tanda) : undefined}
+      />
     );
   };
   const visibles = actual >= 0 && !angosto && !enEscena ? [abiertas[actual]] : [];
@@ -351,20 +349,22 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
       : null;
   return (
     <LugaresPregunta.Provider value={lugares}>
-      {children(
-        enEscena ? (total ? null : aviso) : total && angosto ? null : total ? (
-          <div className="tp-salto">
-            <button type="button" className="capsula tp-chip" data-tip={tr("pregunta.ver")} onClick={verActual}>
-              <ArrowUp size={14} aria-hidden="true" />
-              {tr(total === 1 ? "pregunta.pendiente" : "pregunta.cantidad", { n: total })}
-            </button>
-            {aviso}
-          </div>
-        ) : aviso,
-        enHoja,
-        !enEscena && !!total && !angosto,
-        preguntaPanel,
-      )}
+      <SidDelChat.Provider value={sid}>
+        {children(
+          enEscena ? (total ? null : aviso) : total && angosto ? null : total ? (
+            <div className="tp-salto">
+              <button type="button" className="capsula tp-chip" data-tip={tr("pregunta.ver")} onClick={verActual}>
+                <ArrowUp size={14} aria-hidden="true" />
+                {tr(total === 1 ? "pregunta.pendiente" : "pregunta.cantidad", { n: total })}
+              </button>
+              {aviso}
+            </div>
+          ) : aviso,
+          enHoja,
+          !enEscena && !!total && !angosto,
+          preguntaPanel,
+        )}
+      </SidDelChat.Provider>
     </LugaresPregunta.Provider>
   );
 }
