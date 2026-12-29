@@ -150,6 +150,44 @@ const mirar = () => {
   return { pisan, est, alto, zoom: document.querySelector(".flujo-zoom-val").textContent, flechas: document.querySelectorAll(".flujo-cable").length };
 };
 
+/** Con el mouse y el teclado: el zoom, correr una tarjeta, ordenar, encuadrar, deslizar cuando no entran y abrir el detalle. */
+async function aMano(a, hasta) {
+  const zoom = () => document.querySelector(".flujo-zoom-val").textContent;
+  const lugar = () => document.querySelectorAll(".flujo-nodo")[2].style.transform;
+  const boton = (texto) => a.en((t) => [...document.querySelectorAll(".flujo-panel button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === t).click(), texto);
+  const p = await a.en(() => {
+    const r = document.querySelectorAll(".flujo-nodo")[2].getBoundingClientRect();
+    return { x: Math.round(r.left + 90), y: Math.round(r.top + 20) };
+  });
+  const antes = await a.en(lugar);
+  await a.raton("mousePressed", p.x, p.y, { button: "left", clickCount: 1 });
+  await a.raton("mouseMoved", p.x - 30, p.y + 20, { button: "left", buttons: 1 });
+  await a.raton("mouseMoved", p.x - 60, p.y + 40, { button: "left", buttons: 1 });
+  await a.raton("mouseReleased", p.x - 60, p.y + 40, { button: "left", clickCount: 1 });
+  await espera(150);
+  ok((await a.en(lugar)) !== antes && !(await a.en(() => !!document.querySelector(".flujo-cajon"))), "a mano: la tarjeta se corre y no abre el detalle");
+  await a.rueda(p, -100);
+  ok((await a.en(zoom)) === "108%", "a mano: la rueda agranda");
+  await boton("Encuadrar");
+  await espera(100);
+  ok(parseInt(await a.en(zoom)) <= 100, "a mano: Encuadrar trae todo");
+  await boton("Ordenar");
+  await espera(400);
+  ok((await a.en(lugar)) === antes && (await a.en(zoom)) === "100%", "a mano: Ordenar deja todo en su lugar");
+  await a.raton("mousePressed", p.x, p.y, { button: "left", clickCount: 1 });
+  await a.raton("mouseReleased", p.x, p.y, { button: "left", clickCount: 1 });
+  ok(await hasta(() => !!document.querySelector(".flujo-cajon")), "a mano: tocar una tarjeta abre su detalle");
+  await a.en(() => void (document.head.appendChild(document.createElement("style")).textContent = ".flujo-stage{flex:none!important;height:420px!important}"));
+  await espera(300);
+  const mundo = () => document.querySelector(".flujo-mundo").style.transform;
+  const m = await a.en(mundo);
+  await a.rueda({ x: p.x, y: 300 }, 120);
+  ok((await a.en(mundo)) !== m && (await a.en(zoom)) === "100%", "a mano: con menos lugar del que hace falta, la rueda desliza");
+  await a.en(() => [...document.querySelectorAll(".flujo-nodo")].at(-1).focus({ focusVisible: true }));
+  await espera(200);
+  ok(await a.en(() => { const n = document.activeElement.getBoundingClientRect(), s = document.querySelector(".flujo-stage").getBoundingClientRect(); return n.top >= s.top && n.bottom <= s.bottom; }), "a mano: con el teclado, la elegida queda a la vista");
+}
+
 async function corrida(tema) {
   const a = await abrir("lider-formato", "", 1920, 1080, tema === "claro" ? { HILOS_TEMA: "claro" } : {});
   const suf = tema === "claro" ? "-claro" : "";
@@ -208,6 +246,7 @@ async function corrida(tema) {
     await a.en(poner, TAREAS, 9, { 0: "ok", 4: "pide" });
     await espera(1300);
     await revisar("termino");
+    if (tema === "oscuro") await aMano(a, hasta);
     await a.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
     await a.en(poner, TAREAS, 9, { 0: "ok", 1: "ok" });
     const quieto = await hasta(() => document.querySelectorAll('.flujo-nodo[data-estado="ok"]').length === 2);
