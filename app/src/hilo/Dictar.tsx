@@ -80,9 +80,9 @@ export function Dictar({ clave, alError, alNota, alAviso = alNota, enCaja = fals
   const angosto = useAngosto();
   useEffect(() => (fase === "pidiendo" || fase === "grabando" ? marcarGrabando() : undefined), [fase]);
 
-  // El punto que late (y el aro si no está `enCaja`) los mueve latido.ts (nada de animaciones CSS infinitas).
+  // Sin `enCaja`, el punto que late y el aro los mueve latido.ts (nada de animaciones CSS infinitas).
   useEffect(() => {
-    if (fase === "grabando" || (!enCaja && fase === "transcribiendo")) latir();
+    if (!enCaja && (fase === "grabando" || fase === "transcribiendo")) latir();
   }, [fase, enCaja]);
 
   const clic = () => {
@@ -124,7 +124,8 @@ export function Dictar({ clave, alError, alNota, alAviso = alNota, enCaja = fals
       >
         {fase === "grabando" ? (
           <>
-            <span className="dic-punto late" aria-hidden />
+            {/* En la caja ya escucha el logo del modelo: el punto queda quieto (latiendo eran 24 recálculos de estilo por segundo más). */}
+            <span className={enCaja ? "dic-punto" : "dic-punto late"} aria-hidden />
             <span className="dic-t" aria-hidden>
               {reloj(seg)}
             </span>
