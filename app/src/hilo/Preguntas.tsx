@@ -466,6 +466,56 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
     setActivo(nuevo);
     botones[nuevo].focus();
   };
+  /** Lo que se lee y se elige. En «Te necesita» se desliza adentro de su lugar: el título y el campo quedan siempre a la vista. */
+  const lectura = (
+    <>
+      {contexto ? (
+        <div className="tp-ctx-bloque">
+          <p className="tp-ctx" id={`${id}-ctx`} ref={ctx} data-plegado={(!ctxAbierto && !hoja) || undefined}>
+            <EnLinea texto={contexto} />
+          </p>
+          {!hoja && (ctxLargo || ctxAbierto) ? (
+            <button type="button" className="tp-mas" aria-expanded={ctxAbierto} aria-controls={`${id}-ctx`} onClick={() => setCtxAbierto((a) => !a)}>
+              {tr(ctxAbierto ? "pregunta.verMenos" : "pregunta.verMas")}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      <FotoDePregunta foto={t.foto} ya={enEscena} />
+      {t.opciones.length ? (
+        <div className={conFotos ? "tp-opciones fp-grupo" : "tp-opciones"}>
+          <div className="tp-ops" data-detalladas={hayDetalle || undefined} {...grupoConFotos(t.opciones)} role="group" aria-label={t.pregunta} ref={grupo} onKeyDown={flechas}>
+            {t.opciones.map((o, k) => {
+              const si = elegidas.includes(o.id);
+              return (
+                <OpcionConFoto key={o.id} grupo={conFotos} foto={o.foto} nombre={o.etiqueta} ya={enEscena}>
+                  <button
+                    type="button"
+                    className="capsula tp-op"
+                    data-alto="boton"
+                    data-sugerida={o.sugerida ? "" : undefined}
+                    aria-pressed={si}
+                    tabIndex={k === activo ? 0 : -1}
+                    disabled={ocupada}
+                    onFocus={() => setActivo(k)}
+                    onClick={(ev) => alElegir(o, ev.currentTarget)}
+                  >
+                    <span className="tp-op-nombre">
+                      {si ? <Check size={14} strokeWidth={2.4} aria-hidden="true" /> : null}
+                      <span>{o.etiqueta}</span>
+                      {o.sugerida ? <span className="tp-sug">{tr(hoja ? "hoja.recomendada" : "pregunta.sugerida")}</span> : null}
+                    </span>
+                    {o.detalle ? <span className="tp-op-detalle">{o.detalle}</span> : null}
+                  </button>
+                </OpcionConFoto>
+              );
+            })}
+          </div>
+          {enEscena ? null : <div className="tp-borde" aria-hidden="true" />}
+        </div>
+      ) : null}
+    </>
+  );
   return (
     <section className="pide tp isla" data-origen={t.origen} data-compacta={compacta || undefined} data-hoja={hoja || undefined} data-escena={enEscena || undefined} data-plegada={plegada || undefined} aria-label={tr("pregunta.titulo")} aria-busy={ocupada || undefined}>
       {sinTitulo ? null : <div className="tp-cab">
@@ -513,51 +563,14 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
         </button>}
       </div>}
       <div key={t.clave} id={id} className="tp-cuerpo" data-con-opciones={t.opciones.length > 0 || undefined} data-cambio={animar || undefined} hidden={plegada}>
-        {contexto ? (
-          <div className="tp-ctx-bloque">
-            <p className="tp-ctx" id={`${id}-ctx`} ref={ctx} data-plegado={(!ctxAbierto && !hoja) || undefined}>
-              <EnLinea texto={contexto} />
-            </p>
-            {!hoja && (ctxLargo || ctxAbierto) ? (
-              <button type="button" className="tp-mas" aria-expanded={ctxAbierto} aria-controls={`${id}-ctx`} onClick={() => setCtxAbierto((a) => !a)}>
-                {tr(ctxAbierto ? "pregunta.verMenos" : "pregunta.verMas")}
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-        <FotoDePregunta foto={t.foto} />
-        {t.opciones.length ? (
-          <div className={conFotos ? "tp-opciones fp-grupo" : "tp-opciones"}>
-            <div className="tp-ops" data-detalladas={hayDetalle || undefined} {...grupoConFotos(t.opciones)} role="group" aria-label={t.pregunta} ref={grupo} onKeyDown={flechas}>
-              {t.opciones.map((o, k) => {
-                const si = elegidas.includes(o.id);
-                return (
-                  <OpcionConFoto key={o.id} grupo={conFotos} foto={o.foto} nombre={o.etiqueta}>
-                    <button
-                      type="button"
-                      className="capsula tp-op"
-                      data-alto="boton"
-                      data-sugerida={o.sugerida ? "" : undefined}
-                      aria-pressed={si}
-                      tabIndex={k === activo ? 0 : -1}
-                      disabled={ocupada}
-                      onFocus={() => setActivo(k)}
-                      onClick={(ev) => alElegir(o, ev.currentTarget)}
-                    >
-                      <span className="tp-op-nombre">
-                        {si ? <Check size={14} strokeWidth={2.4} aria-hidden="true" /> : null}
-                        <span>{o.etiqueta}</span>
-                        {o.sugerida ? <span className="tp-sug">{tr(hoja ? "hoja.recomendada" : "pregunta.sugerida")}</span> : null}
-                      </span>
-                      {o.detalle ? <span className="tp-op-detalle">{o.detalle}</span> : null}
-                    </button>
-                  </OpcionConFoto>
-                );
-              })}
-            </div>
+        {enEscena && (contexto || t.foto || t.opciones.length) ? (
+          <div className="tp-rollo">
+            {lectura}
             <div className="tp-borde" aria-hidden="true" />
           </div>
-        ) : null}
+        ) : (
+          lectura
+        )}
         <div className="tp-pie">
           {campo ? (
             <div className="tp-campo-fila" data-guardada={guardada || undefined}>

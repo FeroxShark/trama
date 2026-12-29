@@ -1971,6 +1971,27 @@ export function escenaTecho(sid: string) {
   void Promise.resolve(c.cargar(JSON.stringify({ version: 1, colas: { [sid]: lista } }))).then(() => c.todas().forEach((a) => oyentesCola.forEach((f) => f(a))));
 }
 
+/** Captura `lider-preguntas` con `HILOS_VARIANTE=fotos-N` (N de 2 a 4; `fotos-N-lentas`: tardan en llegar) o `sinfotos-N`: una foto muy ancha de la
+ *  pregunta y una muy alta por opción, con el contexto largo (scripts/prueba-pregunta-fotos.mjs). */
+const FOTOS_PEDIDAS = /^(sin)?fotos-([2-4])(-lentas)?$/;
+function preguntaConFotosAltas(variante: string): Pregunta {
+  const [, sin, n] = FOTOS_PEDIDAS.exec(variante)!;
+  const foto = (ancho: number, alto: number, tono: number) => (sin ? {} : { foto: { ruta: `/muestra/fotos/${ancho}x${alto}-${tono}.png`, ancho, alto } });
+  return {
+    question: "¿Cuál de las formas te gusta más para mostrar el jardín en la página?",
+    header:
+      "Todas mantienen el fondo, el barco y los márgenes del celular, y quedan debajo de 1,5 MB en total (unos 70 a 88 KB antes de ver los videos). Las animaciones usadas son provisorias hasta que terminen las grabaciones finales en inglés y en español, que se están haciendo ahora.",
+    multiSelect: false,
+    ...foto(1440, 364, 200),
+    options: [
+      { label: "A — Vela viva y tres escenas que se turnan al bajar", description: "", ...foto(1440, 2934, 265) },
+      { label: "B — Un pedido contado en cinco pasos, uno por pantalla", description: "", ...foto(1440, 2934, 30) },
+      { label: "C — El logo animado real es el protagonista grande y tocable (piensa, lee, corre, compacta) sobre la app de escritorio, con el celular andando al lado. (Recommended)", description: "", ...foto(1440, 2934, 140) },
+      { label: "D — Sólo texto grande y una foto al final", description: "", ...foto(1440, 2934, 330) },
+    ].slice(0, Number(n)),
+  };
+}
+
 export function escenaFija(sid: string, escena: "trabajando" | "avisos" | "plan" | "permiso" | "preguntas" | "preguntas-dos" | "compactando" | "relevo" | "relevado" | "pensando" | "gemini" | "cola") {
   const ev = (e: EventoLider) => {
     escenaEmitida.push([sid, e]);
@@ -2184,6 +2205,11 @@ export function escenaFija(sid: string, escena: "trabajando" | "avisos" | "plan"
       // Tanda de tres preguntas: con la captura estática abre en la 2.ª (flechas ‹ y › habilitadas); con `pantalla` arranca en la 1.ª.
       ev({ tipo: "hace", hace: { que: "herramienta", nombre: "AskUserQuestion", detalle: null } });
       ev({ tipo: "permiso", id: "f-preguntas-tres", herramienta: "AskUserQuestion", detalle: null, plan: null, preguntas: PREGUNTAS_TRES, tool_use_id: "toolu_f3t" });
+      return;
+    }
+    if (MODO.variante && FOTOS_PEDIDAS.test(MODO.variante)) {
+      ev({ tipo: "hace", hace: { que: "herramienta", nombre: "AskUserQuestion", detalle: null } });
+      ev({ tipo: "permiso", id: "f-preguntas-fotos", herramienta: "AskUserQuestion", detalle: null, plan: null, preguntas: [preguntaConFotosAltas(MODO.variante)], tool_use_id: "toolu_f3f" });
       return;
     }
     // AskUserQuestion: dos preguntas, una de varias opciones.
@@ -3067,6 +3093,8 @@ const fija: Fuente = {
   },
   // Muestras: toda ruta existe menos las que dicen "falta" (para ver el "Imagen no disponible").
   async imagenLocal(ruta) {
+    // `lider-preguntas` con `fotos-N-lentas`: tardan en llegar, para ver que el lugar reservado no salta.
+    if (MODO.captura === "lider-preguntas" && MODO.variante?.endsWith("-lentas")) await new Promise((r) => setTimeout(r, 2500));
     return /falta/i.test(ruta) ? null : (fotoFija(ruta) ?? { tipo: "image/png", datos: IMAGEN_MUESTRA });
   },
   // Muestras: la salida de la primera tarea de fondo ya trae renglones; la segunda todavía no escribió nada (variante `fondo`).

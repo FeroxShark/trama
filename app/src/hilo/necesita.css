@@ -136,6 +136,7 @@
   position: relative;
   min-width: 0;
   transform-origin: 0 0;
+  outline: none;
 }
 /* Aviso discreto cuando llega plegada en el celular (mientras se escribe o dicta): se apaga solo, no mueve nada. */
 .lt-nec-aviso {
@@ -156,8 +157,56 @@
 }
 
 /* ---------- la tarjeta real (TarjetaPregunta) adentro de «Te necesita» ---------- */
+/* La bandeja nunca mide más que lo que deja la pantalla. Lo que cede es sólo lo que se lee (`.tp-rollo`), que se desliza adentro: el título,
+   el campo propio y la caja no se achican ni quedan tapados. Toda la cadena hasta ahí tiene que poder achicarse. */
+.hilo > .caja-zona:has(> .compo > .lt-panel > .lt-necesita[data-necesita]),
+.caja-zona > .compo:has(> .lt-panel > .lt-necesita[data-necesita]) {
+  display: flex;
+  min-height: 0;
+  flex: 0 1 auto;
+  flex-direction: column;
+}
+.compo:has(> .lt-panel > .lt-necesita[data-necesita]) > :not(.lt-panel) {
+  flex: none;
+}
+.compo > .lt-panel:has(> .lt-necesita[data-necesita]),
+.lt-panel > .lt-necesita[data-necesita],
+.lt-necesita[data-necesita] > .lt-nec-zona,
+.lt-nec-zona .tp[data-escena] > .tp-cuerpo {
+  display: flex;
+  min-height: 0;
+  flex: 0 1 auto;
+  flex-direction: column;
+}
+.lt-necesita[data-necesita] > .lt-nec-cab,
+.lt-nec-zona .tp[data-escena] > .tp-cab {
+  flex: none;
+}
+.lt-nec-zona .tp-rollo {
+  display: flex;
+  min-height: 0;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: var(--esp-2);
+  margin-inline: calc(-1 * var(--esp-1));
+  padding: var(--esp-0-5) var(--esp-1);
+  container-type: scroll-state;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--borde-3) transparent;
+  scrollbar-width: thin;
+}
+.lt-nec-zona .tp-rollo > * {
+  flex: none;
+}
+.lt-nec-zona .tp-rollo > .tp-borde {
+  bottom: calc(-1 * var(--esp-0-5));
+  margin-top: calc(-1 * var(--esp-2) - 1px);
+}
 .lt-nec-zona .pide.tp[data-escena] {
-  max-height: min(26rem, 52vh);
+  min-height: 0;
+  flex: 0 1 auto;
+  max-height: min(32rem, 56vh);
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -170,6 +219,9 @@
   font-size: var(--letra-6);
   font-weight: 600;
   line-height: 1.35;
+  max-height: 6lh; /* una pregunta larguísima no le saca el lugar a las opciones: se desliza */
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 .lt-nec-zona .tp[data-escena] .tp-cuerpo {
   gap: var(--esp-2);
@@ -178,6 +230,10 @@
 .lt-nec-zona .tp[data-escena] .tp-opciones {
   margin-inline: 0;
   overflow: visible;
+  container-type: normal; /* el que se desliza es `.tp-rollo` */
+}
+.lt-nec-zona .tp[data-escena] .tp-opciones.fp-grupo {
+  container-type: inline-size;
 }
 .lt-nec-zona .tp[data-escena] .tp-ops {
   padding: 0;
@@ -209,6 +265,17 @@
 }
 .lt-nec-zona .tp[data-escena] .fp-marco {
   max-height: 12rem;
+}
+/* La foto de cada opción, recortada desde arriba a un alto parejo: una captura entera de una página no se come la bandeja. Entera, con la lupa. */
+.lt-nec-zona .tp[data-escena] .fp-op > .fp-marco {
+  height: var(--nec-foto, 10rem);
+  max-height: none;
+  flex: none;
+  aspect-ratio: auto;
+}
+.lt-nec-zona .tp[data-escena] .fp-op .fp-ver img {
+  object-fit: cover;
+  object-position: 50% 0;
 }
 .lt-nec-zona .tp[data-escena] .fp-unica {
   width: min(100%, calc(12rem * var(--fp-forma)));
@@ -278,7 +345,8 @@
     font-size: var(--letra-4);
   }
   .lt-nec-zona .pide.tp[data-escena] {
-    max-height: min(23rem, 52dvh);
+    --nec-foto: 9rem;
+    max-height: min(32rem, 56dvh);
     gap: var(--esp-1-5);
   }
   /* Dos opciones con foto lado a lado en el celular, como en el boceto. */
@@ -306,12 +374,14 @@
   }
 }
 
-/* Con el teclado del celular abierto escribiendo en la respuesta propia: quedan la pregunta y el campo. */
+/* Con el teclado del celular abierto escribiendo en la respuesta propia: todo sigue, más chico, y las opciones se alcanzan deslizando. */
 @media (max-width: 35rem) and (max-height: 40rem) {
-  .lt-nec-zona[data-foco-campo] .tp-ctx-bloque,
-  .lt-nec-zona[data-foco-campo] .tp-opciones,
-  .lt-nec-zona[data-foco-campo] .fp-unica {
-    display: none;
+  .lt-nec-zona .pide.tp[data-escena] {
+    --nec-foto: 5rem;
+    max-height: none;
+  }
+  .lt-nec-zona .tp[data-escena] .tp-q {
+    max-height: 2lh;
   }
 }
 

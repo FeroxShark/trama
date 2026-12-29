@@ -12,25 +12,27 @@ import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { urlDe } from "./adjuntos";
 import { formaDe } from "./fotos-forma";
-import { motivoDeFalloImagen, pedirImagen, textoFalloImagen, type ImagenLocalResultado } from "./Imagenes";
+import { imagenYaLeida, motivoDeFalloImagen, pedirImagen, textoFalloImagen, type ImagenLocalResultado } from "./Imagenes";
 import { MaquinaDelChat, SidDelChat } from "./maquina-chat";
 import { useVisible, VerArchivo } from "./VerArchivo";
 import "./fotos-pregunta.css";
 
 const estilo = (fotos: readonly Foto[]) => ({ "--fp-forma": formaDe(fotos) }) as CSSProperties;
 
-function Marco({ foto, nombre }: { foto: Foto; nombre: string }) {
+/** `ya`: se pide de una, sin esperar a que se vea (en «Te necesita», donde se llega deslizando). */
+function Marco({ foto, nombre, ya = false }: { foto: Foto; nombre: string; ya?: boolean }) {
   useIdioma();
   const caja = useRef<HTMLDivElement>(null);
-  const visible = useVisible(caja);
+  const visible = useVisible(caja) || ya;
   const maquina = foto.maquina ?? null;
   const sid = useContext(SidDelChat);
-  const [img, setImg] = useState<ImagenLocalResultado | undefined>(undefined);
+  const [img, setImg] = useState<ImagenLocalResultado | undefined>(() => imagenYaLeida(foto.ruta, maquina));
   const [abierta, setAbierta] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (!visible) return;
     let vigente = true;
-    setImg(undefined);
+    // La que ya se leyó sigue puesta mientras se vuelve a pedir: si la tarjeta se rearma, el lugar no queda vacío.
+    setImg(imagenYaLeida(foto.ruta, maquina));
     void pedirImagen(foto.ruta, maquina, sid).then((i) => vigente && setImg(i));
     return () => {
       vigente = false;
@@ -65,10 +67,10 @@ function Marco({ foto, nombre }: { foto: Foto; nombre: string }) {
 }
 
 /** La foto de la pregunta entera, arriba de las opciones. Sin foto no dibuja nada. */
-export function FotoDePregunta({ foto }: { foto?: Foto }) {
+export function FotoDePregunta({ foto, ya }: { foto?: Foto; ya?: boolean }) {
   return foto ? (
     <div className="fp-unica" data-galeria="" style={estilo([foto])}>
-      <Marco key={foto.ruta} foto={foto} nombre="" />
+      <Marco key={foto.ruta} foto={foto} nombre="" ya={ya} />
     </div>
   ) : null;
 }
@@ -80,11 +82,11 @@ export function grupoConFotos(opciones: readonly { foto?: Foto }[]) {
 }
 
 /** Una opción con su foto arriba. Si ninguna del grupo trae foto (`grupo` falso) es el botón de siempre, sin nada alrededor. */
-export function OpcionConFoto({ grupo, foto, nombre, children }: { grupo: boolean; foto?: Foto; nombre: string; children: ReactNode }) {
+export function OpcionConFoto({ grupo, foto, nombre, ya, children }: { grupo: boolean; foto?: Foto; nombre: string; ya?: boolean; children: ReactNode }) {
   if (!grupo) return children;
   return (
     <div className="fp-op">
-      {foto ? <Marco key={foto.ruta} foto={foto} nombre={nombre} /> : null}
+      {foto ? <Marco key={foto.ruta} foto={foto} nombre={nombre} ya={ya} /> : null}
       {children}
     </div>
   );

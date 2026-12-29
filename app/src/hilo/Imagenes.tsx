@@ -154,6 +154,9 @@ export function pedirImagen(ruta: string, maquina: string | null = null, sid: st
   );
 }
 
+/** La que ya se leyó, para mostrarla en el acto. */
+export const imagenYaLeida = (ruta: string, maquina: string | null = null) => leidas.get(claveImagen(ruta, maquina));
+
 /** La imagen de `ruta`: `undefined` mientras se lee, `null` / fallo si no está o no se puede ver. */
 function useImagenLocal(ruta: string, maquina: string | null): ImagenLocalResultado | undefined {
   const sid = useContext(SidDelChat);

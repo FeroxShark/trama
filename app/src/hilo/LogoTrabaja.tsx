@@ -1365,7 +1365,6 @@ function PanelNecesita({
   deEntrada,
   desdeLogo,
   alLugarLogo,
-  focoCampo,
   alFocoCampo,
   llegadaPlegada,
 }: {
@@ -1379,7 +1378,6 @@ function PanelNecesita({
   deEntrada: boolean;
   desdeLogo: Lugar | null;
   alLugarLogo: (l: Lugar | null) => void;
-  focoCampo: boolean;
   alFocoCampo: (si: boolean) => void;
   llegadaPlegada: number;
 }) {
@@ -1486,12 +1484,13 @@ function PanelNecesita({
         id={id}
         ref={zona}
         className="lt-nec-zona"
-        data-foco-campo={focoCampo || undefined}
+        tabIndex={-1}
         onFocusCapture={(e) => {
           if ((e.target as HTMLElement)?.classList?.contains("tp-campo")) alFocoCampo(true);
         }}
         onBlurCapture={(e) => {
-          if ((e.target as HTMLElement)?.classList?.contains("tp-campo")) alFocoCampo(false);
+          // Tocar una opción o una foto con el teclado abierto sigue siendo estar en la pregunta: si se plegara acá, el toque se perdía.
+          if (!e.currentTarget.contains(e.relatedTarget)) alFocoCampo(false);
         }}
       >
         {pregunta.nodo}
@@ -2084,7 +2083,6 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
         alLugarLogo={(l) => {
           if (l) ultimoLugarLogo.current = l;
         }}
-        focoCampo={focoCampo}
         alFocoCampo={setFocoCampo}
         llegadaPlegada={llegadaPlegada}
       />
@@ -2270,7 +2268,6 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
             deEntrada
             desdeLogo={null}
             alLugarLogo={() => {}}
-            focoCampo={focoCampo}
             alFocoCampo={setFocoCampo}
             llegadaPlegada={0}
           />
