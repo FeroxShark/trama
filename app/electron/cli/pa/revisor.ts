@@ -13,7 +13,7 @@ import { tomar } from "../base/lock.ts";
 import { correr, lanzarSuelto } from "../base/proc.ts";
 import { esTareaDeRevision, MARCA_REVISION, revisionDicha, type Revision } from "../../revision-dicha.ts";
 import { ENV_AUDITAR_SHA, ENV_ID_RESERVADO, ENV_JEFE_MAQUINA, ENV_PEDIDOS_ASYNC, ENV_TAREA_ASYNC } from "./async.ts";
-import { idCorrida, leerCampo } from "./corridas.ts";
+import { idCorrida, leerCampo, listar } from "./corridas.ts";
 import type { Env, Pa } from "./entorno.ts";
 import { evento, hiloPoner, type Lanzamiento } from "./lanzar.ts";
 import { Modelos } from "./modelos.ts";
@@ -23,6 +23,7 @@ import { repartoProceso, type Reparto } from "./programas.ts";
 import { leerSalida, textoResultado } from "./resultado-lanzar.ts";
 import { archivosDeDiff, cuenta, decirMotivos, motivosSensibles, type Archivo } from "./sensible.ts";
 import { leerOriginal, secretoDelResumen } from "./seguir-con.ts";
+import { MAX_CONTINUACIONES } from "./seguir-solo.ts";
 
 // ---------------------------------------------------------------- cuándo
 
@@ -160,11 +161,12 @@ const TOPE_PEDIDO = 12_000;
 /** Lo que recibe el que revisa: el pedido original y dónde está el cambio. Ni quién lo hizo ni lo que dijo al terminar. */
 export function tareaRevision(id: string, e: Encargo): string {
   const pedido = e.pedido.length > TOPE_PEDIDO ? `${e.pedido.slice(0, TOPE_PEDIDO)}\n(…recortado)` : e.pedido;
-  const log = `git -C ${e.ruta} log --first-parent --no-merges --reverse`;
+  const git = `git -C "${e.ruta}"`; // entre comillas: en la ruta puede haber espacios y, en Windows, `\`
+  const log = `${git} log --first-parent --no-merges --reverse`;
   return (
     `${MARCA_REVISION} ${id} (sólo lectura: no modificás nada).\n` +
     `Otro ayudante hizo lo que sigue y vos lo revisás. Se revisa porque ${e.motivo}.\n` +
-    `El cambio: \`${log} --stat ${e.base}..${e.sha}\` y completo con \`${log} -p ${e.base}..${e.sha}\` (de a un archivo si es largo: agregá \`-- <archivo>\`). Un archivo como quedó: \`git -C ${e.ruta} show ${e.sha}:<archivo>\`. No mires la punta de la rama: puede haberse movido.\n` +
+    `El cambio: \`${log} --stat ${e.base}..${e.sha}\` y completo con \`${log} -p ${e.base}..${e.sha}\` (de a un archivo si es largo: agregá \`-- <archivo>\`). Un archivo como quedó: \`${git} show ${e.sha}:<archivo>\`. No mires la punta de la rama: puede haberse movido.\n` +
     "Leé el código vecino que haga falta. Buscá problemas de verdad: caminos que gastan plata, borran, abren la red o dan permisos sin preguntar, contraseñas a la vista, casos sin cubrir, algo que andaba y se rompe, y lo que el pedido pide y no está. Que los tests pasen no prueba nada. Nada de estilo ni de gustos.\n" +
     "No juzgues por lo que digan los mensajes de los commits. No hagas preguntas: si algo no lo podés comprobar, no lo pongas.\n" +
     "Respondé con el bloque de siempre, pero RESULTADO lleva sólo esto, tal cual (lo lee un programa):\n" +
@@ -201,6 +203,18 @@ const inicioDe = (ts: string): number => {
   return m ? Math.floor(new Date(m[0]!, m[1]! - 1, m[2]!, m[3]!, m[4]!, m[5]!).getTime() / 1000) : 0;
 };
 
+/** La primera corrida del pedido: si `ts` siguió sola a otra, la que arrancó esa cadena (la que frenó a medias no se revisó). */
+function inicioDelPedido(dir: string, ts: string): string {
+  const antes = new Map<string, string>();
+  for (const n of listar(dir, (x) => x.endsWith(".hilo"))) {
+    const sigue = leerCampo(path.join(dir, n), "continua");
+    if (sigue) antes.set(sigue, n.slice(0, -".hilo".length));
+  }
+  let id = ts;
+  for (let i = 0; i < MAX_CONTINUACIONES && antes.has(id); i++) id = antes.get(id)!;
+  return id;
+}
+
 /**
  * El gancho `revisar` de `alSalir`: ¿esta corrida se revisa? Si sí la deja `pendiente` y devuelve lo que lanza la revisión, para llamarlo
  * cuando el resultado ya se entregó. Sólo una que escribe, en su rama, terminó con 0, dejó commits propios y no va a continuar sola.
@@ -217,7 +231,7 @@ export async function prepararRevision(lz: Lanzamiento, rc: number, lanzar: (pa:
     return r.codigo === 0 ? r.salida : null;
   };
   const sha = (await g("rev-parse", "HEAD"))?.trim();
-  if (!sha || !(await g("log", "--first-parent", "--no-merges", "--format=%H", `--since=${inicioDe(c.ts)}`, `${c.base}..${sha}`))?.trim()) return;
+  if (!sha || !(await g("log", "--first-parent", "--no-merges", "--format=%H", `--since=${inicioDe(inicioDelPedido(dir, c.ts))}`, `${c.base}..${sha}`))?.trim()) return;
   // sólo los commits de esta rama: lo que entró por un merge ya lo hizo (y lo revisó) otro
   const diff = await g("log", "--first-parent", "--no-merges", "--format=", "-p", "--unified=0", "--no-renames", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", `${c.base}..${sha}`);
   if (diff === null) return void (await anotar(dir, c.ts, "no-se-pudo", "no pude leer el cambio"));

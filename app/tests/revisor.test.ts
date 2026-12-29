@@ -167,6 +167,23 @@ test("no se revisa: si falló, una lectura, otra revisión, la que sigue sola, a
   assert.ok(await s.preparar(), "sin nada de eso, sí");
 });
 
+test("la que siguió sola y no agregó commits revisa igual lo que dejó la anterior", async (t) => {
+  const s = armar(t);
+  s.escribir("b.ts", "cobrar(tarjeta);\n");
+  // la primera siguió sola (no se revisó) y la segunda, posterior a ese commit, no sumó ninguno
+  const segunda = "20901231-235959-1";
+  writeFileSync(path.join(s.dir, `${s.ts}.hilo`), `continua=${segunda}\ncontinua_vuelta=1\n`);
+  writeFileSync(path.join(s.dir, `${segunda}.hilo`), "modelo=claude-a-1\ntipo=codigo-acotado\n");
+  s.lz.c.ts = segunda;
+  assert.ok(await s.preparar(), "el cambio de la primera quedaba sin revisar");
+});
+
+test("el comando que recibe el que revisa aguanta una carpeta con espacios y tildes", () => {
+  const tarea = tareaRevision("X", { ruta: "C:\\Users\\Ana María\\Mi App", base: "a1", sha: "b2", pedido: "p", motivo: "m" } as never);
+  assert.ok(tarea.includes('git -C "C:\\Users\\Ana María\\Mi App" log'), tarea);
+  assert.ok(tarea.includes('git -C "C:\\Users\\Ana María\\Mi App" show b2:<archivo>'), tarea);
+});
+
 test("los estados: bien, observada y no-se-pudo con su motivo", async (t) => {
   const casos: [string, Parameters<ReturnType<typeof armar>["revisar"]>[1], string, RegExp | null][] = [
     ["RESULTADO:\nVEREDICTO: sin problemas", {}, "bien", null],
