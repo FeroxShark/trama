@@ -394,6 +394,17 @@ try {
   ok(llegando.estilo_s <= TECHOS["con foco"].estilo, `un aviso llegando: ${llegando.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
   ok(llegando.layout_s <= TECHOS["con foco"].layout, `un aviso llegando: ${llegando.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
   ok(await en(() => !document.querySelector(".av-ficha, .av-gesto, .av-llevo")), "terminada la llegada no queda nada volando");
+  // La pantalla de un worker trabajando («el escenario»): el logo grande haciendo lo suyo, el reloj y la línea de tiempo.
+  url.searchParams.set("captura", "worker-vista-hilo");
+  url.searchParams.set("variante", "trabajando");
+  await en(() => (window.__vieja = true));
+  await cdp("Page.navigate", { url: url.href });
+  if (!(await hasta(() => !window.__vieja && !!document.querySelector('.esc-in[data-estado="trabajando"] .esc-logo svg'), 20))) throw new Error("no apareció el escenario del worker");
+  // espera-justificada: se mide el régimen, no la entrada.
+  await espera(2000);
+  const escenario = await medir();
+  ok(escenario.estilo_s <= TECHOS["con foco"].estilo, `escenario de un worker: ${escenario.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
+  ok(escenario.layout_s <= TECHOS["con foco"].layout, `escenario de un worker: ${escenario.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
 } catch (e) {
   console.error(`FALLA: ${e.message}`);
   codigo = 1;
