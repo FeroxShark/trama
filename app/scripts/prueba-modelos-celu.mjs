@@ -247,8 +247,8 @@ try {
   await medidas("hoja del chat", "dialog.orq-hoja button");
   await foto("3-hoja-chat");
   // La fila 0 es «Que elija Trama»; se toca un modelo que no sea el elegido.
-  await tocar('dialog.orq-hoja .orq-lista .orq-fila[aria-pressed="false"]:not([data-sin-conectar])', 1);
-  await tocar("dialog.orq-hoja .orq-esfuerzo .orq-chip", -1);
+  await tocar('dialog.orq-hoja .el-chip[aria-pressed="false"]:not([data-sin-conectar])', 0);
+  await tocar("dialog.orq-hoja .el-fila[data-activo] .el-usar");
   await cerrarHoja();
   await guardar("el modelo y el esfuerzo del chat quedan guardados", () => !!leer().lider && (leer().lider.modelo !== "claude-opus-5-5" || leer().lider.effort !== "high"));
 
@@ -256,13 +256,14 @@ try {
   const tarea = async (tipo, cual) => {
     await tocar(`.orq-equipo li[data-tipo="${tipo}"] .orq-tarea`);
     await hasta(() => !!document.querySelector("dialog.orq-hoja[open]"), `la hoja de ${tipo}`);
-    await tocar('dialog.orq-hoja .orq-lista .orq-fila:not([data-sin-conectar])', cual);
+    await tocar('dialog.orq-hoja .el-chip:not([data-sin-conectar])', cual);
+    await tocar("dialog.orq-hoja .el-fila[data-activo] .el-usar");
     await cerrarHoja();
   };
   await tarea("debug", 2);
   await guardar("el modelo de una tarea queda guardado", () => leer().workers?.debug?.fijo === true);
   await tocar('.orq-equipo li[data-tipo="debug"] .orq-tarea');
-  await tocar("dialog.orq-hoja .orq-lista .orq-fila", 0);
+  await tocar("dialog.orq-hoja .el-trama");
   await cerrarHoja();
   await guardar("«Que elija Trama» saca la elección", () => !leer().workers?.debug);
 
@@ -286,7 +287,7 @@ try {
   await tarea(nueva, 1);
   await guardar(`la tarea agregada (${nueva}) queda guardada`, () => !antesW.includes(nueva) && !!leer().workers?.[nueva]);
   await tocar(`.orq-equipo li[data-tipo="${nueva}"] .orq-tarea`);
-  await tocar("dialog.orq-hoja .orq-lista .orq-fila", 0);
+  await tocar("dialog.orq-hoja .el-trama");
   await guardar("y se quita", () => !leer().workers?.[nueva]);
   ok(await en((t) => !document.querySelector(`.orq-equipo li[data-tipo="${t}"]`), nueva), "deja de estar en el dibujo");
 
