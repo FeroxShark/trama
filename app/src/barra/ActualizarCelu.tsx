@@ -12,6 +12,7 @@ import { t, textoMain } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { useMaquinas } from "../maquinas";
 import { esVentana, main } from "../puente";
+import { despuesDeActualizar } from "../novedades/control";
 import { Aparato } from "./Aparato";
 import { useAvisoTrama } from "./AvisoCelu";
 import { abrirActualizarCelu, cerrarActualizarCelu, recordado, recordar, useCelu } from "./celu-estado";
@@ -48,6 +49,9 @@ function Vigia() {
   useEffect(() => main?.conexion?.alCambiar((ok) => setCaida((c) => (ok === false ? (c ?? Date.now()) : null))), []);
   const instalando = act.fase === "instalando";
   useAlDia(act);
+  useEffect(() => {
+    if (!abierta) despuesDeActualizar();
+  }, [abierta]);
   useEffect(() => {
     if (caidaDesde === null || !(instalando || recordado()?.instalando)) return;
     const r = recordado();
