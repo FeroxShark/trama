@@ -41,7 +41,7 @@ const camino = (process.env.PATH ?? "").split(":").filter((d) => !(d === os.home
 const env = { ...process.env };
 for (const k of ["CLAUDE_CONFIG_DIR", "PA_STATE", "PROYECTOS_REGISTRY", "TABLERO_DIR", "TABLERO_VISTA"]) delete env[k];
 
-const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
+const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`, "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"], {
   env: {
     ...env,
     HOME: casa,
@@ -57,9 +57,8 @@ const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
     // Con dos tareas de fondo: la línea de la caja las cuenta («+2 de fondo») y su señal gira.
     HILOS_VARIANTE: process.env.VARIANTE ?? "fondo",
     HILOS_PANTALLA: path.join(tmp, "pantalla"),
-    HILOS_PANTALLA_MS: String((SEG + 85) * 1000),
     // La app de prueba se apaga sola: tiene que durar más que todas las mediciones juntas.
-    HILOS_PANTALLA_MS: String((SEG * 12 + 90) * 1000),
+    HILOS_PANTALLA_MS: String((SEG * 14 + 120) * 1000),
     // Con los cinco chats que trabajan (`gestos`), ventana más alta: que todas sus filas queden a la vista y animadas.
     HILOS_TAM: /gestos/.test(process.env.VARIANTE ?? "") ? "1600 1300" : "1600 1000",
     HILOS_ESCALA: "1",
@@ -353,6 +352,18 @@ try {
   const necesita = await medir();
   ok(necesita.estilo_s <= TECHOS["con foco"].estilo, `te necesita esperando: ${necesita.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
   ok(necesita.layout_s <= TECHOS["con foco"].layout, `te necesita esperando: ${necesita.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
+  // Dictando con la escena del equipo en marcha: el logo en la caja sigue la voz (micrófono falso de Chromium) y después escribe.
+  const tocarMic = () => en(() => (window.__dictarFalso = () => new Promise(() => {}), document.querySelector(".caja-zona .dic .dic-b").click(), true));
+  for (const fase of ["grabando", "transcribiendo"]) {
+    await tocarMic();
+    if (!(await hasta(() => !!document.querySelector(".caja-zona .dic-slot"), 8))) throw new Error(`no apareció el logo en la caja: ${fase}`);
+    if (!(await en(() => document.querySelector(".caja-zona .dic-slot").dataset.fase))?.startsWith(fase)) throw new Error(`no quedó en ${fase}`);
+    // espera-justificada: se mide el régimen, no el vuelo del logo.
+    await espera(1500);
+    const r = await medir();
+    ok(r.estilo_s <= TECHOS["con foco"].estilo, `dictado ${fase}: ${r.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
+    ok(r.layout_s <= TECHOS["con foco"].layout, `dictado ${fase}: ${r.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
+  }
   // La repetición de un turno en marcha: la barra del momento avanza sola y las entradas son de una vez.
   url.searchParams.set("captura", "lider-pasos");
   url.searchParams.set("variante", "terminado");
