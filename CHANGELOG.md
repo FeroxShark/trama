@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.15
 
 - **Cuando te necesita, el logo deja de trabajar y te trae la pregunta.** Espera al lado con las opciones, y la que tocás vuela hacia él.
 - **Un ayudante que pidió un dato ya no queda horas pidiéndolo.** Si le contestaron, su fila sale sola. Si no, se lo recuerda una vez a su líder y a las 2 horas se pliega, sin perder lo que hizo.

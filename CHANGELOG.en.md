@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.15
 
 - **When it needs you, the logo stops working and brings you the question.** It waits next to the options, and the one you tap flies to it.
 - **A helper that asked for something no longer sits there for hours.** Once it gets an answer, its row leaves on its own. If not, its lead is reminded once and after 2 hours it folds away, keeping what it did.
