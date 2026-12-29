@@ -1118,6 +1118,9 @@ div.lt-ayudante[data-recien] > .lt-como > * {
 /* La columna del logo, la foto a todo el alto de la escena y el texto al lado. La foto mide lo mismo haya o no un aviso. */
 .lt-cuerpo {
   --lt-foto-alto: min(calc(var(--lt-filas) * var(--lt-lh)), 13rem);
+  /* En lo muy angosto la foto cede de ancho (se recorta más), nunca de alto: el aviso necesita su lugar. */
+  --lt-foto-ancho: min(calc(var(--lt-foto-alto) * 7 / 4), 30cqw);
+  container-type: inline-size;
 }
 .lt-mira {
   display: flex;
@@ -1136,7 +1139,7 @@ div.lt-ayudante[data-recien] > .lt-como > * {
   display: grid;
   height: auto;
   top: 0;
-  left: calc(var(--lt-col) + var(--lt-foto-alto) * 7 / 4 + var(--esp-3));
+  left: calc(var(--lt-col) + var(--lt-foto-ancho) + var(--esp-3));
   align-content: center;
   grid-template-columns: auto minmax(0, 1fr);
 }
@@ -1154,8 +1157,8 @@ div.lt-ayudante[data-recien] > .lt-como > * {
 }
 .lt-foto {
   position: relative;
+  width: var(--lt-foto-ancho);
   height: var(--lt-foto-alto);
-  aspect-ratio: 7 / 4;
   flex: none;
   margin: 0;
   animation: lt-abre 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -1676,6 +1679,16 @@ div.lt-ayudante[data-recien] > .lt-como > * {
 @media (max-width: 35rem) {
   .compo > .lt-panel ~ .techo > .techo-linea {
     padding-inline: var(--esp-3);
+  }
+  /* Con letra grande, lo que se parte en dos renglones es la cuenta de al lado, no «Esperando 2 workers» en tres. */
+  .compo > .lt-panel ~ .techo .tv-accion {
+    min-width: 5.25em;
+  }
+  .compo > .lt-panel ~ .techo .techo-mas {
+    margin-left: 0;
+  }
+  .compo > .lt-panel ~ .techo .techo-mas > span {
+    white-space: normal;
   }
 }
 /* Se tocan en 2,75 rem: lo que falta sale para abajo, donde no hay otra cosa que tocar. */

@@ -1272,6 +1272,11 @@ async function probarBandeja(vista, { idioma, ancho, letra, modelo, quieta }) {
           reloj: uno(".lt-cab .lt-chev") ?? uno(".lt-cab time"),
           ext: ext ? { texto: ext.textContent, cabe: ext.scrollWidth <= ext.clientWidth + 1 && ext.getBoundingClientRect().right <= ext.closest(".lt-t").getBoundingClientRect().right + 1 } : null,
           iconos: [...document.querySelectorAll(".compo > .techo svg, .compo > .techo .anillo, .compo > .band-marco .band-tab > svg")].map(caja).filter(Boolean).slice(0, 6),
+          // Lo de la línea de los ayudantes, sin montarse uno sobre otro ni salirse.
+          pisados: [...document.querySelectorAll(".compo > .techo .techo-mas > span")].filter((n) => {
+            const t = document.querySelector(".compo > .techo .techo-linea > .tv-tiempo, .compo > .techo .techo-linea > .hace, .compo > .techo .techo-chev");
+            return t && Math.max(n.getBoundingClientRect().right, n.getBoundingClientRect().left + n.scrollWidth) > t.getBoundingClientRect().left + 1;
+          }).length,
           corren: document.querySelector(".lt-panel")?.getAnimations({ subtree: true }).filter((x) => x.playState === "running").length ?? 0,
         };
       };
@@ -1322,12 +1327,13 @@ async function probarBandeja(vista, { idioma, ancho, letra, modelo, quieta }) {
     ok(pasos[1].dice && pasos[2].dice && pasos[3].dice, `${q} mientras pasa a texto el aviso no se va (${lista((p) => p.dice ?? "nada")})`);
     ok(pasos.every((p) => p.ext?.cabe && p.ext.texto === ".png"), `${q} el nombre largo se acorta sin cortar la extensión (${lista((p) => p.ext?.texto ?? "sin")})`);
     const margen = pasos[0].titulo.x;
-    ok(pasos.every((p) => Math.abs(p.titulo.x - margen) <= 1 && Math.abs(p.logo.x + p.logo.w / 2 - (margen + p.iconos[0].w / 2)) <= 12 && p.iconos.every((i) => Math.abs(i.x - margen) <= 2 || i.x > margen + 40)), `${q} título, logo, ayudantes y enviados arrancan en la misma línea (${r(margen)}; íconos ${pasos[0].iconos.map((i) => r(i.x)).join(", ")}; logo ${r(pasos[0].logo.x)})`);
+    ok(pasos.every((p) => Math.abs(p.titulo.x - margen) <= 1 && Math.abs(p.logo.x + p.logo.w / 2 - (margen + p.iconos[0].w / 2)) <= 12 && p.iconos.every((i) => Math.abs(i.x + i.w / 2 - (margen + 8)) <= 3 || i.x > margen + 40) && p.iconos.some((i) => i.x > margen + 40 && Math.abs(i.d - p.reloj.d) <= 2)), `${q} título, logo, ayudantes y enviados arrancan en la misma línea (${r(margen)}; íconos ${pasos[0].iconos.map((i) => r(i.x)).join(", ")}; logo ${r(pasos[0].logo.x)})`);
     const avisos = cuadros.map((c) => !!c.dice);
     ok(avisos.includes(true) && !avisos.slice(avisos.indexOf(true), avisos.lastIndexOf(true)).includes(false), `${q} el aviso no parpadea entre un paso y otro`);
     // Cuando cae el texto la caja crece: lo de arriba llega deslizándose, no de un salto.
     const viaje = unicos(cuadros.map((c) => r(c.arriba))).filter((y) => y > pasos[3].escenaY + 1 && y < pasos[2].escenaY - 1);
     ok(quieta || viaje.length >= 3, `${q} al caer el texto la bandeja sube de a poco (${viaje.length} posiciones intermedias)`);
+    ok(pasos.every((p) => !p.pisados), `${q} la línea de los ayudantes entra sin montarse (${lista((p) => p.pisados)})`);
     if (quieta) ok(pasos.every((p) => p.corren === 0), `${q} con «reducir movimiento» nada se mueve (${lista((p) => p.corren)})`);
   } catch (e) {
     ok(false, `${q} ${e.stack?.split("\n").slice(0, 3).join(" ")}`);
