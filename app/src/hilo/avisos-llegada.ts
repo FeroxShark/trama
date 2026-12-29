@@ -4,7 +4,7 @@
 // (`AvisosNuevos`). Sin el logo a la vista, o con movimiento reducido, el renglón aparece quieto. Sólo `transform` y `opacity`, y al
 // terminar no queda ningún reloj. Lo prueba `scripts/prueba-avisos-llegan.mjs`.
 import { createElement, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode, type RefObject } from "react";
-import { ArrowDown, Terminal, type LucideIcon } from "lucide-react";
+import { ArrowDown, SquareTerminal, type LucideIcon } from "lucide-react";
 import { t } from "../i18n";
 import { fuente } from "../datos/fuente";
 import { MarcaModelo } from "../ui/MarcaModelo";
@@ -77,7 +77,7 @@ export type ComoSalio = "ok" | "mal" | "msg" | "aviso" | "probar" | "corre" | "o
 /** `quien`: «terminal» o el `id`/`sid` de quien avisa; `generico`: el ícono si no se sabe su modelo. */
 export function MarcaAviso({ quien, n, generico, Chapa }: { quien: string | undefined; n: ComoSalio; generico: LucideIcon; Chapa?: LucideIcon }) {
   const modelo = useModeloDe(quien === "terminal" ? undefined : quien);
-  const Generico = quien === "terminal" ? Terminal : generico;
+  const Generico = quien === "terminal" ? SquareTerminal : generico;
   return createElement(
     "span",
     { className: "av-marca", "data-av-marca": "", "aria-hidden": true },

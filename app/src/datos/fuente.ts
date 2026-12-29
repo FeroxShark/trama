@@ -1976,7 +1976,12 @@ export function escenaFija(sid: string, escena: "trabajando" | "avisos" | "plan"
   ev({ tipo: "estado", ocupado: true, vivo: true });
   // `lider-trabajando` con `HILOS_VARIANTE=turno` (scripts/prueba-chat-activo.mjs): el turno que llega lo maneja la prueba, por los
   // mismos oyentes que el stream de verdad.
-  if (escena === "trabajando" && MODO.captura === "lider-trabajando" && MODO.variante === "turno") (globalThis as { __turno?: (e: EventoLider) => void }).__turno = ev;
+  if (escena === "trabajando" && MODO.captura === "lider-trabajando" && MODO.variante === "turno") {
+    (globalThis as { __turno?: (e: EventoLider) => void }).__turno = ev;
+    // scripts/prueba-avisos-llegan.mjs hace llegar avisos por donde entra lo que sale de la cola a mitad de un turno.
+    (globalThis as { __llega?: (texto: string, remitente?: Mensaje["remitente"]) => void }).__llega = (texto, remitente) =>
+      void import("../hilo/vivo").then((v) => v.entroEnTurno(sid, texto, undefined, undefined, remitente));
+  }
   if (MODO.real && (escena === "cola" || escena === "trabajando")) {
     const modelo = "claude-opus-5-5";
     ev({ tipo: "mensaje", mid: "real-1", texto: "Los proyectos ya entran sin otra barra de desplazamiento. Estoy probando cómo se ve el chat mientras corren las pruebas.", herramientas: [], modelo });

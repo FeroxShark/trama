@@ -9,6 +9,10 @@
 .conv > .av-lugar + .k + .av-lugar {
   margin-top: calc(var(--esp-2-5) - var(--gap-conv));
 }
+/* El aviso tiene su propia llegada (o aparece quieto): no la de cualquier mensaje nuevo (movimiento-estilos.css). */
+.conv > .av-lugar[data-entra] {
+  animation: none;
+}
 /* Mientras se espera que el logo salga a la escena. */
 .av-lugar[data-llega="espera"] {
   opacity: 0;
