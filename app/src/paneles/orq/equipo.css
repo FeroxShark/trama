@@ -109,6 +109,11 @@
   .orq-estilo-nom {
     font-size: var(--letra-4);
   }
+  /* Rótulo arriba y dato abajo en las tres por igual. */
+  .orq-estilo-dato {
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
   .orq-estilo-cab > svg {
     position: absolute;
     top: -0.5rem;
@@ -132,6 +137,13 @@
   color: var(--apagado);
   font-size: var(--letra-4);
   text-wrap: pretty;
+}
+
+/* En los teléfonos más angostos el ícono del uso no entra al lado de la palabra: queda la palabra. */
+@container orq (max-width: 20rem) {
+  .orq-estilo-dato svg {
+    display: none;
+  }
 }
 
 /* --- Esfuerzo y números de cada puesto --- */
@@ -935,6 +947,7 @@
   font-size: var(--letra-4);
 }
 .el {
+  container: el / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--esp-2-5);
@@ -960,8 +973,8 @@
 .el .el-trama[aria-pressed="true"] {
   border-color: var(--acento);
 }
-.el-varios,
-.el-frase {
+.el .el-varios,
+.el .el-frase {
   padding: var(--esp-2-5) var(--esp-3);
   border: 1px solid color-mix(in srgb, var(--acento) 40%, transparent);
   border-radius: var(--r-sm);
@@ -1010,7 +1023,6 @@
   gap: var(--esp-2-5);
 }
 .el-activo {
-  flex-wrap: wrap;
   padding: var(--esp-2-5) var(--esp-3);
   border: 1px solid color-mix(in srgb, var(--acento) 55%, transparent);
   border-radius: var(--r-md);
@@ -1018,7 +1030,7 @@
 }
 .el-activo-txt {
   display: flex;
-  min-width: 8rem;
+  min-width: 0;
   flex: 1;
   flex-direction: column;
 }
@@ -1172,6 +1184,7 @@
   border-collapse: collapse;
 }
 .el-tabla :is(th, td) {
+  overflow-wrap: normal;
   padding: var(--esp-1-5) var(--esp-2);
   border-bottom: 1px solid var(--capa-div);
   text-align: left;
@@ -1298,11 +1311,39 @@
 .el-usar {
   flex: none;
 }
+.el .el-usar:disabled {
+  border-style: dashed;
+  color: var(--inactivo);
+  cursor: default;
+}
 .el-pie {
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--esp-2);
 }
+/* Hoja angosta: los números del elegido bajan a su renglón, los esfuerzos entran de a cinco y la tabla se aprieta. */
+@container el (max-width: 24rem) {
+  .el-activo {
+    flex-wrap: wrap;
+  }
+  .el-activo-num {
+    width: 100%;
+    margin-left: 0;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 var(--esp-2);
+  }
+  .el-niveles .el-nivel {
+    padding-inline: var(--esp-1-5);
+  }
+  .el-tabla :is(th, td) {
+    padding-inline: var(--esp-1);
+    font-size: var(--letra-3);
+  }
+}
+
 /* En la PC la hoja de modelos va al costado, a todo el alto, con el dibujo a la vista. */
 @media (min-width: 60rem) {
   .orq-hoja[data-lado] {

@@ -10,6 +10,7 @@ import { effortsDeMenu } from "../../hilo/opciones";
 import { t, type ClaveSola } from "../../i18n";
 import { MODO } from "../../modo";
 import { esClaude } from "../../../electron/modelos-tipos";
+import { reglaDeExcluir } from "../../../electron/reparto-claude";
 import { contextoPlanes } from "../../../electron/costo-planes-texto";
 import { puntosDe, type VistaCurva } from "../../../electron/curva-modelos";
 import { dibujable, gastoDe, lineaDe, medidaDe, veredicto, type Comparable, type Linea, type Medida, type PuntoLinea } from "../../../electron/comparar-modelos";
@@ -93,6 +94,7 @@ export function HojaModelo({
   forma,
   agy,
   grok,
+  excluidos = [],
   alTrama,
   alUsar,
   alAlternar,
@@ -118,6 +120,8 @@ export function HojaModelo({
   forma: string;
   agy: boolean;
   grok: boolean;
+  /** `excluir` de modelos.json: lo que la persona apagó para los ayudantes. El chat no lo usa. */
+  excluidos?: string[];
   alTrama: () => void;
   alUsar: (e: Eleccion) => void;
   alAlternar: (e: Eleccion) => void;
@@ -128,20 +132,24 @@ export function HojaModelo({
   const porBase = new Map(familias.map((f) => [f.base, f]));
   const inicial = elegido ?? hoy;
   const baseInicial = porBase.has(baseDe(inicial)) ? baseDe(inicial) : (familias[0]?.base ?? "");
-  const [activoBase, setActivoBase] = useState(baseInicial);
-  // El esfuerzo puesto en cada modelo; sin entrada vale el calculado.
-  const [puestos, setPuestos] = useState<Record<string, string>>(() => Object.fromEntries([inicial, ...opciones].filter((e) => effortDe(e)).map((e) => [baseDe(e), effortDe(e)])));
+  // Lo que la persona tocó acá; sin tocar sigue al puesto (`pa` puede contestar con la hoja ya abierta).
+  const [tocado, setActivoBase] = useState<string | null>(null);
+  const activoBase = tocado ?? baseInicial;
+  // El esfuerzo puesto en cada modelo; sin entrada vale el del puesto o el calculado.
+  const [elegidos, setPuestos] = useState<Record<string, string>>({});
+  const puestos: Record<string, string> = { ...Object.fromEntries([inicial, ...opciones].filter((e) => effortDe(e)).map((e) => [baseDe(e), effortDe(e)])), ...elegidos };
   const [fijosMano, setFijos] = useState<string[] | null>(null);
   const [todos, setTodos] = useState(false);
   const [anteriores, setAnteriores] = useState(false);
   const [tabla, setTabla] = useState(MODO.variante === "mdl-comparar-tabla");
 
   const hay = (f: Familia) => conectada(f.modelo.proveedor, agy, grok);
+  const apagado = (base: string) => reglaDeExcluir(excluidos, base, /^claude-([a-z]+)/.exec(base)?.[1] ?? base) !== null;
   const enOpciones = (base: string) => opciones.find((o) => baseDe(o) === base);
   const enUso = (base: string) => base === (elegido ? baseDe(elegido) : null) || !!enOpciones(base);
   const vieja = (f: Familia) => defDe(f.base)?.anterior === true && !enUso(f.base) && f.base !== baseInicial;
-  const visibles = familias.filter((f) => (todos || enUso(f.base) || hay(f)) && (anteriores || !vieja(f)));
-  const hayViejas = familias.some((f) => (todos || hay(f)) && vieja(f));
+  const visibles = familias.filter((f) => (todos || enUso(f.base) || (hay(f) && !apagado(f.base))) && (anteriores || !vieja(f)));
+  const hayViejas = familias.some((f) => (todos || (hay(f) && !apagado(f.base))) && vieja(f));
 
   const q0 = puntoDe(lineas.get(baseInicial), effortDe(inicial))?.inteligencia ?? null;
   const effortPuesto = (base: string): string => puestos[base] ?? (lineas.get(base) ? effortComparable(lineas.get(base)!, q0) : "");
@@ -152,7 +160,7 @@ export function HojaModelo({
     const dato = (f: Familia) => lineas.get(f.base)!.puntos.some(dibujable);
     const mejor = (f: Familia) => Math.max(...lineas.get(f.base)!.puntos.map((p) => p.inteligencia ?? 0));
     const otros = visibles
-      .filter((f) => f.base !== baseInicial && hay(f) && dato(f))
+      .filter((f) => f.base !== baseInicial && hay(f) && !apagado(f.base) && dato(f))
       .sort((a, b) => Number(b.modelo.proveedor === porBase.get(baseInicial)?.modelo.proveedor) - Number(a.modelo.proveedor === porBase.get(baseInicial)?.modelo.proveedor) || mejor(b) - mejor(a));
     const ya = opciones.map(baseDe).filter((b) => b !== baseInicial);
     return [...new Set([...ya.slice(0, FIJOS_MAX - 1), ...otros.slice(0, ya.length ? 0 : 1).map((f) => f.base), baseInicial])].filter((b) => porBase.has(b)).slice(-FIJOS_MAX);
@@ -165,7 +173,7 @@ export function HojaModelo({
     const empresa = empresaDe(f.modelo.proveedor);
     const tono = tonos.get(empresa) ?? 0;
     tonos.set(empresa, tono + 1);
-    return { linea: lineas.get(f.base)!, nombre: nombreBase(f, locales), empresa, tono: tono % 3, forma: FORMAS[i % FORMAS.length]!, fija: fijos.includes(f.base) };
+    return { linea: lineas.get(f.base)!, nombre: nombreBase(f, locales), empresa, tono: tono % 3, forma: FORMAS[i % FORMAS.length]!, fija: fijos.includes(f.base), effort: effortPuesto(f.base) };
   });
   const dibujoDe = new Map(dibujo.map((d) => [d.linea.base, d]));
   const enGrafico = dibujo.filter((d) => d.linea.puntos.some(dibujable) && (visibles.some((f) => f.base === d.linea.base) || d.fija));
@@ -266,7 +274,11 @@ export function HojaModelo({
               <span>{f.modelo.proveedor === "ollama" ? "" : suscripcion(f.modelo.proveedor)}</span>
             </span>
           </button>
-          {mirar ? null : (
+          {mirar ? null : apagado(base) && !usado ? (
+            <button type="button" className="el-usar" disabled>
+              {t("elegir.apagado")}
+            </button>
+          ) : (
             <button type="button" className="el-usar" aria-pressed={usado} aria-label={t(usado ? "elegir.enUsoDe" : "elegir.usarDe", { modelo: rotulo(base, puesto) })} onClick={() => alUsar(variante)}>
               {usado ? <Check size={15} aria-hidden /> : null}
               {t(usado ? "elegir.enUso" : "elegir.usar")}
@@ -287,7 +299,7 @@ export function HojaModelo({
             ))}
           </div>
         ) : null}
-        {!mirar && varios ? (
+        {!mirar && varios && (opcion || !apagado(base)) ? (
           <button
             type="button"
             className="el-sumar"
@@ -431,7 +443,7 @@ export function HojaModelo({
                   <button type="button" className="el-chip" data-base={f.base} aria-pressed={fijos.includes(f.base)} data-sin-conectar={hay(f) ? undefined : ""} onClick={() => tocarChip(f)}>
                     <MarcaSuelta d={d} />
                     <span>{d.nombre}</span>
-                    {hay(f) ? null : <span className="el-chip-nota">{t("elegir.sinConectar")}</span>}
+                    {!hay(f) ? <span className="el-chip-nota">{t("elegir.sinConectar")}</span> : apagado(f.base) ? <span className="el-chip-nota">{t("elegir.apagado")}</span> : null}
                   </button>
                 </li>
               );

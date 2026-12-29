@@ -316,6 +316,7 @@ export function EquipoDibujo({
           forma={nombreForma}
           agy={agy}
           grok={grok}
+          excluidos={b.excluir}
           alTrama={() => {
             cambiar(soltarModeloTarea(b, abierta.tipo));
             if (OTRAS_TAREAS.includes(abierta.tipo)) {
@@ -348,6 +349,7 @@ export function EquipoDibujo({
           forma={nombreForma}
           agy={agy}
           grok={grok}
+          excluidos={b.excluir}
           alTrama={() => {}}
           alUsar={() => {}}
           alAlternar={() => {}}

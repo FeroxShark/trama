@@ -3808,6 +3808,7 @@ export const en = {
   "elegir.colGasto": "Use",
   "elegir.fija": "Tap up to {n} models to compare them:",
   "elegir.sinConectar": "Not connected",
+  "elegir.apagado": "Turned off",
   "elegir.usar": "Use",
   "elegir.usarDe": "Use {modelo}",
   "elegir.enUso": "In use",
