@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- **La pantalla de un ayudante es nueva.** Arriba lo que le pediste, en el medio su logo grande con lo que tiene entre manos, y abajo una línea de tiempo: tocás un momento y ves qué hizo.
+
 ## 0.4.17
 
 - **Los avisos del chat ahora llegan.** Cuando termina una tarea de fondo, vuelve un ayudante o te escribe otro chat, el aviso entra con su propio logo y su movimiento.

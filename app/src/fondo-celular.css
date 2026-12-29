@@ -164,6 +164,10 @@ html[data-fondo][data-vidrio][data-tema] {
     .wk-tira,
     .wk-ley-fila,
     .wk-lista,
+    .esc-pedido,
+    .esc-escena,
+    .esc-linea,
+    .esc-dejo,
     .rv,
     .dbt-acordo,
     .riel-res,
@@ -241,6 +245,15 @@ html[data-fondo][data-vidrio][data-tema] {
   :root[data-fondo] .hilo :is(.wk-fin:not([data-atencion]), .wk-tira, .wk-ley-fila, .wk-lista) {
     background: var(--pieza);
   }
+  /* El escenario de un worker: el pedido, la escena, la línea de tiempo y lo que dejó, cada uno en su pieza. */
+  :root[data-fondo] .hilo :is(.esc-pedido, .esc-escena, .esc-linea, .esc-dejo) {
+    border: 1px solid var(--pieza-filo);
+    border-radius: var(--r-lg);
+    background: var(--pieza);
+  }
+  :root[data-fondo] .hilo .esc-pedido {
+    padding: var(--esp-3);
+  }
   :root[data-fondo] .hilo :is(.wk-tira, .wk-ley-fila, .wk-lista) {
     border: 1px solid var(--pieza-filo);
     border-radius: var(--r-lg);
@@ -270,7 +283,7 @@ html[data-fondo][data-vidrio][data-tema] {
     padding: var(--esp-2) var(--esp-3);
   }
   /* Un botón suelto y un mensaje que espera en la cola van directo sobre el dibujo: con el piso del panel debajo. */
-  :root[data-fondo] :is(.conv .btn2, .btn2[data-cerrar]):not(.wk-fin *) {
+  :root[data-fondo] :is(.conv .btn2, .btn2[data-cerrar]):not(.wk-fin *, .esc-escena *) {
     background: linear-gradient(var(--control-relleno), var(--control-relleno)), var(--vidrio);
   }
   :root[data-fondo] .conv > .yo.encolado {

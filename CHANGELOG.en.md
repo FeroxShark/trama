@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- **A helper's screen is new.** What you asked for sits at the top, its large logo and whatever it is working on in the middle, and a timeline at the bottom: tap a moment to see what it did.
+
 ## 0.4.17
 
 - **Chat notices now arrive.** When a background task finishes, a helper comes back or another chat writes to you, the notice comes in with its own logo and its own movement.

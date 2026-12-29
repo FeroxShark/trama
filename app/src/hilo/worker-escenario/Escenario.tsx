@@ -77,11 +77,13 @@ function Actor({ modelo, mov, insignia, estado }: { modelo: string | null; mov: 
 }
 
 /** El encabezado de lo que tiene entre manos: el nombre de lo que toca y cuánto cambió. */
-function CabObjeto({ p }: { p: Paso }) {
+function CabObjeto({ p, dicho }: { p: Paso; dicho: string }) {
   const d = p.detalle;
   const clase = claseDe(p);
   const Icono = ICONO_MOMENTO[clase];
   const nombre = d.clase === "leer" || d.clase === "editar" || d.clase === "escribir" ? nombreDeArchivo(d.ruta) : d.clase === "buscar" ? d.patron : frasePaso(p);
+  // Un comando se nombra con su frase, que suele ser el título de abajo: una vez alcanza.
+  if (nombre === dicho) return null;
   return (
     <div className="esc-obj-cab">
       <Icono size={15} strokeWidth={2} aria-hidden="true" />
@@ -188,7 +190,7 @@ export function Escenario(x: PropsEscenario) {
             </div>
           ) : objeto ? (
             <div className="esc-paso" key={objeto.n}>
-              <CabObjeto p={objeto} />
+              <CabObjeto p={objeto} dicho={titulo} />
               {x.detalle(objeto, true)}
             </div>
           ) : (
