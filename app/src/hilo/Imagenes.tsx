@@ -13,7 +13,7 @@ import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { esArchivo, urlDe, type Adjunto } from "./adjuntos";
 import { MaquinaDelChat, SidDelChat, TextoVivo } from "./maquina-chat";
-import { decodificar, esImagenVista, hayRed, imagenYaLeida, pedirImagen, useCerca, type ImagenLocalResultado } from "./imagenes-pedir";
+import { decodificar, enPantalla, esImagenVista, hayRed, imagenYaLeida, pedirImagen, TURNO, useCerca, type ImagenLocalResultado } from "./imagenes-pedir";
 import { pedirConReintentos } from "./reintento-imagen";
 import { VerArchivo, VerFotos, VISOR_CARGANDO } from "./VerArchivo";
 
@@ -134,8 +134,12 @@ function useImagenLocal(ruta: string, maquina: string | null, el: Element | null
     if (!vale || !cerca || hecho.current === marca) return;
     let vigente = true;
     const poner = (img: ImagenLocalResultado) => actual.current === clave && setS({ clave, img });
+    // Al salir de pantalla, lo que no empezó se saca de la cola.
+    const corte = new AbortController();
+    const señal = corte.signal;
+    const turno = () => (el && !enPantalla(el) ? TURNO.cerca : TURNO.visible);
     const soltar = pedirConReintentos(
-      () => pedirImagen(ruta, maquina, sid, { cuadro: true }),
+      () => pedirImagen(ruta, maquina, sid, { cuadro: true, turno, señal }),
       vivo,
       (img) => {
         poner(img);
@@ -143,7 +147,7 @@ function useImagenLocal(ruta: string, maquina: string | null, el: Element | null
           if (esImagenVista(img)) hecho.current = marca;
           return;
         }
-        void pedirImagen(ruta, maquina, sid).then(async (entera) => {
+        void pedirImagen(ruta, maquina, sid, { turno: () => TURNO.animacion, señal }).then(async (entera) => {
           if (!vigente || !esImagenVista(entera)) return;
           await decodificar(urlDe(entera));
           hecho.current = marca;
@@ -154,6 +158,7 @@ function useImagenLocal(ruta: string, maquina: string | null, el: Element | null
     return () => {
       vigente = false;
       soltar();
+      corte.abort();
     };
   }, [ruta, maquina, clave, sid, vivo, vale, cerca]);
   if (!vale) return null;

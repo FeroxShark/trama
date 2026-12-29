@@ -5,6 +5,9 @@ import { esEnPc, esFalloImagen, type EnPc, type FalloImagen, type Imagen } from 
 import { esAngosto } from "../angosto";
 import { fuente } from "../datos/fuente";
 import { esVentana } from "../puente";
+import { crearColaImagenes, type PedidoEnCola } from "./cola-imagenes";
+
+export { TURNO } from "./cola-imagenes";
 
 /** Lo que llega del host: `animada` si es el primer cuadro de algo que se mueve; `medida`, el ancho y el alto del archivo. */
 export type ImagenVista = Imagen & { animada?: true; medida?: readonly [number, number] };
@@ -50,7 +53,10 @@ function anotar(k: string, img: ImagenVista): void {
   while (leidas.size > 1 && (leidas.size > LEIDAS_MAX || peso > LEIDAS_PESO)) olvidar(leidas.keys().next().value!);
 }
 
-export type Pide = {
+/** Con red de por medio, las del hilo y las miniaturas esperan su turno (el visor no: ahí la persona está mirando). */
+const cola = crearColaImagenes();
+
+export type Pide = PedidoEnCola & {
   /** El lado más largo que se va a mostrar; sin él, el del hilo (y en la ventana de la PC, el original). */
   ancho?: number;
   /** De algo que se mueve, alcanza con el primer cuadro. */
@@ -72,8 +78,12 @@ export function pedirImagen(ruta: string, maquina: string | null = null, sid: st
     const ya = leidas.get(variante(clave, ancho, false)) ?? (cuadro ? leidas.get(variante(clave, ancho, true)) : undefined);
     if (ya) return Promise.resolve(ya);
   }
-  return fuente.imagenLocal(ruta, maquina ?? undefined, sid ?? undefined, ancho, cuadro).then(
+  const pedir = (): Promise<ImagenLocalResultado> => fuente.imagenLocal(ruta, maquina ?? undefined, sid ?? undefined, ancho, cuadro);
+  const prom = hayRed(maquina) ? cola.pedir(`${variante(clave, ancho, cuadro)}\0${sid ?? ""}`, pedir, pide).then((x) => x ?? null) : pedir();
+  return prom.then(
     (img: ImagenLocalResultado) => {
+      // Sacada de la cola sin pedirse: no dice nada de la imagen.
+      if (pide.señal?.aborted && img === null) return null;
       if (esImagenVista(img)) anotar(variante(clave, ancho, !!img.animada), img);
       else if (maquina) for (const k of [...leidas.keys()]) if (k.startsWith(`${clave}\0`)) olvidar(k);
       return img;
