@@ -215,7 +215,7 @@ export function baseDeComparacion() {
 const sinNodeModules = (r) => r && !r.split("/").includes("node_modules");
 
 /** Lo que cambió desde `base` hasta el árbol de trabajo (commits y sin commitear), más los archivos nuevos sin trackear. */
-function cambiadosDesde(base) {
+export function cambiadosDesde(base) {
   const trackeados = (git("-c", "core.quotepath=off", "diff", "--name-only", base) ?? "").split("\n");
   const nuevos = (git("-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard") ?? "").split("\n");
   return [...new Set([...trackeados, ...nuevos].filter(sinNodeModules))].sort();
@@ -229,7 +229,7 @@ function arbolCambiadoDesde(base) {
 }
 
 /** Todos los archivos de código de app/ (electron, src, scripts, tests), con lo que importan. */
-function leerArchivos() {
+export function leerArchivos() {
   const rutas = [];
   const visitar = (dir) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {

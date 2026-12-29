@@ -21,7 +21,7 @@ const topeDe = (nombre) => Math.max(tope, (TOPES[nombre] ?? 0) * 1000);
 const verboso = !!process.env.PRUEBA_VERBOSO;
 
 const todos = readdirSync(import.meta.dirname)
-  .filter((f) => /^prueba-.+\.mjs$/.test(f) && f !== "prueba-todas.mjs")
+  .filter((f) => /^prueba-.+\.mjs$/.test(f) && f !== "prueba-todas.mjs" && f !== "prueba-cambio.mjs")
   .map((f) => f.slice("prueba-".length, -".mjs".length))
   .sort();
 const pedidos = process.argv.slice(2).map((a) => a.replace(/^(scripts\/)?prueba-/, "").replace(/\.mjs$/, ""));
