@@ -26,7 +26,7 @@ import { deducirTipo, TIPO_DE_RESPALDO, TIPOS_EXPLICADOS } from "./tipo-tarea.ts
 import { ENV_JEFE_MAQUINA } from "./async.ts";
 import { topeReparto, type Cuentas, type Reparto } from "./programas.ts";
 import { claudeSinLugar, limiteFamilia, soltarLimite } from "../../cupo-volvio.ts";
-import { modoCreditos, porQueNo } from "./creditos-claude.ts";
+import { pagarConCreditos } from "./creditos-claude.ts";
 import { familiaDeLimite } from "../../cierre-cupo.ts";
 import { resolverRubrica, type Rubrica } from "./rubrica.ts";
 import { esperaVentana, frenoDeVentanas, textoLlena } from "../cupo-ventana.ts";
@@ -493,19 +493,7 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
   delete env.PA_ESPERA_TIPO;
   if (env.PA_CREDITOS_CLAUDE === "1") l.sinPlan = true;
   delete env.PA_CREDITOS_CLAUDE;
-  /**
-   * Antes de frenar o encolar una corrida de Claude porque al plan no le entra: ¿la pueden pagar los créditos de API? Con ellos apagados
-   * (lo de fábrica) es siempre false y nada cambia. La reserva de la plata la hace `lanzarClaude` al arrancar.
-   */
-  const conCreditos = (modelo: string): boolean => {
-    if (!/^claude-/i.test(modelo)) return false;
-    const ctx = { env, home: pa.home, plat: pa.plat, state: pa.state, io };
-    if (modoCreditos(ctx) === "nunca" || porQueNo(ctx)) return false;
-    if (!l.sinPlan) io.err(`pa: al plan no le entra con ${modelo}: se paga con los créditos de API.\n`);
-    l.sinPlan = true;
-    if (l.async) env.PA_CREDITOS_CLAUDE = "1";
-    return true;
-  };
+  const conCreditos = (modelo: string) => pagarConCreditos({ env, home: pa.home, plat: pa.plat, state: pa.state, io }, l, modelo);
   /**
    * La ventana que frena vuelve pronto (cupo-ventana.ts): con --async la corrida queda en cola hasta entonces con el mismo modelo y effort
    * (el hijo espera en `esperarReinicio`, cupo.ts); en primer plano no se lanza (75), como con el tope lleno.
@@ -765,10 +753,10 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
       } else if (!esLocal(m)) {
         await cuentaResolver(proveedorDe(l.modelo, true), l, pa, deps);
         const hasta = leerTexto(limiteDe(pa, l.cuentaUsada));
-        if (/^[0-9]+$/.test(hasta) && Number(hasta) > ahoraS() && !soltarLimite(pa.state, l.cuentaUsada, l.modelo, env, pa.home)) {
+        if (/^[0-9]+$/.test(hasta) && Number(hasta) > ahoraS() && !soltarLimite(pa.state, l.cuentaUsada, l.modelo, env, pa.home) && !conCreditos(l.modelo)) {
           motivo = `la cuenta ${l.cuentaUsada || "claude"} tiene el límite de sesión de la suscripción`;
           patrones = ["claude-*"];
-        } else if (limiteFamilia(pa.state, l.cuentaUsada, l.modelo, env, pa.home, ahoraS()) !== null) {
+        } else if (limiteFamilia(pa.state, l.cuentaUsada, l.modelo, env, pa.home, ahoraS()) !== null && !conCreditos(l.modelo)) {
           motivo = `la cuenta ${l.cuentaUsada || "claude"} tiene el límite propio de ese modelo`;
           patrones = [`claude-${familiaDeLimite(l.modelo)}*`];
         }

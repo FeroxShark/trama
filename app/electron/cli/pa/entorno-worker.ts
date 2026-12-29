@@ -122,7 +122,8 @@ export function entornoDeCorrida(pa: Pa, c: { slug: string; ruta: string; motor?
 
 /** La línea para el jefe cuando algo quedó afuera (sólo nombres), o "". */
 export function avisoSacadas(sacadas: string[], slug: string): string {
-  const s = sacadas.filter((x) => x.toUpperCase() !== "SSH_AUTH_SOCK" && x.toUpperCase() !== "ANTHROPIC_API_KEY");
+  // las que no abre nadie no se nombran: el aviso ofrece cómo dejarlas pasar
+  const s = sacadas.filter((x) => !["SSH_AUTH_SOCK", "ANTHROPIC_API_KEY", "TRAMA_CREDITOS_CLAUDE_KEY"].includes(x.toUpperCase()));
   const ssh = !sacadas.some((x) => x.toUpperCase() === "SSH_AUTH_SOCK") ? "" : `pa: el worker de '${slug}' va sin SSH_AUTH_SOCK: el git del proyecto no usa SSH. Si despliega por ssh con el agente: env_worker en su entrada del registry, o PA_ENV_WORKER=SSH_AUTH_SOCK.\n`;
   if (!s.length) return ssh;
   return `${ssh}pa: el worker de '${slug}' no recibe ${s.length === 1 ? "una variable" : `${s.length} variables`} con pinta de clave: ${s.join(", ")}. Si el proyecto la necesita: env_worker en su entrada del registry, o PA_ENV_WORKER=<nombre>.\n`;

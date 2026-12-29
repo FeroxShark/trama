@@ -195,6 +195,19 @@ const sinLugar = (c: Cuenta): string =>
       ? `ya van ${usd(c.gastado)} gastados y ${usd(c.reservado)} reservados de ${usd(TOPE_CICLO_USD)} del ciclo`
       : "";
 
+/**
+ * Antes de frenar o encolar una corrida de Claude porque al plan no le entra: ¿la pueden pagar los créditos de API? Si sí, marca `l.sinPlan`
+ * (y se lo deja al hijo de `--async`). Con los créditos apagados (lo de fábrica) es siempre false y nada cambia. La plata se aparta recién
+ * al arrancar (`prepararPago`).
+ */
+export function pagarConCreditos(x: Ctx, l: { sinPlan?: boolean; async?: boolean }, modelo: string): boolean {
+  if (!/^claude-/i.test(modelo) || modoCreditos(x) === "nunca" || porQueNo(x)) return false;
+  if (!l.sinPlan) x.io.err(`pa: al plan no le entra con ${modelo}: se paga con los créditos de API.\n`);
+  l.sinPlan = true;
+  if (l.async) x.env.PA_CREDITOS_CLAUDE = "1";
+  return true;
+}
+
 export type Reserva = { llave: string; usd: number; clave: string };
 
 /** Aparta lo que puede costar una llamada (`--max-budget-usd`): lo pedido o `TOPE_CORRIDA_USD`, sin pasar lo libre. */
