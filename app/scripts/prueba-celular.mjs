@@ -189,8 +189,16 @@ async function abrir(env, maquinas = null) {
     );
   /** Un toque con el dedo; con `ms`, mantenido. */
   async function tocar(sel, texto = null, ms = 0) {
-    const p = await centro(sel, texto);
+    let p = await centro(sel, texto);
     if (!p) return false;
+    // Si todavía se está deslizando (la caja al crecer, la bandeja), se toca donde queda: la mano también espera a que frene.
+    for (let i = 0, iguales = 0; i < 60 && iguales < 3; i++) {
+      await espera(16);
+      const q = await centro(sel, texto);
+      if (!q) return false;
+      iguales = q.x === p.x && q.y === p.y ? iguales + 1 : 0;
+      p = q;
+    }
     await tocarEn(p.x, p.y, ms);
     return true;
   }

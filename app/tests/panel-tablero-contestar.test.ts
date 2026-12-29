@@ -40,6 +40,7 @@ react.useSyncExternalStore = (_s: unknown, leer: () => unknown) => leer();
 react.useEffect = () => {};
 react.useMemo = (fn: () => unknown) => fn();
 react.useCallback = (fn: unknown) => fn;
+react.useContext = (c: { _currentValue: unknown }) => c._currentValue;
 react.useRef = (x: unknown) => celdas[celda(() => ({ current: x }))];
 react.useState = (x: unknown) => {
   const n = celda(() => (typeof x === "function" ? (x as () => unknown)() : x));
@@ -102,15 +103,17 @@ beforeEach(() => {
   falla = false;
 });
 
-test("la foto de la pregunta y la de cada opción se dibujan, y la foto va aparte del botón que contesta", async () => {
+test("la foto de la pregunta y la de cada opción se dibujan, y contesta sólo el botón de la opción", async () => {
   const nodos = dibujar();
   assert.equal(nodos.find((n) => n.type === FotoDePregunta)?.props.foto.ruta, "/tmp/fotos/todas.png");
   const ops = nodos.filter((n) => n.type === OpcionConFoto);
-  assert.deepEqual(ops.map((o) => [o.props.grupo, o.props.foto?.ruta, o.props.nombre]), [[true, "/tmp/fotos/azul.png", "La azul"], [true, undefined, "La verde"]]);
-  // El marco de la foto y el botón son hermanos: tocar la foto no llega al botón, y nada que envuelva a la foto contesta.
+  assert.deepEqual(ops.map((o) => [o.props.grupo.hay, o.props.foto?.ruta, o.props.nombre]), [[true, "/tmp/fotos/azul.png", "La azul"], [true, undefined, "La verde"]]);
+  // Tocar la foto toca el botón de su opción (`elige`; agrandar tiene el suyo): el único que contesta es ese botón, nada que lo envuelva.
   const armada = OpcionConFoto(ops[0]!.props as never) as unknown as Nodo;
-  const [marco, boton] = armada.props.children;
+  const marco = armada.props.children;
+  const boton = marco.props.children;
   assert.equal(marco.props.foto.ruta, "/tmp/fotos/azul.png");
+  assert.equal(marco.props.elige, true);
   assert.equal(boton.type, "button");
   assert.equal(armada.props.onClick, undefined);
   boton.props.onClick();

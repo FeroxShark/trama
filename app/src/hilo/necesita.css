@@ -381,6 +381,10 @@
   .lt-nec-zona .tp[data-escena] .tp-q {
     max-height: 2lh;
   }
+  /* «No contestar» se queda al lado del campo: en otro renglón se comería el lugar de las opciones. */
+  .lt-nec-zona .tp[data-escena] :is(.tp-campo-fila, .tp-campo-fila:has(> .tp-campo-env)) {
+    flex-basis: 9rem;
+  }
 }
 
 /* Sin foco y movimiento reducido: todo quieto. */

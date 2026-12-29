@@ -222,6 +222,8 @@ for (const [que, prender] of [
   await prender();
   await poner("entra");
   await hasta("entra quieto", () => Number(document.querySelector("output").dataset.fines) === 27);
+  // Los 27 dibujos se arman de a poco: en una máquina lenta tardan más. Después, el rato en que algo podría ponerse a andar.
+  await hasta("los 27 cerebros", () => document.querySelectorAll(".cbdemo-fila .cb[data-e=piensa] > .cb-ent").length === 27).catch(() => {});
   await espera(700);
   const r = await en(() => ({ animaciones: document.getAnimations().filter((a) => a.playState === "running").length, pensando: document.querySelectorAll(".cbdemo-fila .cb[data-e=piensa] > .cb-ent").length }));
   ok(r.animaciones === 0 && r.pensando === 27, `${que}: cerebro quieto y nada animado (${r.animaciones} animaciones, ${r.pensando} cerebros)`);
