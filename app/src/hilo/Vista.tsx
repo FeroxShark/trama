@@ -49,6 +49,7 @@ import { aLaVista, anotar, bajar, noLlena, seguir } from "./seguir";
 import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, soltarScroll, medirArriba, anclaDe, type Ancla } from "./scrollGuardado";
 import { useCompactando } from "./compactando";
 import { Compactando } from "./Posta";
+import { usePrensa } from "./cerebro/LogoPrensa";
 import { useSeguir } from "./useSeguir";
 import { useChatEscritorio } from "./rueda-chat";
 import { mensaje } from "../puente";
@@ -547,6 +548,8 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
   const enVivo = vive && (remoto?.abre ?? true);
   // Compactando su contexto (la marca del hook): la figurita al final de la conversación.
   const compacta = useCompactando(enVivo ? h.id : null);
+  // Vista de un líder de terminal o de un worker: terminó sin más datos, así que la prensa vuelve al logo.
+  const prensa = usePrensa(compacta !== null, null, h.id);
 
   // Cada relectura de la lista trae un `h` nuevo: la conversación depende sólo del id.
   const actual = useRef(h);
@@ -744,7 +747,7 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
               </Fragment>
             ),
           )}
-          {compacta !== null ? <Compactando desde={compacta} /> : null}
+          {prensa.fase !== "logo" ? <Compactando desde={compacta} modelo={h.modelo} prensa={prensa} /> : null}
           {decide && pregunta && !manda ? (
             <div className="pregunta">
               <div className="q">{tr("estado.decision")}</div>

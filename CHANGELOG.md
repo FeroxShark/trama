@@ -2,6 +2,7 @@
 
 ## 0.4.18
 
+- Mientras una conversación se compacta, el logo de la IA se vuelve una prensa: aprieta los mensajes y saca el resumen. Si el motor lo informa, al terminar dice cuánto pesaba antes y después.
 - **Mientras piensa, el logo se vuelve un cerebro.** Cada modelo tiene el suyo, con sus colores, y se arma con las partes de su propio logo.
 - **Mientras corre un comando, el logo es la consola.** Ves el comando, lo que va saliendo y si terminó bien o mal, sin abrir nada.
 - **La pantalla de un ayudante es nueva.** Arriba lo que le pidieron, en el medio el logo con lo que tiene entre manos, y abajo cada paso en una línea de tiempo.

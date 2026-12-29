@@ -17,7 +17,8 @@ import { cierre as cierreDe, Reloj, tareaDe, textoEstado, tipoDe } from "./pieza
 import "./lista-plana.css";
 import { adelanto } from "../hilo/adelanto";
 import { useCompactando } from "../hilo/compactando";
-import { Hojas } from "../hilo/Posta";
+import { PrensaEnLugar } from "../hilo/cerebro/LogoPrensa";
+import { empresaDe } from "../hilo/LogoTrabaja";
 
 /**
  * El renglón de un chat viejo (dirección A, sin caja): arriba el título en peso normal y la fecha a la derecha («ayer», «hace 3 días»);
@@ -59,7 +60,7 @@ export const RenglonLider = memo(function RenglonLider({ l, integrar, nombre, el
   return (
     <div className={elegido ? "lp-chat isla-elegida" : "lp-chat"}>
       <button type="button" className="lp-abrir" data-lider={l.id} data-caido={l.caido} data-tip={tip} aria-current={elegido ? "true" : undefined} onClick={() => alAbrir(l.id)}>
-        <Renglon titulo={titulo} maquina={l.maquina} detalle={detalle} estado={palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{l.caido === "murio" ? <CircleX size={14} strokeWidth={2} aria-hidden="true" /> : null}{palabra}</span> : estadoLider(l) === "espera" ? <span className="lp-est" data-tipo="decision"><Hand size={14} strokeWidth={2} aria-hidden="true" />{tr("calientes.pide")}</span> : compacta ? <span className="lp-est" data-compactando=""><Hojas chica />{tr("hace.compactando")}</span> : integrar ? paraIntegrar() : null} marca={l.remota ? <span className="celular" role="img" aria-label={tr("lider.celular")}><IcCelular size={14} strokeWidth={1.8} aria-hidden /></span> : null} cuando={cuando} />
+        <Renglon titulo={titulo} maquina={l.maquina} detalle={detalle} estado={palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{l.caido === "murio" ? <CircleX size={14} strokeWidth={2} aria-hidden="true" /> : null}{palabra}</span> : estadoLider(l) === "espera" ? <span className="lp-est" data-tipo="decision"><Hand size={14} strokeWidth={2} aria-hidden="true" />{tr("calientes.pide")}</span> : <PrensaEnLugar compactando={compacta} sid={l.id} empresa={empresaDe(l.modelo)} envolver={(logo) => <span className="lp-est" data-compactando="">{logo}{tr("hace.compactando")}</span>} sino={integrar ? paraIntegrar() : null} />} marca={l.remota ? <span className="celular" role="img" aria-label={tr("lider.celular")}><IcCelular size={14} strokeWidth={1.8} aria-hidden /></span> : null} cuando={cuando} />
       </button>
       {acciones}
     </div>

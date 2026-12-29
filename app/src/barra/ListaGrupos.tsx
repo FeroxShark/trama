@@ -9,7 +9,6 @@ import { useIdioma } from "../i18n/react";
 import { IcCelular } from "../ui/iconos";
 import { Girando } from "../ui/Girando";
 import { useCompactando } from "../hilo/compactando";
-import { Hojas } from "../hilo/Posta";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { marcaModelo } from "../ui/marca-modelo";
 import { cacheAplica } from "../../electron/cache";
@@ -328,7 +327,7 @@ function Renglon({ c, g, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente
     currentTarget.dataset.tip = ayuda();
   };
   const Icono = ICONO_ESTADO[c.estado];
-  const dibujo = compacta ? <Hojas chica /> : g.gesto !== "quieto" ? <Dibujito g={g} /> : corre ? <Girando size={11} strokeWidth={2.4} /> : <Icono size={11} strokeWidth={2.4} />;
+  const dibujo = compacta ? null : g.gesto !== "quieto" ? <Dibujito g={g} /> : corre ? <Girando size={11} strokeWidth={2.4} /> : <Icono size={11} strokeWidth={2.4} />;
   const frase = !compacta && g.frase;
   return (
     <button type="button" className="cal-abrir" data-renglon="" data-lider={l.id} aria-current={elegida ? "true" : undefined} data-tip={ayuda()} onPointerEnter={alEntrar} onFocus={alEntrar} onClick={() => alAbrir(l.id)}>

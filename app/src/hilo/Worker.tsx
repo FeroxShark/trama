@@ -34,6 +34,7 @@ import { defDe } from "./modelos";
 import { MODELOS_WORKER, modeloDe } from "./opciones";
 import { SeguirCon } from "./SeguirCon";
 import { Compactando } from "./Posta";
+import { usePrensa } from "./cerebro/LogoPrensa";
 import { CuerpoTexto } from "./Turno";
 import { Texto } from "./Texto";
 import { iconoAccion, TIPO_DE_CLAVE } from "./accion-tipo";
@@ -1122,7 +1123,7 @@ export function Recorrido({ r, vista, vive, compacta, arriba, corte = null }: { 
             )}
             {compacta !== null ? (
               <li className="wk-li">
-                <Compactando desde={compacta} />
+                <Compactando desde={compacta} modelo={vista.encabezado.modelo} />
               </li>
             ) : null}
           </ol>
@@ -1155,6 +1156,10 @@ export function VistaWorker({ h, estado, vista, settle, alCerrar, alRetomar, alP
   const remoto = useRemoto(h);
   const manda = remoto?.manda ?? true;
   const compacta = useCompactando(vive && (remoto?.abre ?? true) ? h.id : null);
+  // Que terminó bien lo dice el conteo de su transcript; sin verlo subir, la prensa vuelve al logo sin decir nada.
+  const compactaciones = vista.encabezado.compactaciones ?? null;
+  const resultadoCompacta = useMemo(() => (compactaciones === null ? null : { n: compactaciones, ok: true, antes: null, despues: null }), [compactaciones]);
+  const prensa = usePrensa(compacta !== null, resultadoCompacta, h.id);
 
   const [parando, setParando] = useState(false);
   const [pasando, setPasando] = useState(false);
@@ -1229,7 +1234,8 @@ export function VistaWorker({ h, estado, vista, settle, alCerrar, alRetomar, alP
         hayPruebas={tests !== null}
         sub={sub}
         error={errorPie}
-        compactando={compacta !== null ? <Compactando desde={compacta} /> : null}
+        compactando={prensa.fase !== "logo" ? <Compactando desde={compacta} modelo={e.modelo ?? h.modelo} prensa={prensa} soloTexto /> : null}
+        prensa={prensa}
         repeticion={!vive ? <BotonRepeticion pasos={herramientas} respuesta={final ?? ""} parado={frenado} modelo={e.modelo ?? h.modelo} /> : null}
         detalle={detalle}
         acciones={

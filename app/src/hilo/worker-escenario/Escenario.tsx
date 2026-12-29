@@ -8,7 +8,8 @@ import { t } from "../../i18n";
 import { aLaHora } from "../../tiempo";
 import type { Paso, VistaPasos } from "../../datos/pasos";
 import { archivoDeRuta } from "../../../electron/archivo-ruta";
-import { LogoVivo, type Mov } from "../LogoTrabaja";
+import { empresaDe, LogoVivo, type Mov } from "../LogoTrabaja";
+import { LogoPrensa, useDesde, type PrensaViva } from "../cerebro/LogoPrensa";
 import { Entero } from "../Entero";
 import { FotoArchivo } from "../VerArchivo";
 import { baseTira, durCorta, esCambio, falla, frasePaso, nombreDeArchivo, pensarConFila, visibles } from "../worker-datos";
@@ -43,13 +44,17 @@ export type PropsEscenario = {
   acciones: ReactNode;
   error: string | null;
   compactando: ReactNode;
+  prensa: PrensaViva;
   repeticion: ReactNode;
   /** Un paso entero: comando o ruta, cuerpo y pie. `enEscena`: sin el reloj del paso que corre (hay uno solo, arriba). */
   detalle: (p: Paso, enEscena: boolean) => ReactNode;
 };
 
 /** El logo en su caja fija; sólo se mueve cuando está a la vista. */
-function Actor({ modelo, mov, insignia, estado }: { modelo: string | null; mov: Mov; insignia: ReactNode; estado: EstadoEscena }) {
+function Actor({ modelo, mov, insignia, estado, prensa }: { modelo: string | null; mov: Mov; insignia: ReactNode; estado: EstadoEscena; prensa: PrensaViva }) {
+  // La forma del logo antes de compactar: pensando era cerebro; corriendo, consola.
+  const conDesde = useDesde(prensa, mov === "piensa" ? "cerebro" : mov === "corre" ? "consola" : "logo");
+  const prensando = prensa.fase !== "logo";
   const caja = useRef<HTMLDivElement>(null);
   const [visto, setVisto] = useState(true);
   useEffect(() => {
@@ -67,9 +72,9 @@ function Actor({ modelo, mov, insignia, estado }: { modelo: string | null; mov: 
   return (
     <div className="esc-actor" ref={caja} data-estado={estado}>
       <span className="esc-logo">
-        <LogoVivo modelo={modelo} mov={anda} />
+        {prensando ? <LogoPrensa empresa={empresaDe(modelo)} tam="grande" prensa={conDesde} /> : <LogoVivo modelo={modelo} mov={anda} />}
         <span className="esc-insignia" aria-hidden="true">
-          {insignia}
+          {prensando ? null : insignia}
         </span>
       </span>
     </div>
@@ -176,7 +181,7 @@ export function Escenario(x: PropsEscenario) {
           ) : null}
 
           <section className="esc-escena" aria-label={t("wk.resultado")} data-estado={estado}>
-            <Actor modelo={vista.encabezado.modelo ?? null} mov={mov} estado={estado} insignia={Insignia ? <Insignia size={18} strokeWidth={2.4} /> : null} />
+            <Actor modelo={vista.encabezado.modelo ?? null} mov={mov} estado={estado} prensa={x.prensa} insignia={Insignia ? <Insignia size={18} strokeWidth={2.4} /> : null} />
             <div className="esc-obj" data-que={x.pregunta ? "pregunta" : entrega ? "entrega" : estado === "cola" ? "cola" : objeto ? "paso" : "nada"}>
               {x.pregunta ? (
                 x.pregunta

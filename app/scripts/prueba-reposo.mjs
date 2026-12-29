@@ -418,6 +418,17 @@ try {
   const escenario = await medir();
   ok(escenario.estilo_s <= TECHOS["con foco"].estilo, `escenario de un worker: ${escenario.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
   ok(escenario.layout_s <= TECHOS["con foco"].layout, `escenario de un worker: ${escenario.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
+  // Compactando: la prensa con su ciclo en marcha, dentro del mismo techo.
+  url.searchParams.set("captura", "compactando");
+  url.searchParams.delete("variante");
+  await en(() => (window.__vieja = true));
+  await cdp("Page.navigate", { url: url.href });
+  if (!(await hasta(() => !window.__vieja && document.querySelectorAll(".cp-vida-mueve").length >= 1, 20))) throw new Error("no apareció la prensa compactando");
+  // espera-justificada: se mide el régimen, no la entrada.
+  await espera(1500);
+  const prensa = await medir();
+  ok(prensa.estilo_s <= TECHOS["con foco"].estilo, `compactando: ${prensa.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
+  ok(prensa.layout_s <= TECHOS["con foco"].layout, `compactando: ${prensa.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
   // Las rayitas con 300 mensajes, 6 decisiones (una sin contestar) y el renglón fijado arriba: quieto, sin timers ni recalcs.
   url.searchParams.set("captura", "lider-formato");
   url.searchParams.set("variante", "rayitas-decisiones");

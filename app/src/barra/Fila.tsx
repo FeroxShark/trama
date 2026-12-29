@@ -22,7 +22,8 @@ import { useIdioma } from "../i18n/react";
 import { useCompactando } from "../hilo/compactando";
 import { adelanto } from "../hilo/adelanto";
 import { FraseFila, TiempoFila } from "../hilo/Hace";
-import { Hojas } from "../hilo/Posta";
+import { PrensaEnLugar } from "../hilo/cerebro/LogoPrensa";
+import { empresaDe } from "../hilo/LogoTrabaja";
 import { Tierno, useTiernos } from "../hilo/Tierno";
 import { motion } from "motion/react";
 import { RESORTE } from "../movimiento";
@@ -147,17 +148,22 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
         aria-current={activa ? "true" : undefined}
         onClick={() => alAbrir(h.id)}
       >
-        {duraCompacta && !at ? (
-          <Hojas chica className="pt-hojas" />
-        ) : at ? (
-          <Llamado at={at} />
-        ) : t?.tipo === "trab" || t?.tipo === "trabado" ? (
-          <span className="g-punto" role="img" aria-label={t.texto}>
-            <Punto tipo={t.tipo} clave={h.id} />
-          </span>
-        ) : (
-          <Glifo g={glifoDe(t?.tipo)} palabra={t?.tipo === "term" ? t.texto : undefined} />
-        )}
+        <PrensaEnLugar
+          compactando={!!duraCompacta && !at}
+          empresa={empresaDe(h.modelo)}
+          className="pt-prensa"
+          sino={
+            at ? (
+              <Llamado at={at} />
+            ) : t?.tipo === "trab" || t?.tipo === "trabado" ? (
+              <span className="g-punto" role="img" aria-label={t.texto}>
+                <Punto tipo={t.tipo} clave={h.id} />
+              </span>
+            ) : (
+              <Glifo g={glifoDe(t?.tipo)} palabra={t?.tipo === "term" ? t.texto : undefined} />
+            )
+          }
+        />
         <span className="l1">
           <span className="t" data-nuevo={nuevo ? "" : undefined}>
             <Resalte texto={titulo} />
@@ -546,7 +552,7 @@ export const FilaLider = memo(function FilaLider({
         data-atencion={atencion ?? undefined}
         onClick={() => alAbrir(l.id)}
       >
-        {compacta !== null && !atencion ? <Hojas chica className="pt-hojas" /> : <Corona estado={estado} at={atencion} />}
+        <PrensaEnLugar compactando={compacta !== null && !atencion} sid={l.id} empresa={empresaDe(l.modelo)} className="pt-prensa" sino={<Corona estado={estado} at={atencion} />} />
         <span className="txt">
           <span className="t">
             <span className="nom">

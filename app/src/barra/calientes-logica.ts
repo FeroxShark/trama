@@ -174,3 +174,6 @@ export function quedan(r: number): { h: number; m: number } {
   const m = Math.max(0, Math.floor(r / 60));
   return { h: Math.floor(m / 60), m: m % 60 };
 }
+
+/** Lo que manda sobre «Compactando»: el turno ya terminó y hay algo que decir. */
+export const callaCompactando = (estado: EstadoCaliente): boolean => estado === "espera" || estado === "corto" || estado === "listo";
