@@ -386,7 +386,7 @@
   --turno-mesa: color-mix(in srgb, var(--vidrio) 93%, var(--acento));
 }
 
-/* --- «Qué modelo conviene» (src/paneles/curva.css): un color por empresa, siempre junto a su forma (círculo, cuadrado, rombo, triángulo).
+/* --- El gráfico de la hoja de modelos (src/paneles/orq/equipo.css): un color por empresa, siempre junto a su forma (círculo, cuadrado, rombo, triángulo).
    El tema claro los oscurece para que se lean sobre blanco. --- */
 :root {
   --curva-anthropic: #e76624;

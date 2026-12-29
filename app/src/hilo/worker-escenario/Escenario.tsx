@@ -14,7 +14,7 @@ import { FotoArchivo } from "../VerArchivo";
 import { baseTira, durCorta, esCambio, falla, frasePaso, nombreDeArchivo, pensarConFila, visibles } from "../worker-datos";
 import { claseDe, enMano, guardados, imagenesDe, momentos, pasoDe, pedidoDe, rotulo, soloCambios, ultimoDicho, type ClaseMomento, type EstadoEscena, type Momento } from "./escenario-logica";
 import { ICONO_ESTADO, ICONO_MOMENTO, LineaDeTiempo } from "./LineaDeTiempo";
-import "./escenario.css";
+import "./escenario-estilos.css";
 
 const MOV: Partial<Record<ClaseMomento, Mov>> = { pensar: "piensa", leer: "lee", mirar: "lee", cambiar: "escribe", guardar: "corre", probar: "corre", correr: "corre", buscar: "busca", delegar: "delega" };
 const MINIATURAS = 4;

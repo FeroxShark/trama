@@ -1,7 +1,7 @@
 // La cuenta del dibujo del equipo (Ajustes > Modelos), sin React: qué modelo se ve en cada tarjeta y por qué, cómo se agrupan
 // los modelos del elegidor, qué muestra «Probar sin gastar» y qué se manda al guardar las reglas. Lo prueba tests/equipo-logica.test.ts.
 import type { CuandoOrq, EstiloOrq, ModoOrq } from "../../../electron/modelos-tipos";
-import { efectivoBorrador, esAutomatico, liderEfectivo, TIPOS, type Borrador, type Eleccion, type Modelo, type Tipo } from "../modelos-borrador";
+import { efectivoBorrador, esAutomatico, ponerEstiloOrq, liderEfectivo, TIPOS, type Borrador, type Eleccion, type Modelo, type Tipo } from "../modelos-borrador";
 import type { EfectivoPa } from "../../../electron/modelos-config";
 import { soltarModeloTarea, type CambioReglas, type ReglaLider } from "./contrato";
 
@@ -50,6 +50,22 @@ export function modeloDeTarea(b: Borrador, tipo: Tipo, h: Hoy): EnTarjeta {
 export function modeloDelChat(b: Borrador, h: Hoy): { eleccion: Eleccion; origen: Origen } {
   if (b.lider) return { eleccion: b.lider, origen: "vos" };
   return { eleccion: (h.sinCambios && h.ef?.lider) || liderEfectivo(b), origen: "trama" };
+}
+
+// --- Las formas de trabajo -------------------------------------------------------------------------
+
+/**
+ * Elegir una forma: cuándo y cuántos reparte (el estilo) y con qué perfil de reparto corren los ayudantes. «Equipo completo» va con
+ * `rendimiento`; las otras dos, con `equilibrado`. `ahorro` y `agresivo` son una elección de la persona y no se tocan, igual que los
+ * modelos que eligió a mano.
+ */
+export function ponerForma(b: Borrador, estilo: EstiloOrq): Borrador {
+  const n = ponerEstiloOrq(b, estilo);
+  const actual = n.perfil ?? "equilibrado";
+  if (estilo === "equipo") return actual === "equilibrado" ? { ...n, perfil: "rendimiento" } : n;
+  if (actual !== "rendimiento") return n;
+  const { perfil: _, ...resto } = n;
+  return resto as Borrador;
 }
 
 // --- El elegidor -----------------------------------------------------------------------------------

@@ -13,7 +13,7 @@
    ["privado"]
   ],
   [
-   "src/paneles/(Estadisticas|estadisticas|GraficoCurva|CurvaModelos|curva)",
+   "src/paneles/(Estadisticas|estadisticas|orq/|curva)",
    ["estadisticas"]
   ],
   [
@@ -30,6 +30,36 @@
   ]
  ],
  "pruebas": {
+  "avisos-llegan": {
+   "s": 60,
+   "ci": "linux-ventana",
+   "mira": ["src/hilo/avisos-llegada", "src/hilo/LogoTrabaja.tsx"]
+  },
+  "cerebro": {
+   "s": 60,
+   "ci": "linux-ventana",
+   "mira": ["src/hilo/cerebro/"]
+  },
+  "consola-logo": {
+   "s": 60,
+   "ci": "linux-ventana",
+   "mira": ["src/hilo/cerebro/"]
+  },
+  "modelos-celu": {
+   "s": 60,
+   "ci": "linux-ventana",
+   "mira": ["src/paneles/AjustesModelos.tsx", "src/paneles/orq/", "electron/modelos-celular.ts", "electron/modelos-config.ts", "electron/reglas-lider.ts"]
+  },
+  "rayitas-celu": {
+   "s": 60,
+   "ci": "linux-ventana",
+   "mira": ["src/hilo/Rayitas.tsx", "src/hilo/rayitas-logica.ts", "src/hilo/tira-rayitas.css"]
+  },
+  "repeticion": {
+   "s": 60,
+   "ci": "linux-ventana",
+   "mira": ["src/hilo/Repeticion.tsx", "src/hilo/repeticion-logica.ts"]
+  },
   "acciones": {
    "s": 15,
    "ci": "linux",

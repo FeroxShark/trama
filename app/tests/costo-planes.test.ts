@@ -70,7 +70,7 @@ test("validarPriors: se queda con lo que usa, limpia la aclaración del plan de 
   assert.deepEqual(planesDe(DATOS, "google"), ["Google AI Pro", "Google AI Ultra 20x"]);
   assert.deepEqual(planesDe(DATOS, "deepseek"), []);
   // «Google AI Pro (assumed same as Flash)» → «Google AI Pro», confianza «assumed».
-  assert.deepEqual(DATOS.modelos.find((m) => m.id === "gemini-4-neon")?.planes, { "Google AI Pro": { ratio: 0.048133, confianza: "assumed" } });
+  assert.deepEqual(DATOS.modelos.find((m) => m.id === "gemini-4-neon")?.planes, { "Google AI Pro": { ratio: 0.048133, confianza: "assumed", precio: 20 } });
   assert.equal(DATOS.modelos.find((m) => m.id === "gpt-6.1-sol")?.planes["ChatGPT Plus"]?.confianza, "estimated");
   // Un ratio que no es número no entra (y el modelo sin ningún ratio, tampoco).
   assert.equal(DATOS.modelos.some((m) => m.id === "sin-ratio"), false);

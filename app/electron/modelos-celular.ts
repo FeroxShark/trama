@@ -18,6 +18,7 @@ import {
   esEstiloOrq,
   esModoOrq,
   EXCLUIR_MAX,
+  PERFILES,
   FORMA_CALIDAD,
   FORMA_EXCLUIR,
   leerConfig,
@@ -56,6 +57,7 @@ export const CAMPOS_CELULAR = [
   "autocompact_orquestador",
   "preset_contexto",
   "evitar_modelos_que_entrenan",
+  "perfil",
 ] as const;
 export type CampoCelular = (typeof CAMPOS_CELULAR)[number];
 export type CambioCelular = { campo: CampoCelular; antes: unknown; valor: unknown };
@@ -87,6 +89,7 @@ export function valorDe(c: ConfigModelos, campo: CampoCelular): unknown {
   }
   if (esWorker(campo)) return c.workers[tipoDe(campo)] ?? null;
   if (campo === "avances_vivo") return c.avances_vivo ?? true;
+  if (campo === "perfil") return c.perfil ?? "equilibrado";
   if (campo === "excluir") return c.excluir;
   if (campo === "efforts_permitidos") return c.efforts_permitidos && Object.keys(c.efforts_permitidos).length ? c.efforts_permitidos : null;
   // Lo que queda es una clave de la raíz del archivo, con el mismo nombre.
@@ -138,12 +141,21 @@ function topeValido(v: unknown, bases: AutocompactConfig[]): boolean {
   });
 }
 
+const OPCIONES_CELULAR_MAX = 6;
+
 function eleccionValida(v: unknown, donde: string, hoy: ConfigModelos, permiteFijo: boolean): boolean {
   if (v === null) return true;
   if (!esObj(v)) return false;
-  const permitidas = permiteFijo ? ["modelo", "effort", "fijo"] : ["modelo", "effort"];
+  const permitidas = permiteFijo ? ["modelo", "effort", "fijo", "opciones"] : ["modelo", "effort"];
   if (Object.keys(v).some((k) => !permitidas.includes(k))) return false;
   if (permiteFijo && v.fijo !== undefined && v.fijo !== null && typeof v.fijo !== "boolean") return false;
+  // Varios modelos para una tarea: de dos a seis, sin repetidos, cada uno una elección que valga, y siempre elegidos a mano.
+  const ops = v.opciones;
+  if (ops !== undefined) {
+    if (v.fijo !== true || !Array.isArray(ops) || ops.length < 2 || ops.length > OPCIONES_CELULAR_MAX) return false;
+    if (new Set(ops.map((o) => (esObj(o) ? o.modelo : o))).size !== ops.length) return false;
+    if (!ops.every((o) => eleccionValida(o, donde, hoy, false) && o !== null)) return false;
+  }
   try {
     validarEleccion(v, donde, hoy.locales);
     return true;
@@ -162,6 +174,7 @@ export function valorValido(campo: CampoCelular, v: unknown, hoy: ConfigModelos)
   if (campo === "orq_cuando_texto") return v === null || cuandoTextoValido(v);
   if (campo === "orq_ayudantes") return v === null || ayudantesValidos(v);
   if (campo === "avances_vivo") return typeof v === "boolean";
+  if (campo === "perfil") return (PERFILES as readonly unknown[]).includes(v);
   if (campo === "excluir") {
     return Array.isArray(v) && v.length <= EXCLUIR_MAX && v.every((x) => typeof x === "string" && FORMA_EXCLUIR.test(x.trim()));
   }
@@ -205,9 +218,11 @@ export function ponerCampo(obj: Record<string, unknown>, campo: CampoCelular, va
     const w: Record<string, unknown> = esObj(o.workers) ? { ...o.workers } : {};
     if (valor === null) delete w[tipo];
     else {
-      const e = valor as { modelo: string; effort?: string; fijo?: boolean };
-      const limpio: Record<string, unknown> = { modelo: e.modelo, ...(e.effort ? { effort: e.effort } : {}), ...(e.fijo === true ? { fijo: true } : {}) };
-      w[tipo] = sobre(w[tipo], limpio, ["effort", "fijo"]);
+      type E = { modelo: string; effort?: string };
+      const e = valor as E & { fijo?: boolean; opciones?: E[] };
+      const solo = ({ modelo, effort }: E) => ({ modelo, ...(effort ? { effort } : {}) });
+      const limpio: Record<string, unknown> = { ...solo(e), ...(e.fijo === true ? { fijo: true } : {}), ...(e.opciones ? { opciones: e.opciones.map(solo) } : {}) };
+      w[tipo] = sobre(w[tipo], limpio, ["effort", "fijo", "opciones"]);
     }
     if (Object.keys(w).length) o.workers = w;
     else delete o.workers;
@@ -228,6 +243,11 @@ export function ponerCampo(obj: Record<string, unknown>, campo: CampoCelular, va
     else orq[orqClave] = orqClave === "cuando_texto" ? (valor as string).trim() : valor;
     if (Object.keys(orq).length) o.orquestacion = orq;
     else delete o.orquestacion;
+    return o;
+  }
+  if (campo === "perfil") {
+    if (valor === "equilibrado") delete o.perfil;
+    else o.perfil = valor;
     return o;
   }
   if (campo === "avances_vivo") {

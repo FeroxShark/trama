@@ -27,8 +27,12 @@ export type PuntoCurva = {
   base: "plan" | "api";
   /** Priors todavía no midió ese modelo en ese plan. */
   preliminar: boolean;
+  /** Cuántas tareas de referencia entran en una semana del plan. Sólo con plan y con su precio a la vista de Priors. */
+  porSemana?: number;
 };
 
+/** El precio del plan es por mes: una semana es 7 de sus 30 días. */
+const SEMANAS_POR_DIA = 7 / 30;
 const ESFUERZOS = ["minimal", "low", "medium", "high", "xhigh", "max", "non-reasoning"];
 /** Planes que no se le pueden dar a cualquiera: no sirven para comparar a las empresas sin plan propio de la persona. */
 const PLAN_NO_GENERAL = /legacy|student|existing subscribers/i;
@@ -87,6 +91,7 @@ export function puntosDe(modelos: readonly ModeloAA[], datos: DatosPriors | null
       plan: r?.plan ?? null,
       base: r ? "plan" : "api",
       preliminar: r?.preliminar === true,
+      ...(r?.precio ? { porSemana: (r.precio * SEMANAS_POR_DIA) / (a.cost * r.ratio) } : {}),
     });
   }
   return out.sort(porCosto);

@@ -1,20 +1,24 @@
-// El dibujo del equipo: los tres estilos, tu chat, la frase de cuándo y cuántos (el único lugar donde se cambian) y las tareas.
-// Tocar el chat o una tarea abre el elegidor. Todo trabaja sobre el borrador de Ajustes: nada se escribe hasta Guardar.
+// El dibujo del equipo: las tres formas de trabajo, tu chat, la frase de cuándo y cuántos (el único lugar donde se cambian) y las
+// tareas. Tocar el chat o una tarea abre la hoja de modelos (HojaModelo.tsx). Todo trabaja sobre el borrador de Ajustes: nada se
+// escribe hasta Guardar.
 import { useState, type CSSProperties } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Check, ChevronDown, Pencil, Plus, RotateCcw } from "lucide-react";
+import { Check, ChartSpline, ChevronDown, Pencil, Plus, RotateCcw } from "lucide-react";
 import { t, textoMain, type ClaveSola } from "../../i18n";
 import { MODO } from "../../modo";
 import { AYUDANTES_MAX, AYUDANTES_MIN, CUANDO_TEXTO_MAX, cuandoTextoValido, CUANDOS_ORQ, ESTILOS_ORQ, type CuandoOrq, type EstiloOrq, type ModoOrq } from "../../../electron/modelos-tipos";
 import type { EfectivoPa } from "../../../electron/modelos-config";
 import { elegirLider, type Borrador, type Eleccion, type Modelo, type Tipo } from "../modelos-borrador";
-import { fijarModeloTarea, orqVista, ponerAyudantesOrq, ponerCuandoOrq, ponerEstiloOrq, ponerModoOrq, soltarModeloTarea, type SeñalOrquestacion } from "./contrato";
-import { hoyUsaria, modeloDelChat, modeloDeTarea, OTRAS_TAREAS, tareasVisibles, type Hoy } from "./equipo-logica";
-import { ElegirModelo, etiquetaEsfuerzo, Hoja, LogoDe, nombreCorto, Origen } from "./ElegirModelo";
+import { alternarModeloTarea, fijarModeloTarea, opcionesDeTarea, orqVista, ponerAyudantesOrq, ponerCuandoOrq, ponerEstiloOrq, ponerModoOrq, soltarModeloTarea, type SeñalOrquestacion } from "./contrato";
+import { hoyUsaria, modeloDelChat, modeloDeTarea, OTRAS_TAREAS, ponerForma, tareasVisibles, type Hoy } from "./equipo-logica";
+import { etiquetaEsfuerzo, Hoja, LogoDe, nombreCorto, Origen } from "./ElegirModelo";
+import { baseDe, effortDe, HojaModelo, puntoDe, useLineas } from "./HojaModelo";
+import { calidad, cantidad, nivel, parteSemana } from "./formato";
+import type { VistaCurva } from "../../../electron/curva-modelos";
 
 export const nombreTarea = (tipo: Tipo) => t(`mdl.t.${tipo}` as ClaveSola);
 
-type Abierta = null | "chat" | "cuando" | "cuantos" | "agregar" | { tipo: Tipo };
+type Abierta = null | "chat" | "cuando" | "cuantos" | "agregar" | "comparar" | { tipo: Tipo };
 
 export function EquipoDibujo({
   b,
@@ -29,9 +33,11 @@ export function EquipoDibujo({
   grok,
   detectada,
   abrirInicial = null,
+  curva,
+  perfilGuardado,
 }: {
   b: Borrador;
-  cambiar: (b: Borrador) => void;
+  cambiar: (b: Borrador | ((actual: Borrador) => Borrador)) => void;
   ef: EfectivoPa | null;
   /** `pa` todavía no dijo qué corre hoy. */
   esperando: boolean;
@@ -43,6 +49,10 @@ export function EquipoDibujo({
   grok: boolean;
   detectada: { hay: boolean; señales: SeñalOrquestacion[] } | null;
   abrirInicial?: Abierta;
+  /** Artificial Analysis y los planes (`curva:leer`). */
+  curva: VistaCurva | null | "cargando";
+  /** El perfil de reparto que está en el archivo: con ése `pa` dijo qué corre hoy. */
+  perfilGuardado: string;
 }) {
   const [abierta, setAbierta] = useState<Abierta>(abrirInicial);
   const [agregadas, setAgregadas] = useState<Tipo[]>([]);
@@ -55,6 +65,16 @@ export function EquipoDibujo({
   const estilo: EstiloOrq | null = propia ? null : o.modo === "ninguna" ? "solo" : o.estilo;
   const tareas = tareasVisibles(b, agregadas);
   const chat = modeloDelChat(b, hoy);
+  // Todo lo que puede aparecer en el dibujo, para saber su calidad y su gasto.
+  const { lineas } = useLineas([...modelosWorker, ...modelos.filter((m) => !modelosWorker.some((x) => x.id === m.id))], curva, b.planes);
+  const datoDe = (e: Eleccion) => puntoDe(lineas.get(baseDe(e)), effortDe(e));
+  /** «49 · ~2,7 mil/sem»: lo que haya; sin nada, «Sin dato». */
+  const numerosDe = (e: Eleccion, largo = false): string => {
+    const p = datoDe(e);
+    const q = calidad(p);
+    return [q === null ? "" : largo ? t("elegir.calidadN", { n: q }) : String(q), p?.porSemana ? t("elegir.porSem", { n: cantidad(p.porSemana) }) : ""].filter(Boolean).join(" · ") || t("elegir.sinDato");
+  };
+  const nombreForma = t(`orq.estilo.${o.estilo}` as ClaveSola);
   const cerrar = () => setAbierta(null);
   const mov = quieto ? { duration: 0 } : { duration: 0.28, ease: [0.22, 1, 0.36, 1] as const };
 
@@ -74,6 +94,10 @@ export function EquipoDibujo({
       <span className="orq-chat-txt">
         <span className="orq-chat-rot">{t("orq.tuChat")}</span>
         <span className="orq-chat-nom">{nombreCorto(chat.eleccion.modelo, b.locales)}</span>
+        <span className="orq-numeros-m">
+          {effortDe(chat.eleccion) ? <span className="orq-nivel">{nivel(effortDe(chat.eleccion))}</span> : null}
+          {curva === "cargando" ? null : <span>{numerosDe(chat.eleccion, true)}</span>}
+        </span>
         <Origen origen={chat.origen} />
       </span>
       <ChevronDown size={18} aria-hidden />
@@ -91,13 +115,38 @@ export function EquipoDibujo({
   return (
     <div className="orq-equipo">
       <div className="orq-estilos" role="group" aria-label={t("orq.estilo")} data-opc="orq.estilo">
-        {ESTILOS_ORQ.map((x) => (
-          <button key={x} type="button" className="orq-estilo" aria-pressed={estilo === x} onClick={() => cambiar(ponerEstiloOrq(b, x))}>
-            {estilo === x ? <Check size={15} aria-hidden /> : null}
-            {t(`orq.estilo.${x}` as ClaveSola)}
-          </button>
-        ))}
+        {ESTILOS_ORQ.map((x) => {
+          const con = ponerForma(b, x);
+          const v = orqVista(con);
+          const sola = x === "solo";
+          // Sólo se muestra lo que de verdad correría: con otro perfil de reparto, `pa` todavía no dijo qué elegiría.
+          const sabido = (con.perfil ?? "equilibrado") === perfilGuardado && !esperando;
+          const corren = sola ? [chat.eleccion] : [chat.eleccion, ...tareas.map((tipo) => modeloDeTarea(con, tipo, hoy).eleccion)];
+          const qs = corren.flatMap((e) => calidad(datoDe(e)) ?? []);
+          const semanas = (sola ? corren : corren.slice(1)).flatMap((e) => datoDe(e)?.porSemana ?? []);
+          const parte = semanas.length ? semanas.length / semanas.reduce((a, n) => a + 1 / n, 0) : null;
+          const rango = !qs.length ? t("elegir.sinDato") : Math.min(...qs) === Math.max(...qs) ? String(qs[0]) : `${Math.min(...qs)}–${Math.max(...qs)}`;
+          return (
+            <button key={x} type="button" className="orq-estilo" data-estilo={x} aria-pressed={estilo === x} onClick={() => cambiar(ponerForma(b, x))}>
+              <span className="orq-estilo-cab">
+                {estilo === x ? <Check size={14} aria-hidden /> : null}
+                <span className="orq-estilo-nom">{t(`orq.estilo.${x}` as ClaveSola)}</span>
+              </span>
+              <span className="orq-estilo-quien">{sola ? t("orq.soloChat") : v.ayudantes === 1 ? t("orq.unAyudante") : t("orq.ayudantesHasta", { n: v.ayudantes })}</span>
+              <span className="orq-estilo-dato">
+                <span>{t("elegir.colCalidad")}</span>
+                <strong>{sabido ? rango : "—"}</strong>
+              </span>
+              <span className="orq-estilo-dato">
+                <span>{t("orq.porTarea")}</span>
+                <strong>{!sabido ? "—" : parte ? parteSemana(parte) : t("elegir.sinDato")}</strong>
+              </span>
+              {sabido ? null : <span className="orq-estilo-luego">{t("orq.seVeAlGuardar")}</span>}
+            </button>
+          );
+        })}
       </div>
+      {estilo ? <p className="orq-estilo-que">{t(`orq.estiloQue.${estilo}` as ClaveSola)}</p> : null}
 
       {detectada?.hay && !decidido ? (
         <div className="orq-aviso" role="group" aria-labelledby="orq-aviso-t">
@@ -155,19 +204,47 @@ export function EquipoDibujo({
                 {tareas.map((tipo, i) => {
                   const x = modeloDeTarea(b, tipo, hoy);
                   const cargando = esperando && x.origen !== "vos";
-                  const nombre = nombreCorto(x.eleccion.modelo, b.locales);
+                  const varias = opcionesDeTarea(b, tipo);
+                  const hayVarias = x.origen === "vos" && varias.length > 1;
+                  const nombres = hayVarias ? varias.map((e) => nombreCorto(e.modelo, b.locales)).join(", ") : nombreCorto(x.eleccion.modelo, b.locales);
                   const esfuerzo = etiquetaEsfuerzo(x.eleccion);
-                  const detalle = [esfuerzo ? t("orq.esfuerzoDe", { n: esfuerzo }) : "", x.motivo ? textoMain(x.motivo) : ""].filter(Boolean).join(". ");
+                  const detalle = x.motivo ? textoMain(x.motivo) : "";
                   return (
                     <li key={tipo} data-tipo={tipo} data-ramal={i < 4 ? "" : undefined} style={{ "--d": i - 1.5 } as CSSProperties}>
-                      <button type="button" className="orq-tarea" aria-haspopup="dialog" aria-busy={cargando || undefined} data-tip={detalle || undefined} onClick={() => setAbierta({ tipo })}>
+                      <button
+                        type="button"
+                        className="orq-tarea"
+                        aria-haspopup="dialog"
+                        aria-busy={cargando || undefined}
+                        data-abierta={typeof abierta === "object" && abierta?.tipo === tipo ? "" : undefined}
+                        data-tip={detalle || undefined}
+                        onClick={() => setAbierta({ tipo })}
+                      >
                         <span className="orq-tarea-cab">
-                          <span className="orq-logo" aria-hidden>
-                            {cargando ? null : <LogoDe id={x.eleccion.modelo} />}
-                          </span>
+                          {hayVarias ? (
+                            <span className="orq-logos" aria-hidden>
+                              {varias.map((e) => (
+                                <span key={e.modelo} className="orq-logo">
+                                  <LogoDe id={e.modelo} />
+                                </span>
+                              ))}
+                            </span>
+                          ) : (
+                            <span className="orq-logo" aria-hidden>
+                              {cargando ? null : <LogoDe id={x.eleccion.modelo} />}
+                            </span>
+                          )}
                           <span className="orq-tarea-tipo">{nombreTarea(tipo)}</span>
                         </span>
-                        {cargando ? <span className="pn-cargando-barra" aria-hidden /> : <span className="orq-tarea-nom">{nombre}</span>}
+                        {cargando ? <span className="pn-cargando-barra" aria-hidden /> : <span className="orq-tarea-nom">{nombres}</span>}
+                        {cargando ? null : hayVarias ? (
+                          <span className="orq-numeros-m">{t("orq.eligeEntre", { n: varias.length })}</span>
+                        ) : (
+                          <span className="orq-numeros-m">
+                            {esfuerzo ? <span className="orq-nivel">{nivel(esfuerzo)}</span> : null}
+                            {curva === "cargando" ? null : <span>{numerosDe(x.eleccion)}</span>}
+                          </span>
+                        )}
                         <Origen origen={x.origen} />
                       </button>
                     </li>
@@ -185,30 +262,49 @@ export function EquipoDibujo({
         </AnimatePresence>
       </div>
 
+      <button type="button" className="orq-comparar" aria-haspopup="dialog" data-opc="elegir.comparar" onClick={() => setAbierta("comparar")}>
+        <ChartSpline size={16} aria-hidden />
+        {t("elegir.comparar")}
+      </button>
+
       {abierta === "chat" ? (
-        <ElegirModelo
+        <HojaModelo
           titulo={t("orq.tuChat")}
           origen={<Origen origen={chat.origen} />}
           modelos={modelos}
           locales={b.locales}
+          curva={curva}
+          planes={b.planes}
           elegido={b.lider}
+          opciones={[]}
+          varios={false}
           hoy={modeloDelChat(elegirLider(b, ""), { ...hoy, sinCambios: sinCambios && !b.lider }).eleccion}
+          forma={nombreForma}
           agy={agy}
           grok={grok}
           alTrama={() => cambiar(elegirLider(b, ""))}
-          alElegir={(e) => cambiar(ponerLider(b, e))}
+          alUsar={(e) => {
+            cambiar(ponerLider(b, e));
+            cerrar();
+          }}
+          alAlternar={() => {}}
           cerrar={cerrar}
         />
       ) : null}
 
       {abierta !== null && typeof abierta === "object" ? (
-        <ElegirModelo
+        <HojaModelo
           titulo={nombreTarea(abierta.tipo)}
           origen={<Origen origen={modeloDeTarea(b, abierta.tipo, hoy).origen} />}
           modelos={modelosWorker}
           locales={b.locales}
+          curva={curva}
+          planes={b.planes}
           elegido={modeloDeTarea(b, abierta.tipo, hoy).origen === "vos" ? b.workers[abierta.tipo] : undefined}
+          opciones={modeloDeTarea(b, abierta.tipo, hoy).origen === "vos" ? opcionesDeTarea(b, abierta.tipo) : []}
+          varios
           hoy={hoyUsaria(b, abierta.tipo, hoy).eleccion}
+          forma={nombreForma}
           agy={agy}
           grok={grok}
           alTrama={() => {
@@ -218,7 +314,34 @@ export function EquipoDibujo({
               cerrar();
             }
           }}
-          alElegir={(e) => cambiar(fijarModeloTarea(b, abierta.tipo, e))}
+          alUsar={(e) => {
+            cambiar(fijarModeloTarea(b, abierta.tipo, e));
+            cerrar();
+          }}
+          // Sobre el borrador de ahora: sacar y volver a poner una opción (para cambiarle el esfuerzo) son dos pasos seguidos.
+          alAlternar={(e) => cambiar((x) => alternarModeloTarea(x, abierta.tipo, e))}
+          cerrar={cerrar}
+        />
+      ) : null}
+
+      {abierta === "comparar" ? (
+        <HojaModelo
+          mirar
+          titulo={t("elegir.comparar")}
+          modelos={modelosWorker}
+          locales={b.locales}
+          curva={curva}
+          planes={b.planes}
+          elegido={undefined}
+          opciones={[]}
+          varios={false}
+          hoy={chat.eleccion}
+          forma={nombreForma}
+          agy={agy}
+          grok={grok}
+          alTrama={() => {}}
+          alUsar={() => {}}
+          alAlternar={() => {}}
           cerrar={cerrar}
         />
       ) : null}

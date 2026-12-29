@@ -107,7 +107,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parte: [1, 2, 3, 4]
+        parte: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -122,12 +122,12 @@ jobs:
       - name: app - build de electron (dist-electron)
         working-directory: app
         run: npx tsc -p tsconfig.electron.json
-      - name: app - textos cortados (parte ${{ matrix.parte }} de 4)
+      - name: app - textos cortados (parte ${{ matrix.parte }} de 6)
         working-directory: app
         timeout-minutes: 15
         env:
           ELECTRON_DISABLE_SANDBOX: "1"
-        run: xvfb-run -a node scripts/prueba-cortados.mjs --parte=${{ matrix.parte }}/4 --procesos=4
+        run: xvfb-run -a node scripts/prueba-cortados.mjs --parte=${{ matrix.parte }}/6 --procesos=4
 
   # Las pruebas de ventana que no corren en `linux`, repartidas por duración (app/scripts/pruebas-ventana.json) para que cada parte
   # quede por debajo de 6 min. En la PC sólo corren las que toca el cambio (`npm run prueba:cambio`).
@@ -137,7 +137,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parte: [1, 2, 3, 4]
+        parte: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -154,12 +154,12 @@ jobs:
       - name: app - build de electron (dist-electron)
         working-directory: app
         run: npx tsc -p tsconfig.electron.json
-      - name: app - pruebas de ventana (parte ${{ matrix.parte }} de 4)
+      - name: app - pruebas de ventana (parte ${{ matrix.parte }} de 6)
         working-directory: app
         timeout-minutes: 12
         env:
           ELECTRON_DISABLE_SANDBOX: "1"
-        run: xvfb-run -a node scripts/prueba-cambio.mjs --ci=linux-ventana --parte=${{ matrix.parte }}/4
+        run: xvfb-run -a node scripts/prueba-cambio.mjs --ci=linux-ventana --parte=${{ matrix.parte }}/6
 
   windows:
     runs-on: windows-latest

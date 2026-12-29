@@ -33,6 +33,7 @@ const sistema = path.join(tmp, "sistema");
 const marcaUpdate = path.join(tmp, "agy-update.marca");
 mkdirSync(sistema, { recursive: true });
 process.env.HOME = home;
+process.env.USERPROFILE = home; // en Windows os.homedir() mira ésta
 assert.equal(os.homedir(), home, "sin HOME de prueba no se corre: se instalaría en el ~/.local/bin de verdad");
 process.env.HILOS_STATE = path.join(tmp, "estado");
 delete process.env.HILOS_AGY;
