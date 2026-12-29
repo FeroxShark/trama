@@ -859,6 +859,8 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
   const hooksBase = carpetaHooksNota();
   if (hooksBase) void cargarTextosNota(hooksBase).catch(() => {});
   let cierreCupo: string | undefined;
+  // Con la copia de `nota-compactar` en sus settings, la registrada por la persona no corre en este líder (ver el hook).
+  let notaPropia: string | undefined;
   try {
     const deVerdad = clase === "claude" && !local && !extra.ollama;
     const hooksCierre = deVerdad ? carpetaHooksCierre() : null;
@@ -883,6 +885,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
         // Si el settings del usuario (el de la cuenta de este líder) ya lo registra, no se repite: correría dos veces por evento.
         conCierre: Boolean(hooksCierre) && !cierreRegistradoEn(cuenta?.dir ?? process.env.CLAUDE_CONFIG_DIR ?? path.join(HOME, ".claude")),
       });
+      if (u) notaPropia = g.sid;
     }
   } catch (e) {
     silencio("cierre-cupo-lanzar")(e);
@@ -963,7 +966,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
           // El mismo Electron/Node que el motor, como Node pelado. Agy no lee CLAUDE.md: lo recibe en el prefacio.
           { ...opciones, env: { ...base.env, ...cortesPuente, ELECTRON_RUN_AS_NODE: "1", TRAMA_AGY_PREFACIO: undefined, TRAMA_AGY_PREFACIO_ARCHIVO: prefacioArchivo, TRAMA_AGY_RELEVO: relevo } },
         )
-      : spawnClaude(argvLider({ modelo: g.modelo, effort: g.effort, sid: g.sid, nombre: g.nombre, resume, modo: g.modo, local, ollama: extra.ollama, desde: extra.desde, rama: g.rama, relevo, mcpConfig: mcpClaude, cierreCupo, autocompact: tope, advisor: asesor, fast: g.fast, permisoAuto: g.permisoAuto, lineaSistema }), { ...opciones, env: { ...opciones.env, ...envTerminalAgentes(plat, terminal) } }, nacer);
+      : spawnClaude(argvLider({ modelo: g.modelo, effort: g.effort, sid: g.sid, nombre: g.nombre, resume, modo: g.modo, local, ollama: extra.ollama, desde: extra.desde, rama: g.rama, relevo, mcpConfig: mcpClaude, cierreCupo, autocompact: tope, advisor: asesor, fast: g.fast, permisoAuto: g.permisoAuto, lineaSistema }), { ...opciones, env: { ...opciones.env, ...envTerminalAgentes(plat, terminal), TRAMA_NOTA_SESION: notaPropia } }, nacer);
   const x: Proc = { p, etiqueta, modelo: g.modelo, effort: g.effort, clase, local, tope, topeNota, asesor, ...(cuenta ? { cuenta: cuenta.id } : {}), ...(g.ultracode && oficial ? { ultracode: true } : {}), ...(g.fast && oficial ? { fast: true } : {}), ...(clase === "claude" && !local && !extra.ollama && argvFast(g.modelo, g.fast).length ? { fastArgv: true } : {}), ocupado: false, directos: [], turno: [], pedido: 0, avisado: 0, resto: "", stderr: "", trabajo: new Trabajo({ cwd: base.cwd }), adrede: false, libre: [], pedidos: new Map(), controles: new Map(), estilo: null, usoContexto: null, compactadoMs: 0, autoCompactEncolado: false, geminiNotaPedidaCiclo: false };
   procs.set(g.sid, x);
   // Ultracode va tras el arranque, por el mismo canal que el cambio en vivo (el argv no lo lleva): si Claude Code no lo acepta, queda apagado.

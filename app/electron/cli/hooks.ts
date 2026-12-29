@@ -66,6 +66,8 @@ export type OpcionesNotaCompactar = OpcionesComando & {
   umbralTarea?: number | null;
   /** Techo en tokens contra el que se mide la ocupación (`--base <tokens>`): lo que el aviso suave dice como «%». Sin él, el aviso no dice porcentaje. */
   base?: number | null;
+  /** La copia que Trama pasa por `--settings` (`--de-trama`): con `TRAMA_NOTA_SESION` en el entorno, la otra registrada no corre. */
+  deTrama?: boolean;
 };
 /** Su comando: `node '<carpeta>/nota-compactar.mjs' --umbral <tokens> [--umbral-tarea <tokens>] [--base <tokens>]` (sin los flags si faltan). */
 export function comandoNotaCompactar(carpeta: string, o: OpcionesNotaCompactar = {}): string {
@@ -73,7 +75,7 @@ export function comandoNotaCompactar(carpeta: string, o: OpcionesNotaCompactar =
   const u = typeof o.umbral === "number" && Number.isFinite(o.umbral) && o.umbral > 0 ? Math.round(o.umbral) : null;
   const ut = typeof o.umbralTarea === "number" && Number.isFinite(o.umbralTarea) && o.umbralTarea > 0 ? Math.round(o.umbralTarea) : null;
   const b = typeof o.base === "number" && Number.isFinite(o.base) && o.base > 0 ? Math.round(o.base) : null;
-  return `${base}${u ? ` --umbral ${u}` : ""}${ut ? ` --umbral-tarea ${ut}` : ""}${b ? ` --base ${b}` : ""}`;
+  return `${base}${u ? ` --umbral ${u}` : ""}${ut ? ` --umbral-tarea ${ut}` : ""}${b ? ` --base ${b}` : ""}${o.deTrama ? " --de-trama" : ""}`;
 }
 
 /**

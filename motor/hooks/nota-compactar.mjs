@@ -849,6 +849,9 @@ function main() {
     return;
   }
   if (!doc || typeof doc !== "object") return;
+  // Trama pasa su propia copia (`--de-trama`, con el umbral del modelo) y la de la persona sigue registrada: en la sesión que Trama
+  // lanzó corre sólo la suya. La variable guarda el id de la sesión: un `claude` abierto a mano desde adentro la hereda y no le toca.
+  if (!process.argv.includes("--de-trama") && env.TRAMA_NOTA_SESION && env.TRAMA_NOTA_SESION === doc.session_id) return;
   const esSubagente = Boolean(doc.agent_id || doc.parent_tool_use_id || rutaEsSubagente(doc.transcript_path));
   const listo = decidir({
     evento: doc.hook_event_name,
