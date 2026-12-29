@@ -3797,6 +3797,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "elegir.colGasto": "Gasto",
   "elegir.fija": "Tocá hasta {n} modelos para compararlos:",
   "elegir.sinConectar": "Sin conectar",
+  "elegir.apagado": "Apagado",
   "elegir.usar": "Usar",
   "elegir.usarDe": "Usar {modelo}",
   "elegir.enUso": "En uso",

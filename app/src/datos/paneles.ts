@@ -613,6 +613,8 @@ const fija: FuentePaneles = {
   async curva() {
     await espera(60);
     // `mdl-curva-vacio`: sin caché de AA ni foto; `mdl-curva-viejo`: hace 4 días que no se actualiza.
+    // `mdl-comparar-sindato`: la hoja sin datos de ningún plan.
+    if (MODO.variante === "mdl-comparar-sindato") return { ...VISTA_CURVA(Date.now()), planes: { datos: null, claude: null, agy: false } };
     if (MODO.variante === "mdl-curva-vacio") return { aa: null, planes: { datos: null, claude: null, agy: false } };
     return VISTA_CURVA(Date.now() - (MODO.variante === "mdl-curva-viejo" ? 4 * 24 : 2) * 3_600_000);
   },
