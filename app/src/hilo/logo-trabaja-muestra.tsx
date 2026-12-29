@@ -103,7 +103,8 @@ const casa = {
 
 const tocar = (sel: string) => document.querySelector<HTMLButtonElement>(sel)?.click();
 
-export function TrabajaMuestra({ sid }: { sid: string }) {
+/** `escucha`: lo que el chat dice de la persona (dictando, escribiendo): la caja de la captura es la de verdad. */
+export function TrabajaMuestra({ sid, escucha = null }: { sid: string; escucha?: Senales["escucha"] }) {
   const partes = useMemo(() => (MODO.variante ?? "").split("-"), []);
   const final = ESTADOS.find((e) => partes.includes(e)) ?? "escribiendo";
   const deEntrada = partes.includes("entrada");
@@ -154,9 +155,10 @@ export function TrabajaMuestra({ sid }: { sid: string }) {
     };
     return () => ids.forEach((id) => window.clearTimeout(id));
   }, [partes, final, deEntrada, sid]);
+  const senales = useMemo(() => oye.senales ?? (escucha && { novedad: Date.now(), ritmo: null, escucha }), [oye.senales, escucha]);
   return (
     <SidDelChat.Provider value={sid}>
-      <LogoTrabaja datos={datos} deEntrada={deEntrada} preguntaPanel={preguntaPanel} senales={oye.senales} nivel={oye.nivel} modelo={modelo} casa={casa} alAbrirWorker={(id) => ((globalThis as { __abrio?: string }).__abrio = id)} />
+      <LogoTrabaja datos={datos} deEntrada={deEntrada} preguntaPanel={preguntaPanel} senales={senales} nivel={oye.nivel} modelo={modelo} casa={casa} alAbrirWorker={(id) => ((globalThis as { __abrio?: string }).__abrio = id)} />
     </SidDelChat.Provider>
   );
 }

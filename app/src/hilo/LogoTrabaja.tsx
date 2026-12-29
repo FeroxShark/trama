@@ -467,6 +467,11 @@ function planear(raiz: HTMLElement, escena: HTMLElement, cuerpo: HTMLElement, d:
     const c = centroEquipo(m);
     return { fin: en(c.x, c.y), viaje: 420 };
   }
+  // Mirando una foto, cada uno en su lugar: el logo en su columna, a media altura, y ahí se queda aunque la persona hable.
+  if (d.estado === "mirando") {
+    const foto = escena.querySelector<HTMLElement>(".lt-foto");
+    if (foto) return { fin: en(r, foto.offsetHeight / 2), viaje: 420 };
+  }
   // La persona escribe o habla: baja a mirarla, al lado de la caja.
   if (mira) return { fin: en(r * 0.8, m.alto + m.lh - r * 0.8, 0.8), viaje: 420 };
   // Entre los dos primeros renglones, al lado del texto.
@@ -487,18 +492,6 @@ function planear(raiz: HTMLElement, escena: HTMLElement, cuerpo: HTMLElement, d:
   }
   if (d.estado === "corriendo" && n) return { fin: en(r, (m.filas - 0.5) * m.lh), viaje: 360 };
   if (d.estado === "buscando" && d.paginas.length) return { fin: en(r, m.alto / 2), viaje: 420 };
-  if (d.estado === "mirando") {
-    const foto = escena.querySelector<HTMLElement>(".lt-foto");
-    if (!foto) return quietoArriba;
-    const w = foto.offsetWidth;
-    const h = foto.offsetHeight;
-    const paradas = [
-      { t: 0, dur: 420, ...en(w, h * 0.75) },
-      { t: 1300, dur: 420, ...en(w, h * 0.3) },
-      { t: 2300, dur: 420, ...en(w, h * 0.55) },
-    ];
-    return { fin: en(w, h * 0.55), recorrido: paradas, viaje: 420 };
-  }
   return quietoArriba;
 }
 
@@ -547,7 +540,7 @@ function TituloQuieto({ tipo, desde, que, plegado }: { tipo: "esperando" | "trab
     <div className="lt-t" data-estado={tipo}>
       {plegado || tipo === "trabado" ? <I className="lt-ic" strokeWidth={2} aria-hidden="true" /> : null}
       <b>{t(`trabaja.r.${tipo}`)}</b>
-      <span className="lt-que">{tipo === "trabado" ? t("trabaja.r.sinNada", { t: tiempo }) : t("trabaja.r.esperandoQue", { t: tiempo, que })}</span>
+      <Que>{tipo === "trabado" ? t("trabaja.r.sinNada", { t: tiempo }) : t("trabaja.r.esperandoQue", { t: tiempo, que })}</Que>
     </div>
   );
 }
@@ -555,14 +548,16 @@ function TituloQuieto({ tipo, desde, que, plegado }: { tipo: "esperando" | "trab
 type Nota = NonNullable<Reaccion["nota"]>;
 
 /** El título y lo que sigue de un renglón de reacción. */
-function textoNota(n: Nota): { titulo: string; detalle: string } {
-  if (n.tipo === "escucha") return { titulo: t(n.como === "habla" ? "trabaja.r.escucha" : "trabaja.r.mira"), detalle: t(n.trabada ? "trabaja.r.trabada" : n.canal === "fin" ? "trabaja.r.fin" : n.canal === "terminal" ? "trabaja.r.terminal" : "trabaja.r.turno") };
+const TITULO_ESCUCHA = { habla: "trabaja.r.escucha", pasa: "trabaja.r.escuchado", escribe: "trabaja.r.mira" } as const;
+/** `corto`: al lado de una foto en el celular, donde el detalle largo no entra. */
+function textoNota(n: Nota, corto = false): { titulo: string; detalle: string } {
+  if (n.tipo === "escucha") return { titulo: t(TITULO_ESCUCHA[n.como]), detalle: t(n.trabada ? "trabaja.r.trabada" : n.canal === "fin" ? "trabaja.r.fin" : n.canal === "terminal" ? "trabaja.r.terminal" : corto ? "trabaja.r.turnoCorto" : "trabaja.r.turno") };
   const clave = n.tipo === "fallo" ? (n.prueba ? "trabaja.r.falloPrueba" : "trabaja.r.fallo") : n.prueba ? "trabaja.r.pasaPrueba" : "trabaja.r.pasa";
   return { titulo: t(clave), detalle: decir(n.que) };
 }
 
-const claveNota = (n: Nota) => (n.tipo === "escucha" ? `escucha:${n.como}` : `${n.tipo}:${n.id}`);
-const iconoNota = (n: Nota): LucideIcon => (n.tipo !== "escucha" ? (n.tipo === "fallo" ? X : Check) : n.como === "habla" ? Mic : Eye);
+const claveNota = (n: Nota) => (n.tipo === "escucha" ? "escucha" : `${n.tipo}:${n.id}`);
+const iconoNota = (n: Nota): LucideIcon => (n.tipo !== "escucha" ? (n.tipo === "fallo" ? X : Check) : n.como === "escribe" ? Eye : Mic);
 
 // ---------- piezas de las escenas ----------
 
@@ -1169,6 +1164,18 @@ function useLuz(activa: boolean, palabra: string) {
 }
 
 /** Plegado lleva ícono y, si hay lugar, lo que hace o el avance de la lista de tareas (si el modelo llevó una). */
+/** El renglón que sigue al verbo. Si termina en un nombre de archivo, lo que se acorta es el nombre: la extensión queda entera. */
+function Que({ children }: { children: ReactNode }) {
+  const partes = typeof children === "string" ? /^([\s\S]*\S)(\.(?=\w*[a-z])\w{1,5})$/i.exec(children) : null;
+  if (!partes) return <span className="lt-que">{children}</span>;
+  return (
+    <span className="lt-que lt-archivo">
+      <span>{partes[1]}</span>
+      <span className="lt-ext">{partes[2]}</span>
+    </span>
+  );
+}
+
 function Titulo({ d, plegado }: { d: Trabajando; plegado: boolean }) {
   const { verbo, resto } = tituloDe(d);
   const brilla = esTrabajando(d.estado);
@@ -1190,7 +1197,8 @@ function Titulo({ d, plegado }: { d: Trabajando; plegado: boolean }) {
             ))
           : verbo}
       </b>
-      {cuentaTareas || baseQue ? (
+      {!cuentaTareas && baseQue ? <Que>{baseQue}</Que> : null}
+      {cuentaTareas ? (
         <span className="lt-que">
           {cuentaTareas ? (
             <>
@@ -2113,7 +2121,8 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   const pliegue = { duration: quieta ? 0 : PLIEGUE_S, ease: SUAVE };
   const cara: Cara = !trabajando || formaLogo.tipo !== "logo" ? null : mira ? "ojo" : caraDe(d);
   const tituloVivo = d.vivo || d.faltan ? tituloSigueDe(d) : null;
-  const nota = rea.nota ? textoNota(rea.nota) : null;
+  const conFoto = d.estado === "mirando" && !!d.imagen && !plegada;
+  const nota = rea.nota ? textoNota(rea.nota, conFoto && angosto) : null;
   const paso = fraseDe(d);
   // Plegada no hay renglón de abajo: la reacción va en el del título.
   const enTitulo = (plegada || equipo) && nota ? nota : null;
@@ -2144,7 +2153,7 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   );
   const estilo = conVar({ "--lt-cab": `${talle.cab}rem`, "--lt-lh": `${talle.lh}rem`, "--lt-tam": `${talle.logo}rem`, "--lt-filas": todas });
   return (
-    <div className="lt" ref={raiz} style={estilo} data-estado={d.estado} data-fase={fase} data-abierto={abierto ? "" : undefined} data-plegada={plegada ? "" : undefined} data-vivo={d.vivo ? "" : undefined} data-nota={nota && !plegada && !equipo ? "" : undefined} data-reaccion={rea.titulo ?? undefined} data-mira={mira ? "" : undefined}>
+    <div className="lt" ref={raiz} style={estilo} data-estado={d.estado} data-fase={fase} data-abierto={abierto ? "" : undefined} data-plegada={plegada ? "" : undefined} data-vivo={d.vivo ? "" : undefined} data-nota={nota && !plegada && !equipo ? "" : undefined} data-reaccion={rea.titulo ?? undefined} data-mira={mira ? "" : undefined} data-foto={conFoto ? "" : undefined}>
       <span className="lt-oculto" role="status">
         {nota ? `${dicho}. ${nota.titulo}: ${nota.detalle}` : dicho}
       </span>
@@ -2219,9 +2228,10 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
                     const I = iconoNota(rea.nota!);
                     return (
                       <p key={claveNota(rea.nota!)} className="lt-nota" data-tipo={rea.nota!.tipo} aria-hidden="true">
-                        <I strokeWidth={2.4} />
-                        <b>{nota.titulo}</b>
-                        <span>{nota.detalle}</span>
+                        {/* Con `key`: al pasar de un paso a otro el texto nuevo aparece, sin que se mueva nada. */}
+                        <I key={`i:${nota.titulo}`} strokeWidth={2.4} />
+                        <b key={nota.titulo}>{nota.titulo}</b>
+                        <span key={nota.detalle}>{nota.detalle}</span>
                       </p>
                     );
                   })()

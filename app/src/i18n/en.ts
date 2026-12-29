@@ -6682,6 +6682,8 @@ export const en = {
   "trabaja.r.sinNada": "no news for {t}",
   "trabaja.r.mira": "Watching you",
   "trabaja.r.escucha": "Listening",
+  "trabaja.r.escuchado": "Heard you",
+  "trabaja.r.turnoCorto": "goes after this step",
   "trabaja.r.turno": "send it and it goes after this step",
   "trabaja.r.fin": "send it and it goes when the turn ends",
   "trabaja.r.terminal": "send it and it goes after the terminal",

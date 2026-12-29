@@ -174,6 +174,20 @@
   transform: rotate(180deg);
 }
 
+/* Un nombre de archivo largo se acorta antes de la extensión. */
+.lt .lt-t > .lt-archivo {
+  display: flex;
+  white-space: nowrap;
+}
+.lt-archivo > :first-child {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.lt-ext {
+  flex: none;
+}
+
 /* ---------- el cuerpo y el paso de una cosa a otra ---------- */
 /* La escena de otro («Falta N»): debajo del título, de quién es y qué está haciendo. */
 .lt-quien {
@@ -1101,13 +1115,46 @@ div.lt-ayudante[data-recien] > .lt-como > * {
   margin-left: var(--lt-col);
   text-wrap: pretty;
 }
+/* La columna del logo, la foto a todo el alto de la escena y el texto al lado. La foto mide lo mismo haya o no un aviso. */
+.lt-cuerpo {
+  --lt-foto-alto: min(calc(var(--lt-filas) * var(--lt-lh)), 13rem);
+}
 .lt-mira {
   display: flex;
   height: 100%;
-  gap: calc(var(--lt-tam) / 2 + 0.75rem);
+  gap: var(--esp-3);
+  margin-left: var(--lt-col);
+}
+.lt[data-foto][data-nota] .lt-cuerpo > .lt-sw {
+  bottom: 0;
+}
+.lt[data-foto][data-nota] .lt-mira > p {
+  visibility: hidden;
+}
+/* El aviso va al lado de la foto, en dos pisos: qué pasa y qué va a hacer el mensaje. */
+.lt[data-foto] .lt-nota {
+  display: grid;
+  height: auto;
+  top: 0;
+  left: calc(var(--lt-col) + var(--lt-foto-alto) * 7 / 4 + var(--esp-3));
+  align-content: center;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.lt[data-foto] .lt-nota > span {
+  display: -webkit-box;
+  overflow: hidden;
+  grid-column: 1 / -1;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+}
+.lt-nota > :is(svg, b, span) {
+  animation: lt-aparece 0.2s both;
 }
 .lt-foto {
-  height: min(100%, 13rem);
+  position: relative;
+  height: var(--lt-foto-alto);
   aspect-ratio: 7 / 4;
   flex: none;
   margin: 0;
@@ -1119,8 +1166,18 @@ div.lt-ayudante[data-recien] > .lt-como > * {
     transform: scale(0.86);
   }
 }
+/* Un borde fino por dentro: la foto oscura no se pierde en el panel. */
+.lt-foto::after {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-sm);
+  box-shadow: inset 0 0 0 1px var(--contorno-isla);
+  content: "";
+  pointer-events: none;
+}
 .lt-foto .img-local,
 .lt-foto .img-local[data-estado="lista"] {
+  overflow: hidden;
   width: 100%;
   max-width: none;
   height: 100%;
@@ -1145,7 +1202,9 @@ div.lt-ayudante[data-recien] > .lt-como > * {
   line-clamp: var(--lt-filas);
   text-wrap: pretty;
 }
-.lt-mira > p[data-sola],
+.lt-mira > p[data-sola] {
+  margin-left: 0;
+}
 .lt .lt-preg {
   margin-left: var(--lt-col);
 }
@@ -1558,8 +1617,8 @@ div.lt-ayudante[data-recien] > .lt-como > * {
     text-wrap: balance;
     white-space: normal;
   }
-  .lt-foto {
-    height: min(100%, 6.5rem);
+  .lt-cuerpo {
+    --lt-foto-alto: min(calc(var(--lt-filas) * var(--lt-lh)), 6.5rem);
   }
   .lt-plegar {
     border-radius: calc(var(--blanco-dedo, 2.75rem) / 2 + var(--esp-1) + 1px) calc(var(--blanco-dedo, 2.75rem) / 2 + var(--esp-1) + 1px) var(--r-sm) var(--r-sm);
@@ -1611,6 +1670,12 @@ div.lt-ayudante[data-recien] > .lt-como > * {
     min-width: 30%;
     flex: 1 1 0;
     line-height: inherit;
+  }
+}
+/* Los ayudantes arrancan y terminan en la misma línea que la escena. */
+@media (max-width: 35rem) {
+  .compo > .lt-panel ~ .techo > .techo-linea {
+    padding-inline: var(--esp-3);
   }
 }
 /* Se tocan en 2,75 rem: lo que falta sale para abajo, donde no hay otra cosa que tocar. */

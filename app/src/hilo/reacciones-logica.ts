@@ -153,7 +153,8 @@ export const ESPERA_MS = 30_000;
 
 // ---------- todo junto ----------
 
-export type Escucha = { como: "escribe" | "habla"; canal: Canal; /** Hay un mensaje en la cola que no pudo salir. */ trabada: boolean };
+/** `pasa`: ya habló y el audio se está pasando a texto. */
+export type Escucha = { como: "escribe" | "habla" | "pasa"; canal: Canal; /** Hay un mensaje en la cola que no pudo salir. */ trabada: boolean };
 
 export type Senales = {
   /** Cuándo llegó lo último del turno (epoch ms); 0: no se sabe. */
