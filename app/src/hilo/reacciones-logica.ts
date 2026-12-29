@@ -184,4 +184,5 @@ export function reaccion(estado: EstadoTrabajo, golpe: Golpe | null, s: Senales 
 }
 
 /** Cuánto se abre el logo con el volumen de la voz (RMS de 0 a 1). */
-export const escalaVoz = (nivel: number): number => Math.round((1 + Math.min(1, Math.max(0, nivel) / 0.12) * 0.35) * 100) / 100;
+export const VOZ_TOPE = 1.35;
+export const escalaVoz = (nivel: number): number => Math.round((1 + Math.min(1, Math.max(0, nivel) / 0.12) * (VOZ_TOPE - 1)) * 100) / 100;

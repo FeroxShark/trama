@@ -30,6 +30,7 @@ import { escenaDeWorker } from "./trabajando";
 import { aPedir, claveAyudante, enOrden, hayEquipo, piezasEquipo, puedeVolar, vivoAun, VUELTA_MS } from "./equipo-logica";
 import { modeloCorto } from "../barra/ficha";
 import { useWorkerVivo } from "./useWorkerVivo";
+import type { VistaWorkerVivo } from "../../electron/worker-vivo-tipos.ts";
 import {
   alCambiar,
   alLlegar,
@@ -74,7 +75,7 @@ import { destinoDelMensaje, duracion, seGuardo } from "./manos-logica";
 import { debeAnimarEntrada, debeEmpezarPlegada } from "./necesita-logica";
 import { MODO } from "../modo";
 import type { PreguntaEscena } from "./Preguntas";
-import { escalaVoz, ESPERA_MS, reaccion, SIN_REACCION, type Reaccion, type Senales } from "./reacciones-logica";
+import { escalaVoz, VOZ_TOPE, ESPERA_MS, reaccion, SIN_REACCION, type Reaccion, type Senales } from "./reacciones-logica";
 import type { EstadoTrabajo, RenglonTrabajo, Trabajando, WorkerTrabajo } from "./trabajando-tipos";
 import "./escena-trabaja.css";
 import "./necesita.css";
@@ -262,6 +263,7 @@ export function LogoVivo({
   deEntrada = false,
   forma: formaExterna,
   alFin: alFinExterno,
+  gesto: Gesto,
 }: {
   modelo: string | null;
   mov: Mov;
@@ -271,6 +273,8 @@ export function LogoVivo({
   deEntrada?: boolean;
   forma?: FormaLogo;
   alFin?: () => void;
+  /** En el logo chico de un ayudante, el dibujo de lo que hace: a ese tamaño el movimiento solo no se distingue. */
+  gesto?: LucideIcon | null;
 }) {
   const interna = useFormaLogo(formaExterna ? "quieto" : mov, formaExterna ? null : resultado, deEntrada);
   const forma = formaExterna ?? interna.forma;
@@ -309,6 +313,11 @@ export function LogoVivo({
         <span className="lt-entero">{logo}</span>
       )}
       </span>
+      {Gesto ? (
+        <i className="lt-gesto">
+          <Gesto strokeWidth={2.6} />
+        </i>
+      ) : null}
     </span>
   );
 }
@@ -431,12 +440,21 @@ function dentro(n: HTMLElement, raiz: HTMLElement): Punto {
 
 const CADA_LECTURA = 340;
 
+/** Dónde para el logo con el equipo dibujado y de dónde salen sus hilos: la misma cuenta, desde la esquina de la escena. */
+const centroEquipo = (m: Medidas): Punto => ({ x: m.tam / 2 + 0.25 * m.px, y: m.alto / 2 });
+const conEquipo = (d: Trabajando) => d.estado === "delegando" && d.workers.length > 0;
+
 /** El plan del logo para la escena `d`, en px desde la esquina de `raiz`. */
 function planear(raiz: HTMLElement, escena: HTMLElement, cuerpo: HTMLElement, d: Trabajando, m: Medidas, mira: boolean): Plan {
   const o = dentro(cuerpo, raiz);
   const r = m.tam / 2;
   const en = (x: number, y: number, s = 1): Parada => ({ x: o.x + x, y: o.y + y, s });
   const n = d.renglones.length;
+  // Con el equipo, de su lugar no se mueve (los hilos quedarían naciendo del aire): si la persona habla, la mira desde ahí.
+  if (conEquipo(d)) {
+    const c = centroEquipo(m);
+    return { fin: en(c.x, c.y), viaje: 420 };
+  }
   // La persona escribe o habla: baja a mirarla, al lado de la caja.
   if (mira) return { fin: en(r * 0.8, m.alto + m.lh - r * 0.8, 0.8), viaje: 420 };
   // Entre los dos primeros renglones, al lado del texto.
@@ -456,7 +474,7 @@ function planear(raiz: HTMLElement, escena: HTMLElement, cuerpo: HTMLElement, d:
     return { fin: en(Math.min(x, cuerpo.clientWidth - r * s), y, s), viaje: 360 };
   }
   if (d.estado === "corriendo" && n) return { fin: en(r, (m.filas - 0.5) * m.lh), viaje: 360 };
-  if ((d.estado === "buscando" && d.paginas.length) || (d.estado === "delegando" && d.workers.length)) return { fin: en(r, m.alto / 2), viaje: 420 };
+  if (d.estado === "buscando" && d.paginas.length) return { fin: en(r, m.alto / 2), viaje: 420 };
   if (d.estado === "mirando") {
     const foto = escena.querySelector<HTMLElement>(".lt-foto");
     if (!foto) return quietoArriba;
@@ -787,13 +805,46 @@ function volar(n: HTMLElement, de: Punto, a: Punto, o: { espera: number; vuelta?
 const VUELO_AYUDANTE_MS = 620;
 const NEGADO: Keyframe[] = [0, -4, 4, -3, 2, 0].map((x) => ({ transform: `translateX(${x}px)` }));
 
+/** Lo que en un logo chico no se distingue por el movimiento lleva su dibujo; pensar y correr ya cambian de forma. */
+const GESTO_CHICO: Partial<Record<EstadoTrabajo, LucideIcon>> = { leyendo: Eye, mirando: Image, escribiendo: Pencil, buscando: Search, delegando: Users };
+
+/** La escena de un ayudante con la retención de la del logo grande: un paso muy corto no titila. */
+function useRetenida(d: Trabajando | null): Trabajando | null {
+  const quieta = !!useReducedMotion();
+  const [cola, setCola] = useState(() => d && colaInicial(d, performance.now()));
+  if (!d !== !cola) setCola(d && colaInicial(d, performance.now()));
+  useEffect(() => {
+    if (d) setCola((c) => c && recibir(c, d, performance.now(), quieta));
+  }, [d, quieta]);
+  useEffect(() => {
+    const ms = cola && falta(cola, performance.now());
+    if (ms === null) return;
+    const cumplido = cola!.entro + MINIMO_MS;
+    const espera = window.setTimeout(() => setCola((c) => c && avanzar(c, Math.max(performance.now(), cumplido))), ms);
+    return () => window.clearTimeout(espera);
+  }, [cola]);
+  return d && (cola?.visible ?? d);
+}
+
+/** El logo chico de un ayudante, con las formas del grande: cerebro, consola (con su tilde o cruz) o el gesto con su dibujo. */
+function LogoHijo({ modelo, escena, deEntrada }: { modelo: string | null; escena: Trabajando | null; deEntrada: boolean }) {
+  const d = useRetenida(escena);
+  const [seguido, setSeguido] = useState<SeguimientoComando | null>(null);
+  const cmd = d && (seguido ? avanzarComando(seguido, d, claveEscena(d)) : inicioComando(d, claveEscena(d)));
+  if (cmd !== seguido) setSeguido(cmd);
+  const mov = d ? movDe(d.estado) : "quieto";
+  return <LogoVivo modelo={modelo} mov={mov} resultado={cmd?.resultado ?? null} gesto={d ? GESTO_CHICO[d.estado] : null} tam="mini" deEntrada={deEntrada} />;
+}
+
 /** Un ayudante: su logo sale del grande, trabaja en su lugar y vuelve con lo que trajo; el que falla se queda. */
-function Hijo({ w, mov, de, a, vuela, espera }: { w: WorkerTrabajo; mov: Mov; de: Punto; a: Punto; vuela: boolean; espera: number }) {
+function Hijo({ w, vista, de, a, vuela, espera }: { w: WorkerTrabajo; vista: VistaWorkerVivo | null; de: Punto; a: Punto; vuela: boolean; espera: number }) {
   const puesto = useRef<HTMLSpanElement>(null);
   const viaje = useRef<HTMLSpanElement>(null);
   const falta = !!w.falta && !w.fallo;
   const volvio = w.volvio && !w.fallo && !falta;
   const termino = volvio || falta || w.fallo;
+  // Sin respuesta no se sabe qué hace; contestado y sin paso es que está pensando, como en el logo grande.
+  const escena = useMemo<Trabajando | null>(() => (vista && !termino ? { ...escenaDeWorker(vista.paso), desde: 0, workers: [], resumen: null } : null), [vista, termino]);
   const [vuelve, setVuelve] = useState(false);
   const antes = useRef(termino);
   useLayoutEffect(() => {
@@ -827,7 +878,8 @@ function Hijo({ w, mov, de, a, vuela, espera }: { w: WorkerTrabajo; mov: Mov; de
     <>
       <span ref={puesto} className="lt-hijo" data-volvio={volvio ? "" : undefined} aria-hidden="true" style={lugar}>
         <span>
-          <LogoVivo modelo={w.modelo} mov={termino ? "quieto" : mov} tam="mini" deEntrada={!vuela} />
+          {/* El que ya estaba aparece en su forma, sin repetir la transformación cuando llega lo que hace. */}
+          <LogoHijo key={!vuela && escena ? "con" : "sin"} modelo={w.modelo} escena={escena} deEntrada={!vuela} />
         </span>
         {termino ? (
           <i className="lt-marca" data-fallo={w.fallo ? "" : undefined} data-falta={falta ? "" : undefined}>
@@ -892,7 +944,7 @@ function Delegando({ d, m, activo, abiertoMs }: { d: Trabajando; m: Medidas; act
   if (!n) return null;
   const paso = renglones * m.lh;
   const ys = alturas(n + (otros ? 1 : 0), paso, m.alto);
-  const de = { x: m.tam / 2 + 0.25 * m.px, y: m.alto / 2 };
+  const de = centroEquipo(m);
   // En el celular el logo va al principio de su renglón (`--lt-col` y medio logo chico).
   const x = m.angosto ? m.tam + 1.1875 * m.px : puntaDeHilo(m);
   return (
@@ -906,7 +958,7 @@ function Delegando({ d, m, activo, abiertoMs }: { d: Trabajando; m: Medidas; act
         return (
           <Fragment key={claveAyudante(w.id)}>
             <Ayudante w={w} hace={hace} vuela={vuelo.vuela} estilo={conVar({ "--t": `${vuelo.vuela ? vuelo.espera + 420 : 0}ms`, "--y": `${ys[k]!}px`, "--alto": `${paso}px` })} />
-            <Hijo w={w} mov={escena ? movDe(escena.estado) : "quieto"} de={de} a={{ x, y: ys[k]! }} vuela={vuelo.vuela} espera={vuelo.espera} />
+            <Hijo w={w} vista={vivo.vistas.get(w.id) ?? null} de={de} a={{ x, y: ys[k]! }} vuela={vuelo.vuela} espera={vuelo.espera} />
           </Fragment>
         );
       })}
@@ -1735,17 +1787,38 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
 
   // Dónde va el logo: se calcula con lo que ya se dibujó. El viaje entre paradas lo hacen las transiciones del CSS.
   const medidas = `${m.lh}:${m.tam}:${filas}:${angosto}:${plegada}:${post}:${mira}`;
+  const reponer = useRef(() => {});
+  /** Si la última parada fue la del equipo y cuándo termina de llegar. */
+  const llegada = useRef({ equipo: false, llega: 0 });
   useLayoutEffect(() => {
     const r = raiz.current;
     const c = cuerpo.current;
     const escena = c?.querySelector<HTMLElement>(":scope > .lt-sw:not([data-sale])");
     if (post || plegada || !r || !c || !escena) return;
-    const plan = planear(r, escena, c, d, m, mira);
-    parada.current = plan.fin;
-    r.style.setProperty("--lt-viaje", `${plan.viaje}ms`);
-    ax.current!.style.transform = `translateX(${plan.fin.x}px)`;
-    ay.current!.style.transform = `translateY(${plan.fin.y}px)`;
-    as.current!.style.transform = `scale(${plan.fin.s})`;
+    let origen: Punto;
+    const poner = () => {
+      origen = dentro(c, r);
+      const plan = planear(r, escena, c, d, m, mira);
+      const equipo = conEquipo(d);
+      const antes = llegada.current;
+      const ahora = performance.now();
+      // Ya quieto con el equipo, una medida nueva no es un viaje: cambia en el mismo cuadro que los hilos.
+      const clavar = equipo && antes.equipo && ahora >= antes.llega;
+      r.toggleAttribute("data-clavado", clavar);
+      const igual = antes.equipo && plan.fin.x === parada.current.x && plan.fin.y === parada.current.y;
+      llegada.current = { equipo, llega: clavar || !r.hasAttribute("data-listo") ? 0 : igual ? antes.llega : ahora + plan.viaje };
+      parada.current = plan.fin;
+      r.style.setProperty("--lt-viaje", `${plan.viaje}ms`);
+      ax.current!.style.transform = `translateX(${plan.fin.x}px)`;
+      ay.current!.style.transform = `translateY(${plan.fin.y}px)`;
+      as.current!.style.transform = `scale(${plan.fin.s})`;
+      return plan;
+    };
+    const plan = poner();
+    reponer.current = () => {
+      const o = dentro(c, r);
+      if (o.x !== origen.x || o.y !== origen.y) poner();
+    };
     if (!plan.recorrido || quieto()) return;
     const k = `${clave}:${d.renglones.length > 0}`;
     if (paseo.current?.clave !== k) paseo.current = { clave: k, desde: performance.now() };
@@ -1770,9 +1843,22 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
     return () => anims.forEach((a) => a.cancel());
   }, [d, medidas]);
 
+  // Lo de arriba de la escena cambia de alto de a poco (el renglón del título al desplegar, o al pasar a la escena de un
+  // worker): se vuelve a medir en ese mismo cuadro, o el logo queda parado donde estaba antes.
+  useLayoutEffect(() => {
+    const r = raiz.current;
+    if (post || plegada || !r || typeof ResizeObserver !== "function") return;
+    const ojo = new ResizeObserver(() => reponer.current());
+    for (const n of [r, r.querySelector(".lt-cab"), cuerpo.current]) if (n) ojo.observe(n);
+    return () => ojo.disconnect();
+  }, [post, plegada, enNecesita]);
+
   // La primera parada se pone sin transición: el logo no cruza la escena desde la esquina. Al volver a desplegar, igual.
   useEffect(() => {
-    if (post || plegada) return raiz.current?.removeAttribute("data-listo");
+    if (post || plegada) {
+      llegada.current = { equipo: false, llega: 0 };
+      return raiz.current?.removeAttribute("data-listo");
+    }
     const espera = window.setTimeout(() => raiz.current?.setAttribute("data-listo", ""), 30);
     return () => window.clearTimeout(espera);
   }, [post, plegada]);
@@ -1884,14 +1970,20 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   useEffect(() => {
     if (!late || !nivel || quieta) return;
     const n = logoDeAhora(voz.current);
-    if (!n) return;
+    if (!n?.animate) return;
+    // Una animación en pausa que se corre a mano. Escribir el `style` en cada nivel recalculaba toda la columna del chat (sus
+    // `:has` y lo que va anclado: 24 recálculos y 12 layouts por segundo); esto toca sólo al logo.
+    const pulso = n.animate([{ transform: "scale(1)" }, { transform: `scale(${VOZ_TOPE})` }], { id: "lt-voz", duration: 1000, fill: "both" });
+    pulso.pause();
+    let antes = 0;
     const reloj = window.setInterval(() => {
       const v = nivel();
-      n.style.transform = v === null || !document.hasFocus() ? "" : `scale(${escalaVoz(v)})`;
+      const momento = v === null || !document.hasFocus() ? 0 : Math.round(((escalaVoz(v) - 1) / (VOZ_TOPE - 1)) * 1000);
+      if (momento !== antes) pulso.currentTime = antes = momento;
     }, 110); // En escalones: con una transición entre valores, el estilo se recalculaba en cada cuadro (46 por segundo).
     return () => {
       window.clearInterval(reloj);
-      n.style.transform = "";
+      pulso.cancel();
     };
   }, [late, nivel, quieta, plegada]);
 

@@ -314,6 +314,10 @@ button.lt-quien-n:focus-visible {
 .lt[data-listo] .lt-as {
   transition: transform var(--lt-viaje) cubic-bezier(0.3, 1.2, 0.4, 1);
 }
+/* Ya quieto con el equipo: una medida nueva se aplica en el mismo cuadro que los hilos. */
+.lt[data-listo][data-clavado] :is(.lt-ax, .lt-ay, .lt-as) {
+  transition: none;
+}
 .lt-as-caja {
   position: absolute;
   top: calc(var(--lt-tam) / -2);
@@ -1041,6 +1045,23 @@ div.lt-ayudante[data-recien] > .lt-como > * {
 /* El que volvió deja su silueta y la marca; el que falló se queda entero. */
 .lt-hijo[data-volvio] > span {
   opacity: 0.35;
+}
+/* Lo que hace el ayudante, en la esquina donde después va la marca de cómo le fue. */
+.lt-gesto {
+  position: absolute;
+  right: -0.25rem;
+  bottom: -0.25rem;
+  display: grid;
+  width: 0.875rem;
+  height: 0.875rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sup-1);
+  color: var(--texto);
+}
+.lt-logo .lt-gesto svg {
+  width: 0.6875rem;
+  height: 0.6875rem;
 }
 .lt-marca {
   position: absolute;
