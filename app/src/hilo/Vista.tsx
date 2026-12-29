@@ -5,8 +5,8 @@
 // "Pasárselo a un líder" si pide algo y no tiene líder.
 // Un líder (sesión jefe) abre su chat (src/hilo/Lider.tsx); uno de sus subagentes, sus pasos (src/hilo/Subagente.tsx).
 import { ChipEspera } from "../barra/Espera";
-import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { Check, Archive, Cpu, MessageSquare, Square, Timer, X } from "lucide-react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Check, Archive, Cpu, Square, Timer, X } from "lucide-react";
 import { comoSettle, sinMaquina, VERSION, type Estado, type Hilo, type Lider, type Mensaje, type Tokens } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
 import { useAngosto } from "../angosto";
@@ -59,34 +59,25 @@ import { vistaDe } from "../datos/pasos";
 import { durWorker, filasPlaza, Tiempo, VistaWorker, WorkerExtras } from "./Worker";
 import { vaBien } from "./worker-escenario/escenario-logica";
 import { durCorta } from "./worker-datos";
-import { Info, Tooltip } from "../ui/apoyo";
+import { Info } from "../ui/apoyo";
 import { EstadoSub, SubagenteMigas, VistaSubagente } from "./Subagente";
 import type { Subagente } from "../../electron/subagentes";
 import { activo as subActivo } from "../barra/subagentes-logica";
 import type { GrafoFlujo } from "./flujo/flujo-logica";
+import { justoDe } from "./flujo/flujo-lugar-estado";
+import { LugarFlujo } from "./flujo/LugarFlujo";
 import type { AccionesCajon } from "./flujo/InspectorNodo";
 import { ResumenLiderCab } from "./flujo/ResumenLiderCab";
 import { traer } from "../perezoso";
 
 const FlujoCanvas = lazy(() => traer("FlujoCanvas", () => import("./flujo/FlujoCanvas")).then((m) => ({ default: m.FlujoCanvas })));
 
-const CLAVE_ANCHO_CHAT_B3 = "hilos:flujo:anchoChat";
-const ANCHO_CHAT_DEF = 370;
-const ANCHO_CHAT_MIN = 260;
-const ANCHO_CHAT_MAX = 640;
-
-function leerAnchoChat(): number {
-  try {
-    const v = Number(localStorage.getItem(CLAVE_ANCHO_CHAT_B3));
-    return Number.isFinite(v) && v >= ANCHO_CHAT_MIN && v <= ANCHO_CHAT_MAX ? v : ANCHO_CHAT_DEF;
-  } catch {
-    return ANCHO_CHAT_DEF;
-  }
-}
-
 export type FlujoVista = {
   disponible: boolean;
+  /** Si se ve ahora. */
   abierto: boolean;
+  /** La persona lo tiene abierto, pero se guardó solo porque no hay nadie trabajando. */
+  guardado: boolean;
   alAlternar: () => void;
   grafo: GrafoFlujo;
   seleccionado: string | null;
@@ -187,54 +178,29 @@ export function Vista({
   const enEscena = conPasos ?? sinPasos;
   const cola = h ? colaCabeceraWorker({ commits: h.commits, archivos: conPasos?.encabezado.archivos.length ?? 0 }) : "";
   const vive = sub && !h ? (sub.u ? subActivo(sub.u) : false) : estado === "trabajando" || estado === "colgado";
-  const [anchoChat, setAnchoChat] = useState(leerAnchoChat);
   const [chatPlegado, setChatPlegado] = useState(false);
-  const [tirandoChat, setTirandoChat] = useState(false);
+  const [flujoEntra, setFlujoEntra] = useState(true);
   useEffect(() => {
     if (t?.tipo === "nec") latir();
   }, [t]);
 
-  const arrastrarDivisorChat = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (chatPlegado) return;
-    e.preventDefault();
-    setTirandoChat(true);
-    const x0 = e.clientX;
-    const w0 = anchoChat;
-    let ultimo = w0;
-    const mover = (e2: PointerEvent) => {
-      ultimo = Math.max(ANCHO_CHAT_MIN, Math.min(ANCHO_CHAT_MAX, Math.round(w0 + (e2.clientX - x0))));
-      setAnchoChat(ultimo);
-    };
-    const soltar = () => {
-      setTirandoChat(false);
-      window.removeEventListener("pointermove", mover);
-      window.removeEventListener("pointerup", soltar);
-      try {
-        localStorage.setItem(CLAVE_ANCHO_CHAT_B3, String(ultimo));
-      } catch {
-        // sin storage
-      }
-    };
-    window.addEventListener("pointermove", mover);
-    window.addEventListener("pointerup", soltar);
-  };
-
-  const teclaDivisorChat = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    e.preventDefault();
-    const delta = e.key === "ArrowLeft" ? -24 : 24;
-    const next = Math.max(ANCHO_CHAT_MIN, Math.min(ANCHO_CHAT_MAX, anchoChat + delta));
-    setAnchoChat(next);
-    try {
-      localStorage.setItem(CLAVE_ANCHO_CHAT_B3, String(next));
-    } catch {
-      // sin storage
-    }
-  };
-
-  const mostrarFlujo = Boolean((lider || liderNuevo) && !h && !sub && flujo?.disponible && flujo.abierto);
   const chatLider = !h && Boolean(lider || liderNuevo);
-  const alinearCabecera = chatLider && !mostrarFlujo;
+  const flujoAbierto = Boolean(chatLider && !sub && flujo?.disponible && flujo.abierto);
+  // Sin lugar al costado no le saca nada al chat: se ve sólo si la persona lo pide, y entonces el chat se pliega.
+  const mostrarFlujo = flujoAbierto && (flujoEntra || chatPlegado);
+  const alternarFlujo = () => {
+    if (!flujo) return;
+    if (mostrarFlujo) {
+      if (!flujoEntra) setChatPlegado(false);
+      flujo.alAlternar();
+      return;
+    }
+    if (!flujoEntra) setChatPlegado(true);
+    if (!flujo.abierto) flujo.alAlternar();
+  };
+  const grafoFlujo = flujo?.grafo;
+  const justoFlujo = useCallback((u: number) => (grafoFlujo ? justoDe(grafoFlujo, u) : 0), [grafoFlujo]);
+  const tipFlujo = mostrarFlujo ? tr("flujo.ocultar") : flujo?.guardado ? tr("flujoLugar.guardado") : tr("flujo.mostrar");
   const cuentaFlujo = flujo ? flujo.grafo.resumen.corriendo + flujo.grafo.resumen.decision + flujo.grafo.resumen.error + flujo.grafo.resumen.cola : 0;
   const totalFlujo = flujo ? Math.max(0, flujo.grafo.nodos.length - 1) : 0;
   const maquinaVista = h
@@ -268,11 +234,11 @@ export function Vista({
       className="hilo"
       data-chat-lider={chatLider ? "" : undefined}
       // Lo mismo que `:has(> .migas-chat)`, para las reglas que terminan en una etiqueta (#2440).
-      data-migas-chat={alinearCabecera ? "" : undefined}
+      data-migas-chat={chatLider ? "" : undefined}
       style={chatLider ? { "--modo-bypass-corto": JSON.stringify(tr("modo.bypassCorto")) } as CSSProperties : undefined}
     >
       {angosto ? <Filos alLista={alAlternarBarra} alMision={alMision} /> : null}
-      <header className={alinearCabecera ? "migas migas-chat" : "migas"}>
+      <header className={chatLider ? "migas migas-chat" : "migas"}>
         <Lado etq={lado} alAlternar={alAlternarBarra} esperan={angosto && lider && lideres ? otrosEsperan(lideres.values(), lider.id) : 0} />
         {h && estado ? (
           <>
@@ -355,10 +321,10 @@ export function Vista({
               <button
                 type="button"
                 className="flujo-toggle"
-                aria-pressed={flujo.abierto}
-                aria-label={tr(flujo.abierto ? "flujo.ocultar" : "flujo.mostrar")}
-                data-tip={tr(flujo.abierto ? "flujo.ocultar" : "flujo.mostrar")}
-                onClick={flujo.alAlternar}
+                aria-pressed={mostrarFlujo}
+                aria-label={tr(mostrarFlujo ? "flujo.ocultar" : "flujo.mostrar")}
+                data-tip={tipFlujo}
+                onClick={alternarFlujo}
               >
                 <Cpu size={13} strokeWidth={1.9} aria-hidden />
                 <span className="flujo-toggle-t">{tr("flujo.boton")}</span>
@@ -410,95 +376,54 @@ export function Vista({
           </div>
         )
       ) : lider || liderNuevo ? (
-        mostrarFlujo && flujo ? (
-          <div className="hilo-b3">
-            <div className="hilo-b3-chat" data-plegado={chatPlegado ? "true" : undefined} style={chatPlegado ? undefined : { width: `${anchoChat}px` }}>
-              {chatPlegado ? (
-                <>
-                  <Tooltip texto={tr("flujo.mostrarChat")}>
-                    <button
-                      type="button"
-                      className="flujo-cab-btn"
-                      aria-label={tr("flujo.mostrarChat")}
-                      onClick={() => setChatPlegado(false)}
-                    >
-                      <MessageSquare size={15} strokeWidth={1.8} />
-                    </button>
-                  </Tooltip>
-                  <span className="hilo-b3-tira-rot">{tr("flujo.chatTira")}</span>
-                </>
-              ) : (
-                <ChatLider
-                  key={lider?.id ?? "nuevo"}
-                  l={lider}
-                  corridas={corridas}
-                  conCabecera
-                  alCreado={alLiderCreado}
-                  alNuevo={alLiderNuevo}
-                  lideres={lideres}
-                  alAbrirLider={alAbrirLider}
-                  alAbrirHilo={alAbrirHilo}
-                  integrar={integrar}
-                  archivar={
-                    !lider?.caido ? null : settleLider !== null ? (
-                      <SettleLider l={lider} ramas={settleLider} alSettle={alSettleLider} className="btn2" />
-                    ) : (
-                      <CerrarLider l={lider} alCerrar={alCerrarLider} className="btn2" quitar />
-                    )
-                  }
-                />
-              )}
-            </div>
-            <div
-              role="separator"
-              tabIndex={0}
-              className="hilo-b3-divisor"
-              data-activo={tirandoChat ? "true" : undefined}
-              aria-orientation="vertical"
-              aria-label={tr("flujo.divisor")}
-              aria-valuemin={ANCHO_CHAT_MIN}
-              aria-valuemax={ANCHO_CHAT_MAX}
-              aria-valuenow={anchoChat}
-              onPointerDown={arrastrarDivisorChat}
-              onDoubleClick={() => setChatPlegado((p) => !p)}
-              onKeyDown={teclaDivisorChat}
+        <LugarFlujo
+          clave={lider?.id ?? "nuevo"}
+          ve={flujoAbierto}
+          justo={justoFlujo}
+          agrandado={flujo?.maximizado ?? false}
+          plegado={chatPlegado}
+          alPlegar={setChatPlegado}
+          alEntrar={setFlujoEntra}
+          chat={
+            <ChatLider
+              key={lider?.id ?? "nuevo"}
+              l={lider}
+              corridas={corridas}
+              conCabecera
+              alCreado={alLiderCreado}
+              alNuevo={alLiderNuevo}
+              lideres={lideres}
+              alAbrirLider={alAbrirLider}
+              alAbrirHilo={alAbrirHilo}
+              integrar={integrar}
+              archivar={
+                // Si no se puede retomar: Archivar; con algún worker todavía trabajando, al menos sacarlo de la barra.
+                !lider?.caido ? null : settleLider !== null ? (
+                  <SettleLider l={lider} ramas={settleLider} alSettle={alSettleLider} className="btn2" />
+                ) : (
+                  <CerrarLider l={lider} alCerrar={alCerrarLider} className="btn2" quitar />
+                )
+              }
             />
-            <Suspense fallback={null}>
-              <FlujoCanvas
-                grafo={flujo.grafo}
-                seleccionado={flujo.seleccionado}
-                alSeleccionar={flujo.alSeleccionar}
-                maximizado={flujo.maximizado}
-                alAlternarMaximizar={flujo.alAlternarMaximizar}
-                lider={lider}
-                acciones={flujo.acciones}
-                alCerrarDetalle={flujo.alCerrarDetalle}
-                tituloSesion={lider ? lider.nombre || tr("lider.sesionJefe") : tr("lider.nuevo")}
-              />
-            </Suspense>
-          </div>
-        ) : (
-          <ChatLider
-            key={lider?.id ?? "nuevo"}
-            l={lider}
-            corridas={corridas}
-            conCabecera
-            alCreado={alLiderCreado}
-            alNuevo={alLiderNuevo}
-            lideres={lideres}
-            alAbrirLider={alAbrirLider}
-            alAbrirHilo={alAbrirHilo}
-            integrar={integrar}
-            archivar={
-              // Si no se puede retomar: Archivar; con algún worker todavía trabajando, al menos sacarlo de la barra.
-              !lider?.caido ? null : settleLider !== null ? (
-                <SettleLider l={lider} ramas={settleLider} alSettle={alSettleLider} className="btn2" />
-              ) : (
-                <CerrarLider l={lider} alCerrar={alCerrarLider} className="btn2" quitar />
-              )
-            }
-          />
-        )
+          }
+          mapa={
+            flujo ? (
+              <Suspense fallback={null}>
+                <FlujoCanvas
+                  grafo={flujo.grafo}
+                  seleccionado={flujo.seleccionado}
+                  alSeleccionar={flujo.alSeleccionar}
+                  maximizado={flujo.maximizado}
+                  alAlternarMaximizar={flujo.alAlternarMaximizar}
+                  lider={lider}
+                  acciones={flujo.acciones}
+                  alCerrarDetalle={flujo.alCerrarDetalle}
+                  tituloSesion={lider ? lider.nombre || tr("lider.sesionJefe") : tr("lider.nuevo")}
+                />
+              </Suspense>
+            ) : null
+          }
+        />
       ) : (
         <div className="vacio">
           <span data-desliza>{tr("vista.elegi")}</span>

@@ -294,38 +294,38 @@
    lo que deja la cabecera y ceden las piezas de arriba, en este orden: avisos y tarjetas, la píldora «Te espera» y al final lo que
    corre y la cola. La fila de botones no cede nunca. Sin teclado nada de esto corre (scripts/prueba-caja-teclado.mjs). */
 @media (max-width: 35rem) and (max-height: 40rem) {
-  .app .hilo > .caja-zona {
+  .app :is(.hilo, .flujo-lugar-chat) > .caja-zona {
     display: flex;
     min-height: 0;
     flex: 0 1 auto;
     flex-direction: column;
   }
-  .app .hilo > .caja-zona > :not(.compo, .caja) {
+  .app :is(.hilo, .flujo-lugar-chat) > .caja-zona > :not(.compo, .caja) {
     min-height: 0;
     flex: 0 10000 auto;
     overflow: hidden auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
   }
-  .app .hilo > .caja-zona > .hoja-lugar {
+  .app :is(.hilo, .flujo-lugar-chat) > .caja-zona > .hoja-lugar {
     flex-shrink: 100;
   }
-  .app .hilo > .caja-zona > .compo {
+  .app :is(.hilo, .flujo-lugar-chat) > .caja-zona > .compo {
     display: flex;
     min-height: 0;
     flex: 0 1 auto;
     flex-direction: column;
   }
-  .app .hilo > .caja-zona > .caja {
+  .app :is(.hilo, .flujo-lugar-chat) > .caja-zona > .caja {
     flex: none;
   }
   /* Mientras se escribe (el foco en la zona: tocar una de estas piezas no las vuelve a estirar bajo el dedo) quedan en un renglón. */
-  .app .hilo > .caja-zona:focus-within > .cq > :not(.cq-cab),
-  .app .hilo > .caja-zona:focus-within > .cq .cq-s,
-  .app .hilo > .caja-zona:focus-within > .hoja-lugar small {
+  .app :is(.hilo, .flujo-lugar-chat) > .caja-zona:focus-within > .cq > :not(.cq-cab),
+  .app :is(.hilo, .flujo-lugar-chat) > .caja-zona:focus-within > .cq .cq-s,
+  .app :is(.hilo, .flujo-lugar-chat) > .caja-zona:focus-within > .hoja-lugar small {
     display: none;
   }
-  .app .hilo > .caja-zona:focus-within > .hoja-lugar > .hoja-pil {
+  .app :is(.hilo, .flujo-lugar-chat) > .caja-zona:focus-within > .hoja-lugar > .hoja-pil {
     min-height: var(--blanco-dedo, 2.75rem);
     padding-block: var(--esp-1);
   }

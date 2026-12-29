@@ -159,7 +159,7 @@
 /* ---------- la tarjeta real (TarjetaPregunta) adentro de «Te necesita» ---------- */
 /* La bandeja nunca mide más que lo que deja la pantalla. Lo que cede es sólo lo que se lee (`.tp-rollo`), que se desliza adentro: el título,
    el campo propio y la caja no se achican ni quedan tapados. Toda la cadena hasta ahí tiene que poder achicarse. */
-.hilo > .caja-zona:has(> .compo > .lt-panel > .lt-necesita[data-necesita]),
+:is(.hilo, .flujo-lugar-chat) > .caja-zona:has(> .compo > .lt-panel > .lt-necesita[data-necesita]),
 .caja-zona > .compo:has(> .lt-panel > .lt-necesita[data-necesita]) {
   display: flex;
   min-height: 0;
