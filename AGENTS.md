@@ -21,7 +21,7 @@ en Windows (su cliente puede abrir «Welcome to Ollama»): del servidor sólo se
 - **Cuentas:** no rotar cuentas de Claude ni de OpenCode para esquivar límites.
 - **PR:** no se abren salvo que el dueño lo pida. Sin nombres de modelos de IA en commits ni en PR.
 - **CHANGELOG:** cada versión va en `CHANGELOG.md` y `CHANGELOG.en.md` con iguales viñetas y markdown.
-- **Publicar:** `scripts/version.sh X.Y.Z` (o `--dry-run`) actualiza versión, lock y CHANGELOG, commitea y taguea sin empujar.
+- **Publicar:** `scripts/version.sh X.Y.Z` (o `--dry-run`) actualiza versión, lock y CHANGELOG, commitea y taguea sin empujar. Cada versión con algo que se ve lleva su escena en «Qué cambió» (`app/src/novedades/escenas/`); sin ella se niega, salvo `--sin-escena "<motivo>"`.
 - **Antes de dar el trabajo por terminado** (commiteá antes de las pruebas largas), desde `app/`: `npx tsc -p tsconfig.json --noEmit`, `npx tsc -p tsconfig.electron.json --noEmit`,
 `npx vite build`, `npm test` (y `npm run test:paridad` si tocás el motor).
 - **Chequeo rápido:** desde `app/`, `npm run check:changed` compara contra main (`HEAD~1` en main) y corre tsc, tests y

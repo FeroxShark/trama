@@ -7,9 +7,10 @@ set -euo pipefail
 
 uso() {
   cat <<'EOF'
-Uso: scripts/version.sh [--dry-run] X.Y.Z
+Uso: scripts/version.sh [--dry-run] [--sin-escena "<motivo>"] X.Y.Z
 
 Prepara una versión nueva en main (sin empujar):
+  0. Exige una escena de «Qué cambió» con esa versión (app/src/novedades/escenas).
   1. Verifica rama main, árbol limpio y que el tag vX.Y.Z no exista.
   2. Corre `npm version X.Y.Z --no-git-tag-version` en app/ (actualiza package.json y package-lock.json).
   3. Renombra `## Sin publicar` (CHANGELOG.md) y `## Unreleased` (CHANGELOG.en.md) a `## X.Y.Z`.
@@ -18,15 +19,28 @@ Prepara una versión nueva en main (sin empujar):
 
 Opciones:
   --dry-run   Muestra qué haría sin modificar archivos ni crear commits o tags.
+  --sin-escena "<motivo>"
+              Publica sin escena (nada de lo nuevo se ve); el motivo queda escrito en el commit.
   -h, --help  Muestra esta ayuda.
 EOF
 }
 
 DRY_RUN=0
 VERSION=""
-for arg in "$@"; do
+SIN_ESCENA=""
+while [[ $# -gt 0 ]]; do
+  arg="$1"
+  shift
   case "$arg" in
     --dry-run) DRY_RUN=1 ;;
+    --sin-escena)
+      if [[ $# -eq 0 || ! "$1" =~ [^[:space:]] || "$1" == -* ]]; then
+        echo "Error: --sin-escena pide el motivo: --sin-escena \"<motivo>\"." >&2
+        exit 2
+      fi
+      SIN_ESCENA="$1"
+      shift
+      ;;
     -h|--help) uso; exit 0 ;;
     -*)
       echo "Error: opción desconocida: $arg" >&2
@@ -104,6 +118,23 @@ chequear() {
       echo "Error: app/package.json ya está en la versión '$VERSION'." >&2
       ok=0
     fi
+  fi
+  local escenas="" rc=0
+  escenas="$(node "$ROOT/scripts/escena-version.mjs" "$VERSION")" || rc=$?
+  if [[ "$rc" -eq 0 ]]; then
+    if [[ "$DRY_RUN" -eq 1 ]]; then echo "[dry-run] «Qué cambió»: escenas de $VERSION: $escenas"; fi
+    SIN_ESCENA=""
+  elif [[ "$rc" -ne 1 ]]; then
+    echo "Error: no pude mirar las escenas de «Qué cambió»." >&2
+    ok=0
+  elif [[ -n "$SIN_ESCENA" ]]; then
+    if [[ "$DRY_RUN" -eq 1 ]]; then echo "[dry-run] «Qué cambió»: sin escena para $VERSION; en el commit quedaría el motivo: $SIN_ESCENA"; fi
+  elif [[ "$DRY_RUN" -eq 1 ]]; then
+    echo "[dry-run] aviso: no hay ninguna escena de «Qué cambió» con la versión $VERSION (sin --dry-run abortaría; si nada se ve, --sin-escena \"<motivo>\")."
+  else
+    echo "Error: no hay ninguna escena de «Qué cambió» con la versión $VERSION (app/src/novedades/escenas)." >&2
+    echo "Sumá la escena, o si nada de lo nuevo se ve: --sin-escena \"<motivo>\"." >&2
+    ok=0
   fi
   [[ "$ok" -eq 1 ]]
 }
@@ -193,7 +224,9 @@ if [[ -n "$CAMBIADOS" ]]; then
 fi
 
 git -C "$ROOT" add -- "${FILES[@]}"
-git -C "$ROOT" commit -m "Versión $VERSION"
+MENSAJE=(-m "Versión $VERSION")
+if [[ -n "$SIN_ESCENA" ]]; then MENSAJE+=(-m "Sin escena en «Qué cambió»: $SIN_ESCENA"); fi
+git -C "$ROOT" commit "${MENSAJE[@]}"
 git -C "$ROOT" tag "$TAG"
 
 echo
