@@ -366,6 +366,20 @@ try {
   const repe = await medir();
   ok(repe.estilo_s <= TECHOS["con foco"].estilo, `repetición andando: ${repe.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
   ok(repe.layout_s <= TECHOS["con foco"].layout, `repetición andando: ${repe.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
+  // Un aviso llegando: vuela al logo, el logo lo agarra y lo deja en el chat. Todo transform y opacity, una vez.
+  url.searchParams.set("captura", "lider-trabajando");
+  url.searchParams.set("variante", "turno");
+  await en(() => (window.__vieja = true));
+  await cdp("Page.navigate", { url: url.href });
+  if (!(await hasta(() => !window.__vieja && !!window.__llega && !!document.querySelector(".conv") && !!document.querySelector("[data-lt-agarra]"), 20))) throw new Error("no apareció el chat para el aviso");
+  // espera-justificada: la línea de base de los avisos se toma con el chat ya pintado y la escena puesta.
+  await espera(1500);
+  await en(() => window.__llega('<task-notification><status>completed</status><summary>Background command "Armar la app" completed (exit code 0)</summary></task-notification>'));
+  if (!(await hasta(() => !!document.querySelector(".av-ficha"), 5))) throw new Error("no apareció: el aviso volando");
+  const llegando = await medir();
+  ok(llegando.estilo_s <= TECHOS["con foco"].estilo, `un aviso llegando: ${llegando.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
+  ok(llegando.layout_s <= TECHOS["con foco"].layout, `un aviso llegando: ${llegando.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
+  ok(await en(() => !document.querySelector(".av-ficha, .av-gesto, .av-llevo")), "terminada la llegada no queda nada volando");
 } catch (e) {
   console.error(`FALLA: ${e.message}`);
   codigo = 1;
