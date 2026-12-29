@@ -201,12 +201,17 @@ export function valorValido(campo: CampoCelular, v: unknown, hoy: ConfigModelos)
 /** Proveedores de OpenCode que no cobran por uso: su plan Go, NVIDIA NIM (gratis) y los servidores locales. */
 const SIN_COBRO = ["opencode-go", "nvidia", "ollama", "lmstudio", "llama.cpp", "github-copilot"];
 
-/** ¿Se paga por uso? DeepSeek con tu key, OpenCode Zen que no sea gratis y cualquier otro proveedor conectado a OpenCode (ante la duda, sí). */
-export function cobraPorApi(id: string): boolean {
+/**
+ * ¿Se paga por uso? DeepSeek con tu key, OpenCode Zen que no sea gratis y cualquier otro proveedor conectado a OpenCode (ante la duda, sí). Los
+ * `…:free` son gratis. No mira espacios de más ni mayúsculas: `pa` lanza igual un `DSH:…`.
+ */
+export function cobraPorApi(crudo: string): boolean {
+  const id = crudo.trim().toLowerCase();
   if (id.startsWith("dsh:deepseek/")) return true;
   const m = /^(?:opencode|dsh):([^/]+)\/(.+)$/.exec(id);
   if (!m || id.startsWith("dsh:ollama/")) return false;
   const [, proveedor, modelo] = m as unknown as [string, string, string];
+  if (modelo.endsWith(":free")) return false;
   if (proveedor === "opencode") return !(modelo.endsWith("-free") || modelo === "big-pickle");
   return !SIN_COBRO.includes(proveedor);
 }

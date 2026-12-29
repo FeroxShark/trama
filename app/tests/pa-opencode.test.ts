@@ -205,3 +205,29 @@ test("uno que se paga aparte no sale porque lo pida el jefe: tiene que haberlo e
   // Lo confirmado vale para ese modelo, no para otro.
   assert.equal(pa(["demo", "-m", pago, "x"], { PA_PAGO_OK: "opencode:opencode/gpt-6" }).rc, 98);
 });
+
+test("de pago con --async: el hijo pasa el mismo control con lo que aprobó el padre, y nada de eso llega al worker", () => {
+  const pago = "opencode:opencode/gpt-5";
+  const visto = path.join(tmp, "entorno-visto.txt");
+  const espia = path.join(tmp, "opencode-espia.sh");
+  writeFileSync(espia, readFileSync(falso, "utf8").replace("cat >/dev/null", `env > ${visto}\ncat >/dev/null`));
+  chmodSync(espia, 0o755);
+  // Un PA_ASYNC heredado no saltea el control.
+  assert.equal(pa(["demo", "-m", pago, "x"], { PA_ASYNC: "1", PA_TS: "20261229-000000-1" }).rc, 98);
+  const correr = (args: string[], env: Record<string, string>) => {
+    const r = pa(["demo", "--async", ...args], { HILOS_OPENCODE: espia, ...env });
+    assert.equal(r.rc, 0, r.err + r.out);
+    const id = /\(id: ([^,)]+)/.exec(r.out + r.err)![1]!;
+    const e = pa(["--esperar", "demo", "--id", id]);
+    assert.match(e.out, /-m opencode\/gpt-5/, e.err + e.out);
+    assert.doesNotMatch(readFileSync(visto, "utf8"), /^PA_(ASYNC|PAGO_OK)=/m);
+    return id;
+  };
+  const id = correr(["-m", pago, "x"], { PA_PAGO_OK: pago });
+  // Seguirla desde la ventana (paneles.ts manda lo que eligió la persona) anda; desde la terminal hay que aprobarla.
+  const seguir = ["--seguir-con", pago, "--id", id];
+  const terminal = pa(["demo", "--async", ...seguir]);
+  assert.equal(terminal.rc, 98, terminal.err);
+  assert.match(terminal.err, /--ok-dueno/);
+  correr(seguir, { PA_PAGO_OK: pago });
+});

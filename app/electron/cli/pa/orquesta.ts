@@ -541,6 +541,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       repartoTipo: l.repartoTipoRelanzable,
       repartoFallo: l.repartoFallo,
       fallbackResto: l.fbResto,
+      pagoOk: l.pagoOk,
       comando: o.comandoAsync,
       avisarParalelo: (ts) => avisarParalelo({ ...x0, ts }, ts),
       vueltas: o.vueltasAsync,

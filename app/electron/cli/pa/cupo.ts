@@ -12,6 +12,7 @@ import { git } from "../base/git.ts";
 import { esEjecutable } from "../base/buscar.ts";
 import { entornoCmd } from "../../binario.ts";
 import { avisarFalta, heredaCuentaClaude, type Pa } from "./entorno.ts";
+import { avisoPagoSalteado, pagoSinElegir } from "./pago.ts";
 import { guardarLoHecho, notaDeLoHecho } from "./continuar.ts";
 import { esLimiteDeClaude, vuelveDeClaude } from "../../limite-claude.ts";
 import { leerEspera, MAX_RETOMAS, ponerEspera, retomaSolo } from "./espera-cupo.ts";
@@ -789,6 +790,10 @@ export function relanzarPorFallback(pa: Pa, l: Llamada): NonNullable<Ganchos["re
       // los que el dueño apagó en modelos.json (excluir, o el effort pedido en efforts_permitidos) se saltean, salvo con --ok-dueno
       if (modelos.entrena(x)) {
         io.err(`pa: -m: ${x} usa tus datos para entrenar (ajuste «No usar modelos que entrenan»): lo salteo.\n`);
+        continue;
+      }
+      if (pagoSinElegir(x, { env: pa.env, modelos, tipo: l.tipo, leer: l.leer, okDueno: l.okDueno, aprobados: l.pagoOk })) {
+        io.err(avisoPagoSalteado(x));
         continue;
       }
       if (!l.okDueno) {

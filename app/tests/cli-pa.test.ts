@@ -513,7 +513,7 @@ test("--indivisible guarda el motivo y quiere un texto", () => {
 });
 
 test("parseo: el escaneo de -m mira sólo la zona de flags", () => {
-  assert.deepEqual(escanear(["--effort", "XHIGH", "-m", "a,b", "--espejo", "f", "tarea", "-m", "c"], {}, "Gonza"), { m: 3, esp: 5, ti: -1, ef: "xhigh", ok: false });
+  assert.deepEqual(escanear(["--effort", "XHIGH", "-m", "a,b", "--espejo", "f", "tarea", "-m", "c"], {}, "Gonza"), { m: 3, esp: 5, ti: -1, ef: "xhigh", ok: false, tipo: "", leer: false });
   assert.equal(escanear(["tarea -m a,b"], {}, "Gonza").m, -1);
   assert.equal(escanear(["--ok-dueno", "-m"], {}, "Gonza").ok, true);
   assert.deepEqual(partirLista("a,b,"), ["a", "b"]);

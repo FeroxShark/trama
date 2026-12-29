@@ -574,6 +574,7 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
   if (esc.m >= 0 && args[esc.m]!.includes(",")) {
     const relanzar = deps.relanzar;
     return correrLista(args, esc, modelos, io, {
+      env,
       enfriado: (m) => reparto.enfriado(m),
       intento: (a, resto) => (relanzar ? relanzar([proyecto, ...a], { PA_FALLBACK_RESTO: resto }) : noPortado(pa, "relanzar pa (-m a,b,c)")),
     });
