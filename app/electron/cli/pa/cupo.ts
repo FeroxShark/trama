@@ -80,6 +80,8 @@ async function aplicarCandidato(pa: Pa, l: Llamada, c: Candidato, motores: Parti
   if (c.modelo.toLowerCase() === l.modelo.toLowerCase()) return "";
   const mRep = c.modelo;
   if (esLocal(mRep) || !/^(claude-|gemini-|agy:|codex:|grok:|dsh:|opencode:)/i.test(mRep)) return "no es un modelo que pa sepa lanzar";
+  const pago = frenoDePago(pa, l, mRep);
+  if (pago) return pago;
   const pAnt = proveedorDe(l.modelo);
   const pRep = proveedorDe(mRep);
   const cRep = c.cuenta && cuentaProveedor(c.cuenta, pa) === pRep ? c.cuenta : pRep;
@@ -102,6 +104,12 @@ async function aplicarCandidato(pa: Pa, l: Llamada, c: Candidato, motores: Parti
   l.flojo = (await modeloFlojo(pa, { reparto: repartoProceso(pa) } as DepsPolitica, mRep)) !== null;
   return "";
 }
+
+/** Un candidato que se paga aparte y nadie eligió para esta tarea no corre: el motivo, o "". */
+const frenoDePago = (pa: Pa, l: Llamada, modelo: string): string =>
+  pagoSinElegir(modelo, { env: pa.env, modelos: new Modelos(pa.env, pa.io, pa.home, pa.plat), tipo: l.tipo || l.repartoTipoRelanzable, leer: l.leer, okDueno: l.okDueno, aprobados: l.pagoOk })
+    ? "se paga aparte del plan y nadie lo eligió para esta tarea"
+    : "";
 
 /** Todo lo que no es Claude, con la sintaxis de `excluir` (REPARTO_NO_DISPONIBLE). */
 const SOLO_CLAUDE = "dsh:*,ollama:*,agy:*,codex:*,grok:*,gemini-*,opencode:*";
@@ -559,6 +567,8 @@ async function candidatoTrasCorte(pa: Pa, l: Llamada, c: Corrida, tipo: string, 
   const mismo = mRep === mAnt && (cRep === (cAnt || pAnt) || !pRep);
   if (!mRep || (mismo && !mismoVale) || (pAnt && pRep === pAnt && cRep !== (cAnt || pAnt)) || esLocal(mRep) || !/^(claude-|gemini-|agy:|codex:|grok:|dsh:|opencode:)/i.test(mRep))
     return no("reparto no ofrece otro candidato con cupo");
+  const pago = mRep.toLowerCase() === mAnt.toLowerCase() ? "" : frenoDePago(pa, l, mRep);
+  if (pago) return no(`reparto ofrece ${mRep} pero no puede correr (${pago})`);
   // dsh no usa cuenta de Claude: el resto, la de reparto (o la de siempre del proveedor) si es del proveedor del modelo.
   const otroMotor = esGemini(mRep) || esCodex(mRep) || esGrok(mRep) || esDsh(mRep);
   const cuenta = esDsh(mRep) ? { cuenta: "", env: { poner: {}, quitar: [] } } : await prepararCuenta(pa, cRep, pRep);

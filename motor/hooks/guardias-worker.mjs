@@ -7,12 +7,12 @@ import { pathToFileURL } from "node:url";
 // Los módulos de reglas se cargan acá adentro: con un `import` común, uno que falta tira el hook con código 1, y para Claude Code y Codex
 // eso es «seguí». Sin las reglas no pasa nada: `guardiasWorker` devuelve el motivo.
 let sinReglas = "";
-let revisarPrivado, ajusteQueCambia, aLaVista, loQueCorre, sinComentarios, coincide, mensaje, patron, revisarLectura;
+let revisarPrivado, ajusteQueCambia, aLaVista, loQueCorre, recorrer, sinComentarios, coincide, mensaje, patron, revisarLectura;
 let ABRE, CIERRA, MARCA, MARCA_ESCRITA, TOPE_LLAVES, UNO, VARIOS, desmarcar, expandirLlaves, marcar;
 try {
   ({ coincide, mensaje, patron } = await import("./reglas-worker.mjs"));
   ({ revisarPrivado } = await import("./privado-guard.mjs"));
-  ({ ajusteQueCambia, aLaVista, loQueCorre, sinComentarios } = await import("./ajustes-guard.mjs"));
+  ({ ajusteQueCambia, aLaVista, loQueCorre, recorrer, sinComentarios } = await import("./ajustes-guard.mjs"));
   ({ ABRE, CIERRA, MARCA, MARCA_ESCRITA, TOPE_LLAVES, UNO, VARIOS, desmarcar, expandirLlaves, marcar, revisarLectura } = await import("./lectura.mjs"));
 } catch (e) {
   sinReglas = `no cargaron las reglas de los workers (${e?.message ?? e}), así que no dejo pasar nada. Cómo seguir: restaurá motor/hooks de Trama o reinstalá Trama.`;
@@ -729,6 +729,139 @@ function modeloApagado(config, modelo, esfuerzo) {
   return !!clave && Array.isArray(permitidos[clave]) && !permitidos[clave].includes(esfuerzo);
 }
 
+const SIN_VALOR = /^$/;
+/** Los programas que corren a otro: qué opciones suyas llevan el valor aparte y cuántas palabras van antes de ese otro. */
+const CORRE_A_OTRO = new Map(Object.entries({
+  env: [/^(?:-[uC]|--unset|--chdir)$/, 0], sudo: [/^(?:-[ugpCrtThD]|--(?:user|group))$/, 0], doas: [/^-[uC]$/, 0], nice: [/^(?:-n|--adjustment)$/, 0],
+  ionice: [/^-[cnpPu]$/, 0], nohup: [SIN_VALOR, 0], setsid: [SIN_VALOR, 0], exec: [/^-a$/, 0], command: [SIN_VALOR, 0], builtin: [SIN_VALOR, 0], coproc: [SIN_VALOR, 0],
+  time: [/^-[fo]$/, 0], timeout: [/^(?:-[sk]|--signal|--kill-after)$/, 1], stdbuf: [/^-[ioe]$/, 0], xargs: [/^(?:-[IEdLnPsa]|--(?:max-args|max-procs|max-lines|arg-file|delimiter))$/, 0],
+  flock: [/^(?:-[wE]|--timeout)$/, 1], watch: [/^(?:-n|--interval)$/, 0], strace: [/^-[eopsuE]$/, 0], "xvfb-run": [/^-[nsefp]$/, 0], "dbus-run-session": [/^--config-file$/, 0],
+  "systemd-run": [/^(?:-[pEuHM]|--(?:property|setenv|unit|slice|description|uid|gid|working-directory|machine|host|nice|on-\w+))$/, 0],
+  npx: [/^(?:-p|--package)$/, 0], bunx: [SIN_VALOR, 0],
+}));
+const TERMINAL = /^(?:bash|sh|zsh|dash|ksh|fish|pwsh|powershell)$/;
+const CORRE_SCRIPT = /^(?:node|nodejs|bun|deno|tsx|ts-node|electron|trama)$/;
+const ES_PA = /^pa(?:\.(?:ps1|bat|sh|[cm]?[jt]s))?$/;
+
+/** ¿`proveedor/modelo` se paga aparte del plan? Lo mismo que `cobraPorApi` (modelos-celular.ts); tests/guardia-pago.test.ts compara las dos. */
+export function cobraAparte(programa, modelo) {
+  const id = modelo.trim().toLowerCase().replace(/^(?:opencode|dsh):/, "");
+  if (programa === "dsh" && id.startsWith("deepseek/")) return true;
+  return /^[^/]+\/./.test(id) && !new RegExp(patron("pago", "incluido")).test(id);
+}
+
+/**
+ * ¿El comando lanza otro worker (`pa`, salvo `--hilo` y `--hilos`) o corre `opencode` o `dsh` con un modelo que se paga aparte? Mira el programa
+ * que corre cada pedazo, no lo que nombra: `grep pa` y `git log -- cli/pa` pasan.
+ */
+function lanzaOGasta(texto, donde, nivel = 0) {
+  if (typeof texto !== "string" || !/pa|opencode|dsh/i.test(texto.replace(/[\\'"\x60^\n]/g, ""))) return false;
+  if (nivel > 5) return true;
+  const { cwd, casa, env, powershell } = donde;
+  const otro = (t, ps = powershell) => lanzaOGasta(t, { ...donde, powershell: ps }, nivel + 1);
+  const entero = enUnRenglon(sinComentarios(texto, powershell), powershell);
+  return (powershell ? [entero] : loQueCorre(entero)).some((trozo) => {
+    // `$(which pa) demo x` y `& (Get-Command pa).Source demo x` son `pa demo x`.
+    const t = trozo
+      .replace(/(?:\$\(|\x60)\s*(?:which|command\s+-v|type\s+-[pP])\s+([\w./-]+)\s*(?:\)|\x60)/g, "$1")
+      .replace(/\(\s*(?:get-command|gcm)\s+([\w./\\-]+)\s*\)(?:\.\w+)?/gi, "$1");
+    if (recorrer(t, powershell).corren.some((c) => otro(c.cuerpo))) return true;
+    return (powershell || !t.includes("\\") ? [false] : [false, true]).some((sinBarras) => {
+      const ctx = contexto(cwd, casa, false, powershell);
+      const grupos = comandos(t, ctx, sinBarras);
+      const valor = (a) => conVariables(a, env, casa, ctx.variables);
+      return grupos.some((g, i) => grupoLanza(g, { valor, otro, env, previo: grupos[i - 1] ?? [] }));
+    });
+  });
+}
+
+function grupoLanza(grupo, fijo) {
+  const { valor, otro, env, previo } = fijo;
+  let a = grupo;
+  for (;;) {
+    // `2>/dev/null pa x`: lo que se redirige puede ir adelante.
+    const redirige = /^\d$/.test(a[0]) && /^[<>]$/.test(a[1]) ? 1 : 0;
+    if (/^[<>]$/.test(a[redirige] ?? "")) {
+      a = a.slice(a.findIndex((x, j) => j >= redirige && !/^[<>]$/.test(x)) + 1);
+      continue;
+    }
+    if (!a.length) return false;
+    const envuelve = CORRE_A_OTRO.get(binario(a[0]));
+    if (!envuelve) {
+      if (!PREVIAS.test(a[0]) && !ASIGNACION.test(a[0])) break;
+      a = a.slice(1);
+      continue;
+    }
+    const cual = binario(a[0]);
+    let i = 1;
+    for (; i < a.length && (/^-./.test(a[i]) || (cual === "env" && ASIGNACION.test(a[i]))); i++) {
+      if (a[i] === "--") {
+        i++;
+        break;
+      }
+      if (cual === "command" && /^-\w*[vV]/.test(a[i])) return false;
+      const junto = cual === "env" && /^(?:-S|--split-string=?)([^]*)$/.exec(a[i]);
+      if (junto) return otro([junto[1], ...a.slice(i + 1)].join(" "), false);
+      if ((cual === "npx" || cual === "flock") && a[i] === "-c") return otro(a.slice(i + 1).join(" "), false);
+      if (envuelve[0].test(a[i])) i++;
+    }
+    a = a.slice(i + envuelve[1]);
+  }
+  const programa = valor(a[0]);
+  const bin = binario(programa).replace(/(?<=.)@.*$/, "");
+  const resto = a.slice(1);
+  /** El primero que no es una opción, con lo que le sigue. */
+  const desdePositional = (conValor) => {
+    for (let i = 0; i < resto.length; i++) {
+      if (conValor.test(resto[i])) i++;
+      else if (!/^-./.test(resto[i])) return resto.slice(i);
+    }
+    return [];
+  };
+  const seguir = (g) => g.length > 0 && grupoLanza(g, fijo);
+  const esPa = (g) => g.length > 0 && ES_PA.test(binario(valor(g[0]))) && !/^--hilos?$/.test(g[1] ?? "");
+
+  if (ES_PA.test(bin)) return esPa(a);
+  if (bin === "opencode" || bin === "opencode-ai") {
+    const args = resto.flatMap((x) => (/^-m[^=]/.test(x) ? ["-m", x.slice(2)] : [valor(x)]));
+    return pedidoModelo("opencode", args, env).some(([m]) => cobraAparte("opencode", m));
+  }
+  if (bin === "dsh") {
+    // Sin un modelo a la vista corre el suyo, que es de DeepSeek y se paga.
+    if (!resto.length || resto[0] === "plugin" || resto.some((x) => /^(?:-h|--help|-V|--version|--dump-[\w-]+)$/.test(x))) return false;
+    const pedidos = pedidoModelo("dsh", resto.map(valor), env);
+    return !pedidos.length || pedidos.some(([m]) => cobraAparte("dsh", m));
+  }
+  if (/^(?:eval|iex|invoke-expression)$/.test(bin)) return otro(resto.filter((x) => !/^-command$/i.test(x)).join(" "));
+  if (bin === "cmd") return otro(resto.filter((x) => !/^\/\w$/.test(x)).join(" "), false);
+  if (bin === "." || bin === "source") return esPa(resto);
+  if (TERMINAL.test(bin)) {
+    const ps = bin === "pwsh" || bin === "powershell";
+    const c = resto.findIndex((x) => (ps ? /^-c(?:o\w*)?$/i : /^-\w*c$/).test(x));
+    if (c >= 0) return otro(ps ? resto.slice(c + 1).join(" ") : resto.slice(c + 1).find((x) => !/^-./.test(x)) ?? "", ps);
+    if (!ps && resto.some((x) => /^-\w*n\w*$/.test(x))) return false; // sólo revisa la sintaxis
+    const lee = resto.indexOf("<");
+    if (lee >= 0) return resto.slice(lee).some((x) => otro(x, ps));
+    const script = desdePositional(ps ? /^-(?:executionpolicy|ep)$/i : /^(?:-[oO]|--rcfile|--init-file)$/);
+    return script.length ? esPa(script) : /^(?:echo|printf|write-output)$/.test(binario(previo[0])) && otro(previo.slice(1).join(" "), ps);
+  }
+  if (CORRE_SCRIPT.test(bin)) {
+    if (resto.some((x) => /^(?:-c|--check|-e|--eval|-p|--print)$/.test(x))) return false;
+    const script = desdePositional(/^(?:-[rC]|--(?:require|import|loader|experimental-loader|conditions|env-file))$/);
+    return esPa(/^(?:run|x)$/.test(script[0] ?? "") ? script.slice(1) : script);
+  }
+  if (/^(?:script|su|runuser)$/.test(bin)) {
+    const c = resto.findIndex((x) => /^-\w*c$/.test(x));
+    return c >= 0 && otro(resto[c + 1] ?? "", false);
+  }
+  if (bin === "ssh") return otro(desdePositional(/^-[piolFJLRDbcEmOQSWw]$/).slice(1).join(" "), false);
+  if (bin === "find") return resto.some((x, i) => /^-(?:exec|ok)(?:dir)?$/.test(x) && seguir(resto.slice(i + 1)));
+  if (/^(?:start-process|saps|start)$/.test(bin)) return otro(resto.filter((x) => !/^-(?:filepath|argumentlist|args|wait|nonewwindow|passthru)$/i.test(x)).join(" ").replaceAll(",", " "));
+  // `python3 guardia_pruebas.py -- pa demo x`
+  if (/^(?:python[\d.]*|py)$/.test(bin) && resto.includes("--")) return seguir(resto.slice(resto.indexOf("--") + 1));
+  return false;
+}
+
 function rutasLeidas(motor, args) {
   if (args.length === 0) return [];
   const programa = binario(args[0]);
@@ -862,6 +995,8 @@ function evaluarGuardias(motor, doc, env, plat) {
     try { ajustes = JSON.parse(leer(env.TRAMA_MODELOS || path.join(config, "modelos.json"))); } catch {}
     if (ajustes && modelos.some(([modelo, esfuerzo]) => modeloApagado(ajustes, modelo, esfuerzo))) return mensaje(motor, "modelo-apagado");
   }
+
+  if (esShell && lanzaOGasta(entrada.command ?? "", { cwd, casa: ctx.casa, env, powershell })) return mensaje(motor, "pago");
 
   // El cuerpo de un heredoc que escribe un archivo es texto: un renglón `git add .` ahí no corre.
   let cortado = "";

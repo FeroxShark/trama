@@ -274,6 +274,9 @@ export function planDe(env: Env, state: string, io: Io, home?: string): "pro" | 
 export const modeloLocal = (env: Env) =>
   env.CLAUDE_LOCAL === "1" || /^([a-zA-Z]+:\/\/)?(localhost|127\.[0-9.]+|\[::1\]|::1)([:/]|$)/.test(env.ANTHROPIC_BASE_URL ?? "");
 
+/** ¿Llama un worker? `PA_WORKER` se puede sacar del entorno; `PA_CORRIDA` la lleva todo worker y un líder nunca (`entornoLider` saca las `PA_*`). */
+export const esAyudante = (env: Env): boolean => Boolean(env.PA_WORKER || env.PA_CORRIDA);
+
 /** Lo que pasa con un modelo local: las consultas que no lanzan ni retoman nada. */
 export function pasaConModeloLocal(argv: string[]): boolean {
   const [a, b] = argv;
@@ -290,7 +293,7 @@ export function prologo(argv: string[], env: Env, io: Io, plat: Plataforma = pla
   const home = homeDe(env, plat);
   const state = estadoPa(env, home, plat);
   const lockdir = path.join(state, "lock");
-  if (env.PA_WORKER) {
+  if (esAyudante(env)) {
     // El primer argumento despacha a una consulta. Sólo el jefe puede operar sobre las corridas.
     if (argv[0] !== "--hilo" && argv[0] !== "--hilos") {
       io.err("pa: sos un worker delegado y sólo podés consultar corridas con pa --hilo y pa --hilos.\n");

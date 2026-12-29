@@ -325,8 +325,8 @@ export async function argvLanzarRama(x: LanzarRama): Promise<string[]> {
  * "Actualizar" una rama con el modelo y el effort que eligió el usuario: `pa <proy> --actualizar <id> --async -m … --effort … --tipo mecanico`.
  * Va por la cola del proyecto (como el `--actualizar` de integrar solo) y vuelve en cuanto `pa` lo deja corriendo.
  */
-/** Lo que la persona eligió a mano en la ventana: si se paga aparte, `pa` sabe que no lo puso un líder solo (cli/pa/politica.ts). */
-const elegidoAMano = (modelo: string, env: NodeJS.ProcessEnv = { ...ENV }): NodeJS.ProcessEnv => (cobraPorApi(modelo) ? { ...env, PA_PAGO_OK: modelo } : env);
+/** Lo que la persona eligió a mano en la ventana: si se paga aparte (Codex, sólo con clave de API), `pa` sabe que no lo puso un líder solo (cli/pa/politica.ts). */
+const elegidoAMano = (modelo: string, env: NodeJS.ProcessEnv = { ...ENV }): NodeJS.ProcessEnv => (cobraPorApi(modelo) || /^codex:/i.test(modelo) ? { ...env, PA_PAGO_OK: modelo } : env);
 
 export async function lanzarRama(x: LanzarRama) {
   const args = await argvLanzarRama(x);

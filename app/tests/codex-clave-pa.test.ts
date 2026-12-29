@@ -1,5 +1,5 @@
 // `pa` sin `-m` no lanza un worker de codex cuando codex entra con clave de API (se cobra por uso): ni por la asignación fija de
-// modelos.json, ni si reparto falla, ni porque reparto lo ofrezca. Con `-m` sigue andando, y con la suscripción no cambia nada.
+// modelos.json, ni si reparto falla, ni porque reparto lo ofrezca. Con `-m` sale si la persona lo eligió, y con la suscripción no cambia nada.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -113,20 +113,30 @@ for (const [caso, preparar] of [
   });
 }
 
-test("con -m expreso y clave de API sigue andando", async () => {
-  const r = await mundo(CLAVE, FIJO).pa("-m", ID);
-  assert.equal(r.rc, 0, r.err);
-  assert.deepEqual([r.modelo, r.motor], [ID, "codex"], r.err);
-  assert.equal(lineas(r.err).length, 0, r.err);
+test("con -m y clave de API sale sólo si la persona lo eligió; con la suscripción, siempre", async () => {
+  const no = await mundo(CLAVE).pa("-m", ID);
+  assert.deepEqual([no.rc, no.modelo], [98, ""], no.err);
+  assert.match(no.err, /se paga aparte del plan \(codex está conectado con clave de API.*--ok-dueno/);
+  const lista = mundo(CLAVE);
+  lista.env.PA_FALLBACK_RESTO = "claude-sonnet-5-5";
+  assert.equal((await lista.pa("-m", ID)).rc, 96, "en una lista sigue el próximo");
+  const ventana = mundo(CLAVE);
+  ventana.env.PA_PAGO_OK = ID;
+  for (const r of [await mundo(CLAVE).pa("-m", ID, "--ok-dueno"), await ventana.pa("-m", ID), await mundo(CLAVE, { version: 1, workers: { "codigo-acotado": { modelo: ID } } }).pa("-m", ID), await mundo(CHATGPT).pa("-m", ID)]) {
+    assert.equal(r.rc, 0, r.err);
+    assert.deepEqual([r.modelo, r.motor], [ID, "codex"], r.err);
+    assert.equal(lineas(r.err).length, 0, r.err);
+  }
 });
 
-test("el chequeo automático de codex rechaza lo que no sea la suscripción; el de -m, no", () => {
+test("el chequeo automático de codex rechaza lo que no sea la suscripción; el de -m, sólo la clave de API", () => {
   const ver = (login: string, sinPedirlo: boolean) => textoDe(chequeoCodex({ proyecto: "demo", tarea: "x", env: mundo(login).env, sinPedirlo: sinPedirlo ? ID : undefined }));
   assert.match(ver(CLAVE, true), /clave de API/);
   assert.match(ver("process.exit(0);", true), /no pude saber/);
   assert.match(ver(`process.stderr.write("Not logged in\\n"); process.exit(1);`, true), /no tiene sesión/);
   assert.equal(ver(CHATGPT, true), "");
-  assert.equal(ver(CLAVE, false), "");
+  assert.match(ver(CLAVE, false), /clave de API/);
+  assert.equal(ver(CHATGPT, false), "");
 });
 
 // Con dos cuentas de ChatGPT vale la de la cuenta con la que va a correr, no la de siempre.
@@ -165,10 +175,11 @@ for (const [caso, modelos, ofrece] of [["reparto fijo", FIJO, null], ["reparto q
   });
 }
 
-test("con -m, la preferida con clave sigue andando", async () => {
+test("con -m y el sí de la persona, la preferida con clave sigue andando", async () => {
   const m = mundo(segunCuenta(CHATGPT, CLAVE));
   m.otraCuenta(true);
-  const r = await m.pa("-m", ID);
+  assert.equal((await m.pa("-m", ID)).rc, 98);
+  const r = await m.pa("-m", ID, "--ok-dueno");
   assert.equal(r.rc, 0, r.err);
   assert.deepEqual([r.modelo, r.motor, r.cuenta], [ID, "codex", "otra"], r.err);
 });

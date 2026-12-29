@@ -5,7 +5,7 @@ import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import type { spawnSync } from "node:child_process";
-import { MOTIVO_SIN_SESION_AGY, chequearAgy, chequearCodex } from "../electron/cli/pa/motores/chequeo.ts";
+import { MOTIVO_SIN_SESION_AGY, chequearAgy, chequearCodex, chequeoCodex, esPago } from "../electron/cli/pa/motores/chequeo.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 type Llamada = { file: string; args: string[]; opciones: Record<string, unknown> };
@@ -100,4 +100,15 @@ test("chequearCodex en win32: codex.cmd por cmd.exe, sin shell", () => {
   assert.match(llamadas[0]!.file, /cmd\.exe$/i);
   assert.match(llamadas[0]!.args[3]!, /codex\.cmd login status"$/);
   assert.ok(!("shell" in llamadas[0]!.opciones));
+});
+
+test("chequeoCodex con clave de API: pedido con -m sólo va si la persona lo eligió; con la suscripción, siempre", () => {
+  const m = mundo();
+  for (const plat of ["win32", "linux"] as const) {
+    const ver = (dice: string, elegido: boolean) => chequeoCodex({ proyecto: "demo", tarea: "x", env: m.env, plat, elegido, spawn: falso([], 0, dice).f, buscar: () => (plat === "win32" ? "C:\\npm\\codex.cmd" : "/usr/bin/codex") });
+    const clave = "Logged in using an API key - sk-***";
+    assert.equal(esPago(ver(clave, false)), true, plat);
+    assert.equal(ver(clave, true), "", plat);
+    assert.equal(ver("Logged in using ChatGPT", false), "", plat);
+  }
 });
