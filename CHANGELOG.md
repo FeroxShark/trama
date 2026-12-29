@@ -6,6 +6,7 @@
 - **Más imágenes se ven desde el celular.** También las de las preguntas que ya contestaste o pospusiste, y las de un ayudante que tocó varios archivos juntos.
 - **Un ayudante que terminó deja de figurar trabajando.** Pasaba con los que quedaban a medias o seguían solos. El que espera un dato tuyo ya no dice que terminó.
 - **Lo que hizo un ayudante que siguió solo ya no se pierde.** Si la segunda parte falla, igual te llega lo de la primera, y la revisión de otro modelo no se saltea.
+- **Lo que escribís y no mandás ya no se pierde.** Pasaba si el archivo donde se guarda faltaba o quedaba tomado un instante, sobre todo en Windows. También se conservan las imágenes que ya habías agregado.
 - **Los gestos del celular ya no quedan trabados.** Un segundo dedo, una notificación o girar el teléfono ya no dejan a medias el mapa, las hojas ni la barra del chat.
 
 ## 0.4.20

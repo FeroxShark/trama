@@ -6,6 +6,7 @@
 - **More images show up on your phone.** Also those in questions you already answered or postponed, and those from a helper that touched several files at once.
 - **A helper that finished no longer shows as working.** It happened with those left halfway or that kept going on their own. One waiting for something from you no longer says it finished.
 - **What a helper did before carrying on by itself is no longer lost.** If the second part fails, you still get the first one, and the check by another model is not skipped.
+- **What you type and don't send is no longer lost.** It happened if the file that keeps it was missing or held by another program for a moment, mostly on Windows. Images you had already added are kept too.
 - **Phone gestures no longer get stuck.** A second finger, a notification or turning the phone no longer leave the map, the sheets or the chat bar halfway.
 
 ## 0.4.20
