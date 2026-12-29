@@ -352,7 +352,10 @@ try {
   const necesita = await medir();
   ok(necesita.estilo_s <= TECHOS["con foco"].estilo, `te necesita esperando: ${necesita.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
   ok(necesita.layout_s <= TECHOS["con foco"].layout, `te necesita esperando: ${necesita.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
-  // Dictando con la escena del equipo en marcha: el logo en la caja sigue la voz (micrófono falso de Chromium) y después escribe.
+  // Dictando con la escena de un turno corriendo (con tres ayudantes en pantalla grabando queda entre 19 y 23): el logo en la caja sigue la voz (micrófono falso de Chromium) y después escribe.
+  await en(() => window.__trabaja("corriendo"));
+  // espera-justificada: que se vaya el equipo antes de dictar.
+  await espera(2000);
   const tocarMic = () => en(() => (window.__dictarFalso = () => new Promise(() => {}), document.querySelector(".caja-zona .dic .dic-b").click(), true));
   for (const fase of ["grabando", "transcribiendo"]) {
     await tocarMic();
