@@ -32,7 +32,7 @@ import { useAngosto } from "../angosto";
 import { t } from "../i18n";
 import { ListaRenglones, useRenglones } from "./RenglonesLista";
 import { useIdioma } from "../i18n/react";
-import { FotoDePregunta, grupoConFotos, OpcionConFoto } from "../hilo/FotosPregunta";
+import { FotoDePregunta, OpcionConFoto, useGrupoConFotos } from "../hilo/FotosPregunta";
 import { Selector, type Opcion } from "../hilo/Selector";
 import { MODO } from "../modo";
 import { useNombreProyecto } from "../datos/proyectos";
@@ -508,11 +508,11 @@ function Pregunta({ q, x, cands, ocupado, alAvisar }: { q: Pend; x: RespPregunta
   const ok = preguntaContestada(x);
   const [elegido, setElegido] = useState<string>();
   const lider = elegirAviso(cands, elegido);
-  const conFotos = q.opciones.some((o) => o.foto);
+  const fotos = useGrupoConFotos(q.opciones);
   const opciones = (
-    <div className="pd-ops" {...grupoConFotos(q.opciones)} role="radiogroup" aria-label={q.titulo}>
+    <div className="pd-ops" {...fotos.atributos} role="radiogroup" aria-label={q.titulo}>
       {q.opciones.map((o) => (
-        <OpcionConFoto key={o.id} grupo={conFotos} foto={o.foto} nombre={o.texto}>
+        <OpcionConFoto key={o.id} grupo={fotos} foto={o.foto} nombre={o.texto} elige>
           <button type="button" role="radio" aria-checked={x.op === o.id} className="pq-op" onClick={() => tocarPregunta(q.id, { op: o.id, otra: "" })}>
             <span className="pq-marca" />
             <span className="pq-txt">
@@ -538,7 +538,7 @@ function Pregunta({ q, x, cands, ocupado, alAvisar }: { q: Pend; x: RespPregunta
       </div>
       {q.contexto ? <ContextoPlegable clase="pd-ctx" texto={q.contexto} /> : null}
       <FotoDePregunta foto={q.foto} />
-      {!q.opciones.length ? null : conFotos ? <div className="fp-grupo">{opciones}</div> : opciones}
+      {!q.opciones.length ? null : fotos.hay ? <div className="fp-grupo">{opciones}</div> : opciones}
       <input
         className="pq-otro pd-otra"
         type="text"

@@ -1976,11 +1976,29 @@ export function escenaTecho(sid: string) {
   void Promise.resolve(c.cargar(JSON.stringify({ version: 1, colas: { [sid]: lista } }))).then(() => c.todas().forEach((a) => oyentesCola.forEach((f) => f(a))));
 }
 
-/** Captura `lider-preguntas` con `HILOS_VARIANTE=fotos-N` (N de 2 a 4; `fotos-N-lentas`: tardan en llegar) o `sinfotos-N`: una foto muy ancha de la
- *  pregunta y una muy alta por opción, con el contexto largo (scripts/prueba-pregunta-fotos.mjs). */
-const FOTOS_PEDIDAS = /^(sin)?fotos-([2-4])(-lentas)?$/;
+/** Captura `lider-preguntas` con `HILOS_VARIANTE` (scripts/prueba-pregunta-fotos.mjs), con N de 2 a 4: `fotos-N` una foto muy ancha de la
+ *  pregunta y una altísima por opción, con el contexto largo; `sinfotos-N`, la misma sin fotos; `paradas-N`, `acostadas-N` y `mezcla-N`, una
+ *  foto por opción con esa forma. Sufijos: `-dos` (dos preguntas a la vez), `-sinmedida` (no dicen su tamaño) y `-lentas` (tardan). */
+const FOTOS_PEDIDAS = /^(?:(sin)?fotos|(paradas|acostadas|mezcla))-([2-4])(-dos)?(-sinmedida)?(-lentas)?$/;
+function preguntasConForma(variante: string): Pregunta[] {
+  const [, , forma, n, dos, sinMedida] = FOTOS_PEDIDAS.exec(variante)!;
+  if (!forma) return [preguntaConFotosAltas(variante)];
+  const parada: [number, number] = [444, 768];
+  const acostada: [number, number] = [898, 838];
+  const medidas = forma === "paradas" ? [parada, parada, parada, parada] : forma === "acostadas" ? [acostada, acostada, acostada, acostada] : [parada, [960, 600] as [number, number], acostada, parada];
+  const foto = ([ancho, alto]: [number, number], k: number) => ({ foto: { ruta: `/muestra/fotos/${ancho}x${alto}-${[210, 25, 140, 300][k]}.png`, ...(sinMedida ? { ancho: 0, alto: 0 } : { ancho, alto }) } });
+  const una: Pregunta = {
+    question: "¿Cómo querés que se vea la bandeja mientras el modelo mira una foto y vos le hablás?",
+    header: "Hoy la foto es muy chica, el logo queda encima y la bandeja salta cuando hablás. Las opciones lo arreglan de forma distinta.",
+    multiSelect: false,
+    options: ["A, la foto grande y la bandeja siempre del mismo alto (Recommended)", "B, la foto va al chat y abajo queda un renglón", "C, el pago se abre al costado y la bandeja no se mueve", "D, sólo el título"]
+      .slice(0, Number(n))
+      .map((label, k) => ({ label, description: "", ...foto(medidas[k]!, k) })),
+  };
+  return dos ? [una, { question: "¿Y el logo?", header: "Se puede quedar o irse.", multiSelect: false, options: [{ label: "Que se quede", description: "" }, { label: "Que se vaya", description: "" }] }] : [una];
+}
 function preguntaConFotosAltas(variante: string): Pregunta {
-  const [, sin, n] = FOTOS_PEDIDAS.exec(variante)!;
+  const [, sin, , n] = FOTOS_PEDIDAS.exec(variante)!;
   const foto = (ancho: number, alto: number, tono: number) => (sin ? {} : { foto: { ruta: `/muestra/fotos/${ancho}x${alto}-${tono}.png`, ancho, alto } });
   return {
     question: "¿Cuál de las formas te gusta más para mostrar el jardín en la página?",
@@ -2214,7 +2232,7 @@ export function escenaFija(sid: string, escena: "trabajando" | "avisos" | "plan"
     }
     if (MODO.variante && FOTOS_PEDIDAS.test(MODO.variante)) {
       ev({ tipo: "hace", hace: { que: "herramienta", nombre: "AskUserQuestion", detalle: null } });
-      ev({ tipo: "permiso", id: "f-preguntas-fotos", herramienta: "AskUserQuestion", detalle: null, plan: null, preguntas: [preguntaConFotosAltas(MODO.variante)], tool_use_id: "toolu_f3f" });
+      ev({ tipo: "permiso", id: "f-preguntas-fotos", herramienta: "AskUserQuestion", detalle: null, plan: null, preguntas: preguntasConForma(MODO.variante), tool_use_id: "toolu_f3f" });
       return;
     }
     // AskUserQuestion: dos preguntas, una de varias opciones.
@@ -3100,7 +3118,9 @@ const fija: Fuente = {
   async imagenLocal(ruta) {
     // `lider-preguntas` con `fotos-N-lentas`: tardan en llegar, para ver que el lugar reservado no salta.
     if (MODO.captura === "lider-preguntas" && MODO.variante?.endsWith("-lentas")) await new Promise((r) => setTimeout(r, 2500));
-    return /falta/i.test(ruta) ? null : (fotoFija(ruta) ?? { tipo: "image/png", datos: IMAGEN_MUESTRA });
+    // Una prueba puede poner fotos de verdad en esas rutas (scripts/prueba-pregunta-fotos.mjs).
+    const puesta = (globalThis as { __fotosPrueba?: Record<string, { tipo: string; datos: string }> }).__fotosPrueba?.[ruta];
+    return /falta/i.test(ruta) ? null : (puesta ?? fotoFija(ruta) ?? { tipo: "image/png", datos: IMAGEN_MUESTRA });
   },
   // Muestras: la salida de la primera tarea de fondo ya trae renglones; la segunda todavía no escribió nada (variante `fondo`).
   // Las pruebas ponen su worker falso en `__workerVivo` (scripts/prueba-escena-trabaja.mjs).

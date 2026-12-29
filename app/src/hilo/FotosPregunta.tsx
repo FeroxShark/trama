@@ -1,7 +1,9 @@
 // Las fotos de una pregunta (`tablero agregar --imagen` / `--opcion-imagen`, o el `IMAGEN:` de un worker), adentro de la tarjeta donde se
-// contesta: una arriba de cada opción, o una sola arriba de todas. Tocar la foto la abre en grande y NO elige: elegir es el botón de abajo.
-// El marco reserva su lugar con la medida que trae el item, así nada salta al llegar la imagen. Los bytes van por el canal de siempre
-// (`imagen:leer`, con la máquina del item), igual en la ventana y en el celular. Lo usan Preguntas.tsx y el panel Tablero (TableroNuevo.tsx).
+// contesta: una arriba de cada opción, o una sola arriba de todas. En una opción, tocar la foto la ELIGE, igual que tocar su texto; en
+// grande sólo se abre con su botón, que va afuera de la foto. Sin nada que elegir (la de la pregunta, o una decisión ya contada), tocarla
+// la abre. El marco copia la proporción de cada foto: se ve entera, sin franjas, y nada salta al llegar. Si no se sabe la medida, se mide
+// antes de mostrarlas y el acomodo cambia una sola vez. Los bytes van por el canal de siempre (`imagen:leer`, con la máquina del item),
+// igual en la ventana y en el celular. Lo usan Preguntas.tsx y el panel Tablero.
 import { useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ImageOff, Lock, Maximize2 } from "lucide-react";
 import { archivoDeRuta } from "../../electron/archivo-ruta";
@@ -11,7 +13,7 @@ import type { Foto } from "../datos/tablero";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { urlDe } from "./adjuntos";
-import { formaDe } from "./fotos-forma";
+import { acomodoDe, esParada, formaDe, formaPropia } from "./fotos-forma";
 import { imagenYaLeida, motivoDeFalloImagen, pedirImagen, textoFalloImagen, type ImagenLocalResultado } from "./Imagenes";
 import { MaquinaDelChat, SidDelChat } from "./maquina-chat";
 import { useVisible, VerArchivo } from "./VerArchivo";
@@ -19,8 +21,9 @@ import "./fotos-pregunta.css";
 
 const estilo = (fotos: readonly Foto[]) => ({ "--fp-forma": formaDe(fotos) }) as CSSProperties;
 
-/** `ya`: se pide de una, sin esperar a que se vea (en «Te necesita», donde se llega deslizando). */
-function Marco({ foto, nombre, ya = false }: { foto: Foto; nombre: string; ya?: boolean }) {
+/** `ya`: se pide de una, sin esperar a que se vea (en «Te necesita», donde se llega deslizando). `elige`: la foto va adentro de una opción
+ *  que se toca (los `children`): tocar la foto es tocarla, y agrandar queda en un botón aparte, debajo de la foto. */
+function Marco({ foto, nombre, ya = false, elige = false, propia, children }: { foto: Foto; nombre: string; ya?: boolean; elige?: boolean; propia?: number; children?: ReactNode }) {
   useIdioma();
   const caja = useRef<HTMLDivElement>(null);
   const visible = useVisible(caja) || ya;
@@ -42,52 +45,116 @@ function Marco({ foto, nombre, ya = false }: { foto: Foto; nombre: string; ya?: 
   const lista = !!img && !esEnPc(img) && !esFalloImagen(img);
   const motivo = img !== undefined && !lista ? motivoDeFalloImagen(img) : null;
   const IcoFallo = motivo === "protegida" ? Lock : ImageOff;
+  const verEtiqueta = nombre ? t("pregunta.foto.verDe", { opcion: nombre }) : t("pregunta.foto.ver");
+  const imagen = lista ? <img src={urlDe(img)} alt="" decoding="async" onError={() => setImg(null)} /> : null;
+  const falta = motivo ? (
+    <span className="fp-falta" data-motivo={motivo}>
+      <IcoFallo size={16} strokeWidth={2} aria-hidden="true" />
+      {textoFalloImagen(nombreDe(foto.ruta), motivo)}
+    </span>
+  ) : null;
   return (
-    <div className="fp-marco" ref={caja} data-estado={img === undefined ? "cargando" : lista ? "lista" : "falta"} aria-busy={img === undefined || undefined}>
-      {lista ? (
-        <button type="button" className="fp-ver" data-imagen-ruta={foto.ruta} aria-label={nombre ? t("pregunta.foto.verDe", { opcion: nombre }) : t("pregunta.foto.ver")} onClick={(e) => setAbierta(e.currentTarget)}>
-          <img src={urlDe(img)} alt="" decoding="async" onError={() => setImg(null)} />
-          <span className="fp-lupa" aria-hidden="true">
-            <Maximize2 size={14} strokeWidth={2} />
-          </span>
+    <>
+      <div className="fp-marco" ref={caja} style={propia ? ({ "--fp-propia": propia } as CSSProperties) : undefined} data-estado={img === undefined ? "cargando" : lista ? "lista" : "falta"} aria-busy={img === undefined || undefined}>
+        {elige ? (
+          // Sólo para el dedo y el mouse: con teclado y lector de pantalla se elige en el botón de la opción. El `preventDefault` deja el
+          // foco (y el teclado del celular) donde estaba.
+          <div className="fp-foto" onMouseDown={(e) => e.preventDefault()} onClick={(e) => e.currentTarget.closest(".fp-op")?.querySelector<HTMLButtonElement>(":scope > button:not(.fp-ver)")?.click()}>
+            {imagen ?? falta}
+          </div>
+        ) : imagen ? (
+          <button type="button" className="fp-ver" data-imagen-ruta={foto.ruta} aria-label={verEtiqueta} onClick={(e) => setAbierta(e.currentTarget)}>
+            {imagen}
+            <span className="fp-lupa" aria-hidden="true">
+              <Maximize2 size={14} strokeWidth={2} />
+            </span>
+          </button>
+        ) : (
+          falta
+        )}
+        {abierta && a ? (
+          <MaquinaDelChat.Provider value={maquina}>
+            <VerArchivo a={a} desde={abierta} alCerrar={() => setAbierta(null)} />
+          </MaquinaDelChat.Provider>
+        ) : null}
+      </div>
+      {children}
+      {elige ? (
+        // Está siempre (apagado hasta que la foto llega): así su lugar no aparece después.
+        <button type="button" className="fp-ver fp-agrandar" data-imagen-ruta={foto.ruta} aria-label={verEtiqueta} disabled={!lista} onClick={(e) => setAbierta(e.currentTarget)}>
+          <Maximize2 size={16} strokeWidth={2} aria-hidden="true" />
+          <span aria-hidden="true">{t("pregunta.foto.agrandar")}</span>
         </button>
-      ) : motivo ? (
-        <span className="fp-falta" data-motivo={motivo}>
-          <IcoFallo size={16} strokeWidth={2} aria-hidden="true" />
-          {textoFalloImagen(nombreDe(foto.ruta), motivo)}
-        </span>
       ) : null}
-      {abierta && a ? (
-        <MaquinaDelChat.Provider value={maquina}>
-          <VerArchivo a={a} desde={abierta} alCerrar={() => setAbierta(null)} />
-        </MaquinaDelChat.Provider>
-      ) : null}
-    </div>
+    </>
   );
+}
+
+/** La medida de una foto que no la trae: se lee y se decodifica antes de acomodar. Si no se puede, queda sin medida. */
+async function medir(foto: Foto, sid: string | null): Promise<[number, number]> {
+  try {
+    const r = await pedirImagen(foto.ruta, foto.maquina ?? null, sid);
+    if (!r || esEnPc(r) || esFalloImagen(r)) return [0, 0];
+    const i = new Image();
+    i.src = urlDe(r);
+    await i.decode();
+    return [i.naturalWidth, i.naturalHeight];
+  } catch {
+    return [0, 0];
+  }
+}
+
+/** Lo que se sabe de las fotos de un grupo de opciones: `atributos` van en el grupo y `medida` da cada foto con su tamaño. */
+export function useGrupoConFotos(opciones: readonly { foto?: Foto }[]) {
+  const sid = useContext(SidDelChat);
+  const [medidas, setMedidas] = useState<ReadonlyMap<string, [number, number]>>(new Map());
+  const fotos = opciones.flatMap((o) => (o.foto ? [o.foto] : []));
+  const faltan = fotos.filter((f) => !(f.ancho > 0 && f.alto > 0) && !medidas.has(f.ruta));
+  const clave = faltan.map((f) => f.ruta).join("\n");
+  useEffect(() => {
+    if (!clave) return;
+    let vigente = true;
+    // Todas juntas: el acomodo cambia una sola vez.
+    void Promise.all(faltan.map(async (f) => [f.ruta, await medir(f, sid)] as const)).then((m) => vigente && setMedidas((antes) => new Map([...antes, ...m])));
+    return () => {
+      vigente = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clave, sid]);
+  const medida = (f: Foto): Foto => {
+    const m = f.ancho > 0 && f.alto > 0 ? null : medidas.get(f.ruta);
+    return m ? { ...f, ancho: m[0], alto: m[1] } : f;
+  };
+  const midiendo = faltan.length > 0;
+  const medidasYa = fotos.map(medida);
+  const acomodo = midiendo || !fotos.length ? undefined : acomodoDe(medidasYa);
+  const atributos = fotos.length
+    ? { "data-fotos": Math.min(opciones.length, 4), "data-forma": acomodo, "data-midiendo": midiendo || undefined, "data-galeria": "", style: estilo(medidasYa) }
+    : {};
+  return { hay: fotos.length > 0, acomodo, atributos, medida };
 }
 
 /** La foto de la pregunta entera, arriba de las opciones. Sin foto no dibuja nada. */
 export function FotoDePregunta({ foto, ya }: { foto?: Foto; ya?: boolean }) {
+  const grupo = useGrupoConFotos(foto ? [{ foto }] : []);
   return foto ? (
-    <div className="fp-unica" data-galeria="" style={estilo([foto])}>
+    <div className="fp-unica" data-galeria="" data-midiendo={(grupo.atributos as { "data-midiendo"?: boolean })["data-midiendo"]} style={estilo([grupo.medida(foto)])}>
       <Marco key={foto.ruta} foto={foto} nombre="" ya={ya} />
     </div>
   ) : null;
 }
 
-/** Lo que se le suma al grupo de opciones si alguna trae foto: van lado a lado si entran todas y, si no, apiladas. Sin fotos, nada. */
-export function grupoConFotos(opciones: readonly { foto?: Foto }[]) {
-  const fotos = opciones.flatMap((o) => (o.foto ? [o.foto] : []));
-  return fotos.length ? { "data-fotos": Math.min(opciones.length, 4), "data-galeria": "", style: estilo(fotos) } : {};
-}
-
-/** Una opción con su foto arriba. Si ninguna del grupo trae foto (`grupo` falso) es el botón de siempre, sin nada alrededor. */
-export function OpcionConFoto({ grupo, foto, nombre, ya, children }: { grupo: boolean; foto?: Foto; nombre: string; ya?: boolean; children: ReactNode }) {
-  if (!grupo) return children;
+/** Una opción con su foto arriba. Si ninguna del grupo trae foto es el botón de siempre, sin nada alrededor. `elige`: `children` es el botón
+ *  que la elige (tocar la foto lo toca). */
+export function OpcionConFoto({ grupo, foto, nombre, ya, elige = false, children }: { grupo: ReturnType<typeof useGrupoConFotos>; foto?: Foto; nombre: string; ya?: boolean; elige?: boolean; children: ReactNode }) {
+  if (!grupo.hay) return children;
+  if (!foto) return <div className="fp-op">{children}</div>;
+  const f = grupo.medida(foto);
   return (
-    <div className="fp-op">
-      {foto ? <Marco key={foto.ruta} foto={foto} nombre={nombre} ya={ya} /> : null}
-      {children}
+    <div className="fp-op" data-elige={elige || undefined} data-parada={(grupo.acomodo === "mezcla" && esParada(f)) || undefined}>
+      <Marco key={foto.ruta} foto={foto} nombre={nombre} ya={ya} elige={elige} propia={formaPropia(f)}>
+        {children}
+      </Marco>
     </div>
   );
 }

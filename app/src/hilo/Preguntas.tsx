@@ -25,7 +25,7 @@ import { cuando, cuandoLargo } from "../tiempo";
 import { BORRADOR_LIDER, leerBorrador, llenarBorrador } from "./borradores";
 import { alternar, armar, completo, conContestadas, contextoDePregunta, dichoPor, escribirEnPregunta, indicePregunta, mandaSola, moverPregunta, pasoPorTeclaPregunta, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tocadaDe, type Eleccion, type OpcionTarjeta, type TandaHilo, type Tarjeta } from "./preguntas-logica";
 import { borrarRespuesta, leerRespuesta, ponerRespuesta } from "./pregunta-borrador";
-import { FotoDePregunta, grupoConFotos, OpcionConFoto } from "./FotosPregunta";
+import { FotoDePregunta, OpcionConFoto, useGrupoConFotos } from "./FotosPregunta";
 import { Marca } from "./Marca";
 import { SidDelChat } from "./maquina-chat";
 import { centro, pulsoLogoEn, volarOpcionAlLogo } from "./manos";
@@ -64,7 +64,7 @@ function lanzarVueloRespuesta(origen: HTMLElement | null | undefined, texto: str
   if (!compo) return;
   const de = centro(origen) ?? centro(compo.querySelector(".lt-nec-zona"));
   if (!de) return;
-  const img = origen?.closest(".fp-op")?.querySelector<HTMLImageElement>(".fp-ver img");
+  const img = origen?.closest(".fp-op")?.querySelector<HTMLImageElement>(".fp-marco img");
   const fotoSrc = img && img.complete && img.naturalWidth > 0 ? (img.currentSrc || img.src) : null;
   // El destino se mide dos cuadros después: la respuesta ya salió y el logo ya volvió a su lugar de trabajo (si no, apuntaría al aire).
   const despegar = () => {
@@ -451,7 +451,7 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
     return () => ro.disconnect();
   }, [contexto, ctxAbierto, t.clave]);
   const hayDetalle = t.opciones.some((o) => o.detalle);
-  const conFotos = t.opciones.some((o) => o.foto);
+  const fotos = useGrupoConFotos(t.opciones);
   const etiquetaPliegue = tr(plegada ? "pregunta.desplegar" : "pregunta.plegar");
   const Flecha = plegada ? ChevronDown : ChevronUp;
   const guardada = !!otro && escrito.trim() === otro;
@@ -483,12 +483,12 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
       ) : null}
       <FotoDePregunta foto={t.foto} ya={enEscena} />
       {t.opciones.length ? (
-        <div className={conFotos ? "tp-opciones fp-grupo" : "tp-opciones"}>
-          <div className="tp-ops" data-detalladas={hayDetalle || undefined} {...grupoConFotos(t.opciones)} role="group" aria-label={t.pregunta} ref={grupo} onKeyDown={flechas}>
+        <div className={fotos.hay ? "tp-opciones fp-grupo" : "tp-opciones"}>
+          <div className="tp-ops" data-detalladas={hayDetalle || undefined} {...fotos.atributos} role="group" aria-label={t.pregunta} ref={grupo} onKeyDown={flechas}>
             {t.opciones.map((o, k) => {
               const si = elegidas.includes(o.id);
               return (
-                <OpcionConFoto key={o.id} grupo={conFotos} foto={o.foto} nombre={o.etiqueta} ya={enEscena}>
+                <OpcionConFoto key={o.id} grupo={fotos} foto={o.foto} nombre={o.etiqueta} ya={enEscena} elige>
                   <button
                     type="button"
                     className="capsula tp-op"
@@ -744,7 +744,7 @@ export const PreguntaEnHilo = memo(function PreguntaEnHilo({ tanda }: { tanda: T
  */
 export const VistaDecision = memo(function VistaDecision({ d }: { d: DecisionMarca }) {
   useIdioma();
-  const conFotos = d.opciones.some((o) => !!o.foto);
+  const fotos = useGrupoConFotos(d.opciones);
   const libre = d.estado === "elegida" && d.elegida && !d.elegidas.length;
   return (
     <div className="vd-dec" data-estado={d.estado}>
@@ -753,8 +753,8 @@ export const VistaDecision = memo(function VistaDecision({ d }: { d: DecisionMar
       </p>
       <FotoDePregunta foto={d.foto} />
       {d.opciones.length ? (
-        <div className={conFotos ? "tp-opciones fp-grupo vd-ops-caja" : "tp-opciones vd-ops-caja"}>
-          <ul className={conFotos ? "tp-ops vd-ops" : "pq-hilo-ops vd-ops"} {...grupoConFotos(d.opciones)} aria-label={tr("pregunta.opciones")}>
+        <div className={fotos.hay ? "tp-opciones fp-grupo vd-ops-caja" : "tp-opciones vd-ops-caja"}>
+          <ul className={fotos.hay ? "tp-ops vd-ops" : "pq-hilo-ops vd-ops"} {...fotos.atributos} aria-label={tr("pregunta.opciones")}>
             {d.opciones.map((o) => {
               const si = d.elegidas.includes(o.id);
               const cuerpo = (
@@ -766,7 +766,7 @@ export const VistaDecision = memo(function VistaDecision({ d }: { d: DecisionMar
               );
               return (
                 <li key={o.id} className="vd-li" data-elegida={si ? "" : undefined} data-atenuada={d.estado === "elegida" && !si ? "" : undefined}>
-                  <OpcionConFoto grupo={conFotos} foto={o.foto} nombre={o.etiqueta}>
+                  <OpcionConFoto grupo={fotos} foto={o.foto} nombre={o.etiqueta}>
                     {cuerpo}
                   </OpcionConFoto>
                 </li>

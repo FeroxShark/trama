@@ -13,6 +13,7 @@
 - **You can read and answer a question with photos on your phone.** The options scroll inside their own area, with even photos, and the answer field and the message box always stay in view.
 - **A helper that stops halfway carries on by itself.** If its working memory fills up or it runs out of turns, another one continues in the same place, up to twice, and you get a single result with everything together. If it can't continue, the notice says it was left halfway.
 - **Helpers review each other.** When one finishes a large or delicate change, such as money, permissions or deletion, another model looks at it on its own and tells the chat what it found. It changes nothing by itself.
+- **You can read and answer a question with photos on your phone.** Photos show in full, and tall ones sit side by side. Tap the photo or its text to choose, and there is a separate button to enlarge it. The answer field and the message box always stay in view, and if you answer by typing in the chat the question folds away.
 
 ## 0.4.18
 

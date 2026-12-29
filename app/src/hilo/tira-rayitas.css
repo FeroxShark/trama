@@ -507,6 +507,10 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--esp-1-5);
 }
+.ray-tarjeta {
+  --fp-tope: 4.75rem;
+  --fp-alto: 6rem;
+}
 .ray-tarjeta .fp-marco {
   max-height: 4.75rem;
   aspect-ratio: 16 / 10;
