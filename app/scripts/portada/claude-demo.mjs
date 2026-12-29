@@ -202,7 +202,7 @@ async function turn(text) {
     ctx = 41;
     await pensar(T.piensaLargo, 1200);
     // Uno de cada empresa: busca Claude, escribe Gemini (agy) y prueba ChatGPT (codex).
-    const quien = ["sonnet", "agy:gemini-3.6-flash-high", "codex:gpt-6.2-sol-medium"];
+    const quien = ["sonnet", "gemini-4-argon-high", "codex:gpt-6.2-sol-medium"];
     for (const [i, t] of T.equipoTareas.entries()) await repartir(t, 250, quien[i]);
     await herramienta("Bash", { command: "pa --esperar", description: T.esperarEquipo }, { corre: 600000 });
     return fin();
