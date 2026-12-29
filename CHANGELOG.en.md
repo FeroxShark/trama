@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **On your phone, the bar on the right takes you along as soon as you move your finger.** No more waiting: the chat moves with you, and next to your finger you can read which message you're on and when it was sent. In very long chats it now covers the whole chat, not just the end.
 - **While a chat is compacting, the logo is a press.** It squeezes the messages and turns out the summary, and at the end it says how much it weighed before and after. You also see it in helpers.
 - **You can use the Claude credits your plan already includes.** They come switched off. Settings has a step-by-step guide to connect them, and Trama stops before going over what is included.
 - **From your phone you can choose a separately billed model in a chat.** It always asks first, and Trama never uses it on its own.

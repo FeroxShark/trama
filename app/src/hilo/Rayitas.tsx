@@ -716,6 +716,7 @@ function Tira({ sid, clave, zona, datos, desde, cola, alPedirCola, alIr, enHoja 
       terminar();
       if (!r) return;
       const lejos = Math.abs(z.scrollHeight - z.scrollTop - inicio.alFinal) > z.clientHeight / 2;
+      if (lejos) setVuelta((v) => v ?? inicio);
       if (esDecision(r)) setTarjeta({ k, cy: ultimoCy });
       else if (!esta) {
         setTrayendo({ r, cy: ultimoCy });
@@ -723,7 +724,6 @@ function Tira({ sid, clave, zona, datos, desde, cola, alPedirCola, alIr, enHoja 
         void datosMovil.current.ir(k).finally(() => setTrayendo((x) => (x?.r === r ? null : x)));
         return;
       }
-      if (esta && lejos) setVuelta((v) => v ?? inicio);
       medir();
     };
     const cancelar = (e: PointerEvent) => {
