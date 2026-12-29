@@ -24,9 +24,10 @@ export function Filos({ alLista, alMision }: { alLista: () => void; /** Sin func
     const toque = (e: MouseEvent) => {
       const de = e.target as Element;
       const zona = hilo.querySelector(".conv-zona");
-      if (e.defaultPrevented || !zona?.contains(de) || de.closest(TOCABLE) || !getSelection()?.isCollapsed) return;
+      const enZona = !!zona && (zona.contains(de) || !!de.closest(".ray-tira"));
+      if (e.defaultPrevented || !enZona || de.closest(TOCABLE) || !getSelection()?.isCollapsed) return;
       const r = zona.getBoundingClientRect();
-      const cual = filoTocado(e.clientX, e.clientY, { izq: r.left, der: r.right, arriba: r.top, abajo: r.bottom });
+      const cual = filoTocado(e.clientX, e.clientY, { izq: r.left, der: r.right, arriba: r.top, abajo: r.bottom }, { conBarraDerecha: hilo.hasAttribute("data-rayitas-movil") });
       if (cual === "lista") ir.current.alLista();
       else if (cual === "mision") ir.current.alMision?.();
     };

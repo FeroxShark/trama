@@ -558,5 +558,223 @@ try {
   f.cerrar();
 }
 
+// --- 7. Medición de agarres en el celular (distancias × quieto/inercia × recto/torcido × texto/código) y toques en el borde ---
+const g = await abrir({ ancho: 412, alto: 915, mobile: true, idioma: "es", tema: "oscuro" });
+try {
+  await g.hasta(() => document.querySelectorAll(".ray-d").length === 6, 100);
+  // Inyectar un bloque de código realista (`.codigo > pre` ancho y alto) en el medio de lo cargado para medir agarres sobre código.
+  await g.en(() => {
+    const els = [...document.querySelectorAll(".conv > .el")];
+    const medio = els[Math.floor(els.length / 2)];
+    if (!medio) return;
+    const caja = document.createElement("div");
+    caja.className = "codigo";
+    caja.dataset.pruebaCodigo = "1";
+    const h = document.createElement("div");
+    h.className = "codigo-h";
+    h.innerHTML = "<span>ts</span>";
+    const pre = document.createElement("pre");
+    const linea = "export function calcularTramo(indice: number, acumulado: number, limiteMaximo: number): number { return Math.min(limiteMaximo, indice * 16 + acumulado); }";
+    pre.textContent = Array.from({ length: 18 }, (_, i) => `// línea ${String(i + 1).padStart(2, "0")}\n${linea}`).join("\n");
+    caja.append(h, pre);
+    medio.append(caja);
+  });
+
+  const distancias = [4, 14, 24, 40, 52];
+  const escenarios = [
+    { nombre: "quieto/recto/texto", inercia: false, torcido: false, codigo: false },
+    { nombre: "quieto/torcido/texto", inercia: false, torcido: true, codigo: false },
+    { nombre: "inercia/recto/texto", inercia: true, torcido: false, codigo: false },
+    { nombre: "inercia/torcido/texto", inercia: true, torcido: true, codigo: false },
+    { nombre: "quieto/recto/codigo", inercia: false, torcido: false, codigo: true },
+    { nombre: "quieto/torcido/codigo", inercia: false, torcido: true, codigo: true },
+    { nombre: "inercia/recto/codigo", inercia: true, torcido: false, codigo: true },
+    { nombre: "inercia/torcido/codigo", inercia: true, torcido: true, codigo: true },
+  ];
+
+  const limpiarEstado = async () => {
+    await g.en(() => {
+      document.querySelector(".ray-cerrar")?.click();
+    });
+    if (await g.en(() => document.querySelector(".app")?.hasAttribute("data-mision"))) {
+      await g.en(() => history.back());
+      await g.hasta(() => !document.querySelector(".app")?.hasAttribute("data-mision"), 40);
+      await espera(260);
+    }
+    await g.hasta(() => !document.querySelector(".ray-dial") && !document.querySelector(".ray-tarjeta"), 30);
+  };
+
+  const envion = async (x, y0) => {
+    const t0 = Date.now() / 1000;
+    const mandar = (type, xx, yy, dt) =>
+      g.cdp("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: xx === undefined ? [] : [{ x: Math.round(xx), y: Math.round(yy), id: 0 }],
+        timestamp: t0 + dt,
+      });
+    await mandar("touchStart", x, y0, 0);
+    for (let i = 1; i <= 6; i++) await mandar("touchMove", x, y0 + i * 55, i * 0.01);
+    await mandar("touchEnd", undefined, undefined, 0.065);
+  };
+
+  const prepararZona = async (codigo, inercia) => {
+    await limpiarEstado();
+    const pos = await g.en((esCod, conInercia) => {
+      const z = document.querySelector(".conv-zona");
+      const zr = z.getBoundingClientRect();
+      if (esCod) {
+        const pre = document.querySelector('[data-prueba-codigo="1"] pre');
+        const pr = pre.getBoundingClientRect();
+        // Si viene un envión hacia arriba (dedo baja), dejar el código un poco más abajo para que siga bajo el dedo durante la inercia.
+        const objetivo = zr.top + zr.height * (conInercia ? 0.2 : 0.5) - pr.height / 2;
+        z.scrollTop += pr.top - objetivo;
+      } else {
+        z.scrollTop = Math.round((z.scrollHeight - z.clientHeight) * 0.8);
+      }
+      const r2 = z.getBoundingClientRect();
+      const pre2 = esCod ? document.querySelector('[data-prueba-codigo="1"] pre')?.getBoundingClientRect() : null;
+      return {
+        right: r2.right,
+        top: r2.top,
+        bottom: r2.bottom,
+        height: r2.height,
+        scrollTop: z.scrollTop,
+        yPre: pre2 ? Math.max(r2.top + 80, Math.min(r2.bottom - 80, (pre2.top + pre2.bottom) / 2)) : null,
+      };
+    }, codigo, inercia);
+    await espera(40);
+    return pos;
+  };
+
+  const resultados = [];
+  let inerciasVistas = 0;
+  let inerciasTotales = 0;
+
+  for (const esc of escenarios) {
+    for (const d of distancias) {
+      const pos = await prepararZona(esc.codigo, esc.inercia);
+      let y0 = esc.codigo && pos.yPre ? Math.round(pos.yPre) : Math.round(pos.top + pos.height * 0.58);
+      if (esc.inercia) {
+        inerciasTotales++;
+        // Envión rápido en el centro del chat para dejarlo andando por inercia.
+        await envion(160, Math.round(pos.top + pos.height * 0.28));
+        const s0 = await g.en(() => document.querySelector(".conv-zona").scrollTop);
+        await espera(30);
+        const s1 = await g.en(() => {
+          const z = document.querySelector(".conv-zona");
+          const zr = z.getBoundingClientRect();
+          const pre = document.querySelector('[data-prueba-codigo="1"] pre')?.getBoundingClientRect();
+          return {
+            st: z.scrollTop,
+            yPre: pre ? Math.max(zr.top + 140, Math.min(zr.bottom - 60, (pre.top + pre.bottom) / 2)) : null,
+          };
+        });
+        if (Math.abs(s1.st - s0) >= 4) inerciasVistas++;
+        if (esc.codigo && s1.yPre) y0 = Math.round(s1.yPre);
+      }
+
+      const x0 = Math.round(pos.right - d);
+      await g.dedo.apoyar(x0, y0);
+      if (esc.torcido) {
+        // Primeros 8 px más de costado que hacia abajo, después vertical.
+        await g.dedo.mover(x0 - 4, y0 - 2);
+        await espera(16);
+        await g.dedo.mover(x0 - 8, y0 - 4);
+        await espera(16);
+        for (let i = 1; i <= 10; i++) {
+          await g.dedo.mover(x0 - 8, y0 - 4 - i * 14);
+          await espera(16);
+        }
+      } else {
+        // Arranca con pasos chicos (como un dedo real a 60/120 Hz) y sigue vertical.
+        await g.dedo.mover(x0, y0 - 2);
+        await espera(12);
+        await g.dedo.mover(x0, y0 - 6);
+        await espera(12);
+        for (let i = 1; i <= 10; i++) {
+          await g.dedo.mover(x0, y0 - 6 - i * 14);
+          await espera(16);
+        }
+      }
+      await espera(50);
+      const agarro = await g.en(() => !!document.querySelector(".ray-dial") && !document.querySelector(".app")?.hasAttribute("data-mision"));
+      await g.dedo.levantar();
+      await espera(140);
+      resultados.push({ esc: esc.nombre, d, agarro });
+    }
+  }
+
+  console.log(`--- Medición de agarres (inercia activa en ${inerciasVistas}/${inerciasTotales}) ---`);
+  for (const d of distancias) {
+    const deD = resultados.filter((r) => r.d === d);
+    const n = deD.filter((r) => r.agarro).length;
+    const fallados = deD.filter((r) => !r.agarro).map((r) => r.esc);
+    console.log(`  a ${String(d).padStart(2, " ")} px: ${n}/${deD.length}${fallados.length ? ` (falló: ${fallados.join(", ")})` : ""}`);
+  }
+  const margen = resultados.filter((r) => r.d <= 24);
+  const adentro = resultados.filter((r) => r.d > 24);
+  const okMargen = margen.filter((r) => r.agarro).length;
+  const okAdentro = adentro.filter((r) => r.agarro).length;
+  console.log(`  TOTAL margen (4,14,24): ${okMargen}/${margen.length} | adentro (40,52): ${okAdentro}/${adentro.length} | general: ${okMargen + okAdentro}/${resultados.length}`);
+  ok(okMargen === margen.length, `celu 412 agarres: en el margen (4, 14 y 24 px) agarran todos (${okMargen}/${margen.length})`);
+
+  // Toque corto en el margen derecho con la barra a la vista: lejos de la pestaña NO abre Misión; en la pestaña SÍ; deslizar SÍ.
+  await limpiarEstado();
+  const stBorde = await g.en(info);
+  const yLejos = (() => {
+    const medio = (stBorde.zona.top + stBorde.zona.bottom) / 2;
+    for (let y = Math.round(stBorde.zona.top + 80); y < stBorde.zona.bottom - 80; y += 16) {
+      if (Math.abs(y - medio) > 90 && stBorde.decs.every((dec) => Math.abs(dec.y - y) > 30)) return y;
+    }
+    return Math.round(stBorde.zona.top + 80);
+  })();
+  await g.tocar(Math.round(stBorde.zona.right - 8), yLejos, 30);
+  await espera(250);
+  const abrioLejos = await g.en(() => !!document.querySelector(".app")?.hasAttribute("data-mision"));
+  ok(!abrioLejos, "celu 412 borde: toque corto en el margen derecho lejos de la pestaña no abre Misión cuando está la barra");
+  if (abrioLejos) await limpiarEstado();
+
+  // Toque corto a la altura de la pestaña (lejos de una decisión) sigue abriendo Misión.
+  const yPestana = (() => {
+    const medio = Math.round((stBorde.zona.top + stBorde.zona.bottom) / 2);
+    for (const off of [0, -24, 24, -36, 36]) {
+      if (stBorde.decs.every((dec) => Math.abs(dec.y - (medio + off)) > 22)) return medio + off;
+    }
+    return medio;
+  })();
+  await g.tocar(Math.round(stBorde.zona.right - 10), yPestana, 30);
+  const abrioPestana = !!(await g.hasta(() => document.querySelector(".app")?.hasAttribute("data-mision"), 40));
+  ok(abrioPestana, "celu 412 borde: tocar la pestaña derecha sigue abriendo Misión");
+  await limpiarEstado();
+
+  // Deslizar de costado desde el margen derecho (a 8 px del borde) sigue abriendo Misión.
+  const xDes = Math.round(stBorde.zona.right - 8);
+  await g.dedo.apoyar(xDes, yLejos);
+  for (let i = 1; i <= 10; i++) {
+    await g.dedo.mover(xDes - i * 24, yLejos);
+    await espera(16);
+  }
+  await g.dedo.levantar();
+  const abrioDesl = !!(await g.hasta(() => document.querySelector(".app")?.hasAttribute("data-mision"), 40));
+  ok(abrioDesl, "celu 412 borde: deslizar de costado desde el margen derecho (8 px) sigue abriendo Misión");
+  await limpiarEstado();
+} finally {
+  g.cerrar();
+}
+
+// --- 8. Chat corto sin barra: toque en el margen derecho lejos de la pestaña sigue abriendo Misión ---
+const h = await abrir({ ancho: 412, alto: 915, mobile: true, captura: "lider-formato", variante: "" });
+try {
+  await espera(300);
+  const stCorto = await h.en(info);
+  ok(!stCorto.hay, "celu 412 chat corto: no aparece la barra de rayitas");
+  const yLejos = Math.round(stCorto.zona.top + 80);
+  await h.tocar(Math.round(stCorto.zona.right - 8), yLejos, 30);
+  const abrioCorto = !!(await h.hasta(() => document.querySelector(".app")?.hasAttribute("data-mision"), 40));
+  ok(abrioCorto, "celu 412 chat corto: sin barra, tocar el margen derecho lejos de la pestaña sigue abriendo Misión");
+} finally {
+  h.cerrar();
+}
+
 console.log(fallas ? `${fallas} fallas` : "todo bien");
 process.exit(fallas ? 1 : 0);

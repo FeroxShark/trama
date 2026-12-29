@@ -480,9 +480,17 @@ export function calado(f: number, quieto = 0.2): number {
 }
 
 /** Qué quiso hacer el dedo desde donde apoyó: correr la barra (de arriba a abajo), otra cosa (de costado) o todavía no se sabe. */
-export function gestoEnBarra(dx: number, dy: number, umbral = 4): "correr" | "soltar" | "esperar" {
-  if (Math.max(Math.abs(dx), Math.abs(dy)) < umbral) return "esperar";
-  return Math.abs(dy) >= Math.abs(dx) ? "correr" : "soltar";
+export function gestoEnBarra(dx: number, dy: number, umbral = 4, margen = false): "correr" | "soltar" | "esperar" {
+  const h = Math.abs(dx);
+  const v = Math.abs(dy);
+  if (margen) {
+    // En el margen de la barra sólo suelta si es claramente de costado (mismo criterio que `tomarGesto`: 12 px y 1,5 veces); en la duda, espera.
+    if (h >= 12 && h >= v * 1.5) return "soltar";
+    if (v >= umbral && v >= h) return "correr";
+    return "esperar";
+  }
+  if (Math.max(h, v) < umbral) return "esperar";
+  return v >= h ? "correr" : "soltar";
 }
 
 /** Una parada del dial del celular, en posición relativa a la zona de la conversación. */

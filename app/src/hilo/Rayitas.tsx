@@ -196,6 +196,7 @@ function Tira({ sid, clave, zona, datos, desde, cola, alPedirCola, alIr, enHoja 
   const [pendienteOculta, setPendienteOculta] = useState(false);
   const [dicho, setDicho] = useState("");
   const via = useRef<HTMLDivElement>(null);
+  const tira = useRef<HTMLDivElement>(null);
   const globo = useRef<HTMLDivElement>(null);
   const tarjetaEl = useRef<HTMLDivElement>(null);
 
@@ -559,6 +560,7 @@ function Tira({ sid, clave, zona, datos, desde, cola, alPedirCola, alIr, enHoja 
   useEffect(() => {
     const z = zona.current;
     if (!z || !seVe || !lugar?.movil) return;
+    const t = tira.current;
     let timer = 0;
     let cuadro = 0;
     let activo = false;
@@ -567,6 +569,7 @@ function Tira({ sid, clave, zona, datos, desde, cola, alPedirCola, alIr, enHoja 
     let x0 = 0;
     let y0 = 0;
     let t0 = 0;
+    let enMargen = false;
     let tocable = false;
     let ry = 0;
     let ultimoK = -1;
@@ -624,10 +627,12 @@ function Tira({ sid, clave, zona, datos, desde, cola, alPedirCola, alIr, enHoja 
       ry = clientY - z.getBoundingClientRect().top;
       cuadro ||= requestAnimationFrame(pintar);
     };
-    const empezar = (clientY: number) => {
+    const empezar = (clientY: number, porQuieto = false) => {
       if (timer) clearTimeout(timer);
       timer = 0;
-      if (z.closest(".app")?.hasAttribute("data-arrastre")) return limpiar();
+      const app = z.closest<HTMLElement>(".app");
+      // Si el dedo estuvo quieto y el costado ya asomó, no abrir el dial; corriendo en vertical, sólo cede si el costado ya capturó el puntero.
+      if (porQuieto ? app?.hasAttribute("data-arrastre") : pid !== -1 && app?.hasPointerCapture?.(pid)) return limpiar();
       activo = true;
       corriendo.current = true;
       destino.current = null;
@@ -675,20 +680,26 @@ function Tira({ sid, clave, zona, datos, desde, cola, alPedirCola, alIr, enHoja 
       x0 = e.clientX;
       y0 = e.clientY;
       t0 = e.timeStamp;
+      enMargen = adentro <= MARGEN_BARRA;
       // Sobre la barra ganan las rayitas aunque abajo haya un renglón tocable de lado a lado (un comando); más adentro, gana él.
       tocable = adentro <= ANCHO_BARRA || (adentro <= FRANJA_TOQUE && !el?.closest("button, a, summary"));
       // Dejar el dedo quieto en el margen también dice dónde está; más adentro hay texto, y mantener apretado es del texto.
-      if (adentro <= MARGEN_BARRA) timer = window.setTimeout(() => empezar(y0), QUIETO_DIAL);
+      if (enMargen) timer = window.setTimeout(() => empezar(y0, true), QUIETO_DIAL);
     };
     const mover = (e: PointerEvent) => {
       if (e.pointerId !== pid) return;
+      const dx = e.clientX - x0;
+      const dy = e.clientY - y0;
       if (activo) {
-        e.stopPropagation();
+        // Si los filos habían asomado con un arranque torcido, dejar pasar un movimiento vertical claro para que suelten y vuelvan el panel.
+        const app = z.closest<HTMLElement>(".app");
+        const cederFilos = app?.hasAttribute("data-arrastre") && Math.abs(dy) >= 12 && Math.abs(dy) >= Math.abs(dx) * 1.5;
+        if (!cederFilos) e.stopPropagation();
         moverA(e.clientY);
         return;
       }
       // El movimiento que decide sigue de largo: así el gesto de los costados y el de mantener apretado también lo ven y lo sueltan.
-      const que = gestoEnBarra(e.clientX - x0, e.clientY - y0);
+      const que = gestoEnBarra(dx, dy, 4, enMargen);
       if (que === "correr") empezar(e.clientY);
       else if (que === "soltar") limpiar();
     };
@@ -743,24 +754,29 @@ function Tira({ sid, clave, zona, datos, desde, cola, alPedirCola, alIr, enHoja 
       if (timer || activo) e.preventDefault();
     };
 
-    z.addEventListener("pointerdown", bajar);
-    z.addEventListener("pointermove", mover);
-    z.addEventListener("pointerup", subir);
-    z.addEventListener("pointercancel", cancelar);
-    z.addEventListener("touchmove", sinScroll, { passive: false });
-    z.addEventListener("touchend", finToque, { passive: false });
-    z.addEventListener("contextmenu", sinMenu);
+    const nodos = t ? [z, t] : [z];
+    for (const n of nodos) {
+      n.addEventListener("pointerdown", bajar);
+      n.addEventListener("pointermove", mover);
+      n.addEventListener("pointerup", subir);
+      n.addEventListener("pointercancel", cancelar);
+      n.addEventListener("touchmove", sinScroll, { passive: false });
+      n.addEventListener("touchend", finToque, { passive: false });
+      n.addEventListener("contextmenu", sinMenu);
+    }
     return () => {
       limpiar();
       corriendo.current = false;
       setDial(null);
-      z.removeEventListener("pointerdown", bajar);
-      z.removeEventListener("pointermove", mover);
-      z.removeEventListener("pointerup", subir);
-      z.removeEventListener("pointercancel", cancelar);
-      z.removeEventListener("touchmove", sinScroll);
-      z.removeEventListener("touchend", finToque);
-      z.removeEventListener("contextmenu", sinMenu);
+      for (const n of nodos) {
+        n.removeEventListener("pointerdown", bajar);
+        n.removeEventListener("pointermove", mover);
+        n.removeEventListener("pointerup", subir);
+        n.removeEventListener("pointercancel", cancelar);
+        n.removeEventListener("touchmove", sinScroll);
+        n.removeEventListener("touchend", finToque);
+        n.removeEventListener("contextmenu", sinMenu);
+      }
     };
   }, [zona, seVe, lugar?.movil, clave, elementoDe, medir, aplicarLlegadas, reintentar]);
 
@@ -939,6 +955,8 @@ function Tira({ sid, clave, zona, datos, desde, cola, alPedirCola, alIr, enHoja 
           }}
         />
       ) : null}
+
+      {movil ? <div ref={tira} className="ray-tira" style={{ top: lugar.top, height: lugar.alto }} aria-hidden="true" /> : null}
 
       <div
         ref={via}

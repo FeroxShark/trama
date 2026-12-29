@@ -22,3 +22,16 @@ test("ni la cabecera ni la caja de escribir abren un costado", () => {
   assert.equal(filoTocado(2, 30, z), null);
   assert.equal(filoTocado(z.der - 2, 800, z), null);
 });
+
+test("con la barra de rayitas a la derecha, el margen derecho sólo abre Misión a la altura de la pestaña", () => {
+  const con = { conBarraDerecha: true };
+  // Lejos de la pestaña, tocar el margen derecho no abre Misión.
+  assert.equal(filoTocado(z.der - 2, 100, z, con), null);
+  assert.equal(filoTocado(z.der - MARGEN_FILO, 700, z, con), null);
+  // A la altura de la pestaña (44 px desde el medio), sí.
+  assert.equal(filoTocado(z.der - 2, medio, z, con), "mision");
+  assert.equal(filoTocado(z.der - TOQUE_FILO, medio + TOQUE_FILO, z, con), "mision");
+  assert.equal(filoTocado(z.der - 2, medio + TOQUE_FILO + 1, z, con), null);
+  // El filo izquierdo sigue igual.
+  assert.equal(filoTocado(MARGEN_FILO, 100, z, con), "lista");
+});

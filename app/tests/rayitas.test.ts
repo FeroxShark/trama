@@ -347,3 +347,21 @@ test("gestoEnBarra: de arriba a abajo corre, de costado suelta y un temblor toda
   // En diagonal justa gana correr la barra.
   assert.equal(gestoEnBarra(6, 6), "correr");
 });
+
+test("gestoEnBarra en el margen: sólo suelta si es claramente de costado (12 px y 1,5 veces); en la duda, espera", () => {
+  assert.equal(gestoEnBarra(0, 0, 4, true), "esperar");
+  assert.equal(gestoEnBarra(3, -3, 4, true), "esperar");
+  assert.equal(gestoEnBarra(0, -4, 4, true), "correr");
+  // Un arranque torcido de 8 px más de costado que hacia abajo todavía espera y al enderezar agarra.
+  assert.equal(gestoEnBarra(-8, -4, 4, true), "esperar");
+  assert.equal(gestoEnBarra(-10, -3, 4, true), "esperar");
+  assert.equal(gestoEnBarra(-8, -8, 4, true), "correr");
+  assert.equal(gestoEnBarra(-8, -18, 4, true), "correr");
+  // En diagonal abierta (14 px de costado pero menos de 1,5× lo vertical) sigue esperando.
+  assert.equal(gestoEnBarra(-14, -12, 4, true), "esperar");
+  // Claramente de costado (12 px y ≥ 1,5× lo vertical): suelta para Misión.
+  assert.equal(gestoEnBarra(-12, 0, 4, true), "soltar");
+  assert.equal(gestoEnBarra(-12, -8, 4, true), "soltar");
+  assert.equal(gestoEnBarra(-12, -9, 4, true), "esperar");
+  assert.equal(gestoEnBarra(-18, -10, 4, true), "soltar");
+});

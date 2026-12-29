@@ -596,6 +596,14 @@
 }
 
 /* ---------- Celular (Forma A): riel finito a la derecha + dial que sale al apoyar ---------- */
+/* Tira invisible sobre el margen derecho (28 px sin texto): evita que el scroll vertical del chat cancele el gesto, dejando pasar `pan-x` para Misión. */
+.ray-tira {
+  position: absolute;
+  right: 0;
+  z-index: 4;
+  width: 28px;
+  touch-action: pan-x;
+}
 .ray[data-movil] {
   left: auto;
   right: 4px;
