@@ -54,8 +54,10 @@ export function signo(marca: Marca, tam: Tam, datos: Datos, id = "c"): Cuadro {
       return rayo(a) + rayo(b) + punto(v, w * 0.52, c);
     }
     if (marca === "gemini") {
+      // en miniatura, dos puntas de la estrella: finas afuera y gordas donde se juntan
+      if (tam === "mini") return [a, b].map((p) => forma(cinta(repartir([p, v], 12), (u) => w * (0.35 + 0.85 * u)), c)).join("") + punto(v, w * 0.6, c);
       // el lado cóncavo de la estrella, en punta
-      const k = w * (tam === "mini" ? 1.15 : 0.95);
+      const k = w * 0.95;
       return forma(
         `M${a[0] - 3} ${a[1] - 3}Q${v[0] - 8} ${v[1] - k * 1.5} ${v[0] + k * 0.7} ${v[1]}Q${v[0] - 8} ${v[1] + k * 1.5} ${b[0] - 3} ${b[1] + 3}Q${v[0] - k * 1.6} ${v[1] + k * 0.5} ${v[0] - k * 1.4} ${v[1]}Q${v[0] - k * 1.6} ${v[1] - k * 0.5} ${a[0] - 3} ${a[1] - 3}Z`,
         c,
