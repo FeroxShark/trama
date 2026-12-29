@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.18
 
 - **Mientras piensa, el logo se vuelve un cerebro.** Cada modelo tiene el suyo, con sus colores, y se arma con las partes de su propio logo.
 - **Mientras corre un comando, el logo es la consola.** Ves el comando, lo que va saliendo y si terminó bien o mal, sin abrir nada.

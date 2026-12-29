@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.18
 
 - **While it thinks, the logo becomes a brain.** Each model has its own, in its colours, built from the parts of its own logo.
 - **While it runs a command, the logo is the console.** You see the command, what comes out and whether it ended well or badly, without opening anything.
