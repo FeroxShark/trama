@@ -11,6 +11,7 @@ import { t as tr } from "../i18n";
 import { MODO } from "../modo";
 import {
   escalaLogoVoz,
+  escalonVoz,
   estadoRayoVoz,
   etiquetaEspera,
   fasesTrazo,
@@ -416,9 +417,13 @@ export function DictadoEnCaja({ clave, modelo, texto, cajaRef, casaLogo }: Props
       return limpiar;
     }
     let paso = 0;
+    let antes: number | null | undefined;
     const muestrear = () => {
       if (typeof document.hasFocus === "function" && !document.hasFocus()) return;
-      const v = nivelVoz(clave);
+      const v = escalonVoz(nivelVoz(clave));
+      // El mismo escalón que ya está puesto no vuelve a tocar el estilo.
+      if (v === antes) return;
+      antes = v;
       if (v === null) {
         el.style.transform = "";
         el.dataset.latido = "suave";

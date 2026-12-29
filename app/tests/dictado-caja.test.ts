@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   escalaLogoVoz,
+  escalonVoz,
   estadoRayoVoz,
   etiquetaEspera,
   fasesTrazo,
@@ -23,6 +24,11 @@ test("volumen de voz: normaliza RMS, devuelve null sin dato y deja quieto en sil
   assert.equal(nivelNormalizado(-0.5), 0);
   assert.equal(nivelNormalizado(0.06), 0.5);
   assert.equal(nivelNormalizado(0.4), 1);
+
+  assert.equal(escalonVoz(null), null);
+  assert.equal(escalonVoz(0.01), 0);
+  assert.equal(escalonVoz(0.038), escalonVoz(0.055));
+  assert.equal(escalonVoz(0.3), 0.12);
 
   assert.equal(escalaLogoVoz(0), 1);
   assert.ok(escalaLogoVoz(0.06) > 1.1 && escalaLogoVoz(0.06) < 1.25);

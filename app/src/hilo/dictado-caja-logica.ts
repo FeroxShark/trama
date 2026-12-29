@@ -20,6 +20,14 @@ export function nivelNormalizado(rms: number | null): number | null {
   return Math.min(1, Math.max(0, rms) / RMS_PLENO);
 }
 
+/** Cuántos escalones de volumen se distinguen: el logo sólo se redibuja cuando la voz cambia de escalón (techo de recálculos). */
+const ESCALONES_VOZ = 2;
+/** El RMS llevado a su escalón (silencio, normal, fuerte); `null` si el navegador no da volumen. */
+export function escalonVoz(rms: number | null): number | null {
+  const n = nivelNormalizado(rms);
+  return n === null ? null : (Math.round(n * ESCALONES_VOZ) / ESCALONES_VOZ) * RMS_PLENO;
+}
+
 /** Escala del logo entero según el volumen real de la voz (1 en silencio). */
 export function escalaLogoVoz(rms: number): number {
   const n = nivelNormalizado(rms) ?? 0;
