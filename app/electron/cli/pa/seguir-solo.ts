@@ -132,13 +132,16 @@ const DE_PA = /^(?:pa: |verificado por pa|sin comando verificable)/;
 export function sumarAnterior(texto: string, anterior: string, id: string): string {
   const cabecera = /^[*#> \t-]*RESULTADO[*]*:[^\r\n]*/m.exec(texto);
   const lineas = campoDe("RESULTADO", anterior, true).split("\n").map((s) => s.trim()).filter((s) => s && !DE_PA.test(s));
-  if (!cabecera || !lineas.length) return texto;
+  if (!lineas.length) return texto;
   // Lo que la anterior ya traía sumado va aparte, así la tercera parte cuenta las dos.
   const previas = lineas.filter((s) => s.startsWith("Antes, en "));
   const suyo = lineas.filter((s) => !s.startsWith("Antes, en ")).join(" ");
   const corto = [...suyo].length > TOPE_ANTES ? `${[...suyo].slice(0, TOPE_ANTES - 1).join("")}…` : suyo;
+  const suma = [...previas, `Antes, en ${id} (frenó a medias y siguió solo): ${corto}`].join("\n");
+  // La que siguió pudo morir sin su bloque (un error del servicio, sin uso): lo anterior va al final, que si no, no llega nunca.
+  if (!cabecera) return texto ? `${texto}\n\n${suma}` : suma;
   const i = cabecera.index + cabecera[0].length;
-  return `${texto.slice(0, i)}\n${[...previas, `Antes, en ${id} (frenó a medias y siguió solo): ${corto}`].join("\n")}${texto.slice(i)}`;
+  return `${texto.slice(0, i)}\n${suma}${texto.slice(i)}`;
 }
 
 /** ¿Codex entra con la suscripción, en la cuenta de esta corrida? El nombre del modelo no dice que cobra: con clave de API se paga por uso. */

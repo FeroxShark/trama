@@ -116,6 +116,17 @@ test("la suma: la tercera parte cuenta las dos anteriores, sin los avisos de pa"
   assert.doesNotMatch(tres, /sin comando verificable/);
 });
 
+test("la suma no se pierde si la que siguió falló y no dejó su bloque RESULTADO", () => {
+  const anterior = cierre("Hice el 1.", "hacer el 2 en b.ts");
+  for (const falla of ["API Error: 529 overloaded", ""]) {
+    const s = sumarAnterior(falla, anterior, "A");
+    assert.ok(s.startsWith(falla), s);
+    assert.match(s, /Antes, en A \(frenó a medias y siguió solo\): Hice el 1\./);
+  }
+  // sin nada que sumar queda igual
+  assert.equal(sumarAnterior("API Error", "", "A"), "API Error");
+});
+
 test("el aviso al líder: «quedó a medias», y si siguió solo una línea con el id nuevo; la que ya siguió no espera integración", () => {
   const a = { tipo: "fin", id: "A1", proyecto: "demo", tarea: "uno", modelo: "", jefe_id: "j", jefe: null, motivo: "", clave: "A1:fin", ts: 0, aMedias: true } as AvisoWorker;
   assert.match(textoParaLider(a), /quedó a medias\. Id: A1\./);
