@@ -3767,13 +3767,13 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     const r = (await m.workers?.relanzar(id).catch((e) => {
       throw new Error(mensaje(e));
     })) as { rc?: number; dijo?: string } | undefined;
-    if (r && r.rc !== 0) throw new Error(r.dijo || `pa: ${r.rc}`);
+    if (r && r.rc !== 0) throw new Error(textoMain(r.dijo ?? "") || `pa: ${r.rc}`);
   },
   async seguirConWorker(id, modelo) {
     const r = (await m.workers?.seguirCon(id, modelo).catch((e) => {
       throw new Error(mensaje(e));
     })) as { rc?: number; dijo?: string } | undefined;
-    if (r && r.rc !== 0) throw new Error(r.dijo || `pa: ${r.rc}`);
+    if (r && r.rc !== 0) throw new Error(textoMain(r.dijo ?? "") || `pa: ${r.rc}`);
   },
   async datosApagado() {
     return (await m.preferencias.leer()).datosApagado ?? {};

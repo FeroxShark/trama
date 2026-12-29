@@ -1,7 +1,7 @@
 // Los datos de los tres paneles del pie (Ajustes, Ramas, Estadísticas): de
 // `pa` y sus archivos por el main o, en bench y capturas, de los fixtures.
 import { MODO } from "../modo";
-import { fraseError, t } from "../i18n";
+import { fraseError, t, textoMain } from "../i18n";
 import { ErrorPa, RC_CONFLICTO } from "./errorpa";
 import { main, mensaje } from "../puente";
 import { textoT } from "../../electron/errores";
@@ -921,7 +921,7 @@ const conPa = (m: NonNullable<typeof main>): FuentePaneles => ({
     throw new ErrorPa(
       accion === "integrar" && r.rc === RC_TESTS_ROJOS
         ? t("error.testsRojos")
-        : r.dijo || fraseError(t("error.paSalio", { accion, rc: r.rc }), r.rc),
+        : textoMain(r.dijo) || fraseError(t("error.paSalio", { accion, rc: r.rc }), r.rc),
       r.rc,
     );
   },
@@ -930,7 +930,7 @@ const conPa = (m: NonNullable<typeof main>): FuentePaneles => ({
       throw new Error(mensaje(e));
     });
     if (r.rc === 0) return;
-    throw new ErrorPa(r.dijo || fraseError(t("error.paSalio", { accion: x.accion, rc: r.rc }), r.rc), r.rc);
+    throw new ErrorPa(textoMain(r.dijo) || fraseError(t("error.paSalio", { accion: x.accion, rc: r.rc }), r.rc), r.rc);
   },
   async leccionesPendientes() {
     const r = await m.paneles.leccionesPendientes().catch(() => []);
@@ -956,7 +956,7 @@ const conPa = (m: NonNullable<typeof main>): FuentePaneles => ({
       throw new Error(mensaje(e));
     });
     if (r.rc === 0) return;
-    throw new ErrorPa(r.dijo || fraseError(t("error.paSalio", { accion: "auditar", rc: r.rc }), r.rc), r.rc);
+    throw new ErrorPa(textoMain(r.dijo) || fraseError(t("error.paSalio", { accion: "auditar", rc: r.rc }), r.rc), r.rc);
   },
   async agentsMd(proyecto) {
     return (await m.paneles.agentsMd(proyecto).catch((e) => {

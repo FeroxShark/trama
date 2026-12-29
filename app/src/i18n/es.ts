@@ -915,6 +915,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "pasar.decision": "DECISION que me dejó:",
   "pasar.sinDecision": "(no la encontré: leela con `pa --hilo`)",
   "pasar.pedido": "Explicame en criollo qué necesita de mí y seguilo vos.",
+  "main.faltaArchivo": "A Trama le falta un archivo propio ({archivo}). A veces lo borra el antivirus. Se arregla reinstalando Trama.",
   "main.idRaro": "id raro: {v}",
   "main.sinTarea": "el worker {v} no tiene tarea escrita: no hay qué relanzar",
   "main.enPc": "Esto se abre en la PC",

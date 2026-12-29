@@ -1,4 +1,5 @@
-// Lo que se muestra cuando `pa` o `tablero` terminan mal (electron/pa-error.ts): nunca la versión de Node.
+// Lo que se muestra cuando `pa` o `tablero` terminan mal (electron/pa-error.ts): nunca la versión de Node, y si falta un archivo de Trama,
+// dicho en palabras simples.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -6,7 +7,8 @@ import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { dichoPorStderr } from "../electron/pa-error.ts";
+import { dichoPorStderr, raizPropia } from "../electron/pa-error.ts";
+import { textoT } from "../electron/errores.ts";
 import { soloPosix } from "./plataforma.ts";
 
 // paneles.ts importa con `.js`: en las pruebas es el `.ts` de al lado.
@@ -18,6 +20,37 @@ registerHooks({
     }
     return next(spec, ctx);
   },
+});
+
+const caida = (error: string, codigo: string) =>
+  [
+    "node:internal/modules/esm/resolve:283",
+    "    throw new ERR_MODULE_NOT_FOUND(",
+    "          ^",
+    "",
+    error,
+    "    at finalizeResolution (node:internal/modules/esm/resolve:283:11) {",
+    `  code: '${codigo}'`,
+    "}",
+    "",
+    "Node.js v24.22.1",
+    "",
+  ].join("\r\n");
+
+const WIN = "C:\\Users\\O'Brien\\AppData\\Local\\trama\\app\\dist-electron";
+const PA_WIN = `${WIN}\\cli\\pa.js`;
+
+test("si a pa le falta un archivo de Trama se dice eso, con su nombre", () => {
+  const stderr = caida(`Error [ERR_MODULE_NOT_FOUND]: Cannot find module '${WIN}\\reinicios-cupo.js' imported from ${WIN}\\cli\\reparto.js`, "ERR_MODULE_NOT_FOUND");
+  assert.equal(dichoPorStderr(stderr, PA_WIN), textoT("main.faltaArchivo", { archivo: "reinicios-cupo.js" }));
+  const entrada = caida(`Error: Cannot find module '${PA_WIN}'`, "MODULE_NOT_FOUND");
+  assert.equal(dichoPorStderr(entrada, PA_WIN), textoT("main.faltaArchivo", { archivo: "pa.js" }));
+});
+
+test("un módulo que falta fuera de Trama no se le achaca al antivirus", () => {
+  const error = "Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/proj/src/x.js' imported from /proj/tests/x.test.js";
+  assert.equal(dichoPorStderr(caida(error, "ERR_MODULE_NOT_FOUND"), "/opt/trama/dist-electron/cli/pa.js"), error);
+  assert.equal(raizPropia("/home/trama-falso/.local/bin/pa"), "/home/trama-falso/.local/bin");
 });
 
 test("si Node se cae se muestra el renglón del error; lo que dice pa sigue siendo sus dos últimos renglones", () => {
