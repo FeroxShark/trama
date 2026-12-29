@@ -55,6 +55,7 @@ import { loginGrokValido, type LoginGrok } from "./grok";
 import { charlaDeLaLista, FRIA, HILOS_CELULAR, historialFrio, historialListaA, LIDERES_CELULAR, LISTA_A, pendientesCelular } from "./fixtures-celular";
 import { ARRANCANDO, EN_COLA, HILOS_DELL, LIDER_CELULAR, LIDER_DELL, PENSANDO_FIJO, charlaCelular, charlaFormato, charlaLarga, charlaRayitasDecisiones, charlaRespuestaLarga, RESPUESTA_LARGA, charlaLimite, charlaCambio, charlaListas, charlaIntermedios, charlaPasos, charlaRegistro, renglonesDeCaptura, charlaLider, charlaNotaCompactar, charlaPensando, charlaDejado, charlaSistema, charlaTabla, conversacion, conversacionSistema, HILOS, HILOS_ACTIVAS, LIDERES_CALIENTES, HILOS_CALIENTES, ESTADOS, LIDERES_ESTADOS, HILOS_ESTADOS, GESTOS, LIDERES_GESTOS, HACE_GESTOS, LIDERES_RENGLONES, HILOS_RENGLONES, HILOS_ATENCION, HILOS_ATENCION_RESUELTO, HILOS_EN_COLA, HILOS_RIEL, HILOS_TERMINADOS, ICONOS, LIDERES, LIDERES_ACTIVAS, LIDERES_ATENCION, LIDERES_ATENCION_RESUELTO, LIDERES_RIEL, LIDER_MUERTO, LIDER_TERMINADOS, FRENADO, TITULOS, USO, USO_CUENTAS, USO_TRES, USO_NIM, USO_FABLE, USO_TODO, USO_TODO_DOS, USO_GOOGLE, USO_REGALO, USO_LISTA, USO_LISTA_JUSTA, usoSeguir, USO_GOOGLE_MARCADO, USO_SIN_CUPO, USO_SIN_HORA, fotoFija, imagenFija, paisajeFijo, localesFalsos, vramFalsa, vramLiberarFalso } from "./fixtures";
 import { anotarMedidas } from "./medidas-imagen";
+import type { ImagenVista } from "../hilo/imagenes-pedir";
 
 /** Lo que vuelve de «Reportar un bug»: la carpeta escrita y la URL del issue, o el error. */
 export type ReporteArmado = { ok: true; carpeta: string; url: string } | { ok: false; error: string };
@@ -265,7 +266,7 @@ export interface Fuente {
   historialBorrar(sid: string): Promise<ResultadoBorrarChat>;
   /** Una imagen local que nombra un líder, worker, subagente o el tablero (ruta absoluta); `null` si no está o no es una imagen. */
   /** `ancho`: la miniatura para el hilo (la achica el motor); sin él, la original. */
-  imagenLocal(ruta: string, maquina?: string, sid?: string, ancho?: number): Promise<Imagen | EnPc | FalloImagen | null>;
+  imagenLocal(ruta: string, maquina?: string, sid?: string, ancho?: number, cuadro?: boolean): Promise<ImagenVista | EnPc | FalloImagen | null>;
   /** Un archivo que leyó, escribió o editó un worker, un subagente o un líder (ruta absoluta), para el visor; `null` si ya no está o no se puede mostrar. */
   archivoVisto(ruta: string, sid?: string): Promise<ArchivoVisto | null>;
   /** De cada ruta absoluta, si existe en esta máquina y es archivo o carpeta (`null` si no está): confirma un nombre suelto del chat (`hilo/nombres-sueltos.ts`). */
@@ -3366,6 +3367,20 @@ const leerStatusline = () => {
   return statusline;
 };
 
+/** Lo que contestó `imagen:leer`, validado. */
+function imagenVista(r: unknown): ImagenVista | EnPc | FalloImagen | null {
+  if (esEnPc(r)) return { enPc: true };
+  if (esFalloImagen(r)) return { motivo: r.motivo };
+  const img = imagenDe(r);
+  if (!img) return null;
+  const o = r as { animada?: unknown; ancho?: unknown; alto?: unknown };
+  return {
+    ...img,
+    ...(o.animada === true ? { animada: true as const } : {}),
+    ...(typeof o.ancho === "number" && o.ancho > 0 && typeof o.alto === "number" && o.alto > 0 ? { medida: [o.ancho, o.alto] as const } : {}),
+  };
+}
+
 const conPa = (m: NonNullable<typeof main>): Fuente => ({
   async subagentes() {
     return subagentesDe(await m.subagentes.leer().catch(() => null));
@@ -4161,9 +4176,9 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     if (r.ok) paginasLider.olvidar(sid);
     return r;
   },
-  async imagenLocal(ruta, maquina, sid, ancho) {
-    const r = await m.imagen.leer(ruta, maquina, sid, { ...(ancho ? { ancho } : {}), conMotivo: true }).catch(() => null);
-    return esEnPc(r) ? { enPc: true } : esFalloImagen(r) ? { motivo: r.motivo } : imagenDe(r);
+  async imagenLocal(ruta, maquina, sid, ancho, cuadro) {
+    const opciones = { ...(ancho ? { ancho } : {}), ...(cuadro ? { cuadro: true } : {}), conMotivo: true };
+    return imagenVista(await m.imagen.leer(ruta, maquina, sid, opciones).catch(() => null));
   },
   async archivoVisto(ruta, sid) {
     return archivoVistoDe(await m.archivoVer(ruta, sid).catch(() => null));
