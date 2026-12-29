@@ -103,7 +103,7 @@ import { sesionesVistas, vive } from "./sesiones.js";
 import { crearVigia, vivoEnPa } from "./vigia.js";
 import { crearEmisor } from "./hilos-dif.js";
 import { conLider } from "./cola-pa.js";
-import { alLeerHilos, anotarFrenados, nombrePa, cerrar, conversacion, ESTADO, escribirAtomico, hilosGuardados, leerHilos, leyendoHilos, mirarEventos, PA_STATE, parar, releerHilos, type Cerrable } from "./pa.js";
+import { alLeerHilos, anotarFrenados, nombrePa, cerrar, conversacion, ESTADO, ENV, escribirAtomico, hilosGuardados, leerHilos, leyendoHilos, mirarEventos, PA_STATE, parar, releerHilos, type Cerrable } from "./pa.js";
 import { esperandoWorkers, frenaReinicio, lideresConWorkers, workersEsperados, workersVivosDe } from "./relanzar.js";
 import * as lider from "./lider.js";
 import { dueno, nombreDueno } from "./dueno.ts";
@@ -2633,7 +2633,7 @@ export function armarNucleo() {
     return g ? { grok: { listo: g.listo, modelos: g.modelos.map(({ slug, nombre, efforts }) => ({ slug, nombre, efforts })) } } : {};
   };
   manejar("modelos:leer", async (e) => ({ ...(await leerModelos()), ...grokParaWorkers(), soloPc: tailnet(e) }));
-  manejar("modelos:efectivo", () => efectivoDePa(ejecutar));
+  manejar("modelos:efectivo", () => efectivoDePa(ejecutar, (args, extra) => ejecutar(args, { ...ENV, ...extra })));
   // La orquestación de la pantalla «Modelos»: lo que la persona ya tiene en Claude Code (sólo nombres) y las reglas de sus líderes.
   const estadoOrquestacion = async (): Promise<EstadoOrquestacion> => {
     const plat = plataformaActual();

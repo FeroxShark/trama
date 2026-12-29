@@ -3,7 +3,7 @@
 // escribe hasta Guardar.
 import { useState, type CSSProperties } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Check, ChartSpline, ChevronDown, Pencil, Plus, RotateCcw } from "lucide-react";
+import { Check, ChartSpline, ChevronDown, Feather, Pencil, Plus, RotateCcw, Scale, Zap } from "lucide-react";
 import { t, textoMain, type ClaveSola } from "../../i18n";
 import { MODO } from "../../modo";
 import { AYUDANTES_MAX, AYUDANTES_MIN, CUANDO_TEXTO_MAX, cuandoTextoValido, CUANDOS_ORQ, ESTILOS_ORQ, type CuandoOrq, type EstiloOrq, type ModoOrq } from "../../../electron/modelos-tipos";
@@ -13,10 +13,13 @@ import { alternarModeloTarea, fijarModeloTarea, opcionesDeTarea, orqVista, poner
 import { hoyUsaria, modeloDelChat, modeloDeTarea, OTRAS_TAREAS, ponerForma, tareasVisibles, type Hoy } from "./equipo-logica";
 import { etiquetaEsfuerzo, Hoja, LogoDe, nombreCorto, Origen } from "./ElegirModelo";
 import { baseDe, effortDe, HojaModelo, puntoDe, useLineas } from "./HojaModelo";
-import { calidad, cantidad, nivel, parteSemana } from "./formato";
+import { calidad, cantidad, nivel } from "./formato";
 import type { VistaCurva } from "../../../electron/curva-modelos";
 
 export const nombreTarea = (tipo: Tipo) => t(`mdl.t.${tipo}` as ClaveSola);
+
+/** Cuánto se usa la suscripción con cada forma: es cómo está armada (cuántos ayudantes y con qué prioridad), no una medición. */
+const USO = { solo: Feather, equilibrado: Scale, equipo: Zap } as const;
 
 type Abierta = null | "chat" | "cuando" | "cuantos" | "agregar" | "comparar" | { tipo: Tipo };
 
@@ -68,11 +71,11 @@ export function EquipoDibujo({
   // Todo lo que puede aparecer en el dibujo, para saber su calidad y su gasto.
   const { lineas } = useLineas([...modelosWorker, ...modelos.filter((m) => !modelosWorker.some((x) => x.id === m.id))], curva, b.planes);
   const datoDe = (e: Eleccion) => puntoDe(lineas.get(baseDe(e)), effortDe(e));
-  /** «49 · ~2,7 mil/sem»: lo que haya; sin nada, «Sin dato». */
+  /** «49 · ~2,7 mil/sem»: lo que haya; sin nada, vacío (no se muestra). */
   const numerosDe = (e: Eleccion, largo = false): string => {
     const p = datoDe(e);
     const q = calidad(p);
-    return [q === null ? "" : largo ? t("elegir.calidadN", { n: q }) : String(q), p?.porSemana ? t("elegir.porSem", { n: cantidad(p.porSemana) }) : ""].filter(Boolean).join(" · ") || t("elegir.sinDato");
+    return [q === null ? "" : largo ? t("elegir.calidadN", { n: q }) : String(q), p?.porSemana ? t("elegir.porSem", { n: cantidad(p.porSemana) }) : ""].filter(Boolean).join(" · ");
   };
   const nombreForma = t(`orq.estilo.${o.estilo}` as ClaveSola);
   const cerrar = () => setAbierta(null);
@@ -96,7 +99,7 @@ export function EquipoDibujo({
         <span className="orq-chat-nom">{nombreCorto(chat.eleccion.modelo, b.locales)}</span>
         <span className="orq-numeros-m">
           {effortDe(chat.eleccion) ? <span className="orq-nivel">{nivel(effortDe(chat.eleccion))}</span> : null}
-          {curva === "cargando" ? null : <span>{numerosDe(chat.eleccion, true)}</span>}
+          {curva === "cargando" || !numerosDe(chat.eleccion, true) ? null : <span>{numerosDe(chat.eleccion, true)}</span>}
         </span>
         <Origen origen={chat.origen} />
       </span>
@@ -119,13 +122,13 @@ export function EquipoDibujo({
           const con = ponerForma(b, x);
           const v = orqVista(con);
           const sola = x === "solo";
-          // Sólo se muestra lo que de verdad correría: con otro perfil de reparto, `pa` todavía no dijo qué elegiría.
-          const sabido = (con.perfil ?? "equilibrado") === perfilGuardado && !esperando;
-          const corren = sola ? [chat.eleccion] : [chat.eleccion, ...tareas.map((tipo) => modeloDeTarea(con, tipo, hoy).eleccion)];
-          const qs = corren.flatMap((e) => calidad(datoDe(e)) ?? []);
-          const semanas = (sola ? corren : corren.slice(1)).flatMap((e) => datoDe(e)?.porSemana ?? []);
-          const parte = semanas.length ? semanas.length / semanas.reduce((a, n) => a + 1 / n, 0) : null;
-          const rango = !qs.length ? t("elegir.sinDato") : Math.min(...qs) === Math.max(...qs) ? String(qs[0]) : `${Math.min(...qs)}–${Math.max(...qs)}`;
+          // Con otro perfil de reparto, lo que correría lo dice `pa` aparte (`otro`); sin eso no se muestra la calidad.
+          const perfil = con.perfil ?? "equilibrado";
+          const efCon = perfil === perfilGuardado || !ef?.reparto ? ef : ef.otro?.perfil === perfil ? { ...ef, reparto: ef.otro.reparto } : null;
+          const corren = sola ? [chat.eleccion] : efCon === null && ef ? [] : [chat.eleccion, ...tareas.map((tipo) => modeloDeTarea(con, tipo, { ...hoy, ef: efCon }).eleccion)];
+          const qs = esperando || curva === "cargando" ? [] : corren.flatMap((e) => calidad(datoDe(e)) ?? []);
+          const rango = !qs.length ? "" : Math.min(...qs) === Math.max(...qs) ? String(qs[0]) : `${Math.min(...qs)}–${Math.max(...qs)}`;
+          const Icono = USO[x];
           return (
             <button key={x} type="button" className="orq-estilo" data-estilo={x} aria-pressed={estilo === x} onClick={() => cambiar(ponerForma(b, x))}>
               <span className="orq-estilo-cab">
@@ -133,15 +136,21 @@ export function EquipoDibujo({
                 <span className="orq-estilo-nom">{t(`orq.estilo.${x}` as ClaveSola)}</span>
               </span>
               <span className="orq-estilo-quien">{sola ? t("orq.soloChat") : v.ayudantes === 1 ? t("orq.unAyudante") : t("orq.ayudantesHasta", { n: v.ayudantes })}</span>
+              {/* Sin dato no va el renglón; el lugar queda para que las tres tarjetas sigan parejas. */}
               <span className="orq-estilo-dato">
-                <span>{t("elegir.colCalidad")}</span>
-                <strong>{sabido ? rango : "—"}</strong>
+                {rango ? (
+                  <>
+                    <span>{t("elegir.colCalidad")}</span> <strong>{rango}</strong>
+                  </>
+                ) : null}
               </span>
               <span className="orq-estilo-dato">
-                <span>{t("orq.porTarea")}</span>
-                <strong>{!sabido ? "—" : parte ? parteSemana(parte) : t("elegir.sinDato")}</strong>
+                <span>{t("orq.uso")}</span>{" "}
+                <strong>
+                  <Icono size={13} aria-hidden />
+                  {t(`orq.usoDe.${x}` as ClaveSola)}
+                </strong>
               </span>
-              {sabido ? null : <span className="orq-estilo-luego">{t("orq.seVeAlGuardar")}</span>}
             </button>
           );
         })}
@@ -242,7 +251,7 @@ export function EquipoDibujo({
                         ) : (
                           <span className="orq-numeros-m">
                             {esfuerzo ? <span className="orq-nivel">{nivel(esfuerzo)}</span> : null}
-                            {curva === "cargando" ? null : <span>{numerosDe(x.eleccion)}</span>}
+                            {curva === "cargando" || !numerosDe(x.eleccion) ? null : <span>{numerosDe(x.eleccion)}</span>}
                           </span>
                         )}
                         <Origen origen={x.origen} />
