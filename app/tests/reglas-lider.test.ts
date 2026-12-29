@@ -131,3 +131,15 @@ test("con la forma propia o ninguna el líder no carga la skill de Trama ni se l
   }
   assert.match(await prefacioGemini(entrada), /Si tenés el skill `trama-orquestar`/);
 });
+
+test("un `base` desmedido o repetido se rechaza sin escribir nada", async () => {
+  const r = rutas();
+  const vista = reglasVista(leerReglas(r.reglas), "linux", true);
+  const cambio = { fabrica: { cache: { activa: false } } };
+  const muchas = [...vista, ...Array.from({ length: MIAS_MAX + 1 }, (_, i) => ({ ...mia(`m-${i}`, "x"), mia: true }))];
+  const repetida = [...vista, vista[0]];
+  const enorme = vista.map((x) => (x.id === "cache" ? { ...x, texto: "x" + "\n".repeat(100_000) } : x));
+  for (const base of [muchas, repetida, enorme]) await assert.rejects(guardarReglas(cambio, r.reglas, r.modelos, "linux", base, true), /main\.modelosForma/);
+  assert.throws(() => validarCambio({ mias: [mia("uno", "x" + "\n".repeat(100_000))] }), /main\.modelosForma/);
+  assert.equal(existsSync(r.reglas), false);
+});

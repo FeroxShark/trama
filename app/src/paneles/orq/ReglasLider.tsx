@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { ChevronDown, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Interruptor } from "../../ui/componentes";
-import { t, type ClaveSola } from "../../i18n";
+import { locale, t, type ClaveSola } from "../../i18n";
 import type { ReglaLider } from "./contrato";
 import { REGLA_AVANCES } from "./equipo-logica";
 
@@ -39,6 +39,7 @@ export function ReglasLider({ reglas, cambiar, avances, alAvances }: { reglas: R
                 <span className="orq-regla-estado">{t(activa ? "orq.prendida" : "orq.apagada")}</span>
                 <Interruptor activo={activa} alCambiar={(v) => (r.id === REGLA_AVANCES ? alAvances(v) : poner(r.id, { activa: v }))} aria-label={titulo} />
               </div>
+              {r.celular ? <div className="orq-regla-estado">{t("orq.cambiadaCelular", { fecha: new Date(r.celular).toLocaleDateString(locale(), { dateStyle: "medium" }) })}</div> : null}
               {ver ? (
                 <div className="orq-regla-cuerpo">
                   <textarea className="pn-campo" rows={3} value={r.texto} aria-label={t("orq.textoDe", { regla: titulo })} onChange={(e) => poner(r.id, { texto: e.target.value })} />

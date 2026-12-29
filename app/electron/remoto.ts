@@ -123,6 +123,11 @@ function escrituraDe(canal: string, dato: unknown): { sid: string; entero: boole
 const COLA_MAX = 5000;
 /** Lo más grande que cabe en un mensaje: todas las imágenes, o un adjunto en base64. */
 const CUERPO_MAX = 160 * 1024 * 1024;
+/** Lo que por red cambia modelos o reglas es chico: más que esto no se interpreta (`modelos:*` y `orquestacion:reglas`). */
+export const CUERPO_AJUSTES_MAX = 256 * 1024;
+const esDeAjustes = (canal: string) => canal.startsWith("modelos:") || canal === "orquestacion:reglas";
+/** El canal de un cuerpo grande, leído sin interpretarlo: el puente lo manda primero. `null`: no empieza así y no se sabe cuál es. */
+const canalAlPrincipio = (cuerpo: string): string | null => /^\{"canal":"([A-Za-z0-9:_.-]{1,80})",/.exec(cuerpo.slice(0, 120))?.[1] ?? null;
 /** Un celular que no lee no llena la memoria: pasado esto se corta y que se reconecte. */
 const ATRASO_MAX = 16 * 1024 * 1024;
 
@@ -356,14 +361,24 @@ export function crearCanal(o: OpcionesCanal) {
     if (!String(req.headers["content-type"] ?? "").startsWith("application/json")) return negar(res, 415);
     let canal: unknown;
     let args: unknown;
+    let grande = false;
     try {
-      ({ canal, args } = JSON.parse(await leerCuerpo(req), (_k, v) =>
+      const crudo = await leerCuerpo(req);
+      // Sólo por red (`conOrigen`): el socket local es de esta máquina.
+      grande = !!o.conOrigen && Buffer.byteLength(crudo) > CUERPO_AJUSTES_MAX;
+      if (grande) {
+        const dice = canalAlPrincipio(crudo);
+        if (dice === null || esDeAjustes(dice)) return negar(res, 413);
+      }
+      ({ canal, args } = JSON.parse(crudo, (_k, v) =>
         v && typeof v === "object" && typeof v.$bin === "string" && Object.keys(v).length === 1 ? Buffer.from(v.$bin, "base64") : v,
       ));
     } catch {
       return negar(res, 400);
     }
     if (typeof canal !== "string" || !Array.isArray(args)) return negar(res, 400);
+    // Un `canal` repetido más adelante pisa al del principio: se vuelve a mirar el que quedó.
+    if (grande && esDeAjustes(canal)) return negar(res, 413);
     if (vale && !vale()) return negar(res, 403);
     tocar(c);
     let cuerpo: string;

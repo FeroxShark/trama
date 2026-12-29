@@ -7,7 +7,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import vm from "node:vm";
-import { conPuente, crearRemoto, leerConfig } from "../electron/remoto.ts";
+import { conPuente, crearRemoto, CUERPO_AJUSTES_MAX, leerConfig } from "../electron/remoto.ts";
 import { esperarHasta } from "./esperar.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
 
@@ -491,4 +491,21 @@ test("remoto.json: apagado si falta, si no se entiende o si no nombra dispositiv
 
 test("remoto: nunca se escucha sin una IP concreta", async () => {
   for (const ip of ["", "0.0.0.0", "::"]) await assert.rejects(remoto.escuchar(ip, 0));
+});
+
+test("lo que cambia modelos o reglas tiene tope de 256 KB, antes de interpretarlo; el resto sigue igual", async () => {
+  const antes = llamadas.length;
+  const relleno = "x".repeat(CUERPO_AJUSTES_MAX);
+  const mandar = (cuerpo: string) =>
+    pedir("/rpc", { metodo: "POST", cabeceras: { origin: `http://${HOST}`, "content-type": "application/json", "x-trama-cliente": "abcdef0123456789" }, cuerpo });
+  for (const canal of ["modelos:cambiar", "modelos:leer", "orquestacion:reglas"]) assert.equal((await mandar(JSON.stringify({ canal, args: [relleno] }))).codigo, 413, canal);
+  // Sin el canal al principio no se sabe cuál es: no se interpreta. Y un canal repetido no lo saltea.
+  assert.equal((await mandar(JSON.stringify({ args: [relleno], canal: "modelos:cambiar" }))).codigo, 413);
+  assert.equal((await mandar(`{"canal":"cosa:leer","args":["${relleno}"],"canal":"modelos:cambiar"}`)).codigo, 413);
+  // Sin el tope de cantidad de bytes (no de letras) pasaría.
+  assert.equal((await mandar(JSON.stringify({ canal: "modelos:cambiar", args: ["ñ".repeat(CUERPO_AJUSTES_MAX / 2 + 1)] }))).codigo, 413);
+  assert.equal(llamadas.length, antes);
+  assert.equal((await mandar(JSON.stringify({ canal: "modelos:cambiar", args: ["x"] }))).codigo, 200);
+  assert.equal((await mandar(JSON.stringify({ canal: "cosa:leer", args: [relleno] }))).codigo, 200);
+  assert.equal(llamadas.length, antes + 2);
 });

@@ -41,7 +41,7 @@ delete process.env.TRAMA_LOCAL;
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const { cambiarModelos, guardarModelos, leerModelos } = await import("../electron/modelos-config.ts");
-const { cambiosCelular, CAMPOS_CELULAR, TOPES_CELULAR } = await import("../electron/modelos-celular.ts");
+const { cambiosCelular, CAMPOS_CELULAR, motivoVedadoCelular, TOPES_CELULAR, vedadoNuevo } = await import("../electron/modelos-celular.ts");
 const { TIPOS } = await import("../electron/modelos-tipos.ts");
 const { borradorDe, configDe } = await import("../src/paneles/modelos-borrador.ts");
 const nucleo = await import("../electron/nucleo.ts");
@@ -244,14 +244,65 @@ test("abrir la pantalla y no tocar nada no manda cambios, con de todo en el arch
   assert.deepEqual(cambiosCelular(c, configDe(borradorDe({ version: 1, ruta, existe: true, config: c, efectivo: null }))!), []);
 });
 
-test("el ajuste de no entrenar se cambia desde el celular y queda en el archivo; sólo sí o no", async () => {
+test("«No entrenar»: desde el celular sólo se prende; se apaga desde la computadora", async () => {
   await celular("modelos:cambiar", cambio("evitar_modelos_que_entrenan", null, true));
   assert.equal(leer().evitar_modelos_que_entrenan, true);
-  await celular("modelos:cambiar", cambio("evitar_modelos_que_entrenan", true, false));
+  const antes = readFileSync(ruta, "utf8");
+  await assert.rejects(celular("modelos:cambiar", cambio("evitar_modelos_que_entrenan", true, false)), /main\.modelosNoEntrenarSoloPc/);
+  await assert.rejects(celular("modelos:cambiar", cambio("evitar_modelos_que_entrenan", true, null)), /main\.modelos(ValorCelular|NoEntrenarSoloPc)/);
+  assert.equal(readFileSync(ruta, "utf8"), antes);
+  // En la PC (mismo canal) se apaga, y desde el celular se vuelve a prender.
+  await ventana("modelos:cambiar", cambio("evitar_modelos_que_entrenan", true, false));
   assert.equal(leer().evitar_modelos_que_entrenan, false);
-  assert.deepEqual(leer().excluir, BASE.excluir);
-  await assert.rejects(celular("modelos:cambiar", cambio("evitar_modelos_que_entrenan", false, "true")));
-  assert.equal(leer().evitar_modelos_que_entrenan, false);
+  await celular("modelos:cambiar", cambio("evitar_modelos_que_entrenan", false, true));
+  assert.equal(leer().evitar_modelos_que_entrenan, true);
+});
+
+const VEDADOS: [string, "entrena" | "api"][] = [
+  ["opencode:opencode/big-pickle", "entrena"],
+  ["dsh:opencode/big-pickle", "entrena"],
+  ["opencode:opencode-go/beam-contributor", "entrena"],
+  ["dsh:deepseek/deepseek-v4-flash", "api"],
+  ["opencode:opencode/claude-opus-5-5", "api"],
+  ["opencode:openrouter/algo/modelo", "api"],
+];
+
+test("desde el celular no se elige un modelo que entrena ni uno que se paga por uso", async () => {
+  for (const m of ["claude-opus-5-5", "gemini-3.5-pro", "codex:gpt-6-high", "opencode:opencode/deepseek-v4.1-flash-free", "opencode:opencode-go/glm-5.3", "opencode:nvidia/deepseek-ai/x", "dsh:ollama/llama3"])
+    assert.equal(motivoVedadoCelular(m), null, m);
+  const antes = readFileSync(ruta, "utf8");
+  for (const [modelo, motivo] of VEDADOS) {
+    assert.equal(motivoVedadoCelular(modelo), motivo, modelo);
+    const error = motivo === "entrena" ? /main\.modelosCelularEntrena/ : /main\.modelosCelularApi/;
+    await assert.rejects(celular("modelos:cambiar", cambio("lider", BASE.lider, { modelo })), error, modelo);
+    await assert.rejects(celular("modelos:cambiar", cambio("worker:debug", null, { modelo })), error, modelo);
+    // Junto con algo que vale: no entra nada.
+    await assert.rejects(celular("modelos:cambiar", [...cambio("advisor", BASE.advisor, { opus: "fable" }), ...cambio("worker:lectura", null, { modelo })]), error, modelo);
+  }
+  assert.equal(readFileSync(ruta, "utf8"), antes);
+  // La PC sí.
+  await ventana("modelos:cambiar", cambio("worker:debug", null, { modelo: "dsh:deepseek/deepseek-v4-flash" }));
+  assert.equal(leer().workers.debug.modelo, "dsh:deepseek/deepseek-v4-flash");
+});
+
+test("lo que se eligió en la PC no se pisa ni traba otros cambios; ponerlo fijo es elegirlo", async () => {
+  const pago = { modelo: "dsh:deepseek/deepseek-v4-flash" };
+  poner({ ...BASE, lider: { modelo: "opencode:opencode/big-pickle" }, workers: { debug: pago } });
+  await celular("modelos:cambiar", cambio("advisor", BASE.advisor, { opus: "fable" }));
+  await celular("modelos:cambiar", cambio("worker:lectura", null, { modelo: "claude-haiku-5-5" }));
+  assert.deepEqual(leer().workers.debug, pago);
+  assert.equal(leer().lider.modelo, "opencode:opencode/big-pickle");
+  await assert.rejects(celular("modelos:cambiar", cambio("worker:debug", pago, { ...pago, fijo: true })), /main\.modelosCelularApi/);
+  await celular("modelos:cambiar", cambio("worker:debug", pago, { modelo: "claude-sonnet-5-5" }));
+  assert.equal(leer().workers.debug.modelo, "claude-sonnet-5-5");
+});
+
+test("con varios modelos por tarea (`opciones`) se mira cada uno, y los que ya estaban pueden seguir", () => {
+  const bueno = { modelo: "claude-sonnet-5-5" };
+  const malo = "dsh:deepseek/deepseek-v4-flash";
+  for (const opciones of [[malo], [{ modelo: malo }]]) assert.deepEqual(vedadoNuevo("worker:debug", bueno, { ...bueno, opciones }), { modelo: malo, motivo: "api" });
+  assert.equal(vedadoNuevo("worker:debug", { ...bueno, opciones: [malo] }, { modelo: "claude-haiku-5-5", opciones: [malo] }), null);
+  assert.equal(vedadoNuevo("excluir", [], [malo]), null);
 });
 
 /** La ventana de la PC: el mismo servidor, sin ser de la tailnet. */
@@ -402,4 +453,46 @@ test("reglas: la PC y el celular a la vez no se pisan; sobre la misma, el segund
   assert.equal(guardadoReglas().fabrica.cache.activa, undefined);
   // Sin lo que se veía no se sabe qué se tocó.
   await assert.rejects(celular("orquestacion:reglas", { mias: [] }), /main\.modelosForma/);
+});
+
+test("reglas: lo que cambia el celular queda con su fecha, y un cambio posterior en la PC se la saca", async () => {
+  sinReglas();
+  type Marcada = Regla & { celular?: string };
+  const marcadas = async () => Object.fromEntries(((await reglas()) as Marcada[]).filter((r) => r.celular).map((r) => [r.id, r.celular!]));
+  await ventana("orquestacion:reglas", { mias: [MIA] }, await reglas());
+  assert.deepEqual(await marcadas(), {});
+  assert.equal(guardadoReglas().celular, undefined);
+  const antes = Date.now();
+  await celular("orquestacion:reglas", { fabrica: { cache: { texto: "Cuidá el caché" } } }, await reglas());
+  await celular("orquestacion:reglas", { mias: [{ ...MIA, texto: "Hablá en prosa" }] }, await reglas());
+  await celular("orquestacion:reglas", { fabrica: { avances: { activa: false } } }, await reglas());
+  const m = await marcadas();
+  assert.deepEqual(Object.keys(m).sort(), ["avances", "cache", "mia-a"]);
+  for (const cuando of Object.values(m)) assert.ok(Date.parse(cuando) >= antes, cuando);
+  // La regla propia se guarda sin claves nuevas: una versión vieja de Trama no la pierde.
+  assert.deepEqual(Object.keys(guardadoReglas().mias[0]).sort(), ["activa", "id", "texto", "titulo"]);
+  // Guardar en la PC sólo saca la marca de lo que cambia.
+  await ventana("orquestacion:reglas", { mias: [{ ...MIA, texto: "de la PC" }] }, await reglas());
+  await ventana("orquestacion:reglas", { fabrica: { avances: { activa: true } } }, await reglas());
+  assert.deepEqual(Object.keys(await marcadas()), ["cache"]);
+});
+
+test("reglas: prender o apagar los avances desde Modelos también deja (y saca) la marca", async () => {
+  sinReglas();
+  const marca = async () => ((await reglas()) as (Regla & { celular?: string })[]).find((r) => r.id === "avances")!.celular;
+  const avisos: string[] = [];
+  const soltar = nucleo.escuchar((canal) => void avisos.push(canal));
+  await celular("modelos:cambiar", cambio("avances_vivo", true, false));
+  soltar();
+  assert.ok(await marca());
+  assert.ok(avisos.includes("orquestacion:cambio"));
+  await ventana("modelos:cambiar", cambio("avances_vivo", false, true));
+  assert.equal(await marca(), undefined);
+  // Y con el Guardar entero de la PC (`modelos:guardar`).
+  await celular("modelos:cambiar", cambio("avances_vivo", true, false));
+  await celular("modelos:cambiar", cambio("avances_vivo", false, true));
+  assert.ok(await marca());
+  const visto = (await ventana("modelos:leer")) as { config: Record<string, unknown> };
+  await ventana("modelos:guardar", { ...visto.config, avances_vivo: false }, visto.config);
+  assert.equal(await marca(), undefined);
 });
