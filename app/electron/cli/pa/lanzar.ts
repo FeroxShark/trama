@@ -665,11 +665,12 @@ export const nombreWorker = (c: Pick<Corrida, "slug" | "leer" | "puesto">) => `p
  * Gmail podría mandar un mail o editar una página): `--mcp` se lo devuelve. Apagado también apaga los conectores de claude.ai
  * (Notion, Gmail, Google Docs): con `--strict-mcp-config` no entra ninguna herramienta `mcp__`.
  */
-const mcpApagado = ["--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}'];
+// Sin MCP tampoco va Claude en Chrome: se prende aparte, desde la configuración del usuario, y pesa en el primer turno.
+const mcpApagado = ["--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--no-chrome"];
 const sinMcp = (c: Pick<Corrida, "conMcp">) => !c.conMcp;
 
 /** Las únicas herramientas de un `--leer`: leer, git de lectura por Bash y buscar en internet (WebSearch/WebFetch no escriben archivos). */
-export const HERRAMIENTAS_LEER = "Read,Grep,Glob,Bash,ToolSearch,ListAgents,SendMessage,WebSearch,WebFetch";
+export const HERRAMIENTAS_LEER = "Read,Grep,Glob,Bash,ToolSearch,SendMessage,WebSearch,WebFetch";
 /**
  * Las de un `--leer` según la plataforma. En Windows la shell de Claude Code es `PowerShell` (terminal por defecto, `terminal-agentes.ts`;
  * sin Git para Windows ni existe `Bash`): sin ella el lector no podría correr ni el `git` de lectura. No abre nada: el latido le aplica a
@@ -709,9 +710,9 @@ export function advisorDe(pa: Pa, c: Pick<Corrida, "advisor" | "motor" | "local"
  * Herramientas de claude que un worker escritor no usa: se apagan con `--disallowedTools` porque cada definición pesa en el
  * primer turno (medido con haiku y los mismos args: 20531 tokens de cache_creation con sólo `Agent` apagado, 9740 con esta lista).
  * Salen: subagentes y workflows (Agent, Workflow), tareas programadas (Cron*, ScheduleWakeup, RemoteTrigger), worktrees
- * (EnterWorktree/ExitWorktree: pa ya le da el suyo), notebooks, DesignSync, ReportFindings y TodoWrite. Quedan Bash, Read,
- * Edit, Write, ToolSearch, SendMessage, ListAgents, Monitor, TaskStop, WebFetch y WebSearch: los transcripts de workers de las
- * últimas dos semanas los usan. `Skill` no se baja nunca: sin skills (`--disable-slash-commands`) ya no existe, y frontend/diseño
+ * (EnterWorktree/ExitWorktree: pa ya le da el suyo), notebooks, DesignSync, ReportFindings, TodoWrite y ListAgents (0 usos en
+ * más de mil transcripts de workers: el nombre del jefe ya va en el prompt). Quedan Bash, Read, Edit, Write, ToolSearch,
+ * SendMessage, Monitor, TaskStop, WebFetch y WebSearch: los transcripts de workers los usan. `Skill` no se baja nunca: sin skills (`--disable-slash-commands`) ya no existe, y frontend/diseño
  * la necesitan.
  */
 export const HERRAMIENTAS_APAGADAS = [
@@ -728,6 +729,7 @@ export const HERRAMIENTAS_APAGADAS = [
   "DesignSync",
   "ReportFindings",
   "TodoWrite",
+  "ListAgents",
 ].join(",");
 
 /** Las herramientas web de Claude: un escritor que no las necesita va sin ellas (`Corrida.web === false`). La red de la terminal no cambia. */

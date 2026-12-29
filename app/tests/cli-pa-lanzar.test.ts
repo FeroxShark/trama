@@ -331,6 +331,17 @@ test("MCP: el worker va sin MCP por defecto (escritores y --leer); --mcp se los 
   }
 });
 
+test("ni ListAgents ni Chrome: ningún worker los usa (tampoco un --leer); con --mcp vuelve Chrome", () => {
+  const raiz = carpetaTemporal("lanzar-chrome-");
+  const pa = paFalso(raiz);
+  const o = { contrato: "k", settings: "{}", nombre: "n", sid: "x" };
+  assert.ok(!HERRAMIENTAS_LEER.split(",").includes("ListAgents"));
+  for (const leer of [false, true]) {
+    for (const a of [argsClaude(pa, corrida(raiz, { leer }), o), argsCierre(pa, corrida(raiz, { leer }), o)]) assert.ok(a.includes("--no-chrome"), `leer=${leer}`);
+    for (const a of [argsClaude(pa, corrida(raiz, { leer, conMcp: true }), o), argsCierre(pa, corrida(raiz, { leer, conMcp: true }), o)]) assert.ok(!a.includes("--no-chrome"), `--mcp leer=${leer}`);
+  }
+});
+
 test("argv: sin subagentes, sin comandos de slash (salvo diseño), y las secciones de la máquina fuera del system prompt", () => {
   const raiz = carpetaTemporal("lanzar-argv-");
   const pa = paFalso(raiz);
@@ -341,7 +352,7 @@ test("argv: sin subagentes, sin comandos de slash (salvo diseño), y las seccion
   // La lista queda fija: sólo herramientas que los workers no usan (medido en transcripts), nunca las de trabajo ni Skill ni la web.
   assert.deepEqual(apagadas(escritor), [
     "Agent", "Workflow", "CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "RemoteTrigger",
-    "EnterWorktree", "ExitWorktree", "NotebookEdit", "DesignSync", "ReportFindings", "TodoWrite",
+    "EnterWorktree", "ExitWorktree", "NotebookEdit", "DesignSync", "ReportFindings", "TodoWrite", "ListAgents",
   ]);
   for (const t of ["Bash", "Read", "Edit", "Write", "Grep", "Glob", "Skill", "ToolSearch", "SendMessage", "Monitor", "TaskStop", "WebFetch", "WebSearch"])
     assert.ok(!apagadas(escritor).includes(t), `no se baja ${t}`);
@@ -482,8 +493,8 @@ test("herramientas: un --leer puede buscar en internet (WebSearch/WebFetch) sin 
   assert.ok(!esc.join(" ").match(/--disallowedTools\s+\S*Web/));
   // El contrato de --leer le avisa que tiene la web y que no es por curl.
   assert.match(contratoClaude(pa, corrida(raiz, { leer: true })), /WebSearch y WebFetch/);
-  // El bash (respaldo en Linux) pasa la misma lista.
-  assert.ok(readFileSync(PA, "utf8").includes(`--tools "${leer.join(",")}"`), "motor/bin/pa debe pasar la misma lista");
+  // El bash (respaldo en Linux, congelado) pasa la misma lista, salvo ListAgents, que se apagó sólo en el TS.
+  assert.ok(readFileSync(PA, "utf8").includes(`--tools "${leer.join(",").replace("ToolSearch,", "ToolSearch,ListAgents,")}"`), "motor/bin/pa debe pasar la misma lista");
 });
 
 // El caso real (canto-estudio, 12/11): un worker lanzado por un líder frenó con FALTA (Chrome) y además dejó DECISION y SIGUE; la
