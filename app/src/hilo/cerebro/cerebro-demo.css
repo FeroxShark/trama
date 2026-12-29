@@ -9,14 +9,14 @@
 }
 .cbdemo-botones {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  height: 32px;
   gap: 8px;
   margin-bottom: 8px;
 }
 .cbdemo-botones button {
   min-height: 32px;
-  padding: 0 12px;
+  padding: 0 8px;
   border: 1px solid var(--luz);
   border-radius: 8px;
   background: var(--capa-card);
@@ -27,6 +27,7 @@
   text-decoration: underline;
 }
 .cbdemo-botones output {
+  min-width: 3ch;
   color: var(--inactivo);
 }
 .cbdemo-fila {
