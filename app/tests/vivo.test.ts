@@ -593,6 +593,19 @@ test("contestarPregunta y resultado tras recarga a mitad de turno: la respuesta 
   assert.deepEqual(enCurso(sid).resultados, {});
 });
 
+test("un transcript sin nada no borra el turno que se vio terminar, aunque se fuerce", () => {
+  const sid = "sin-transcript";
+  enviado(sid, "compactá y contestá", 0);
+  emitir({ sid, e: { tipo: "mensaje", id: "m1", texto: "listo", herramientas: [], modelo: null } as never });
+  terminar(sid);
+  const antes = enCurso(sid).tanda.length;
+  assert.ok(antes > 0);
+  confirmar(sid, 0, true, []);
+  assert.equal(enCurso(sid).tanda.length, antes);
+  confirmar(sid, antes, true, []);
+  assert.equal(enCurso(sid).tanda.length, 0);
+});
+
 test("Misión no se entera del texto que llega: la misma foto con 100 pedazos, una nueva con lo que muestra (#2440)", () => {
   const sid = "mision-vivo";
   const soltar = suscribir(sid, () => {});

@@ -84,7 +84,8 @@ export function LogoPrensa({ empresa, tam, prensa }: { empresa: Empresa | "agy";
 
   useLayoutEffect(() => {
     if (!cual) return setPuesta(null);
-    if (aLaVista !== true) return;
+    // Fuera de la vista (una fila más abajo en la lista) sólo se deja puesto el ciclo, quieto: al llegar a ella ya es la prensa.
+    if (aLaVista !== true && fase !== "compacta") return;
     const p = pintura(caja.current!);
     const clave = `${MARCAS[empresa]} ${tam} ${cual} ${Object.values(p).join(" ")}`;
     const ya = armadas.get(clave);

@@ -707,6 +707,8 @@ export function confirmar(sid: string, total: number, forzar = false, ms: readon
     return;
   }
   if (!forzar && total < e.base + e.tanda.length) return;
+  // Un transcript que no tiene nada (todavía no se escribió, o no se pudo leer) no borra lo que ya se vio.
+  if (!total && e.tanda.length) return;
   cambiar(sid, (x) => ({ ...x, tanda: [], turno: 0, parcial: "", pensando: "", base: total, baseSabida: true, resultados: {} }));
 }
 

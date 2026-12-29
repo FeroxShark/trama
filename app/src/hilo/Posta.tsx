@@ -46,7 +46,8 @@ export function Compactando({ desde = null, modelo, prensa, soloTexto }: { desde
           <LogoPrensa empresa={empresaDe(modelo)} tam="mini" prensa={p} />
         </span>
       )}
-      <span className={sigue ? "hace-v brillo" : "hace-v"}>{que}</span>
+      {/* Sin `brillo`: lo mueve el timer y recalcula el estilo en cada paso; acá ya se mueve la prensa. */}
+      <span className="hace-v">{que}</span>
       {sigue && dura ? <Reloj pintor={dura} className="hace-x" /> : cuanto ? <span className="hace-x">{cuanto}</span> : null}
     </motion.div>
   );

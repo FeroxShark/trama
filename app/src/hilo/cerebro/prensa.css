@@ -1,6 +1,6 @@
 /* El logo que compacta: una tira de cuadros que sólo se corre con `transform`. Las de una vez las anima LogoPrensa.tsx; el ciclo,
-   el reloj común (src/barra/latido-compositor.ts). */
-.cp {
+   el reloj común (src/barra/latido-compositor.ts). Siempre con `data-tam`: `.cp` a secas es el punto de control (punto-hilo.css). */
+.cp[data-tam] {
   position: relative;
   display: block;
   flex: none;
@@ -8,7 +8,7 @@
   height: 100%;
   contain: strict;
 }
-.cp.cp > svg.logo-motor {
+.cp[data-tam] > svg.logo-motor {
   width: 100%;
   height: 100%;
 }
