@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.17
 
 - **Los avisos del chat ahora llegan.** Cuando termina una tarea de fondo, vuelve un ayudante o te escribe otro chat, el aviso entra con su propio logo y su movimiento.
 - **Dictar se ve distinto.** Mientras hablás, el logo baja a la caja y late con tu voz. Después escribe ahí mismo lo que dijiste, palabra por palabra, sin tapar nada.

@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.17
 
 - **Chat notices now arrive.** When a background task finishes, a helper comes back or another chat writes to you, the notice comes in with its own logo and its own movement.
 - **Dictating looks different.** While you talk, the logo drops into the box and beats with your voice. Then it writes what you said right there, word by word, without covering anything.
