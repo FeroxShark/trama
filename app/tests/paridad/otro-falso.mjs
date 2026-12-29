@@ -61,7 +61,11 @@ if (prog === "agy") {
   );
 } else if (prog === "codex") {
   log();
-  if (args[0] === "login") process.exit(modo === "sin-login" ? 1 : 0);
+  if (args[0] === "login") {
+    // Como el de verdad: dice con qué entró. Sin eso `pa` no sabe si se paga aparte y no lanza.
+    if (modo !== "sin-login") process.stderr.write("Logged in using ChatGPT\n");
+    process.exit(modo === "sin-login" ? 1 : 0);
+  }
   const ultimo = val("--output-last-message");
   if (modo === "cupo") {
     process.stdout.write(nd({ type: "thread.started", thread_id: "th-1" }, { type: "turn.failed", error: { message: "You've hit your usage limit" } }));

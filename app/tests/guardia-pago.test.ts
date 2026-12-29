@@ -124,3 +124,46 @@ test("la lista de los que se pagan aparte es la misma que la de `pa`", () => {
     for (const m of ["x", "a/b", "x:free", "x-free", "big-pickle"])
       for (const prog of ["opencode", "dsh"]) assert.equal(cobraAparte(prog, `${p}/${m}`), cobraPorApi(`${prog}:${p}/${m}`), `${prog}:${p}/${m}`);
 });
+
+test("los atajos que encontró la revisión se frenan, y lo de todos los días pasa", () => {
+  const frenan = [
+    ["Bash", "pa demo x"], ["Bash", "codex exec x"], ["Bash", "opencode run -m deepseek/x hola"], ["Bash", "opencode run hola"], ["Bash", "dsh headless x"], ["Bash", "dsh headless -m deepseek/x x"],
+    ["Bash", "for i in 1; do pa demo x; done"], ["Bash", "for m in deepseek/x opencode/big-pickle; do opencode run -m $m hola; done"], ["Bash", "for m in a b; do dsh headless -m $m x; done"],
+    ["Bash", "while true; do codex exec x; break; done"], ["Bash", "for c in pa; do $c demo x; done"], ["Bash", "for c in codex; do $c exec x; done"], ["Bash", "while read c; do $c demo x; done <<< pa"],
+    ["PowerShell", "foreach ($m in 'a','b') { opencode run -m $m hola }"], ["PowerShell", "foreach ($c in 'pa') { & $c demo x }"], ["Bash", "P=pa; $P demo x"], ["Bash", "export P=pa; $P demo x"], ["Bash", "A=1 P=pa; $P demo x"],
+    ["Bash", "declare P=pa; $P demo x"], ["Bash", "P=pa; ${P:-x} demo x"], ["Bash", "P=pa; echo P; $P demo x"], ["Bash", "P=pa; eval \"$P demo x\""], ["Bash", "P=pa; bash -c \"$P demo x\""],
+    ["Bash", "M=deepseek/x; opencode run -m $M hola"], ["Bash", "export M=deepseek/x; opencode run -m $M hola"], ["Bash", "opencode run -m \"$1\" hola"], ["Bash", "opencode run -m ${M:-x} hola"],
+    ["PowerShell", "$p = 'pa'; & $p demo x"], ["PowerShell", "$p = 'pa'; iex \"$p demo x\""], ["PowerShell", "opencode run -m $env:M hola"], ["Bash", "$(which pa) demo x"], ["Bash", "$(echo pa) demo x"],
+    ["Bash", "`echo codex` exec x"], ["Bash", "$(command -v -- pa) demo x"], ["Bash", "opencode run -m $(head -1 lista) hola"], ["Bash", "opencode run -m `head -1 lista` hola"], ["Bash", "eval \"$(echo 'pa demo x')\""],
+    ["PowerShell", "& (Get-Command pa).Source demo x"], ["PowerShell", "& (echo pa) demo x"], ["Bash", "echo demo | xargs -n 1 pa"], ["Bash", "xargs -I{} opencode run -m {} hola"], ["Bash", "echo pa | xargs -I{} {} demo x"],
+    ["Bash", "echo pa demo x | xargs env"], ["Bash", "echo codex exec x | xargs env"], ["Bash", "xargs --max-chars 1000 pa demo x"], ["Bash", "function f { pa demo x; }; f"], ["Bash", "f() { codex exec x; }; f"],
+    ["Bash", "function f {\n  opencode run hola\n}\nf"], ["Bash", "coproc p { pa demo x; }"], ["PowerShell", "function f { pa demo x }; f"], ["PowerShell", "function f {codex exec hola}; f"],
+    ["PowerShell", "if ($x) {codex exec hola}"], ["PowerShell", "& {pa demo x}"], ["PowerShell", "if ($x) { ls } else {pa demo x}"], ["PowerShell", "Start-Job {pa.cmd demo x}"],
+    ["PowerShell", "if ($x) { ls } else {iex 'pa demo x'}"], ["PowerShell", "try {codex.cmd exec x} catch {}"], ["PowerShell", "1..1 | % {opencode.cmd run hola}"], ["Bash", "tmux new-session -d 'pa demo x'"],
+    ["Bash", "tmux send-keys -t 0 'codex exec x' Enter"], ["Bash", "tmux run-shell 'dsh headless x'"], ["Bash", "tmux splitw 'opencode run -m deepseek/x hola'"], ["Bash", "parallel pa demo ::: x"],
+    ["Bash", "parallel ::: 'codex exec x'"], ["Bash", "parallel opencode run -m {} x ::: deepseek/x"], ["Bash", "parallel {1} demo x ::: pa"], ["Bash", "echo pa | parallel '{} demo x'"], ["Bash", "alias q=pa; q demo x"],
+    ["Bash", "alias q='codex exec'; q x"], ["Bash", "P=pa; alias q=$P; q demo x"], ["PowerShell", "Set-Alias q pa; q demo x"], ["PowerShell", "Set-Alias -Name:q -Value:pa; q demo x"], ["Bash", "10>/dev/null pa demo x"],
+    ["Bash", "bash -ce 'pa demo x'"], ["Bash", "sh -cx 'codex exec x'"], ["Bash", "bash -c -o errexit 'pa demo x'"], ["Bash", "bash -c '\"$@\"' _ pa demo x"], ["Bash", "cat <<< 'pa demo x' | bash"],
+    ["Bash", "env -iS 'pa demo x'"], ["Bash", "env -a f pa demo x"], ["Bash", "exec -ca f pa demo x"], ["Bash", "flock /tmp/l -c 'pa demo x'"], ["Bash", "npx --call 'pa demo x'"], ["Bash", "dsh headless -m deepseek/x -- --help"],
+    ["PowerShell", "pwsh -Command:'pa demo x'"], ["PowerShell", "Start-Process -WindowStyle Hidden pa 'demo x'"], ["PowerShell", "cmd /c\"pa demo x\""],
+  ] as [string, string][];
+  for (const [t, c] of frenan) assert.match(ver(c, t) ?? "pasó", FRENO, `${t}: ${c}`);
+  const pasan = [
+    ["Bash", "pa --hilo 1"], ["Bash", "pa --hilos"], ["Bash", "codex --version"], ["Bash", "codex --help"], ["Bash", "codex login status"], ["Bash", "tmux ls"], ["Bash", "tmux new -d -s pa 'npm test'"],
+    ["Bash", "grep \"pa x\" a"], ["Bash", "rg 'codex|opencode|dsh' app"], ["Bash", "cat motor/bin/pa"], ["Bash", "node scripts/test.mjs tests/codex-clave-pa.test.ts"], ["Bash", "opencode run -m opencode/big-pickle x"],
+    ["Bash", "opencode run -m opencode-go/mimo-v2-pro x"], ["Bash", "opencode run -m opencode/glm-4.7-free x"], ["Bash", "opencode run -m ollama/qwen3 x"], ["Bash", "opencode --version"], ["Bash", "dsh --help"],
+    ["Bash", "dsh headless -m opencode/big-pickle x"], ["Bash", "git commit -m 'arregla pa demo y codex exec' -- a"], ["Bash", "git commit -m \"$(cat <<'EOF'\nTítulo con pa y codex\n\npa demo x\nEOF\n)\" -- a"],
+    ["Bash", "git log -- app/electron/cli/pa"], ["Bash", "function f { grep pa a; }; f"], ["Bash", "f() { echo codex; }; f"], ["Bash", "for f in a b; do grep \"pa demo\" $f; done"],
+    ["Bash", "M=opencode/big-pickle; opencode run -m $M hola"], ["Bash", "export M=opencode/big-pickle; opencode run -m $M hola"], ["Bash", "parallel grep pa ::: a b"], ["Bash", "xargs grep codex"],
+    ["Bash", "alias h='pa --hilos'"], ["Bash", "bash -n motor/bin/pa"], ["PowerShell", "if ($x) {Get-Content a}"], ["PowerShell", "if ($x) {Get-Content motor/bin/pa}"],
+    ["PowerShell", "function f { Get-Content motor\\bin\\pa }; f"], ["PowerShell", "if ($x) {pa --hilos}"], ["PowerShell", "if ($x) {codex --version}"], ["PowerShell", "if ($x) {opencode run -m opencode/big-pickle}"],
+    ["PowerShell", "if ($x) {dsh --help}"],
+  ] as [string, string][];
+  for (const [t, c] of pasan) assert.equal(ver(c, t), null, `${t}: ${c}`);
+  for (const c of ["Get-ChildItem | % { $_.Name } | Select-String pa","$r = Get-Content pa; $r | Out-File a","if (Test-Path motor/bin/pa) { 'si' } else { 'no' }"]) assert.equal(ver(c, "PowerShell"), null, c);
+});
+
+test("una redirección adelante o sin destino no cuelga la guardia ni la saltea, y una variable que cambia no se da por sabida", () => {
+  for (const c of ["2>&1 pa demo x",">&2 pa demo x","ls paso >&2; pa demo x","&>/tmp/a pa demo x","M=deepseek/x; opencode run -m $M a; M=opencode/big-pickle","M=opencode/big-pickle; opencode run -m $M a; M=deepseek/x; opencode run -m $M a","for c in ~/.local/bin/pa; do $c demo x; done", "P=pa; Q=$P; $Q demo x", "P=$(echo pa); $P demo x", "for c in ls $(echo pa); do $c demo x; done", "P=ls; $P; P=pa; $P demo x"]) assert.match(ver(c) ?? "pasó", FRENO, c);
+  for (const c of [">&2 echo 'paso 1'","echo paso >&2","ls codex 2>&1 | tail -3","npm test > /tmp/pa.log 2>&1; echo $?","$HOME/.local/bin/tablero listar --proyecto pa","for f in tests/pa-*.ts; do node scripts/test.mjs $f; done","D=/tmp/x; $D/ver pa","git log --oneline -- cli/pa 2>/dev/null | head","for m in codex pa; do echo $m; done","x=$(grep -c pa a.md); echo $x","find . -name 'pa*' 2>&1 >/dev/null","(cd app && npx tsc) && echo paso",">","2>","if [ -f motor/bin/pa ]; then echo si; fi","[ $(grep -c codex a) -gt 1 ] && echo si", "pa --ayuda | head", "G='python3 x.py --'; $G node a.mjs; grep pa a", "D=/tmp; S=$D/ver; $S hoja; echo pa", "for t in a b; do echo $t $(timeout 8 ls codex); done", "n=$(date +%s); grep -c 'pa' a; echo $((n - 1))"]) assert.equal(ver(c), null, c);
+});

@@ -12,7 +12,8 @@ const creadas = [];
 function borrarCreadas() {
   for (const d of creadas.splice(0)) {
     try {
-      rmSync(d, { recursive: true, force: true, maxRetries: 3 });
+      // Un hijo que está terminando puede escribir mientras se borra (ENOTEMPTY): hasta unos 5 s.
+      rmSync(d, { recursive: true, force: true, maxRetries: 10 });
     } catch (e) {
       // Que no quede callado, tampoco con un prefijo que `sobrasEn` no mira: el archivo falla. En Windows sólo avisa: ahí un archivo
       // que otro programa todavía tiene abierto (un hijo que termina, el antivirus) no se puede borrar, y daría rojos al azar.
