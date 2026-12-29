@@ -4714,7 +4714,7 @@ summary.sis-div-t:hover,
 }
 /* Un aviso de Trama (Sistema.tsx, `Aviso`): sin caja. Cada worker es UNA fila: la marca de quién avisa con lo que pasó, la palabra
    de su estado, la tarea y sus botones (el id va en el tooltip de «Abrir»). La forma del renglón, común a todos los avisos, está en
-   src/hilo/avisos-llegada.css. Lo que pide decisión (ámbar) o falló (coral) se distingue por su chapa, su palabra y su color. */
+   src/hilo/avisos-llegada-estilo.css. Lo que pide decisión (ámbar) o falló (coral) se distingue por su chapa, su palabra y su color. */
 .sis-aviso {
   display: grid;
   min-width: 0;

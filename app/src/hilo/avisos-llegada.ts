@@ -9,7 +9,7 @@ import { t } from "../i18n";
 import { fuente } from "../datos/fuente";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { esAviso, llegoAhora, type Sistema } from "./sistema-logica";
-import "./avisos-llegada.css";
+import "./avisos-llegada-estilo.css";
 
 // ---------- quién avisa -------------------------------------------------------------------------------------------------------
 
