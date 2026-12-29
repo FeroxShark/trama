@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { cambiarIdioma } from "../src/i18n/index.ts";
 import type { Detalle, Paso, TipoPaso } from "../src/datos/pasos.ts";
-import { enMano, guardados, imagenesDe, mensajeDeCommit, momentos, pasoDe, pedidoDe, rotulo, soloCambios, ultimoDicho, vaBien } from "../src/hilo/worker-escenario/escenario-logica.ts";
+import { enMano, escenaDe, guardados, imagenesDe, mensajeDeCommit, momentos, pasoDe, pedidoDe, rotulo, soloCambios, ultimoDicho, vaBien } from "../src/hilo/worker-escenario/escenario-logica.ts";
 
 cambiarIdioma("es");
 
@@ -71,5 +71,20 @@ describe("el pedido en una frase", () => {
     assert.equal(pedidoDe("Arreglá el v1.2 del menú. Después probalo."), "Arreglá el v1.2 del menú.");
     assert.equal(pedidoDe("migrar el índice"), "migrar el índice");
     assert.equal(pedidoDe(""), "");
+  });
+});
+
+describe("en qué está la escena", () => {
+  const h = { en_cola: false, frenado_en: null, fallo: null } as unknown as Parameters<typeof escenaDe>[0];
+  it("al que le falta información espera, no terminó; sin respuesta a tiempo quedó frenado", () => {
+    assert.equal(escenaDe(h, "falta-info"), "pide");
+    assert.equal(escenaDe({ ...h, falta_vencida: true }, "falta-info"), "frenado");
+  });
+  it("los demás, como siempre", () => {
+    assert.equal(escenaDe({ ...h, en_cola: true }, "trabajando"), "cola");
+    assert.deepEqual((["trabajando", "colgado", "decision", "murio", "listo", "entregado"] as const).map((e) => escenaDe(h, e)), ["trabajando", "trabado", "pide", "falla", "listo", "listo"]);
+    assert.equal(escenaDe({ ...h, frenado_en: 1 }, "murio"), "frenado");
+    assert.equal(escenaDe({ ...h, a_medias: "x" }, "listo"), "medias");
+    assert.equal(escenaDe({ ...h, a_medias: "x", continua: "y" }, "entregado"), "siguio");
   });
 });

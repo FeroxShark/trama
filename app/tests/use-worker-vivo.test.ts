@@ -121,3 +121,52 @@ test("volver la visibilidad con un pedido en vuelo no abre un segundo bucle ni d
   assert.equal(llamadas, 2, "al desmontar no vuelve a consultar");
   assert.equal(oyentesDoc.get("visibilitychange")?.size ?? 0, 0);
 });
+
+test("esconder y volver con el reloj andando no deja muerto el seguimiento, y sigue con un solo bucle", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  pendientes.length = 0;
+  llamadas = 0;
+  const contestar = async () => {
+    for (const p of pendientes.splice(0)) p.resolver({ id: "w1", t: 1, sello: "s1", paso: null });
+    await micro();
+  };
+  const visible = (si: boolean) => {
+    documento.hidden = !si;
+    documento.emitir("visibilitychange");
+  };
+  function Prueba() {
+    const ref = useRef<Element | null>(null);
+    useWorkerVivo(["w1"], null, true, ref);
+    return null;
+  }
+  const root = createRoot(contenedor() as unknown as Element);
+  flushSync(() => root.render(h(Prueba)));
+  await micro();
+  await contestar();
+  assert.equal(llamadas, 1);
+
+  // El reloj vence con la ventana escondida.
+  visible(false);
+  t.mock.timers.tick(CADA_VIVO_MS * 3);
+  await micro();
+  assert.equal(llamadas, 1, "escondida no pregunta");
+  visible(true);
+  await micro();
+  assert.equal(llamadas, 2, "al volver sigue");
+  await contestar();
+
+  // Ida y vuelta antes de que venza: tampoco se duplica.
+  visible(false);
+  visible(true);
+  await micro();
+  await contestar();
+  const antes = llamadas;
+  t.mock.timers.tick(CADA_VIVO_MS);
+  await micro();
+  assert.equal(llamadas, antes + 1, "un solo bucle");
+  await contestar();
+  flushSync(() => root.unmount());
+  t.mock.timers.tick(CADA_VIVO_MS * 3);
+  await micro();
+  assert.equal(llamadas, antes + 1);
+});

@@ -1,4 +1,4 @@
-// Gestos del mapa de flujo (FlujoCanvas.tsx y FlujoCelular.tsx): limpieza al desmontar, segundo dedo y corte por notificación o giro.
+// Gestos del mapa de flujo (FlujoCanvas.tsx y FlujoCelular.tsx): aviso del final al cortarse, segundo dedo y corte por notificación o giro.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
@@ -49,6 +49,13 @@ function crearEmisor() {
 }
 
 const win = crearEmisor();
+const doc = Object.assign(crearEmisor(), { documentElement: {}, getElementsByClassName: () => [], hidden: false });
+const esconder = () => {
+  doc.hidden = true;
+  doc.emitir("visibilitychange");
+  doc.hidden = false;
+  doc.emitir("visibilitychange");
+};
 let rafId = 0;
 const rafs = new Map<number, FrameRequestCallback>();
 Object.assign(globalThis, {
@@ -58,14 +65,7 @@ Object.assign(globalThis, {
   }),
   addEventListener: win.addEventListener,
   removeEventListener: win.removeEventListener,
-  document: {
-    documentElement: {},
-    addEventListener() {},
-    removeEventListener() {},
-    getElementsByClassName: () => [],
-    hidden: false,
-    visibilityState: "visible",
-  },
+  document: doc,
   location: { search: "", hash: "" },
   matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
   requestAnimationFrame: (cb: FrameRequestCallback) => {
@@ -79,9 +79,10 @@ Object.assign(globalThis, {
 const { arrastrar } = await import("../src/hilo/flujo/FlujoCanvas.tsx");
 const { seguirDedo } = await import("../src/hilo/flujo/FlujoCelular.tsx");
 
-test("FlujoCanvas.arrastrar: devuelve limpieza para desmontar, ignora otro puntero y corta al perder el foco", () => {
+test("FlujoCanvas.arrastrar: cortado por lo que sea avisa su final una sola vez, e ignora otro puntero y el foco", () => {
   rafs.clear();
   const baseWin = win.cuantos();
+  const baseDoc = doc.cuantos();
   const aplicados: number[] = [];
   const sueltas: boolean[] = [];
   const limpiar = arrastrar(
@@ -90,7 +91,7 @@ test("FlujoCanvas.arrastrar: devuelve limpieza para desmontar, ignora otro punte
     (cancelado) => sueltas.push(cancelado),
     1,
   );
-  assert.equal(typeof limpiar, "function", "tiene que devolver cómo sacar los oyentes al desmontar");
+  assert.equal(typeof limpiar, "function", "tiene que devolver cómo cortarlo");
 
   // Un segundo puntero no corta el arrastre del primero.
   win.emitir("pointermove", { pointerId: 2, clientX: 999 });
@@ -98,17 +99,18 @@ test("FlujoCanvas.arrastrar: devuelve limpieza para desmontar, ignora otro punte
   assert.deepEqual(sueltas, []);
   assert.equal(rafs.size, 0);
 
-  // El puntero propio agenda el cuadro; al desmontar se saca todo sin disparar alSoltar.
+  // El puntero propio agenda el cuadro; al cortarlo (otro dedo, desmontar) se saca todo y se avisa.
   win.emitir("pointermove", { pointerId: 1, clientX: 40 });
   assert.equal(rafs.size, 1);
   limpiar();
   assert.equal(rafs.size, 0);
   assert.equal(win.cuantos(), baseWin, "no pueden quedar oyentes pegados en window");
   win.emitir("pointerup", { pointerId: 1, clientX: 40 });
+  limpiar();
   assert.deepEqual(aplicados, []);
-  assert.deepEqual(sueltas, []);
+  assert.deepEqual(sueltas, [true], "avisa que terminó, y una sola vez");
 
-  // Una notificación que saca el foco (`blur`) cancela el arrastre y limpia los oyentes.
+  // El foco se va también por cosas que no levantan el dedo: no corta. Esconder la ventana, sí.
   arrastrar(
     () => {},
     () => {},
@@ -117,11 +119,15 @@ test("FlujoCanvas.arrastrar: devuelve limpieza para desmontar, ignora otro punte
   );
   win.emitir("blur");
   assert.deepEqual(sueltas, [true]);
+  esconder();
+  assert.deepEqual(sueltas, [true, true]);
   assert.equal(win.cuantos(), baseWin);
+  assert.equal(doc.cuantos(), baseDoc);
 });
 
-test("FlujoCelular.seguirDedo: ignora un segundo dedo y corta con velocidad 0 ante notificación, blur o giro de pantalla", () => {
+test("FlujoCelular.seguirDedo: ignora un segundo dedo y corta con velocidad 0 ante notificación, ventana escondida o giro de pantalla", () => {
   const baseWin = win.cuantos();
+  const baseDoc = doc.cuantos("visibilitychange");
   const el = crearEmisor();
   const eventos: { tipo: string; corto?: boolean; v?: number; dy?: number }[] = [];
   const mano = {
@@ -152,10 +158,12 @@ test("FlujoCelular.seguirDedo: ignora un segundo dedo y corta con velocidad 0 an
   el.emitir("touchcancel", { touches: [], changedTouches: [toque(3, 100, 200)] });
   assert.deepEqual(eventos.at(-1), { tipo: "soltar", corto: true, v: 0 });
 
-  // Notificación que saca el foco (`blur`) sin `touchcancel`: corta el gesto.
+  // Perder el foco no lo corta; esconder la ventana sin `touchcancel`, sí.
   eventos.length = 0;
   empezarArrastre(4);
   win.emitir("blur");
+  assert.equal(eventos.at(-1)?.tipo, "llevar");
+  esconder();
   assert.deepEqual(eventos.at(-1), { tipo: "soltar", corto: true, v: 0 });
 
   // Giro del teléfono (`resize`) a mitad de arrastre: corta el gesto para no usar el alto viejo.
@@ -166,5 +174,6 @@ test("FlujoCelular.seguirDedo: ignora un segundo dedo y corta con velocidad 0 an
 
   quitar();
   assert.equal(el.cuantos(), 0);
+  assert.equal(doc.cuantos("visibilitychange"), baseDoc);
   assert.equal(win.cuantos(), baseWin);
 });
