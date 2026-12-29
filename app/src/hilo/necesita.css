@@ -287,6 +287,309 @@
 .lt-nec-zona .tp[data-escena] .tp-campo-fila:has(> .tp-campo-env) {
   flex-basis: 18rem;
 }
+/* ---------- en la PC: las opciones son renglones numerados y el campo propio, el último de la lista ---------- */
+.tp-campo-ico {
+  display: none;
+}
+@media (width > 35rem) {
+  .lt-nec-zona .pide.tp[data-escena] {
+    --tp-num: 1.375rem;
+    --tp-renglon: 2.625rem;
+    --fp-alto: clamp(11rem, 26vh, 16rem);
+  }
+  .lt-nec-zona .tp[data-escena] .tp-ops:not([data-fotos]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+    gap: var(--esp-1-5);
+  }
+  .lt-nec-zona .tp[data-escena] .tp-op {
+    display: grid;
+    min-height: var(--tp-renglon);
+    grid-template-columns: var(--tp-num) minmax(0, 1fr) auto;
+    align-items: center;
+    justify-content: stretch;
+    gap: 0 var(--esp-2-5);
+    padding: var(--esp-1-5) var(--esp-3) var(--esp-1-5) var(--esp-2-5);
+    border-color: var(--contorno-isla);
+    border-radius: var(--radio-3);
+    background: var(--control-relleno);
+    box-shadow: var(--isla-luz);
+    font-size: var(--letra-5);
+    font-weight: 500;
+    line-height: 1.35;
+  }
+  .lt-nec-zona .tp[data-escena] :is(.tp-op, .fp-vista-pie)::before {
+    display: grid;
+    width: var(--tp-num);
+    height: var(--tp-num);
+    flex: none;
+    place-items: center;
+    border-radius: var(--r-xs);
+    background: var(--control-realce);
+    color: var(--texto-2);
+    content: attr(data-num);
+    font-size: var(--letra-4);
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    line-height: 1;
+  }
+  .lt-nec-zona .tp[data-escena] .tp-op > :is(.tp-op-nombre, .tp-op-detalle) {
+    grid-column: 2;
+  }
+  .lt-nec-zona .tp[data-escena] .tp-op > .tp-op-foto {
+    grid-area: 1 / 3;
+    color: var(--texto-4);
+  }
+  .lt-nec-zona .tp[data-escena] .tp-op[data-mirada] > .tp-op-foto {
+    color: var(--tinta-acento);
+  }
+  .lt-nec-zona .tp[data-escena] .tp-op[data-sugerida] {
+    font-weight: 600;
+  }
+  .lt-nec-zona .tp[data-escena] .tp-sug {
+    padding: 0;
+    background: none;
+  }
+  .lt-nec-zona .tp[data-escena] .tp-op[aria-pressed="true"] {
+    border-color: var(--ok);
+    background: var(--control-realce);
+  }
+  .lt-nec-zona .tp[data-escena] .tp-op[aria-pressed="true"]::before {
+    background: var(--ok);
+    color: var(--acento-texto);
+  }
+  .lt-nec-zona .tp[data-escena] .tp-op:not(:disabled):active {
+    transform: scale(0.985);
+  }
+  .lt-nec-zona .tp[data-escena] :is(.tp-op, .fp-agrandar):focus-visible {
+    outline: 2px solid var(--acento);
+    outline-offset: -1px;
+  }
+
+  /* El campo y «No contestar», en un renglón igual a los de arriba y a la misma distancia. */
+  .lt-nec-zona .tp[data-escena] .tp-cuerpo {
+    gap: var(--esp-1);
+  }
+  .lt-nec-zona .tp[data-escena] .tp-pie {
+    margin-top: 0;
+  }
+  .lt-nec-zona .tp[data-escena] .tp-pie[data-campo]:not([data-enviar]),
+  .lt-nec-zona .tp[data-escena] .tp-pie[data-enviar] > .tp-campo-fila {
+    min-height: var(--tp-renglon);
+    border: 1px solid var(--contorno-isla);
+    border-radius: var(--radio-3);
+    background: var(--control-relleno);
+    box-shadow: var(--isla-luz);
+    transition: background-color var(--t-snappy), border-color var(--t-snappy);
+  }
+  .lt-nec-zona .tp[data-escena] .tp-pie[data-campo]:not([data-enviar]) {
+    flex-wrap: nowrap;
+    gap: 0;
+    padding-right: var(--esp-1);
+  }
+  .lt-nec-zona .tp[data-escena] .tp-pie .tp-campo-fila {
+    flex: 1 1 14rem;
+    gap: var(--esp-2-5);
+    padding: 0 var(--esp-1) 0 var(--esp-2-5);
+  }
+  .lt-nec-zona .tp[data-escena] .tp-pie[data-campo]:not([data-enviar]):focus-within,
+  .lt-nec-zona .tp[data-escena] .tp-pie[data-enviar] > .tp-campo-fila:focus-within,
+  .lt-nec-zona .tp[data-escena] .tp-campo-fila[data-guardada] {
+    border-color: var(--acento);
+  }
+  .lt-nec-zona .tp[data-escena] .tp-campo-ico {
+    display: block;
+    width: var(--tp-num);
+    flex: none;
+    color: var(--texto-3);
+  }
+  .lt-nec-zona .tp[data-escena] .tp-campo.tp-campo {
+    height: calc(var(--tp-renglon) - 2px);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    font-size: var(--letra-5);
+    outline: none;
+  }
+  .lt-nec-zona .tp[data-escena] .tp-campo::placeholder {
+    color: var(--texto-3);
+    opacity: 1;
+  }
+  .lt-nec-zona .tp[data-escena] .capsula.tp-campo-env {
+    width: 1.875rem;
+    height: 1.875rem;
+    transition: opacity var(--t-snappy);
+  }
+  .lt-nec-zona .tp[data-escena] .capsula.tp-campo-env:disabled {
+    opacity: 0;
+  }
+  .lt-nec-zona .tp[data-escena] .tp-saltar {
+    padding-inline: var(--esp-2-5);
+    color: var(--texto-3);
+  }
+
+  /* Foto sólo en algunas: la de la opción que se mira, en grande al costado de TODO lo demás, así no suma alto. */
+  .lt-nec-zona .pide.tp[data-escena][data-vista] {
+    display: grid;
+    grid-template:
+      "cab vista" auto
+      "cuerpo vista" minmax(0, 1fr)
+      / minmax(0, 1fr) min(44%, calc(var(--fp-alto) * var(--fp-ancha)));
+    gap: var(--esp-2) var(--esp-4);
+  }
+  .lt-nec-zona .tp[data-vista] > .tp-cab {
+    grid-area: cab;
+  }
+  .lt-nec-zona .tp[data-vista] > .tp-cuerpo {
+    grid-area: cuerpo;
+  }
+  .fp-vista {
+    display: grid;
+    min-height: 0;
+    grid-area: vista;
+    align-content: start;
+  }
+  .fp-vista-una {
+    display: grid;
+    width: min(100%, calc(var(--fp-alto) * var(--fp-propia)));
+    grid-area: 1 / 1;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: start;
+    justify-self: center;
+    opacity: 0;
+    transition: opacity var(--t-snappy) ease-out;
+  }
+  .fp-vista-una[data-mirada] {
+    z-index: 1;
+    opacity: 1;
+  }
+  .fp-vista-una > .fp-marco {
+    max-height: none;
+    grid-column: 1 / -1;
+    border: 1px solid var(--contorno-isla);
+    border-radius: var(--radio-3);
+    aspect-ratio: var(--fp-propia);
+  }
+  .fp-vista-pie {
+    display: flex;
+    align-items: center;
+    padding-inline-start: var(--esp-1);
+  }
+  .fp-vista-una > .fp-agrandar {
+    position: static;
+    display: flex;
+    min-width: 2.75rem;
+    height: 2.75rem;
+    align-items: center;
+    gap: var(--esp-1-5);
+    padding-inline: var(--esp-2);
+    border-radius: var(--radio-3);
+    color: var(--texto-2);
+    font: inherit;
+    font-size: var(--letra-4);
+  }
+
+  /* Todas con foto: tarjetas con el mismo relieve; el número va al lado del texto. */
+  .lt-nec-zona .tp[data-escena] .fp-op {
+    background: var(--control-relleno);
+    box-shadow: var(--isla-luz);
+    transition: background-color var(--t-snappy), border-color var(--t-snappy);
+  }
+  .lt-nec-zona .tp[data-escena] .fp-op > .tp-op {
+    align-items: start;
+    align-content: start;
+    padding: var(--esp-2-5);
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .lt-nec-zona .tp[data-escena] .fp-op > .tp-op > .tp-op-nombre {
+    padding-top: 0.0625rem;
+  }
+  .lt-nec-zona .tp[data-escena] .fp-op > .fp-marco + .tp-op,
+  .lt-nec-zona .tp[data-escena] .fp-op > .fp-agrandar {
+    border: 0;
+  }
+  .lt-nec-zona .tp[data-escena] [data-forma="mezcla"][data-fotos] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    justify-content: center;
+  }
+  /* Las acostadas, todas del mismo alto y con su texto abajo; la parada lleva el suyo al costado y mide lo que ellas enteras. */
+  .lt-nec-zona .tp[data-escena] [data-forma="mezcla"] > .fp-op[data-elige] {
+    --fp-baja: calc(var(--fp-alto) * 0.85);
+    width: min(100%, calc(var(--fp-baja) * var(--fp-propia-op)));
+    min-width: 9.5rem;
+    grid-template:
+      "foto foto" auto
+      "op ver" 1fr
+      / minmax(0, 1fr) auto;
+  }
+  .lt-nec-zona .tp[data-escena] [data-forma="mezcla"] > .fp-op[data-elige] > .fp-marco {
+    width: min(100%, calc(var(--fp-baja) * var(--fp-propia)));
+    align-self: start;
+  }
+  .lt-nec-zona .tp[data-escena] [data-forma="mezcla"] > .fp-op[data-elige] > .fp-agrandar {
+    align-self: start;
+  }
+  .lt-nec-zona .tp[data-escena] [data-forma="mezcla"] > .fp-op:not([data-parada]) > .fp-agrandar > span {
+    display: none;
+  }
+  .lt-nec-zona .tp[data-escena] [data-forma="mezcla"] > .fp-op[data-elige][data-parada] {
+    --fp-baja: calc(var(--fp-alto) * 1.1);
+    width: auto;
+    align-self: flex-start;
+    grid-template:
+      "foto op" 1fr
+      "foto ver" auto
+      / auto 10.5rem;
+  }
+  .lt-nec-zona .tp[data-escena] [data-forma="mezcla"] > .fp-op[data-elige][data-parada] > .fp-marco {
+    width: calc(var(--fp-baja) * var(--fp-propia));
+  }
+  .lt-nec-zona .tp[data-escena] [data-forma="mezcla"] > .fp-op[data-elige][data-parada] > .fp-agrandar {
+    justify-content: flex-start;
+    padding-inline: var(--esp-2-5);
+  }
+  .lt-nec-zona .tp[data-escena] [data-forma="paradas"] {
+    --fp-alto: clamp(11rem, 30vh, 18rem);
+    --tp-num: 1.25rem;
+  }
+  .lt-nec-zona .tp[data-escena] [data-forma="paradas"] > .fp-op > .tp-op {
+    gap: 0 var(--esp-1-5);
+    padding: var(--esp-2);
+  }
+  .lt-nec-zona .tp[data-escena] [data-forma="acostadas"] > .fp-op > .fp-agrandar {
+    align-self: start;
+  }
+  .lt-nec-zona .tp[data-escena] [data-forma="acostadas"]:is([data-cuantas="5"], [data-cuantas="6"]) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (width > 35rem) and (hover: hover) and (pointer: fine) {
+  .lt-nec-zona .tp[data-escena] .tp-op:not(:disabled):hover,
+  .lt-nec-zona .tp[data-escena] .fp-op:hover,
+  .lt-nec-zona .tp[data-escena] .tp-pie[data-campo]:not([data-enviar], :focus-within):hover {
+    border-color: var(--contorno-vidrio);
+    background: var(--control-realce);
+  }
+  .lt-nec-zona .tp[data-escena] .fp-op > .tp-op:not(:disabled):hover {
+    background: none;
+  }
+  .fp-vista-una > .fp-agrandar:hover:not(:disabled) {
+    background: var(--control-realce);
+    color: var(--texto-1);
+  }
+}
+@container (min-width: 44rem) {
+  .lt-nec-zona .tp[data-escena] [data-forma="paradas"][data-fotos="4"] {
+    grid-template-columns: repeat(4, var(--fp-col));
+  }
+}
+
 /* Pregunta suelta que sigue abierta mientras el líder ya trabaja en otro mensaje: renglón propio abajo de la escena. */
 .lt-nec-suelta {
   border-top: 1px solid var(--borde-2);

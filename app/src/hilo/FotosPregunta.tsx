@@ -13,7 +13,7 @@ import type { Foto } from "../datos/tablero";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { urlDe } from "./adjuntos";
-import { acomodoDe, esParada, formaDe, formaPropia } from "./fotos-forma";
+import { acomodoDe, esParada, formaDe, formaPropia, sonAlgunas } from "./fotos-forma";
 import { imagenYaLeida, motivoDeFalloImagen, pedirImagen, textoFalloImagen, type ImagenLocalResultado } from "./Imagenes";
 import { MaquinaDelChat, SidDelChat } from "./maquina-chat";
 import { useVisible, VerArchivo } from "./VerArchivo";
@@ -23,7 +23,7 @@ const estilo = (fotos: readonly Foto[]) => ({ "--fp-forma": formaDe(fotos) }) as
 
 /** `ya`: se pide de una, sin esperar a que se vea (en «Te necesita», donde se llega deslizando). `elige`: la foto va adentro de una opción
  *  que se toca (los `children`): tocar la foto es tocarla, y agrandar queda en un botón aparte, debajo de la foto. */
-function Marco({ foto, nombre, ya = false, elige = false, propia, children }: { foto: Foto; nombre: string; ya?: boolean; elige?: boolean; propia?: number; children?: ReactNode }) {
+function Marco({ foto, nombre, ya = false, elige = false, alTocar, propia, children }: { foto: Foto; nombre: string; ya?: boolean; elige?: boolean; alTocar?: () => void; propia?: number; children?: ReactNode }) {
   useIdioma();
   const caja = useRef<HTMLDivElement>(null);
   const visible = useVisible(caja) || ya;
@@ -59,7 +59,7 @@ function Marco({ foto, nombre, ya = false, elige = false, propia, children }: { 
         {elige ? (
           // Sólo para el dedo y el mouse: con teclado y lector de pantalla se elige en el botón de la opción. El `preventDefault` deja el
           // foco (y el teclado del celular) donde estaba.
-          <div className="fp-foto" onMouseDown={(e) => e.preventDefault()} onClick={(e) => e.currentTarget.closest(".fp-op")?.querySelector<HTMLButtonElement>(":scope > button:not(.fp-ver)")?.click()}>
+          <div className="fp-foto" onMouseDown={(e) => e.preventDefault()} onClick={(e) => alTocar ? alTocar() : e.currentTarget.closest(".fp-op")?.querySelector<HTMLButtonElement>(":scope > button:not(.fp-ver)")?.click()}>
             {imagen ?? falta}
           </div>
         ) : imagen ? (
@@ -127,11 +127,12 @@ export function useGrupoConFotos(opciones: readonly { foto?: Foto }[]) {
   };
   const midiendo = faltan.length > 0;
   const medidasYa = fotos.map(medida);
-  const acomodo = midiendo || !fotos.length ? undefined : acomodoDe(medidasYa);
+  // «algunas» se sabe sin medir ninguna: el acomodo no cambia cuando llegan.
+  const acomodo = !fotos.length ? undefined : sonAlgunas(opciones) ? "algunas" : midiendo ? undefined : acomodoDe(medidasYa);
   const atributos = fotos.length
-    ? { "data-fotos": Math.min(opciones.length, 4), "data-forma": acomodo, "data-midiendo": midiendo || undefined, "data-galeria": "", style: estilo(medidasYa) }
+    ? { "data-fotos": Math.min(opciones.length, 4), "data-cuantas": opciones.length, "data-forma": acomodo, "data-midiendo": midiendo || undefined, "data-galeria": "", style: estilo(medidasYa) }
     : {};
-  return { hay: fotos.length > 0, acomodo, atributos, medida };
+  return { hay: fotos.length > 0, midiendo, acomodo, atributos, medida };
 }
 
 /** La foto de la pregunta entera, arriba de las opciones. Sin foto no dibuja nada. */
@@ -144,6 +145,29 @@ export function FotoDePregunta({ foto, ya }: { foto?: Foto; ya?: boolean }) {
   ) : null;
 }
 
+/** Con foto sólo en algunas opciones y lugar al costado (la bandeja de la PC): las opciones van en renglones y acá se ve, en grande, la foto de la
+ *  que se está mirando, con su número. Están todas puestas una sobre otra: cambiar es sólo un fundido y nada se mueve. */
+export function VistaDeOpciones({ grupo, opciones, mirada, alTocar }: { grupo: ReturnType<typeof useGrupoConFotos>; opciones: readonly { foto?: Foto; etiqueta: string }[]; mirada: number; alTocar: (k: number) => void }) {
+  return (
+    <div className="fp-vista" data-galeria="" data-midiendo={grupo.midiendo || undefined}>
+      {opciones.map((o, k) => {
+        if (!o.foto) return null;
+        const propia = formaPropia(grupo.medida(o.foto));
+        return (
+          <div key={o.foto.ruta + k} className="fp-vista-una" data-de={k + 1} data-mirada={k === mirada || undefined} inert={k !== mirada} style={{ "--fp-propia": propia } as CSSProperties}>
+            <Marco foto={o.foto} nombre={o.etiqueta} ya elige alTocar={() => alTocar(k)} propia={propia}>
+              <span className="fp-vista-pie" data-num={k + 1} aria-hidden="true" />
+            </Marco>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Lo ancha que puede ser la foto más ancha de un grupo: la columna de la vista mide eso y no cambia al pasar de una a otra. */
+export const anchaDe = (grupo: ReturnType<typeof useGrupoConFotos>, opciones: readonly { foto?: Foto }[]) => Math.max(0, ...opciones.flatMap((o) => (o.foto ? [formaPropia(grupo.medida(o.foto))] : [])));
+
 /** Una opción con su foto arriba. Si ninguna del grupo trae foto es el botón de siempre, sin nada alrededor. `elige`: `children` es el botón
  *  que la elige (tocar la foto lo toca). */
 export function OpcionConFoto({ grupo, foto, nombre, ya, elige = false, children }: { grupo: ReturnType<typeof useGrupoConFotos>; foto?: Foto; nombre: string; ya?: boolean; elige?: boolean; children: ReactNode }) {
@@ -151,7 +175,7 @@ export function OpcionConFoto({ grupo, foto, nombre, ya, elige = false, children
   if (!foto) return <div className="fp-op">{children}</div>;
   const f = grupo.medida(foto);
   return (
-    <div className="fp-op" data-elige={elige || undefined} data-parada={(grupo.acomodo === "mezcla" && esParada(f)) || undefined}>
+    <div className="fp-op" data-elige={elige || undefined} data-parada={(grupo.acomodo === "mezcla" && esParada(f)) || undefined} style={{ "--fp-propia-op": formaPropia(f) } as CSSProperties}>
       <Marco key={foto.ruta} foto={foto} nombre={nombre} ya={ya} elige={elige} propia={formaPropia(f)}>
         {children}
       </Marco>

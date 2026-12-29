@@ -22,6 +22,12 @@ export const formaPropia = (f: Pick<Foto, "ancho" | "alto">): number => Math.rou
 /** Parada: claramente más alta que ancha (una captura de celular). Cuadrada o casi cuenta como acostada. */
 export const esParada = (f: Pick<Foto, "ancho" | "alto">): boolean => forma(f) < 0.9;
 
+/** Con foto en algunas opciones y en otras no, van en renglones: en tarjetas, las que no tienen quedaban como cajas vacías. */
+export const sonAlgunas = (opciones: readonly { foto?: unknown }[]): boolean => {
+  const con = opciones.filter((o) => o.foto).length;
+  return con > 0 && con < opciones.length;
+};
+
 /** Cómo se acomoda un grupo: todas paradas van lado a lado, todas acostadas una abajo de la otra, y mezcladas, cada una con su forma. */
 export function acomodoDe(fotos: readonly Pick<Foto, "ancho" | "alto">[]): "paradas" | "acostadas" | "mezcla" {
   const paradas = fotos.filter(esParada).length;
