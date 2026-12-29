@@ -68,8 +68,10 @@ export function entornoWorker(env: Env, o: OpcionesEntornoWorker = {}): { env: E
     const n = k.toUpperCase();
     // el ritmo de 5 h es de este lanzamiento: un `pa` que corra adentro decide por su cuenta
     if (n === "PA_SIN_RITMO" || n === "PA_RITMO_PEDIDO" || n === "PA_RITMO_ESPERO") continue;
+    // lo mismo que este lanzamiento pague con créditos (creditos-claude.ts)
+    if (n === "PA_CREDITOS_CLAUDE") continue;
     const pasa =
-      n === "ANTHROPIC_API_KEY"
+      n === "ANTHROPIC_API_KEY" || n === "TRAMA_CREDITOS_CLAUDE_KEY" // la de los créditos sólo se lee de claves.env
         ? false
         : permitidas.some((p) => p.test(k)) ||
           (n === "SSH_AUTH_SOCK" ? o.usaSsh === true : (o.claude === true && n === "CLAUDE_CODE_OAUTH_TOKEN") || !pareceClave(k, v));
@@ -120,7 +122,8 @@ export function entornoDeCorrida(pa: Pa, c: { slug: string; ruta: string; motor?
 
 /** La línea para el jefe cuando algo quedó afuera (sólo nombres), o "". */
 export function avisoSacadas(sacadas: string[], slug: string): string {
-  const s = sacadas.filter((x) => x.toUpperCase() !== "SSH_AUTH_SOCK" && x.toUpperCase() !== "ANTHROPIC_API_KEY");
+  // las que no abre nadie no se nombran: el aviso ofrece cómo dejarlas pasar
+  const s = sacadas.filter((x) => !["SSH_AUTH_SOCK", "ANTHROPIC_API_KEY", "TRAMA_CREDITOS_CLAUDE_KEY"].includes(x.toUpperCase()));
   const ssh = !sacadas.some((x) => x.toUpperCase() === "SSH_AUTH_SOCK") ? "" : `pa: el worker de '${slug}' va sin SSH_AUTH_SOCK: el git del proyecto no usa SSH. Si despliega por ssh con el agente: env_worker en su entrada del registry, o PA_ENV_WORKER=SSH_AUTH_SOCK.\n`;
   if (!s.length) return ssh;
   return `${ssh}pa: el worker de '${slug}' no recibe ${s.length === 1 ? "una variable" : `${s.length} variables`} con pinta de clave: ${s.join(", ")}. Si el proyecto la necesita: env_worker en su entrada del registry, o PA_ENV_WORKER=<nombre>.\n`;

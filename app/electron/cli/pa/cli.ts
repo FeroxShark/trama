@@ -634,7 +634,7 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
     l.esperaMotivo = env.PA_ESPERA_MOTIVO ?? "";
     l.esperaTipo = env.PA_ESPERA_TIPO ?? "";
     l.repartoEsperar = Boolean(env.PA_REPARTO_ESPERAR);
-    for (const k of ["PA_ESPERA_HASTA", "PA_ESPERA_MOTIVO", "PA_ESPERA_TIPO", "PA_REPARTO_ESPERAR"]) delete env[k];
+    for (const k of ["PA_ESPERA_HASTA", "PA_ESPERA_MOTIVO", "PA_ESPERA_TIPO", "PA_REPARTO_ESPERAR", "PA_CREDITOS_CLAUDE"]) delete env[k];
   }
   if (entradaHijo)
     l.reelegir = (esperado, oir) => {

@@ -41,6 +41,7 @@ import { TIPOS_VALIDOS } from "./modelos.ts";
 import { topeDeTurnos } from "./opciones.ts";
 import { grupoDeModelo, QWEN4_DSH } from "../reparto.ts";
 import { Admision, avisarParalelo, grupoDeTope, otrosWriters, runningVivo } from "./puestos.ts";
+import { pagarConCreditos } from "./creditos-claude.ts";
 import { esperarCupo, esperarReinicio, qwen4AClaude, relanzarPorCupo, relanzarPorFallback } from "./cupo.ts";
 import { ganchosDe } from "./ganchos.ts";
 import { cacheDeSesion } from "./hilos.ts";
@@ -380,7 +381,9 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
 
   // --- cierre por cupo: la suscripción de este modelo quedó bajo el umbral de Ajustes (`$PA_STATE/cierre-cupo.json`); un -m forzado también se frena
   const cierre = cierreDeModelo(cierresVigentes(pa.state), l.modelo, l.cuentaUsada || null);
-  if (cierre) {
+  // los créditos de API no gastan el plan: con ellos prendidos ni el cierre ni el límite guardado frenan (creditos-claude.ts)
+  const conCreditos = () => motor === "claude" && pagarConCreditos({ env, home: pa.home, plat: pa.plat, state: pa.state, io }, l, l.modelo);
+  if (cierre && !conCreditos()) {
     io.err(`pa: ${textoSinCupo(cierre)} (${l.modelo}; quedan ${cierre.restante} %, umbral ${cierre.umbral} %). No lanzo; con otra suscripción: -m <modelo>.\n`);
     return 76;
   }
@@ -389,12 +392,14 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
   const limite = limiteDe(pa, l.cuentaUsada);
   if (motor === "claude" && esArch(limite)) {
     const hasta = leerTexto(limite);
-    if (/^[0-9]+$/.test(hasta) && Number(hasta) > ahoraS() && !soltarLimite(pa.state, l.cuentaUsada, l.modelo, env, pa.home)) {
+    const vigente = /^[0-9]+$/.test(hasta) && Number(hasta) > ahoraS() && !soltarLimite(pa.state, l.cuentaUsada, l.modelo, env, pa.home);
+    if (vigente && !conCreditos()) {
       io.err(`pa: límite de sesión de la suscripción hasta las ${horaMinuto(Number(hasta), env.TZ)}. No lanzo.\n`);
       io.err(`pa: si creés que ya se liberó: rm ${limite}\n`);
       return 76;
     }
-    rmSync(limite, { force: true });
+    // pagando con créditos el límite del plan sigue valiendo para las demás
+    if (!vigente) rmSync(limite, { force: true });
   }
 
   // --- sesión: limpia por default
@@ -907,6 +912,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       web: llevaWeb({ web, leer, tipo, tarea: tareaJefe }),
       maxTurns: l.maxTurns,
       maxBudget: l.maxBudget,
+      sinPlan: l.sinPlan,
       espejo: l.espejo || undefined,
       actualizar,
       autocompact: l.autocompactPedido ? (l.autocompactPedido === "nativo" ? "" : l.autocompactPedido) : conClaude ? modelos.autocompactDe(l.modelo, pa.autocompact) : "",

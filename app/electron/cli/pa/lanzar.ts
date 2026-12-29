@@ -13,7 +13,7 @@ import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { familiaDeLimite } from "../../cierre-cupo.ts";
-import { archivoLimite, archivoLimiteFamilia, familiaCortada, fraseDeVentana, leerUsoClaude, usoAlTope, USO_FRESCO_S, type AlTope } from "../../cupo-volvio.ts";
+import { archivoLimite, archivoLimiteFamilia, claudeSinLugar, familiaCortada, fraseDeVentana, leerUsoClaude, usoAlTope, USO_FRESCO_S, type AlTope } from "../../cupo-volvio.ts";
 import { esLimiteDeClaude, vuelveDeClaude } from "../../limite-claude.ts";
 import { argvUso, cortar, lineaInicio, lineaUso, parsearLinea } from "../../lider-arma.ts";
 import { hijoEnGrupo } from "../../procesos.ts";
@@ -41,6 +41,7 @@ import { leerUmbralYa } from "../../contexto.ts";
 import { ventanaDe } from "../../contexto-previa.ts";
 import { terminalAgentesGuardada } from "../../preferencias.ts";
 import { envTerminalAgentes } from "../../terminal-agentes.ts";
+import { ENV_FUERA, modoCreditos, prepararPago, settingsDe, type Pago } from "./creditos-claude.ts";
 import { Modelos } from "./modelos.ts";
 import { baseNota, umbralesNota } from "../../modelos-tipos.ts";
 import { anotarRestos, crearTemporal, encierroLector, limpiarRestos, type Restos } from "./encierro.ts";
@@ -141,6 +142,8 @@ export interface Corrida {
   conMcp: boolean;
   /** ¿Lleva búsqueda web (WebSearch/WebFetch o la del motor)? `llevaWeb` lo decide; sin el dato, como siempre: la lleva. */
   web?: boolean;
+  /** Al plan no le entra (creditos-claude.ts, «cuando-no-alcance» o «siempre»): o paga con créditos de API o no corre. */
+  sinPlan?: boolean;
   /** "" = sin tope. */
   maxTurns: string;
   maxBudget: string;
@@ -279,6 +282,12 @@ export interface Lanzamiento {
   cortes?: string[];
   /** La detuvo `pa` porque el uso guardado marca esa ventana al 100 %: es un corte por cupo (`relanzarPorCupo`). */
   topeUso?: AlTope;
+  /** La llamada en curso o la última la pagaron los créditos de API, no el plan (creditos-claude.ts). */
+  pagoApi?: boolean;
+  /** Lo que costó en créditos, sumando las llamadas de la corrida. */
+  pagadoUsd?: number;
+  /** No se lanzó: al plan no le entraba y con créditos no se pudo. */
+  sinPago?: boolean;
   /** Bajaron la corrida (TERM, --matar): la espera de cupo de `relanzarPorCupo` no sigue. */
   matado?: boolean;
   /** La tarea sin la nota de «ya está empezada» (continuar.ts), para no apilar notas si se corta otra vez. */
@@ -936,6 +945,21 @@ function maquinaDelJefe(l: Lanzamiento): string {
 }
 
 /** El `.hilo` de la corrida (si no existe): el registro durable que lee la app. */
+/** Con qué se pagó la corrida y cuánto, en el `.hilo` y en su JSON. Sólo con los créditos prendidos. */
+export async function anotarPago(l: Lanzamiento): Promise<void> {
+  const pago = l.pagadoUsd === undefined ? "plan" : "creditos";
+  const usd = l.pagadoUsd === undefined ? "" : l.pagadoUsd.toFixed(4);
+  await hiloPoner(l.dir, l.c.ts, "pago", pago);
+  if (usd) await hiloPoner(l.dir, l.c.ts, "pago_usd", usd);
+  const j = leerSalida(l.out);
+  if (!j) return;
+  try {
+    escribirAtomicoSync(l.out, JSON.stringify({ ...j, pago, ...(usd ? { pago_usd: Number(usd) } : {}) }));
+  } catch {
+    /* el .json queda como estaba */
+  }
+}
+
 export function escribirHilo(l: Lanzamiento): void {
   const f = path.join(l.dir, `${l.c.ts}.hilo`);
   if (existsSync(f)) return;
@@ -1072,6 +1096,7 @@ export function entornoClaude(l: Lanzamiento): Env {
   if (guardia) e.PA_GUARDIA = guardia;
   // la etiqueta de la corrida: lo que el worker deje vivo se encuentra por ella (procesos-corrida.ts)
   if (l.c.ts) e[VAR_CORRIDA] = l.c.ts;
+  if (l.pagoApi) for (const k of ENV_FUERA) delete e[k];
   // un local: las ANTHROPIC_* del servidor van SÓLO en este proceso (regla de facturación)
   if (l.c.local) Object.assign(e, entornoOllama({}, l.c.local.url, l.c.local.modelo));
   for (const k of l.c.cuentaEnv?.quitar ?? []) delete e[k];
@@ -1459,6 +1484,8 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
   const g = o.ganchos ?? {};
   const l = armarLanzamiento(pa, c, o);
   const { io } = pa;
+  const ctx = { env: pa.env, home: pa.home, plat: pa.plat, state: pa.state, io };
+  const modo = modoCreditos(ctx);
   rmSync(`${l.hb}.turnos`, { force: true });
   escribirCorrida(l);
   l.inicio = ahoraS();
@@ -1495,6 +1522,8 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
   // Al detener, si no baja tras el primer SIGTERM, repite el corte y termina con SIGKILL al árbol verificado de este proceso (en Windows,
   // `taskkill /T /F` vía `matarArbol`), comprobando que cada PID sigue siendo el mismo proceso y sin tocar a nadie más.
   const vigilarUso = (inicioDelHijo: () => string | undefined): (() => void) => {
+    // lo que se paga con créditos no gasta la ventana del plan
+    if (l.pagoApi) return () => {};
     if ((c.motor ?? "claude") !== "claude" || c.local) return () => {};
     const ou = o.uso ?? {};
     const relojAhoraS = ou.ahoraS ?? ahoraS;
@@ -1708,9 +1737,42 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
       if (matado) matar();
     };
     l.topeUso = undefined;
+    // ¿Esta llamada la pagan los créditos de API? (creditos-claude.ts; apagado de fábrica)
+    let pago: Pago | null = null;
+    const conCreditos = modo !== "nunca" && conClaude(c) && !c.local && c.motor !== "ollama";
+    if (conCreditos && (modo === "siempre" || c.sinPlan)) {
+      const p = await prepararPago(ctx, {
+        id: c.ts,
+        args: l.args,
+        settings: settingsDe(configClaudeDe(pa, c), c.rutaTrabajo),
+        hooks: pa.hooks ?? path.join(path.dirname(pa.bin), "hooks"),
+        node: o.hooks?.node,
+      });
+      if (!("no" in p)) pago = p;
+      else {
+        // sin créditos vuelve al plan, salvo que al plan no le entre: ahí no se lanza
+        const lleno = c.sinPlan || claudeSinLugar(pa.state, c.cuenta, c.modelo, pa.env, pa.home, ahoraS());
+        io.err(`pa: no uso los créditos de API: ${p.no}. ${lleno ? "Y al plan no le entra: no lanzo." : "Va con el plan."}\n`);
+        if (lleno) {
+          l.sinPago = true;
+          return 76;
+        }
+      }
+    } else if (c.sinPlan) {
+      io.err("pa: al plan no le entra y los créditos de API están apagados: no lanzo.\n");
+      l.sinPago = true;
+      return 76;
+    }
+    const argsDelPlan = l.args;
+    l.pagoApi = pago !== null;
+    if (pago) {
+      l.args = pago.args;
+      io.err(`pa: esta llamada se paga con créditos de API (tope US$ ${pago.tope}), no con el plan.\n`);
+    }
     const dejarDeMirar = vigilarUso(() => hijoInicio);
     const rc = await (o.ejecutar ? o.ejecutar(l, { alArrancar }) : correrClaude(l, { claude: o.claude, alArrancar })).finally(dejarDeMirar);
     l.hijo = null;
+    l.args = argsDelPlan;
     // Terminó bien justo cuando se lo iba a detener: no hay corte.
     const fin = leerSalida(l.out);
     if (rc === 0 && typeof fin?.result === "string" && fin.is_error !== true) l.topeUso = undefined;
@@ -1725,6 +1787,14 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
     } catch {
       /* el .json queda como estaba */
     }
+    if (pago) {
+      const r = await pago.terminar({ rc, out: l.out, err: l.err });
+      l.pagadoUsd = (l.pagadoUsd ?? 0) + r.usd;
+      io.err(`pa: créditos de API: esta llamada costó US$ ${r.usd.toFixed(2)}.\n`);
+      if (r.corte) io.err(`pa: la API ${r.corte === "saldo" ? "dijo que no queda saldo" : "rechazó la clave"}: corto los créditos de API y no reintento con ellos.\n`);
+      if (r.topeAlcanzado) io.err(`pa: llegó al tope de US$ ${pago.tope} de esta llamada. Para darle más: --max-budget-usd.\n`);
+    }
+    if (conCreditos) await anotarPago(l);
     return rc;
   };
 
@@ -1843,9 +1913,13 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
     io.err(`pa: matado; el worker de '${c.slug}' también.\n`);
     return salir(130);
   }
+  if (l.sinPago) {
+    l.finPorCupo = true;
+    return salir(76);
+  }
 
   // sin cupo, al arrancar o a la mitad: lo decide quien tenga reparto (hasta 3 veces). Antes se baja lo que dejó el intento cortado.
-  for (let i = 1; i <= 3 && g.relanzarPorCupo && fallo(rc); i++) {
+  for (let i = 1; i <= 3 && g.relanzarPorCupo && !l.pagoApi && fallo(rc); i++) {
     await bajarRestos();
     const sigue = await g.relanzarPorCupo(l, i);
     if (matado) {
@@ -1912,7 +1986,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
     }
     // 1. límite de sesión de la suscripción: no se arregla reintentando.
     const deClaude = (c.motor === undefined || c.motor === "claude") && (l.topeUso !== undefined || esLimiteDeClaude(texto, leerSalida(l.out)));
-    if (deClaude || texto.includes("session limit")) {
+    if (!l.pagoApi && (deClaude || texto.includes("session limit"))) {
       const suelta = epochReset(texto, pa.env);
       const hasta = l.topeUso ? l.topeUso.hasta : deClaude ? vuelveDeClaude(texto, suelta, Date.now(), pa.env.TZ || undefined) : suelta;
       // el límite propio de una familia (Fable) frena sólo a sus modelos, no a la cuenta

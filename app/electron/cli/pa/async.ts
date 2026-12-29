@@ -53,6 +53,7 @@ import { Salida, jefeId, jefeNombre, prologo, salir, type Env, type Io, type Pa 
 import { cmdParar, matarProyecto } from "./matar.ts";
 import { cerrarSobrantes, listaDe, procesosPorCorrida } from "./procesos-corrida.ts";
 import { claudeFalla, mostrarResultado } from "./resultado.ts";
+import { pagaConCreditos, textoCreditos } from "./creditos-claude.ts";
 import { podarRamaVaciaPorCorrida } from "./worktrees.ts";
 
 /** Interno entre `--esperar-todos` y su `--esperar --id`: el resultado ya lo entregó otra espera. Nunca sale de pa. */
@@ -400,6 +401,7 @@ export async function cmdEstado(pa: Pa): Promise<void> {
         const p = leerCampo(f, "puesto");
         l += `  · ${p === "aca" ? "tree principal" : `puesto ${p || "1"}`} (id: ${leerCampo(f, "id")})`;
       }
+      if (pagaConCreditos(state, leerCampo(f, "id"))) l += "  · se paga con créditos de API";
       // un latido sin hora (la corrida todavía no usó ninguna herramienta) no es actividad: daba «hace 499548h»
       const epoch = existsSync(hb) ? leerCampo(hb, "epoch") : "";
       if (Number(epoch) > 0) l += `  · ${leerCampo(hb, "envuelo") === "1" ? "en" : "último"} ${leerCampo(hb, "tool")} hace ${transcurrido(epoch)}`;
@@ -527,6 +529,8 @@ export async function cmdEstado(pa: Pa): Promise<void> {
     const cuenta = n.replace(/^limite/, "").replace(/\.hasta$/, "").replace(/^\./, "");
     io.out(`\nLÍMITE de sesión${cuenta ? ` (cuenta ${cuenta})` : ""} hasta las ${horaMinuto(new Date(Number(lh) * 1000))}: los workers no van a arrancar hasta entonces.\n`);
   }
+  const creditos = textoCreditos({ env: pa.env, home: pa.home, plat: pa.plat, state, io });
+  if (creditos) io.out(`\n${creditos}\n`);
   if (pa.plan === "pro") io.out("\nplan pro (modo ahorro): opus con effort medium por default, tope 100 turnos, sin subagentes, resultado por --esperar.\n");
   else io.out("\nplan max.\n");
 }

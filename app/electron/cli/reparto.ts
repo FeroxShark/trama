@@ -57,6 +57,7 @@ import { familiaClaude, reglaDeExcluir } from "../reparto-claude.ts";
 import { canonico } from "./pa/modelo-canonico.ts";
 import type { Ejecutor } from "./obediencia-correr.ts";
 import { claveObediencia, leerObediencia, puntosObediencia, type Obediencia } from "./obediencia-estado.ts";
+import { datosCreditos } from "./pa/creditos-claude.ts";
 import {
   conFloat,
   copiarMarcas,
@@ -5626,7 +5627,10 @@ async function mainDe(argv: string[], inyectado: { ejecutor?: Ejecutor }): Promi
   if (a[0] === "--tipo") codex = await leerEnParalelo(now, true);
   if (a[0] === "--cupos") {
     const d = leerCupos(cfg, now, codex);
-    console.log(jsonOut ? jsonPy(d, { indent: process.stdout.isTTY ? 2 : null }) : textoCupos(d, now));
+    // los créditos de API (pa/creditos-claude.ts): apagados y sin nada gastado, la salida queda como siempre
+    const creditos = datosCreditos({ env: E, home: home(), plat: plataformaActual(), state: estadoPaPlat(), io: { out: () => {}, err } });
+    if (creditos) d.creditos_claude = creditos;
+    console.log(jsonOut ? jsonPy(d, { indent: process.stdout.isTTY ? 2 : null }) : textoCupos(d, now) + (creditos ? `\n${creditos.texto}` : ""));
     return 0;
   }
   if (a[0] === "--tabla" && a.length === 1) {

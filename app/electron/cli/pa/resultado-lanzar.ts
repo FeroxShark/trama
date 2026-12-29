@@ -177,7 +177,9 @@ export function statsResultado(j: Record<string, unknown> | null, proj: string):
     return typeof x === "number" ? x : x === undefined || x === null || x === false ? 0 : Number(x);
   };
   const costo = Math.round(num("total_cost_usd") * 10000) / 10000;
-  let s = `— ${numJq(num("num_turns"))} turnos · ${Math.floor(num("duration_ms") / 1000)}s · US$${numJq(costo)}${extra}\n`;
+  // con qué se pagó (creditos-claude.ts): sin la marca no se dice nada, como siempre
+  const pago = j?.pago === "creditos" ? ` · pagado con créditos de API: US$${numJq(num("pago_usd"))}` : j?.pago === "plan" ? " · pagado con el plan" : "";
+  let s = `— ${numJq(num("num_turns"))} turnos · ${Math.floor(num("duration_ms") / 1000)}s · US$${numJq(costo)}${pago}${extra}\n`;
   if (extra) s += "  (compactó: la tarea no entró en un contexto. Partila en varias la próxima; un worker que compactó ya no sabe bien qué tocó él.)\n";
   return s;
 }

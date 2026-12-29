@@ -26,6 +26,7 @@ import { deducirTipo, TIPO_DE_RESPALDO, TIPOS_EXPLICADOS } from "./tipo-tarea.ts
 import { ENV_JEFE_MAQUINA } from "./async.ts";
 import { topeReparto, type Cuentas, type Reparto } from "./programas.ts";
 import { claudeSinLugar, limiteFamilia, soltarLimite } from "../../cupo-volvio.ts";
+import { pagarConCreditos } from "./creditos-claude.ts";
 import { familiaDeLimite } from "../../cierre-cupo.ts";
 import { resolverRubrica, type Rubrica } from "./rubrica.ts";
 import { esperaVentana, frenoDeVentanas, textoLlena } from "../cupo-ventana.ts";
@@ -47,6 +48,8 @@ export interface Llamada extends Opciones {
   repartoTipoRelanzable: string;
   /** El padre de --async marcó sin_cupo=esperar: el hijo hace cola. */
   repartoEsperar: boolean;
+  /** Al plan no le entra y va con créditos de API (creditos-claude.ts). */
+  sinPlan?: boolean;
   /** El commit que audita una corrida de `--auditar` (lo pone quien arma la tarea; el hijo de `--async` lo hereda). "": no es una auditoría. */
   auditarSha: string;
   /** El padre de --async dejó la corrida en cola hasta que vuelva una ventana (5 h llena, o la semanal de un -m claude-*): ISO y el texto. */
@@ -488,6 +491,9 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
   delete env.PA_ESPERA_MOTIVO;
   l.esperaTipo = env.PA_ESPERA_TIPO ?? "";
   delete env.PA_ESPERA_TIPO;
+  if (env.PA_CREDITOS_CLAUDE === "1") l.sinPlan = true;
+  delete env.PA_CREDITOS_CLAUDE;
+  const conCreditos = (modelo: string) => pagarConCreditos({ env, home: pa.home, plat: pa.plat, state: pa.state, io }, l, modelo);
   /**
    * La ventana que frena vuelve pronto (cupo-ventana.ts): con --async la corrida queda en cola hasta entonces con el mismo modelo y effort
    * (el hijo espera en `esperarReinicio`, cupo.ts); en primer plano no se lanza (75), como con el tope lleno.
@@ -526,9 +532,11 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
       io.err(`pa: reparto (${tipoRep}) → ${l.modelo}${conEffort()}: ${motRep}\n`);
       // Si lo que frena es el gasto estimado, puede liberarse lugar antes del reinicio.
       const esp = j!.espera as { texto?: unknown; vuelve?: unknown; por_estimacion?: unknown } | null | undefined;
-      if (j!.todo_lleno !== true && esp && typeof esp.texto === "string" && typeof esp.vuelve === "string") dejarEnCola(esp.texto, esp.vuelve, esp.por_estimacion === true ? tipoRep : "");
+      const conEspera = esp && typeof esp.texto === "string" && typeof esp.vuelve === "string";
+      const pagaApi = (j!.todo_lleno === true || Boolean(conEspera)) && conCreditos(m);
+      if (!pagaApi && j!.todo_lleno !== true && esp && typeof esp.texto === "string" && typeof esp.vuelve === "string") dejarEnCola(esp.texto, esp.vuelve, esp.por_estimacion === true ? tipoRep : "");
       // Todo lleno: reparto dio el más barato que alcanza. sin_cupo dice qué hacer.
-      if (j!.todo_lleno === true) {
+      if (j!.todo_lleno === true && !pagaApi) {
         politica();
         if (l.politica.sinCupo === "fallar")
           corta(pa, 96, `pa: no hay cupo para ${tipoRep} (todo lleno o en reserva) y modelos.json dice sin_cupo=fallar (${l.politica.sinCupoDe}): no lanzo.`);
@@ -571,6 +579,7 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
       if (enTabla !== null) sinCupo = { vuelve: enTabla };
       else if (tope) sinCupo = { vuelve: new Date(tope.hasta * 1000).toISOString() };
     }
+    if (sinCupo && conCreditos(m)) sinCupo = null;
     if (sinCupo) {
       politica();
       if (l.politica.sinCupo === "fallar") corta(pa, 96, `pa: ${m} (elegido en Trama para ${tipoF}) no tiene cupo y modelos.json dice sin_cupo=fallar (${l.politica.sinCupoDe}): no lanzo.`);
@@ -687,8 +696,8 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
       // la misma hora que reparto (REPARTO_AHORA, que fijan las pruebas), así la tabla y la espera hablan del mismo momento
       const ahora = (env.REPARTO_AHORA && Number.isFinite(Date.parse(env.REPARTO_AHORA)) ? new Date(Date.parse(env.REPARTO_AHORA)) : null) ?? new Date(ahoraS() * 1000);
       if (freno && freno.vuelve && esperaVentana(freno.ventana, freno.vuelve, ahora, /^claude-/i.test(l.modelo))) {
-        dejarEnCola(`${l.modelo}: ${textoLlena(freno.ventana, freno.vuelve, ahora)}`, freno.vuelve);
-      } else if (vuelve !== null) {
+        if (!conCreditos(l.modelo)) dejarEnCola(`${l.modelo}: ${textoLlena(freno.ventana, freno.vuelve, ahora)}`, freno.vuelve);
+      } else if (vuelve !== null && !conCreditos(l.modelo)) {
         const scTipo = l.tipo || (l.leer ? "lectura" : "codigo-acotado");
         const alt = await reparto.elegir(scTipo);
         const ja = alt.rc === 0 ? json(alt.salida) : null;
@@ -703,7 +712,7 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
         // estimación. Con --async espera el reinicio si cae dentro del mismo tope que la espera tras un corte; si no, sólo se avisa.
         const tipoE = l.tipo || (l.leer ? "lectura" : "codigo-acotado");
         const e = (await reparto.entra?.(l.modelo, { tipo: tipoE, cuenta: l.cuenta || undefined }).catch(() => null)) ?? null;
-        if (e && !e.entra) {
+        if (e && !e.entra && !conCreditos(l.modelo)) {
           politica();
           const falta = Date.parse(e.vuelve) - ahora.getTime();
           const topeMin = Number(env.PA_GEMINI_ESPERA_MAX_MIN);
@@ -744,10 +753,10 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
       } else if (!esLocal(m)) {
         await cuentaResolver(proveedorDe(l.modelo, true), l, pa, deps);
         const hasta = leerTexto(limiteDe(pa, l.cuentaUsada));
-        if (/^[0-9]+$/.test(hasta) && Number(hasta) > ahoraS() && !soltarLimite(pa.state, l.cuentaUsada, l.modelo, env, pa.home)) {
+        if (/^[0-9]+$/.test(hasta) && Number(hasta) > ahoraS() && !soltarLimite(pa.state, l.cuentaUsada, l.modelo, env, pa.home) && !conCreditos(l.modelo)) {
           motivo = `la cuenta ${l.cuentaUsada || "claude"} tiene el límite de sesión de la suscripción`;
           patrones = ["claude-*"];
-        } else if (limiteFamilia(pa.state, l.cuentaUsada, l.modelo, env, pa.home, ahoraS()) !== null) {
+        } else if (limiteFamilia(pa.state, l.cuentaUsada, l.modelo, env, pa.home, ahoraS()) !== null && !conCreditos(l.modelo)) {
           motivo = `la cuenta ${l.cuentaUsada || "claude"} tiene el límite propio de ese modelo`;
           patrones = [`claude-${familiaDeLimite(l.modelo)}*`];
         }
@@ -1023,7 +1032,7 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
   // con -m: con el uso extra activado el trabajo entero se cobra aparte. Con --async espera el reinicio si entra en lo que `pa` espera.
   if (l.lanza && !env.PA_ASYNC && l.motor === "claude" && !esLocal(l.modelo) && !env.PA_ESPERA_HASTA && !env.PA_REPARTO_ESPERAR) {
     const tope = claudeSinLugar(pa.state, l.cuentaUsada, l.modelo, env, pa.home, ahoraS());
-    if (tope) {
+    if (tope && !conCreditos(l.modelo)) {
       const vuelve = new Date(tope.hasta * 1000).toISOString();
       const texto = `${l.modelo}: ${textoLlena(tope.ventana.ventana, vuelve, new Date(ahoraS() * 1000))}`;
       const topeMin = Number(env.PA_GEMINI_ESPERA_MAX_MIN);
