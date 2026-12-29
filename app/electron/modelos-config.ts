@@ -31,7 +31,7 @@ import { asesorDe, envDeSettings, motivoAdvisor, type AdvisorConfig, type Famili
 import { entornoLider } from "./lider-arma.ts";
 import { CAMPOS_ORQ_ESTILO, destrabarActivo, leerConfig, memoriaCompartidaDe, NOTA_PCT_DEFECTO, NOTA_TAREA_PCT_DEFECTO, unir, urlOllama, validarConfig, TIPOS, type ConfigModelos, type ConfigOrquestacion, type Eleccion, type MotorMemoria, type Tipo } from "./modelos-tipos.ts";
 
-import { leerCambios, mismoValor, ponerCampo, valorDe, valorValido } from "./modelos-celular.ts";
+import { apagaNoEntrenar, leerCambios, mismoValor, ponerCampo, valorDe, valorValido, vedadoNuevo } from "./modelos-celular.ts";
 
 export { esPresetContextoOrq, PRESETS_CONTEXTO_ORQ, topeOrquestadorDePreset, topeWorkerDePreset, type ConfigOrquestacion, type PresetContextoOrq };
 
@@ -232,8 +232,9 @@ function mezclar(base: unknown, mio: unknown, disco: unknown, ruta: string[]): u
 /**
  * Cambia sólo el consejero y el contexto (`modelos:cambiar`, lo que se abre desde el celular; reglas en modelos-celular.ts). Se compara y se
  * escribe adentro de la fila: si un campo ya no vale lo que se veía al cambiarlo, rechaza sin tocar nada. O entran todos o ninguno.
+ * `desdeCelular` suma lo que sólo se hace en la PC: apagar «No entrenar» y elegir un modelo que entrena o se paga por uso.
  */
-export async function cambiarModelos(x: unknown, correr?: CorrerPa, ruta = rutaModelos()): Promise<EstadoModelos> {
+export async function cambiarModelos(x: unknown, correr?: CorrerPa, ruta = rutaModelos(), desdeCelular = false): Promise<EstadoModelos> {
   const cambios = leerCambios(x);
   if (cambios === "cerrado") throw errorT("main.modelosSoloPc");
   if (cambios === "forma") throw errorT("main.modelosForma");
@@ -246,6 +247,11 @@ export async function cambiarModelos(x: unknown, correr?: CorrerPa, ruta = rutaM
       // Primero si cambió en la PC: un tope escrito ahí a mano también hace inválido el valor, y con el otro aviso el panel no se recarga.
       if (!mismoValor(actual, antes)) throw errorT("main.modelosCambioEnPc");
       if (!valorValido(campo, valor, hoy)) throw errorT("main.modelosValorCelular");
+      if (desdeCelular) {
+        if (apagaNoEntrenar(campo, valor)) throw errorT("main.modelosNoEntrenarSoloPc");
+        const vedado = vedadoNuevo(campo, actual, valor);
+        if (vedado) throw errorT(vedado.motivo === "entrena" ? "main.modelosCelularEntrena" : "main.modelosCelularApi", { v: vedado.modelo.slice(0, 60) });
+      }
       nuevo = ponerCampo(nuevo, campo, valor);
     }
     return nuevo === obj || (!obj && Object.keys(nuevo).length === 1) ? null : nuevo;

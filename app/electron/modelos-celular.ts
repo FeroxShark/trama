@@ -27,6 +27,7 @@ import {
   type ConfigModelos,
   type Tipo,
 } from "./modelos-tipos.ts";
+import { CLAVE_ENTRENAN, entrenaDe } from "./opencode-entrenan.ts";
 
 export type CampoWorkerCelular = `worker:${Tipo}`;
 export const CAMPOS_WORKERS_CELULAR = TIPOS.map((t): CampoWorkerCelular => `worker:${t}`);
@@ -181,6 +182,51 @@ export function valorValido(campo: CampoCelular, v: unknown, hoy: ConfigModelos)
   const propio = hoy[campo];
   return v === null || topeValido(v, propio ? [propio, workers] : [workers]);
 }
+
+// --- Lo que desde el celular no se puede elegir: lo que entrena con tus datos o se paga por uso. La PC sí puede.
+
+/** Proveedores de OpenCode que no cobran por uso: su plan Go, NVIDIA NIM (gratis) y los servidores locales. */
+const SIN_COBRO = ["opencode-go", "nvidia", "ollama", "lmstudio", "llama.cpp", "github-copilot"];
+
+/** ¿Se paga por uso? DeepSeek con tu key, OpenCode Zen que no sea gratis y cualquier otro proveedor conectado a OpenCode (ante la duda, sí). */
+function cobraPorApi(id: string): boolean {
+  if (id.startsWith("dsh:deepseek/")) return true;
+  const m = /^(?:opencode|dsh):([^/]+)\/(.+)$/.exec(id);
+  if (!m || id.startsWith("dsh:ollama/")) return false;
+  const [, proveedor, modelo] = m as unknown as [string, string, string];
+  if (proveedor === "opencode") return !(modelo.endsWith("-free") || modelo === "big-pickle");
+  return !SIN_COBRO.includes(proveedor);
+}
+
+export type MotivoVedado = "entrena" | "api";
+
+/** Por qué ese modelo no se puede elegir desde el celular; `null`: se puede. Lo usan el motor y (para avisarlo antes) la ventana. */
+export const motivoVedadoCelular = (id: string): MotivoVedado | null => (entrenaDe(id) === "entrena" ? "entrena" : cobraPorApi(id) ? "api" : null);
+
+/** Los modelos que nombra una elección: el suyo y, si trae varios, los de `opciones`. */
+function modelosDe(v: unknown): string[] {
+  if (typeof v === "string") return [v];
+  if (!esObj(v)) return [];
+  return [...modelosDe(v.modelo), ...(Array.isArray(v.opciones) ? v.opciones.flatMap(modelosDe) : [])];
+}
+
+/**
+ * El primer modelo vedado que ese cambio elegiría de nuevo (líder o tarea). Lo que ya estaba elegido desde la PC puede volver
+ * igual; ponerlo «fijo» cuenta como elegirlo.
+ */
+export function vedadoNuevo(campo: CampoCelular, actual: unknown, valor: unknown): { modelo: string; motivo: MotivoVedado } | null {
+  if (campo !== "lider" && !esWorker(campo)) return null;
+  const seFija = esObj(valor) && valor.fijo === true && !(esObj(actual) && actual.fijo === true);
+  const ya = seFija ? [] : modelosDe(actual);
+  for (const modelo of modelosDe(valor)) {
+    const motivo = ya.includes(modelo) ? null : motivoVedadoCelular(modelo);
+    if (motivo) return { modelo, motivo };
+  }
+  return null;
+}
+
+/** «No usar modelos que entrenan» desde el celular sólo se prende: apagarlo es de la computadora. */
+export const apagaNoEntrenar = (campo: CampoCelular, valor: unknown): boolean => campo === CLAVE_ENTRENAN && valor !== true;
 
 const sobre = (viejo: unknown, nuevo: Record<string, unknown>, quitar: string[]) => {
   const o: Record<string, unknown> = esObj(viejo) ? { ...viejo } : {};

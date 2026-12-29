@@ -74,7 +74,7 @@ import { aplicarLimpieza, pasadaSemanal, programarPasadas, TOPE_FONDO_MS, ultima
 import { accionRama, arreglarDatos, briefRamas, enCola, ejecutar, lanzarRama, lanzarTareaMd, leerAjustes, leerMedicion, pasarALider, relanzarWorker, retomarDatos, seguirConWorker, seguirTrasCupo, type SeguibleTrasCupo, tareaMdEnCurso, type AccionRama, type TipoTareaMd } from "./paneles.js";
 import { guardarRouting, type Cambio } from "./routing.js";
 import { detectarOrquestacion } from "./orquestacion-detectar.js";
-import { guardarReglas, reglasActuales, type EstadoOrquestacion } from "./reglas-lider.js";
+import { guardarReglas, marcarReglas, reglasActuales, type EstadoOrquestacion } from "./reglas-lider.js";
 import { argvAuditar, datosAgentsMd, guardarLecciones, leccionesPendientes, leerLecciones, textoPoda } from "./orquestacion.ts";
 import { aplicarUnificar, estadoMd, guardarAgents, leerAgents, planUnificar } from "./unificar-md.ts";
 import { listarProyectos, logoProyecto, renombrarProyecto } from "./proyectos-alias.ts";
@@ -93,7 +93,7 @@ import { CONFIRMAR_VOLVIO_S } from "./cierre-cupo.ts";
 import { crearCierreChats, MAX_RETOMAS, rechazoDeTurno, rechazoVisto, type Deps as DepsCierreChats, type RechazoVisto } from "./cierre-chats.ts";
 import { epochReset } from "./cli/pa/resultado-lanzar.ts";
 import { avisarLideres, carpetaHooksCierre } from "./cierre-cupo-texto.ts";
-import { asesorDeOrquestador, autocompactLiderGuardado, chatLimpioGuardado, compactarQuietoGuardado, cierreGuardado, claseDeModelo, efectivoDePa, excluirGuardado, cambiarModelos, asegurarEvitarEntrenan, guardarModelos, leerModelos, modelosConfig, orquestacionGuardada, sondearOllama, topeDeOrquestador, topeEntorno, vistaModelos } from "./modelos-config.ts";
+import { asesorDeOrquestador, autocompactLiderGuardado, chatLimpioGuardado, compactarQuietoGuardado, cierreGuardado, claseDeModelo, efectivoDePa, excluirGuardado, cambiarModelos, asegurarEvitarEntrenan, avancesVivoGuardado, guardarModelos, leerModelos, modelosConfig, orquestacionGuardada, sondearOllama, topeDeOrquestador, topeEntorno, vistaModelos } from "./modelos-config.ts";
 import { estadoPresets, guardarPresets } from "./presets.ts";
 import { correrModeloOrquestador, crearOrquestador, MODELO_ORQ_DEFECTO, type PedidoOrquestador } from "./orquestador.ts";
 import { accesos } from "./celular-accesos.js";
@@ -2661,16 +2661,26 @@ export function armarNucleo() {
   );
   // Quién entra por la tailnet no cambia a dónde mandan los prompts ni sondea direcciones desde la PC: guardar todo y sondear, sólo en la PC.
   // `base`: lo que la pantalla tenía al abrirse, para no pisar lo que se haya cambiado después desde el celular u otra ventana.
+  // La regla de los avances también se cambia por acá (`avances_vivo`): si cambió, su marca «desde el celular» se pone (celular) o se saca (PC).
+  const marcarAvances = async (antes: boolean, desdeCelular: boolean) => {
+    if (antes === avancesVivoGuardado()) return;
+    await marcarReglas(["avances"], desdeCelular);
+    enviar("orquestacion:cambio", null);
+  };
   manejar("modelos:guardar", async (e, config: unknown, base: unknown) => {
     if (tailnet(e)) throw errorT("main.modelosSoloPc");
+    const avances = avancesVivoGuardado();
     const r = await guardarModelos(config, undefined, undefined, base);
+    await marcarAvances(avances, false);
     cierreChats.ajustesCambiaron();
     enviar("modelos:cambio", null);
     return { ...r, ...grokParaWorkers() };
   });
   // Del mismo archivo, el dibujo del equipo, modelos permitidos, consejero y contexto se cambian también desde el celular (lista cerrada, modelos-celular.ts).
   manejar("modelos:cambiar", async (e, cambios: unknown) => {
-    const r = await cambiarModelos(cambios);
+    const avances = avancesVivoGuardado();
+    const r = await cambiarModelos(cambios, undefined, undefined, tailnet(e));
+    await marcarAvances(avances, tailnet(e));
     enviar("modelos:cambio", null);
     return { ...r, ...grokParaWorkers(), soloPc: tailnet(e) };
   });
