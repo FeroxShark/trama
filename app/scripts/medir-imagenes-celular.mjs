@@ -51,12 +51,11 @@ async function medir() {
   ff("-f", "lavfi", "-i", mandel("4032x3024"), "-frames:v", "1", "-vf", "noise=alls=8:allf=t", "-q:v", "4", de("img", "camara.jpg"));
   ff("-f", "lavfi", "-i", mandel("1600x1200"), "-frames:v", "1", "-vf", "noise=alls=8:allf=t", "-c:v", "libwebp", "-quality", "90", de("img", "foto.webp"));
   ff("-f", "lavfi", "-i", "testsrc2=size=640x400:rate=12:duration=2.5", "-vf", "noise=alls=9:allf=t,split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=bayer", de("img", "animacion.gif"));
-  ff("-i", de("img", "captura.png"), de("img", "pregunta.png"));
   const img = (n) => de("img", n);
   const copias = ["1", "2", "3"].flatMap((k) => ["captura.png", "camara.jpg", "animacion.gif"].map((n) => (execFileSync("cp", [img(n), img(`${k}-${n}`)]), img(`${k}-${n}`))));
 
   const chats = {
-    "PNG": [img("captura.png")], "JPEG de cámara": [img("camara.jpg")], "WebP": [img("foto.webp")], "GIF": [img("animacion.gif")], "foto de una pregunta": [img("pregunta.png")], "nueve juntas": copias,
+    "PNG": [img("captura.png")], "JPEG de cámara": [img("camara.jpg")], "WebP": [img("foto.webp")], "GIF": [img("animacion.gif")], "nueve juntas": copias,
   };
   const ahora = Math.floor(Date.now() / 1000);
   const lideres = [];
@@ -75,10 +74,8 @@ async function medir() {
     writeFileSync(path.join(dir, `${sid}.jsonl`), linea({ type: "user", message: { role: "user", content: "mostrame" } }) + linea({ type: "assistant", message: { id: `m_${randomUUID()}`, model: "claude-opus-5-6", role: "assistant", content: [{ type: "text", text: texto }], usage: { input_tokens: 10, output_tokens: 10 } } }));
     lideres.push({ sid, nombre, modelo: "claude-opus-5-6", effort: "high", creado: ahora - 3600, ultimo: ahora - lideres.length, cache_ttl_s: 3600, modo: "default", cwd: de("proy") });
   };
-  for (const [n, rutas] of Object.entries(chats)) chat(n, n.startsWith("foto de") ? "Mirá la pregunta.\n\nPIE" : `${rutas.map((r) => `![x](${r})`).join("\n\n")}\n\nPIE`);
+  for (const [n, rutas] of Object.entries(chats)) chat(n, `${rutas.map((r) => `![x](${r})`).join("\n\n")}\n\nPIE`);
   chat("descanso", "Sin imágenes.\n\nPIE");
-  const hoy = new Date().toISOString();
-  writeFileSync(de("tablero", "vista.json"), JSON.stringify({ version: 1, columnas: { "espera-dueno": [{ id: 7, columna: "espera-dueno", proyecto: "Atlas", titulo: "Elegir", titulo_simple: "¿Cuál te gusta?", detalle: "", prueba: "", tipo: "pregunta", contexto: "", origen: "medir", clave: "", creado: hoy, tocado: hoy, opciones: [{ id: "1", texto: "Ésta" }, { id: "2", texto: "Otra" }], imagen: { ruta: img("pregunta.png"), ancho: 1600, alto: 900 } }] } }));
   writeFileSync(de("hilos", "lideres.json"), JSON.stringify({ version: 1, lideres }));
   writeFileSync(de("registry.json"), JSON.stringify({ projects: [{ name: "Atlas", path: de("proy"), desc: "" }] }));
 
@@ -154,17 +151,15 @@ async function medir() {
         if (!(await hasta(`!!${fila}`, 30_000))) throw new Error(`${nombre}: no apareció la lista`);
         await espera(1500); // lo del arranque, afuera de la medida
       };
-      const esPregunta = nombre.startsWith("foto de");
       // Se ve: la primera imagen que está en pantalla, decodificada. Todas: las que están en pantalla.
-      const IMGS = `[...document.querySelectorAll('.img-local, .fp-marco')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight; })`;
+      const IMGS = `[...document.querySelectorAll('.img-local')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight; })`;
       const LISTA = `((e) => { const i = e.querySelector('img'); return !!i && i.complete && i.naturalWidth > 0; })`;
       const ver = async () => {
         bytes = 0;
         await frenar(true);
         const t0 = Date.now();
         const s = () => Number(((Date.now() - t0) / 1000).toFixed(2));
-        if (esPregunta) await en(`location.hash = "", (document.querySelector('[data-medir-tablero], button[aria-label^="Tablero"], .pie-tablero') ?? [...document.querySelectorAll("button")].find((b) => /tablero|esperan|pregunta/i.test(b.getAttribute("aria-label") ?? b.textContent)))?.click()`);
-        else await en(`${fila}.click()`);
+        await en(`${fila}.click()`);
         const r = {};
         const tope = () => t0 + TOPE_S * 1000 - Date.now();
         r.primera = (await hasta(`((l) => l.length > 0 && l.some(${LISTA}))(${IMGS})`, tope())) ? s() : `> ${TOPE_S}`;
@@ -183,24 +178,20 @@ async function medir() {
       const sumar = (vez, r) => filas.push({ caso: nombre, vez, "primera (s)": r.primera, "pantalla (s)": r.pantalla, "se mueve (s)": r.seMueve ?? "", kB: r.kB, "terminó": r.termino });
       await entrar();
       sumar("primera vez", await ver());
-      if (!esPregunta) {
-        await frenar(false);
-        await en(`history.back()`);
-        await hasta(`!!${fila}`, 3000);
-        await en(`document.querySelector('[data-lider="${sids.descanso}"]').click()`);
-        await espera(1200);
-        await en(`history.back()`);
-        await espera(500);
-        sumar("volver", await ver());
-      }
+      await frenar(false);
+      await en(`history.back()`);
+      await hasta(`!!${fila}`, 3000);
+      await en(`document.querySelector('[data-lider="${sids.descanso}"]').click()`);
+      await espera(1200);
+      await en(`history.back()`);
+      await espera(500);
+      sumar("volver", await ver());
       // La página recuerda el chat abierto: se deja en otro, para que las imágenes se pidan con la red ya frenada.
-      if (!esPregunta) {
-        await frenar(false);
-        await en(`history.back()`);
-        await hasta(`!!${fila}`, 3000);
-        await en(`document.querySelector('[data-lider="${sids.descanso}"]').click()`);
-        await espera(1200);
-      }
+      await frenar(false);
+      await en(`history.back()`);
+      await hasta(`!!${fila}`, 3000);
+      await en(`document.querySelector('[data-lider="${sids.descanso}"]').click()`);
+      await espera(1200);
       await entrar();
       if (!(await en(`!!${fila}?.getClientRects().length`))) await en(`history.back()`), await espera(500);
       sumar("recargar", await ver());
