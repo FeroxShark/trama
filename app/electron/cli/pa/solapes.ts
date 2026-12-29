@@ -62,7 +62,7 @@ export function casiIgual(a: string, b: string): boolean {
 function punteros(t: string): string[] {
   const s = sinAgregados(t).trim();
   if (s.length > PUNTERO_MAX) return [];
-  return (s.match(/[\w~./-]+\.md(?![\w])/g) ?? []).filter((f) => !/contrato|comun|común|changelog|claude\.md|agents\.md/i.test(path.basename(f)));
+  return (s.match(/[\w~./-]+\.md(?![\w])/g) ?? []).filter((f) => !/contrato|comun|común|changelog|readme|claude\.md|agents\.md/i.test(path.basename(f)));
 }
 
 /** Una oración o sección que empieza así nombra archivos para leer o para no tocar, no para escribir. */

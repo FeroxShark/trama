@@ -47,6 +47,12 @@ test("repetido: la misma rama, y el mismo archivo de encargo (los contratos comu
   assert.equal(repetidoDe({ tarea: contrato(4) }, [vivo(contrato(5))]), null);
 });
 
+test("repetido: dos arreglos cortos sobre el README no son el mismo encargo", () => {
+  const uno = "Agregá al README.md cómo se instala en Windows.";
+  const otro = "Corregí el título de README.md, que está mal escrito.";
+  assert.equal(repetidoDe({ tarea: uno }, [vivo(otro)]), null);
+});
+
 test("archivos: los que nombra para escribir, sin los de «Leé primero», «No tocar» ni los de afuera", () => {
   const tarea = [
     "Leé `/home/x/briefs/contrato.md`.",
