@@ -35,7 +35,7 @@
   }
   /* Los márgenes a los costados de `.caja-zona` capturan la rueda para el chat (rueda-chat.ts) sin poner un oyente no
      pasivo en `.hilo` (que frenaría el scroll sobre `.conv-zona` cuando el hilo principal trabaja). `.hilo` y
-     `.hilo-b3-chat` llevan `overflow: hidden` y recortan el sobrante al borde del panel. */
+     `.flujo-lugar-chat` llevan `overflow: hidden` y recortan el sobrante al borde del panel. */
   .hilo:not(.pn-main) .caja-zona::before,
   .hilo:not(.pn-main) .caja-zona::after {
     position: absolute;

@@ -226,7 +226,8 @@ export function HojaCelular(p: Props) {
   useEffect(() => {
     if (!abierta || !casa || !hoja.current) return;
     hoja.current.focus({ preventScroll: true });
-    const atras = [...casa.children, casa.parentElement?.querySelector(":scope > .ctx-boton")].filter((n): n is HTMLElement => n instanceof HTMLElement && n !== raiz.current && !(conCaja && (n.matches(".caja-zona") || !!n.querySelector(".caja-zona"))));
+    // El chat de un líder va un escalón más adentro (flujo/LugarFlujo.tsx).
+    const atras = [...[...casa.children].flatMap((n) => (n.matches(".flujo-lugar") ? [...(n.querySelector(".flujo-lugar-chat")?.children ?? [])] : [n])), casa.parentElement?.querySelector(":scope > .ctx-boton")].filter((n): n is HTMLElement => n instanceof HTMLElement && n !== raiz.current && !(conCaja && (n.matches(".caja-zona") || !!n.querySelector(".caja-zona"))));
     for (const n of atras) n.inert = true;
     return () => {
       const suyo = hoja.current?.contains(document.activeElement);

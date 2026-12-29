@@ -1,0 +1,121 @@
+/* El lugar del mapa de flujo (LugarFlujo.tsx): el chat y el mapa en una sola caja. El chat está siempre; el mapa se apoya en el costado y
+   lo que toma se lo saca al chat con `right`. Nada anima medidas: lo que se ve deslizar es `transform`. Sólo tokens de tokens.css. */
+.flujo-lugar {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 0%;
+  overflow: hidden;
+}
+/* `container-type`: lo de adentro del chat se acomoda a lo que le queda al chat, no a la ventana. */
+.flujo-lugar-chat {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  container-type: size;
+  overflow: hidden;
+}
+/* En el celular no hay mapa: la caja del chat es la vista entera y su apilado, el de siempre (las hojas suben la caja por encima). */
+@media (max-width: 35rem) {
+  .flujo-lugar-chat {
+    container-type: normal;
+  }
+}
+/* Plegado sigue ahí, con su medida: al volver está como se lo dejó. */
+.flujo-lugar-chat[data-plegado] {
+  visibility: hidden;
+}
+.flujo-lugar-tira {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  display: flex;
+  width: 2.5rem;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: var(--esp-2-5) var(--esp-1);
+}
+.flujo-lugar-btn {
+  display: inline-grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: none;
+  place-items: center;
+  border-radius: var(--r-xs);
+  color: var(--apagado);
+  transition: background var(--t-snappy), color var(--t-snappy);
+}
+.flujo-lugar-btn:hover {
+  background: var(--capa-tile);
+  color: var(--texto-1);
+}
+.flujo-lugar-rot {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  color: var(--apagado);
+  font-size: var(--letra-3);
+  font-weight: 600;
+}
+.flujo-lugar-mapa {
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  right: 0;
+  display: flex;
+  min-width: 0;
+  background: var(--fondo);
+}
+.flujo-lugar-divisor {
+  position: relative;
+  width: var(--esp-2);
+  flex: none;
+  border-left: 1px solid var(--borde-1);
+  cursor: col-resize;
+  touch-action: none;
+}
+.flujo-lugar-divisor[data-fijo] {
+  cursor: default;
+}
+.flujo-lugar-divisor::after {
+  position: absolute;
+  inset-block: var(--esp-6);
+  inset-inline: 0.1875rem;
+  border-radius: var(--radio-1);
+  background: var(--acento);
+  opacity: 0;
+  content: "";
+  transition: opacity var(--t-snappy);
+}
+.flujo-lugar-divisor:not([data-fijo]):is(:hover, :focus-visible, [data-activo])::after {
+  opacity: 1;
+}
+/* Plegar el chat: asoma sobre el divisor al acercarse o con el teclado. */
+.flujo-lugar-plegar {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: 0;
+  display: inline-grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  place-items: center;
+  translate: -0.6875rem -50%;
+  border: 1px solid var(--borde-1);
+  border-radius: var(--r-cap);
+  background: var(--sup-2);
+  color: var(--texto-2);
+  opacity: 0;
+  transition: opacity var(--t-snappy), color var(--t-snappy);
+}
+.flujo-lugar-divisor:is(:hover, :focus-visible) + .flujo-lugar-plegar,
+.flujo-lugar-plegar:is(:hover, :focus-visible) {
+  color: var(--texto-1);
+  opacity: 1;
+}
+.flujo-lugar[data-tirando] .flujo-lugar-plegar {
+  opacity: 0;
+}

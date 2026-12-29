@@ -214,6 +214,8 @@ import { useGrafoLider } from "../hilo/flujo/useGrafoLider";
 import { workersDelFlujo } from "../hilo/flujo/flujo-logica";
 import { traer } from "../perezoso";
 import "../hilo/flujo/flujo.css";
+import { activosDe } from "../hilo/flujo/flujo-lugar";
+import { useLugarFlujo } from "../hilo/flujo/useLugarFlujo";
 
 // El panel de contexto va en un chunk aparte: se carga al abrirlo.
 // La vista del hilo (chat del líder, worker, subagente) va en un chunk aparte.
@@ -252,6 +254,7 @@ function guardado<T>(clave: string, leer: (crudo: string) => T, defecto: T): T {
 const guardar = (clave: string, valor: string) => {
   if (!MODO.datosFijos) localStorage.setItem(clave, valor);
 };
+const anotarFlujoAbierto = (abierto: boolean) => guardar("hilos:flujo:abierto", abierto ? "1" : "0");
 
 const plegadas = (proyectos: string[]) => new Map<string, boolean>(proyectos.map((p) => [p, false]));
 
@@ -2207,10 +2210,6 @@ export function Barra() {
   });
 
   // Mapa de flujo B3 al costado del chat del líder + Inspector compartido con Contexto en el dock derecho.
-  const [flujoAbierto, setFlujoAbierto] = useState<boolean>(() => {
-    if (MODO.datosFijos) return false;
-    return guardado("hilos:flujo:abierto", (s) => s !== "0", true);
-  });
   const [nodoFlujoId, setNodoFlujoId] = useState<string | null>(null);
   const [flujoMaximizado, setFlujoMaximizado] = useState(false);
 
@@ -2237,13 +2236,13 @@ export function Barra() {
     setNodoFlujoId(null);
   }, [liderActivo?.id]);
   const flujoDisponible = !angosto && !medio && Boolean(liderActivo || activa === LIDER_NUEVO);
-  const alternarFlujo = useCallback(() => {
-    setFlujoAbierto((prev) => {
-      const next = !prev;
-      guardar("hilos:flujo:abierto", next ? "1" : "0");
-      return next;
-    });
-  }, []);
+  const { ve: flujoVe, guardado: flujoGuardado, alternar: alternarFlujo } = useLugarFlujo({
+    chat: liderActivo?.id ?? (activa === LIDER_NUEVO ? LIDER_NUEVO : null),
+    hay: activosDe(grafoLider.resumen) > 0,
+    enUso: nodoSeleccionado !== null || flujoMaximizado,
+    abiertoAntes: () => !MODO.datosFijos && guardado("hilos:flujo:abierto", (s) => s !== "0", true),
+    alElegir: anotarFlujoAbierto,
+  });
   const seleccionarNodoFlujo = useCallback((id: string) => {
     setNodoFlujoId((prev) => (prev === id ? null : id));
   }, []);
@@ -2265,6 +2264,10 @@ export function Barra() {
       return entrar;
     });
   }, [acoplado, acopleCtrl]);
+  // Cerrado con el mapa agrandado, los paneles que se plegaron para hacerle lugar vuelven.
+  useEffect(() => {
+    if (!flujoVe && flujoMaximizado) alternarMaximizarFlujo();
+  }, [flujoVe, flujoMaximizado, alternarMaximizarFlujo]);
   // Lo abierto cambia: se guarda para volver (demorado, src/volver.ts).
   useEffect(huboCambio, [activa, panel, abierta]);
   // Lo que quedó abierto de la vez anterior y ya no existe (se archivó, se quitó, pasó más de un día): se abre normal, sin conversación.
@@ -3314,7 +3317,8 @@ export function Barra() {
             alRetomar={retomarId}
             flujo={{
               disponible: flujoDisponible,
-              abierto: flujoAbierto,
+              abierto: flujoVe,
+              guardado: flujoGuardado,
               alAlternar: alternarFlujo,
               grafo: grafoLider,
               seleccionado: nodoSeleccionado?.id ?? null,

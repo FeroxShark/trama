@@ -1,0 +1,86 @@
+// El lugar del mapa de flujo: cuándo se abre, cuándo se guarda solo y cuánto mide.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { anchoJusto } from "../src/hilo/flujo/flujo-mapa.ts";
+import { CHAT_COMODO, DIVISOR, seVe } from "../src/hilo/flujo/flujo-lugar.ts";
+import { cuentaParaGuardar, justoDe, leerElegido, lugarInicial, medirLugar, mirar, TIRA, tocar, vencer } from "../src/hilo/flujo/flujo-lugar-estado.ts";
+import type { AristaFlujo, NodoFlujo } from "../src/hilo/flujo/flujo-logica.ts";
+
+test("arranca abierto sólo si la persona lo tenía abierto y hay alguien trabajando", () => {
+  assert.equal(seVe(lugarInicial(true, "a", true)), true);
+  assert.equal(seVe(lugarInicial(true, "a", false)), false);
+  assert.equal(seVe(lugarInicial(false, "a", true)), false);
+});
+
+test("al terminar el último espera y se guarda; cuando aparece otro vuelve", () => {
+  let e = mirar(lugarInicial(true, "a", true), "a", false);
+  assert.equal(seVe(e), true, "todavía se ve cómo terminó");
+  assert.equal(cuentaParaGuardar(e, false), true);
+  assert.equal(cuentaParaGuardar(e, true), false, "con un detalle abierto o agrandado no se va");
+  e = vencer(e);
+  assert.equal(seVe(e), false);
+  assert.equal(e.abierto, true, "lo que eligió la persona no cambia");
+  e = mirar(e, "a", true);
+  assert.equal(seVe(e), true);
+  assert.equal(cuentaParaGuardar(e, false), false);
+});
+
+test("si aparece uno durante la espera, no se guarda", () => {
+  const e = mirar(mirar(lugarInicial(true, "a", true), "a", false), "a", true);
+  assert.equal(cuentaParaGuardar(e, false), false);
+  assert.equal(seVe(vencer(e)), true);
+});
+
+test("cerrado a mano no se abre solo, ni en otro chat", () => {
+  let e = tocar(lugarInicial(true, "a", true));
+  assert.equal(seVe(e), false);
+  e = mirar(mirar(e, "a", false), "a", true);
+  assert.equal(seVe(e), false);
+  assert.equal(seVe(mirar(e, "b", true)), false);
+});
+
+test("abierto a mano sin nadie trabajando, se queda", () => {
+  const e = tocar(lugarInicial(true, "a", false));
+  assert.equal(seVe(e), true);
+  assert.equal(cuentaParaGuardar(e, false), false);
+  assert.equal(seVe(tocar(e)), false);
+});
+
+test("cada chat empieza de nuevo y sin cambios no se arma un estado nuevo", () => {
+  const e = lugarInicial(true, "a", true);
+  assert.equal(mirar(e, "a", true), e);
+  const otro = mirar(e, "b", false);
+  assert.equal(seVe(otro), false);
+  assert.equal(cuentaParaGuardar(otro, false), false, "entrar a un chat quieto no cuenta como que terminó alguien");
+  assert.equal(seVe(mirar(otro, "a", true)), true);
+});
+
+const base = { total: 1400, justo: 468, elegido: null, u: 1, agrandado: false, plegado: false };
+
+test("mide lo justo, lo elegido o todo lo que puede si está agrandado", () => {
+  assert.equal(medirLugar(base).mapa, 468);
+  assert.equal(medirLugar({ ...base, elegido: 600 }).mapa, 600);
+  assert.equal(medirLugar({ ...base, elegido: 600, u: 1.125 }).mapa, 675, "lo elegido sigue al tamaño de letra");
+  assert.equal(medirLugar({ ...base, agrandado: true }).mapa, 1400 - DIVISOR - CHAT_COMODO);
+  assert.equal(medirLugar({ ...base, plegado: true }).mapa, 1400 - TIRA - DIVISOR);
+});
+
+test("sin lugar al costado no se mete, salvo que el chat esté plegado", () => {
+  assert.equal(medirLugar({ ...base, total: 640 }).mapa, 0);
+  assert.equal(medirLugar({ ...base, total: 640, agrandado: true }).mapa, 0);
+  assert.equal(medirLugar({ ...base, total: 640, plegado: true }).mapa, 640 - TIRA - DIVISOR);
+});
+
+test("lo guardado que no es un ancho vuelve a lo justo", () => {
+  assert.equal(leerElegido("512"), 512);
+  for (const x of [null, "", "x", "-3", "0", "Infinity"]) assert.equal(leerElegido(x), null);
+});
+
+test("lo justo cuenta a los que cuelgan de otro ayudante", () => {
+  const nodo = (id: string): NodoFlujo => ({ id, tipo: "worker", estado: "run", titulo: id, subtitulo: "", modelo: "", contexto: "", tiempo: "", x: 0, y: 0, w: 1 });
+  const flecha = (de: string, a: string): AristaFlujo => ({ id: `${de}-${a}`, de, a, tipo: "run", inversa: false });
+  const nodos = ["l", "a", "b"].map(nodo);
+  assert.equal(justoDe({ nodos: nodos.slice(0, 1), aristas: [] }), anchoJusto(0));
+  assert.equal(justoDe({ nodos, aristas: [flecha("l", "a"), flecha("l", "b")] }), anchoJusto(2));
+  assert.ok(justoDe({ nodos, aristas: [flecha("l", "a"), flecha("a", "b")] }) > anchoJusto(2));
+});

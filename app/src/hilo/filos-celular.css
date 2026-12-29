@@ -6,7 +6,7 @@
   .app > .hilo {
     position: relative;
   }
-  .hilo > .conv-zona {
+  :is(.hilo, .flujo-lugar-chat) > .conv-zona {
     anchor-name: --zona-chat;
   }
   /* La caja mide lo que se toca (44 px) y no se queda con el dedo. Se dibujan el canto de la hoja de al lado, de punta a punta de la pantalla
