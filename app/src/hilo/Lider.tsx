@@ -38,6 +38,7 @@ import { PanelMcp } from "./PanelMcp";
 import { Programar } from "./Programar";
 import { MODO } from "../modo";
 import { LogoTrabaja } from "./LogoTrabaja";
+import { useCajaSuave } from "./caja-suave";
 import { anunciarEnvio } from "./manos";
 import { BotonRepeticion } from "./Repeticion";
 import { escucharFases, faseDe } from "./dictado-chat";
@@ -2051,6 +2052,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const sinDetalle = ocupado && !pasando && !errorEnTarjeta && !l?.caido && (app ? !vivo.ind.hace : compacta === null);
   const desdePedido = useMemo(() => sinDetalle ? items.findLast((x) => x.tipo === "yo")?.ts : null, [sinDetalle, items]);
   const compoRef = useRef<HTMLDivElement>(null);
+  useCajaSuave(compoRef, `${sid}:${puede}`);
   const casaLogo = useMemo(
     () => ({
       get current() {
@@ -2151,7 +2153,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const dictando = faseDictado === "pidiendo" || faseDictado === "grabando" || faseDictado === "transcribiendo";
   const escribiendoYo = (texto.trim() !== "" && !texto.trimStart().startsWith("/")) || adjuntos.length > 0;
   const cajaOcupadaCelular = angosto && (escribiendoYo || dictando);
-  const comoHabla = !puede ? null : hablando ? "habla" : escribiendoYo ? "escribe" : null;
+  const comoHabla = !puede ? null : hablando ? "habla" : faseDictado === "transcribiendo" ? "pasa" : escribiendoYo ? "escribe" : null;
   const canalMio = canalDe({ ocupado, ajeno, directo: puedeDirecto });
   const senales = useMemo(
     (): Senales => ({ novedad: vivo.ind.hace?.que === "compactando" ? 0 : vivo.novedad, ritmo: vivo.ritmo, escucha: comoHabla ? { como: comoHabla, canal: canalMio, trabada: !!errorCola } : null }),
@@ -2438,7 +2440,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         {(cuposCaja, frenarEnvio) => <div className="compo" ref={compoRef}>
         {/* Un solo bloque: lo que hace, lo que corre, lo que espera para salir y la caja. Sin nada de lo primero queda la caja sola. */}
         {CAPTURA_ESCENA && sid ? (
-          <TrabajaMuestra sid={sid} />
+          <TrabajaMuestra sid={sid} escucha={senales.escucha} />
         ) : datosTrabajando ? (
           /* La escena está fuera de la conversación: sin esto, la imagen de un chat de otra máquina se buscaba en ésta. */
           <MaquinaDelChat.Provider value={l?.maquina ?? (sid && sid.includes(":") ? sid.slice(0, sid.indexOf(":")) : null)}>

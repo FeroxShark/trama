@@ -8,7 +8,7 @@
 //   VISTA=pc|celu: una sola (se pueden correr las dos a la vez); FOTOS=<carpeta>: además deja cada estado desplegado, plegado y con
 //   «Ver más» (quietos, con «reducir movimiento»).
 import { execFileSync } from "node:child_process";
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { cerrarElectron, lanzarElectron } from "./electron-aislado.mjs";
 import { carpetaTemporal } from "./temporales.mjs";
@@ -28,12 +28,12 @@ const ok = (cond, que) => {
   if (!cond) fallas++;
 };
 
-async function abrir(idioma = "es") {
+async function abrir(idioma = "es", { banderas = [], letra } = {}) {
   const tmp = realpathSync(carpetaTemporal("trama-escena-"));
   mkdirSync(path.join(tmp, "estado"));
   const puerto = 9300 + Math.floor(Math.random() * 600);
-  const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
-    env: { ...process.env, HOME: tmp, XDG_CONFIG_HOME: path.join(tmp, "c"), XDG_DATA_HOME: path.join(tmp, "d"), XDG_STATE_HOME: path.join(tmp, "s"), HILOS_PRUEBA: "200", HILOS_IDIOMA: idioma, HILOS_FIXTURES: "1", HILOS_CAPTURA: "lider-trabaja", HILOS_VARIANTE: "pensando", HILOS_CAPTURA_MS: "200000", HILOS_STATE: path.join(tmp, "estado"), HILOS_PRUEBA_PERFIL: path.join(tmp, "perfil"), HILOS_AGY: "/nonexistent/agy" },
+  const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`, ...banderas], {
+    env: { ...process.env, HOME: tmp, XDG_CONFIG_HOME: path.join(tmp, "c"), XDG_DATA_HOME: path.join(tmp, "d"), XDG_STATE_HOME: path.join(tmp, "s"), HILOS_PRUEBA: "200", HILOS_IDIOMA: idioma, HILOS_FIXTURES: "1", HILOS_CAPTURA: "lider-trabaja", HILOS_VARIANTE: "pensando", HILOS_CAPTURA_MS: "200000", HILOS_STATE: path.join(tmp, "estado"), HILOS_PRUEBA_PERFIL: path.join(tmp, "perfil"), HILOS_AGY: "/nonexistent/agy", ...(letra ? { HILOS_LETRA: letra } : {}) },
     stdio: "ignore",
   });
   let url = null;
@@ -1219,13 +1219,143 @@ async function probarFormas(vista, idioma) {
   }
 }
 
+/**
+ * La bandeja mientras el modelo mira una foto y la persona dicta, con la caja de verdad (micrófono falso de Chromium, transcripción a mano):
+ * mirar, escuchar, pasar a texto, cae el texto y enviado. La escena no cambia de alto, la foto no cambia de tamaño y el logo no la pisa.
+ */
+async function probarBandeja(vista, { idioma, ancho, letra, modelo, quieta }) {
+  const celu = vista === "celu";
+  const v = { ...VISTAS[vista], ...(process.env.ESCALA ? { escala: Number(process.env.ESCALA) } : {}) };
+  const tam = ancho ? [ancho, v.tam[1]] : v.tam;
+  const q = `[${vista} bandeja ${tam[0]} ${idioma}${letra ? ` letra ${letra}` : ""}${modelo ? " otro logo" : ""}${quieta ? " quieto" : ""}]`;
+  const nombre = [vista, "bandeja", tam[0], idioma, ...(quieta ? ["quieto"] : [])].join("-");
+  const a = await abrir(idioma, { banderas: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"], letra });
+  const { en } = a;
+  try {
+    await a.medida(tam, v.escala, celu);
+    await a.quieto(!!quieta);
+    await a.cargar("mirando-junto", { largo: false });
+    await a.hasta("la cola y el techo", () => document.querySelector(".compo > .techo") && document.querySelector(".compo > .band-marco"));
+    // Lo primero de la muestra entra medio segundo después: antes de eso pisaría lo que pone la prueba.
+    await a.hasta("la escena", () => document.querySelector(".lt"));
+    await a.poner("mirando", { clave: "a", ...(modelo ? { modelo } : {}), con: { que: "hoja-del-recorrido-de-la-portada-nueva-version-final-en.png", renglones: [] } });
+    await a.hasta("la foto", () => document.querySelector(".lt-sw:not([data-sale]) .lt-foto img")?.complete);
+    // Para las fotos, algo que se reconozca en vez del degradé de la muestra.
+    if (fotos) {
+      const src = `data:image/png;base64,${readFileSync(path.join(raiz, "..", "docs", "portada", `hero-${idioma}.png`)).toString("base64")}`;
+      await en((src) => (document.querySelector(".lt-sw:not([data-sale]) .lt-foto img").src = src), src);
+    }
+    await espera(900);
+    await a.asentado();
+    await en(() => {
+      window.__dictarFalso = () => new Promise((listo) => (window.__llega = listo));
+      window.__celu = matchMedia("(pointer: coarse)").matches;
+      const caja = (n) => {
+        const r = n?.getBoundingClientRect();
+        return r && r.width ? { x: r.left, y: r.top, w: r.width, h: r.height, d: r.right, b: r.bottom } : null;
+      };
+      const uno = (s) => caja(document.querySelector(s));
+      window.__bandeja = () => {
+        const nota = document.querySelector(".lt-nota");
+        const ext = document.querySelector(".lt-t .lt-ext");
+        return {
+          escena: uno(".compo > .lt-panel")?.h,
+          arriba: uno(".compo > .lt-panel")?.y,
+          caja: uno(".compo > .caja")?.h,
+          cuerpo: uno(".lt-cuerpo"),
+          foto: uno(".lt-sw:not([data-sale]) .lt-foto"),
+          logo: uno(".lt-actor .lt-logo"),
+          nota: nota ? caja(nota) : null,
+          dice: nota?.querySelector("b")?.textContent ?? null,
+          notaCortada: !!nota && [...nota.querySelectorAll("b")].some((n) => n.scrollWidth > n.clientWidth + 1),
+          titulo: uno(".lt-cab .lt-t"),
+          reloj: uno(".lt-cab .lt-chev") ?? uno(".lt-cab time"),
+          ext: ext ? { texto: ext.textContent, cabe: ext.scrollWidth <= ext.clientWidth + 1 && ext.getBoundingClientRect().right <= ext.closest(".lt-t").getBoundingClientRect().right + 1 } : null,
+          iconos: [...document.querySelectorAll(".compo > .techo svg, .compo > .techo .anillo, .compo > .band-marco .band-tab > svg")].map(caja).filter(Boolean).slice(0, 6),
+          // Lo de la línea de los ayudantes, sin montarse uno sobre otro ni salirse.
+          pisados: [...document.querySelectorAll(".compo > .techo .techo-mas > span")].filter((n) => {
+            const t = document.querySelector(".compo > .techo .techo-linea > .tv-tiempo, .compo > .techo .techo-linea > .hace, .compo > .techo .techo-chev");
+            return t && Math.max(n.getBoundingClientRect().right, n.getBoundingClientRect().left + n.scrollWidth) > t.getBoundingClientRect().left + 1;
+          }).length,
+          corren: document.querySelector(".lt-panel")?.getAnimations({ subtree: true }).filter((x) => x.playState === "running").length ?? 0,
+        };
+      };
+      window.__cuadros = [];
+      const paso = () => (window.__cuadros.push(window.__bandeja()), requestAnimationFrame(paso));
+      requestAnimationFrame(paso);
+    });
+    const pasos = [];
+    const paso = async (nombrePaso, hacer, listo) => {
+      await hacer();
+      const i = pasos.length + 1;
+      if (fotos) for (let k = 0; k < 6; k++) await a.foto(`${nombre}-${i}-${k}`);
+      await a.hasta(nombrePaso, listo);
+      await espera(700);
+      await a.asentado();
+      const m = await en(() => window.__bandeja());
+      pasos.push({ ...m, escenaY: m.arriba, paso: nombrePaso });
+      if (fotos) await a.foto(`${nombre}-${i}-${nombrePaso.replace(/ /g, "-")}`);
+    };
+    await paso("mirar", async () => {}, () => true);
+    await paso("escuchar", () => a.tocar(".caja .dic-b"), () => document.querySelector(".caja .dic-b")?.dataset.fase === "grabando");
+    await espera(1200);
+    await paso("pasar a texto", () => a.tocar(".caja .dic-b"), () => !!window.__llega);
+    const DICHO = idioma === "es" ? "Vos también podrías hacer más animaciones de las que estamos haciendo para que los menús que cambian sean más dinámicos y coherentes con el estilo nuevo" : "You could also add more animations like the ones we are making, so the menus that change feel livelier and match the new look we have";
+    await paso("cae el texto", () => en((t) => window.__llega(t), DICHO), () => document.querySelector(".compo textarea")?.value.length > 20);
+    await paso(
+      "enviado",
+      () => en(() => {
+        // En el celular Enter es renglón nuevo: se toca el botón, que es el último de la barra.
+        const b = [...document.querySelectorAll(".compo > .caja button")].filter((n) => n.getBoundingClientRect().width).at(-1);
+        window.__toque = `${b.className} ${b.getAttribute("aria-label")}`;
+        if (window.__celu) b.click();
+        else document.querySelector(".compo textarea").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true }));
+      }),
+      () => document.querySelector(".compo textarea")?.value === "",
+    );
+    if (process.env.VER) console.log(JSON.stringify(pasos), await en(() => window.__toque));
+    const cuadros = await en(() => window.__cuadros);
+    const lista = (f) => pasos.map(f).join(" / ");
+    const r = (n) => Math.round(n * 10) / 10;
+    ok(unicos(cuadros.map((c) => r(c.escena))).length === 1, `${q} la escena mide lo mismo en los cinco pasos y en cada cuadro (${unicos(cuadros.map((c) => r(c.escena))).join(", ")} px)`);
+    ok(pasos[0].caja === pasos[1].caja && pasos[1].caja === pasos[2].caja, `${q} la caja no cambia de alto al hablar ni al pasar a texto (${lista((p) => r(p.caja))})`);
+    ok(unicos(pasos.map((p) => `${r(p.foto.w)}x${r(p.foto.h)} en ${r(p.foto.x)},${r(p.foto.y - p.cuerpo.y)}`)).length === 1, `${q} la foto no cambia de tamaño ni de lugar (${unicos(pasos.map((p) => `${r(p.foto.w)}x${r(p.foto.h)}`)).join(", ")})`);
+    ok(pasos.every((p) => p.foto.h >= p.cuerpo.h - 1), `${q} la foto ocupa todo el alto de la escena (${lista((p) => `${r(p.foto.h)}/${r(p.cuerpo.h)}`)})`);
+    const pisa = (x, y) => x && y && Math.min(x.d, y.d) - Math.max(x.x, y.x) > 0.5 && Math.min(x.b, y.b) - Math.max(x.y, y.y) > 0.5;
+    ok(pasos.every((p) => p.logo && !pisa(p.logo, p.foto)) && !cuadros.some((c) => pisa(c.logo, c.foto)), `${q} el logo no pisa la foto en ningún paso ni cuadro (${cuadros.filter((c) => pisa(c.logo, c.foto)).length} cuadros pisados)`);
+    ok(pasos.every((p) => !pisa(p.nota, p.foto) && !pisa(p.nota, p.logo) && !p.notaCortada), `${q} el aviso no pisa la foto ni el logo y se lee (${lista((p) => p.dice ?? "nada")})`);
+    ok(pasos[1].dice && pasos[2].dice && pasos[3].dice, `${q} mientras pasa a texto el aviso no se va (${lista((p) => p.dice ?? "nada")})`);
+    ok(pasos.every((p) => p.ext?.cabe && p.ext.texto === ".png"), `${q} el nombre largo se acorta sin cortar la extensión (${lista((p) => p.ext?.texto ?? "sin")})`);
+    const margen = pasos[0].titulo.x;
+    ok(pasos.every((p) => Math.abs(p.titulo.x - margen) <= 1 && Math.abs(p.logo.x + p.logo.w / 2 - (margen + p.iconos[0].w / 2)) <= 12 && p.iconos.every((i) => Math.abs(i.x + i.w / 2 - (margen + 8)) <= 3 || i.x > margen + 40) && p.iconos.some((i) => i.x > margen + 40 && Math.abs(i.d - p.reloj.d) <= 2)), `${q} título, logo, ayudantes y enviados arrancan en la misma línea (${r(margen)}; íconos ${pasos[0].iconos.map((i) => r(i.x)).join(", ")}; logo ${r(pasos[0].logo.x)})`);
+    const avisos = cuadros.map((c) => !!c.dice);
+    ok(avisos.includes(true) && !avisos.slice(avisos.indexOf(true), avisos.lastIndexOf(true)).includes(false), `${q} el aviso no parpadea entre un paso y otro`);
+    // Cuando cae el texto la caja crece: lo de arriba llega deslizándose, no de un salto.
+    const viaje = unicos(cuadros.map((c) => r(c.arriba))).filter((y) => y > pasos[3].escenaY + 1 && y < pasos[2].escenaY - 1);
+    ok(quieta || viaje.length >= 3, `${q} al caer el texto la bandeja sube de a poco (${viaje.length} posiciones intermedias)`);
+    ok(pasos.every((p) => !p.pisados), `${q} la línea de los ayudantes entra sin montarse (${lista((p) => p.pisados)})`);
+    if (quieta) ok(pasos.every((p) => p.corren === 0), `${q} con «reducir movimiento» nada se mueve (${lista((p) => p.corren)})`);
+  } catch (e) {
+    ok(false, `${q} ${e.stack?.split("\n").slice(0, 3).join(" ")}`);
+  } finally {
+    await a.cerrar();
+  }
+}
+
 const vistas = process.env.VISTA ? [process.env.VISTA] : Object.keys(VISTAS);
 for (const vista of vistas)
-  for (const combo of process.env.COMBO ? [process.env.COMBO] : ["solo", "junto", "vivo", "equipo", "centro", "formas", "vida", "manos", "conectado"]) {
+  for (const combo of process.env.COMBO ? [process.env.COMBO] : ["solo", "junto", "vivo", "equipo", "centro", "formas", "vida", "manos", "conectado", "bandeja"]) {
     if (combo === "equipo") for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarEquipo(vista, idioma);
     else if (combo === "manos") for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarManos(vista, idioma);
     else if (combo === "vida") for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarVida(vista, idioma);
     else if (combo === "conectado") await probarConectado(vista);
+    else if (combo === "bandeja") {
+      await probarBandeja(vista, { idioma: "es" });
+      if (vista === "celu") {
+        await probarBandeja(vista, { idioma: "en", ancho: 360, letra: "17", modelo: "codex:gpt-6.2-sol" });
+        await probarBandeja(vista, { idioma: "es", quieta: true });
+      }
+    }
     else if (combo === "centro") await probarCentro(vista);
     else if (combo === "formas") for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarFormas(vista, idioma);
     else if (combo !== "vivo") await probar(vista, combo);

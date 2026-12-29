@@ -6668,6 +6668,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "trabaja.r.sinNada": "nada nuevo hace {t}",
   "trabaja.r.mira": "Te mira",
   "trabaja.r.escucha": "Te escucha",
+  "trabaja.r.escuchado": "Te escuché",
+  "trabaja.r.turnoCorto": "va después de este paso",
   "trabaja.r.turno": "si lo mandás, va después de este paso",
   "trabaja.r.fin": "si lo mandás, va al terminar el turno",
   "trabaja.r.terminal": "si lo mandás, va cuando pare la terminal",
