@@ -885,24 +885,15 @@ async function probarVida(vista, idioma) {
       execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", String(n / 12.5), "-i", path.join(cuadros, "%04d.png"), "-vf", "crop=iw:ih*0.34:0:ih*0.66,scale=412:-1:flags=lanczos,fps=15,split[a][b];[a]palettegen[p];[b][p]paletteuse", path.join(fotos, "celu-vida.gif")]);
     }
 
-    // El chat de un worker: la falla y la vuelta salen de sus pasos.
+    // En el chat de un worker no hay escena abajo: lo que falló queda marcado en su línea de tiempo («el escenario»).
     const u = new URL(await en(() => location.href));
     u.searchParams.set("captura", "worker-vista-vivo");
     u.searchParams.delete("variante");
     await en(() => (window.__vieja = true));
     await a.cdp("Page.navigate", { url: u.href });
-    await a.hasta("el chat del worker", () => !window.__vieja && !!document.querySelector(".lt-worker"));
-    const paso = (id, error) => ({ id, nombre: "Bash", detalle: "npm test", entrada: { command: "npm test", description: es ? "Probar el dictado" : "Test dictation" }, resultado: { texto: "", error }, evento: { tipo: "salida", id, lineas: [error ? "1 fail" : "8 pass"], error } });
-    const dar = (sello, p) => en((sello, p) => (window.__workerVivo = (id) => ({ id, sello, t: Date.now(), paso: p })), sello, p);
-    await dar("1", paso(`w1-${vista}`, true));
-    await a.hasta("la falla en el worker", () => document.querySelector('.lt-worker .lt-nota[data-tipo="fallo"]'));
-    await espera(1100);
+    await a.hasta("la falla en la línea del worker", () => !window.__vieja && !!document.querySelector(".esc-linea li[data-mal] .esc-rot-mal"));
+    ok(!(await en(() => !!document.querySelector(".lt-worker"))), `${q} en el chat del worker la falla queda en su línea de tiempo`);
     await nombre("vida-9-worker-fallo");
-    await dar("2", paso(`w2-${vista}`, false));
-    await a.hasta("la vuelta en el worker", () => document.querySelector('.lt-worker .lt-nota[data-tipo="pasa"]'));
-    ok(true, `${q} en el chat del worker también: falla y «Ahora sí»`);
-    await espera(900);
-    await nombre("vida-9-worker-pasa");
   } finally {
     await a.cerrar();
   }
