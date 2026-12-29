@@ -118,6 +118,17 @@
     overscroll-behavior: contain;
     animation: fcel-cajon 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
+  .fcel .flujo-nodo[data-tarjeta="lider-baja"] > .flujo-meta {
+    grid-column: 2 / 4;
+  }
+  .fcel .flujo-pill {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--esp-1);
+    font-weight: 600;
+    white-space: nowrap;
+  }
   .fcel .flujo-cajon-tit {
     font-size: var(--letra-7);
   }

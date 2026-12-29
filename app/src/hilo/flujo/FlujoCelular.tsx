@@ -2,11 +2,10 @@
 // del chat, que sigue montado: abrir o cerrar no lo vuelve a leer. Sólo se toma el dedo en la cabecera del chat, en la del mapa y en la
 // manija de abajo; adentro del mapa el dedo desplaza, y hacia los costados sigue siendo de los paneles (src/deslizar.ts).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useAtrasHoja } from "../../angosto";
+import { CAPA_FLUJO, useAtrasHoja } from "../../angosto";
 import { tomarGesto } from "../../deslizar";
 import { t as tr } from "../../i18n";
 import { MODO } from "../../modo";
-import { useALaVista } from "../HojaCelular";
 import { bajaAlSoltar, conDedo, cuadro, type Punto } from "../hoja-celular-logica";
 import "./flujo-celular.css";
 
@@ -77,8 +76,7 @@ export function FlujoCelular({ abierto, alAbrir, alCerrar, mapa }: Props) {
   useLayoutEffect(() => setCasa(marca.current?.closest<HTMLElement>(".hilo") ?? null), []);
   const [montado, setMontado] = useState(false);
   if (abierto && !montado) setMontado(true);
-  const aLaVista = useALaVista(casa);
-  const cerrar = useAtrasHoja(abierto && aLaVista, alCerrar, "flujo");
+  const cerrar = useAtrasHoja(abierto, alCerrar, CAPA_FLUJO);
 
   // `y`: cuántos px está subida (0, abierta).
   const pos = useRef<Punto | null>(null);

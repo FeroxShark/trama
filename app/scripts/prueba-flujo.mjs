@@ -336,14 +336,22 @@ async function corridaCelular(tema, w, alto) {
     await a.foto(`celu-detalle${suf}`);
     await tocar(".fcel .flujo-cajon-cerrar");
     await hasta(() => !document.querySelector(".flujo-cajon"));
-    // De costado es de los paneles: el chat entero acompaña al dedo y el mapa no se cierra.
-    await tirar(60, 300, w - 40, 306, false);
-    const corrido = await a.en(() => document.querySelector(".fcel-hoja").getBoundingClientRect().left);
-    await toque("touchEnd");
-    ok(corrido > 60, `${que}: de costado se abre el panel (${Math.round(corrido)} px)`);
-    await espera(500);
-    await tirar(w - 40, 300, 40, 306);
-    ok(await hasta(() => !!document.querySelector(".fcel[data-abierto]") && Math.abs(document.querySelector(".fcel-hoja").getBoundingClientRect().left) < 1), `${que}: y al volver el mapa sigue ahí`);
+    // De costado es de los paneles: hacia Misión, el mapa espera abierto; hacia la lista, se cierra y queda el chat.
+    const quieta = (x) => hasta((n) => Math.abs(document.querySelector(".hilo").getBoundingClientRect().left - n) < 1, x);
+    await tirar(w - 60, 300, 40, 306);
+    ok((await hasta(() => document.querySelector(".app").hasAttribute("data-mision"))) && (await quieta(-w)), `${que}: de costado se abre Misión`);
+    await espera(300);
+    await tirar(60, 300, w - 40, 306);
+    ok((await quieta(0)) && (await espera(300), await a.en(abierto)), `${que}: y al volver el mapa sigue ahí`);
+    await tirar(60, 300, w - 40, 306);
+    ok((await hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"))) && (await quieta(w)), `${que}: hacia el otro lado se abre la lista`);
+    await espera(300);
+    await tirar(w - 60, 300, 40, 306);
+    ok((await quieta(0)) && (await hasta(cerrado)), `${que}: y al volver está el chat`);
+    await espera(300);
+    await tirar(medio.x, medio.y, medio.x, medio.y + 420);
+    await hasta(abierto);
+    await espera(300);
     await tirar(w / 2, alto - 24, w / 2, alto - 440);
     ok(await hasta(cerrado), `${que}: subiéndolo desde abajo se cierra`);
     const igual = await a.en(() => { const c = document.querySelector(".conv"); return c.dataset.mismo === "si" && Math.abs(c.scrollTop - window.__alto) < 2 && !document.querySelector(".hilo [inert]"); });
@@ -354,6 +362,7 @@ async function corridaCelular(tema, w, alto) {
     await a.en(() => history.back());
     ok(await hasta(cerrado), `${que}: el Atrás del teléfono lo cierra`);
     await a.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await espera(300);
     await tocar(".cab-mas");
     await hasta(() => [...document.querySelectorAll('[role="menuitem"]')].some((b) => b.textContent.includes("flujo")));
     await a.en(() => [...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent.includes("flujo"))?.click());

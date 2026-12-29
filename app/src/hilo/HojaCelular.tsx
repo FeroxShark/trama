@@ -16,7 +16,7 @@ import { aparecioPregunta } from "./preguntas-logica";
 import "./hoja-celular.css";
 
 /** El chat está adelante (y no la lista ni Misión): una hoja no se abre donde nadie la ve. */
-export function useALaVista(casa: HTMLElement | null): boolean {
+function useALaVista(casa: HTMLElement | null): boolean {
   const [si, setSi] = useState(true);
   useLayoutEffect(() => {
     const app = casa?.closest(".app");

@@ -590,3 +590,20 @@ test("el trazo de una flecha dobla con esquina redonda en las tres formas del ma
   // Muy cerca, la esquina se achica en vez de pasarse de largo.
   assert.equal(trazoDe({ x0: 0, y0: 0, xt: 20, y1: 6, x1: 40 }, 8), "M 0 0 H 17 Q 20 0 20 3 V 3 Q 20 6 23 6 H 40");
 });
+
+test("mapa del celular: siempre de arriba hacia abajo, de lado a lado y nada de menos de 44 px", () => {
+  for (const ancho of [360, 412]) {
+    for (const cuantos of [1, 3, 9]) {
+      const ids = Array.from({ length: cuantos }, (_, i) => `w${i}`);
+      const nodos = [nodoMapa("L", "lider"), ...ids.map((id, i) => nodoMapa(id, i === 1 ? "ok" : "run"))];
+      const m = ubicarMapa(nodos, ids.map((id) => cable("L", id)), { ancho, alto: 800, celular: true });
+      assert.equal(m.forma, "baja");
+      assert.equal(m.w, ancho);
+      const cajas = [...m.cajas.values()];
+      for (const [i, c] of cajas.entries()) {
+        assert.ok(c.x >= 0 && c.x + c.w <= ancho && c.h >= 44, `${ancho}, ${cuantos}: ${JSON.stringify(c)}`);
+        if (i) assert.ok(c.y >= cajas[i - 1]!.y + cajas[i - 1]!.h, `${ancho}, ${cuantos}: se pisan`);
+      }
+    }
+  }
+});

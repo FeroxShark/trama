@@ -146,22 +146,23 @@ function Estado({ e }: { e: EstadoNodo }) {
   );
 }
 
-function Tarjeta({ n, lider, escena, hace, pasos, espera }: { n: NodoFlujo; lider: Lider | null | undefined; escena: Trabajando | null; hace: string; pasos: readonly PasoHecho[]; espera: string }) {
+function Tarjeta({ n, lider, escena, hace, pasos, espera, celular }: { celular: boolean;  n: NodoFlujo; lider: Lider | null | undefined; escena: Trabajando | null; hace: string; pasos: readonly PasoHecho[]; espera: string }) {
   const logo = (
     <span className="flujo-logo" aria-hidden="true">
       <LogoHijo modelo={modeloDeLogo(n, lider)} escena={escena} deEntrada />
     </span>
   );
   if (n.tipo === "lider") {
+    const contexto = n.contexto?.split(" · ").slice(0, 2).join(" · ");
     return (
       <>
         {logo}
         <strong className="flujo-tit">{n.titulo}</strong>
         <Estado e={n.estado} />
         <span className="flujo-hace">{espera || hace}</span>
-        <span className="flujo-meta">{n.modelo}</span>
         {/* El caché no entra: está en la cabecera del chat y en el detalle. */}
-        {n.contexto ? <span className="flujo-meta">{n.contexto.split(" · ").slice(0, 2).join(" · ")}</span> : null}
+        <span className="flujo-meta">{celular ? [n.modelo, contexto].filter(Boolean).join(" · ") : n.modelo}</span>
+        {contexto && !celular ? <span className="flujo-meta">{contexto}</span> : null}
       </>
     );
   }
@@ -690,7 +691,7 @@ export function FlujoCanvas({
                     onMouseLeave={() => setHoverId(null)}
                   >
                     <span className="flujo-fondo" aria-hidden="true" />
-                    <Tarjeta n={n} lider={lider} escena={d.escena} hace={d.hace} pasos={mapa.conPasos ? d.pasos : []} espera={n.tipo === "lider" ? espera : ""} />
+                    <Tarjeta n={n} lider={lider} escena={d.escena} hace={d.hace} pasos={mapa.conPasos ? d.pasos : []} espera={n.tipo === "lider" ? espera : ""} celular={enCelular} />
                   </div>
                 );
               })
