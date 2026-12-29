@@ -108,7 +108,7 @@ async function abrir(captura, variante, ancho, alto, extra = {}) {
   const cerrar = () => {
     ws.close();
     proc.kill();
-    rmSync(tmp, { recursive: true, force: true });
+    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   };
   return { cdp, en, raton, rueda, foto, cerrar };
 }
@@ -537,11 +537,19 @@ async function margenesSinTapar() {
   const mirar = () => {
     const caja = () => [...document.querySelectorAll(".caja-zona")].filter((c) => c.offsetWidth > 0);
     // Una charla larga tiene 80 mil elementos y cada punto tarda 20 ms: lo que está fuera de la pantalla se saltea, con su mismo alto.
-    for (const m of [...document.querySelectorAll(".conv-zona *")].filter((x) => x.childElementCount && x.getBoundingClientRect().height < innerHeight * 3)) {
-      if (m.closest("[data-salteado]") || m.closest(".caja-zona")) continue;
+    // Primero se miden todos y después se escribe: mezclado, cada uno rehace la página entera.
+    const lejos = new Map();
+    for (const m of document.querySelectorAll(".conv-zona *")) {
+      if (!m.childElementCount || lejos.has(m.parentElement)) {
+        if (lejos.has(m.parentElement)) lejos.set(m, null);
+        continue;
+      }
       const r = m.getBoundingClientRect();
-      if (r.height < 8 || (r.bottom > -50 && r.top < innerHeight + 50)) continue;
-      m.dataset.salteado = "";
+      if (r.height < 8 || r.height > innerHeight * 3 || (r.bottom > -50 && r.top < innerHeight + 50) || m.closest(".caja-zona")) continue;
+      lejos.set(m, r);
+    }
+    for (const [m, r] of lejos) {
+      if (!r) continue;
       m.style.containIntrinsicSize = `${r.width}px ${r.height}px`;
       m.style.contentVisibility = "hidden";
     }
@@ -584,6 +592,43 @@ async function margenesSinTapar() {
   }
 }
 
+/** Misión → la línea de cupo → «Uso»: la pantalla que se abre tiene que bajar hasta el final, con poco alto y con el panel acoplado o suelto. */
+async function cupoDeMision() {
+  for (const [que, captura, variante, ancho, alto] of [
+    ["suelto", "mision", "", 1280, 520],
+    ["suelto, barra muy usada", "mision", "real", 1366, 640],
+    ["suelto, sin ninguna lectura", "mision", "contexto", 1024, 480],
+  ]) {
+    const a = await abrir(captura, variante, ancho, alto);
+    try {
+      const boton = await a.en(centro, ".ms-cupo");
+      ok(boton?.es, `cupo de Misión, ${que}: la línea se puede tocar`);
+      if (!boton) continue;
+      await a.raton("mousePressed", boton.x, boton.y, { button: "left", clickCount: 1 });
+      await a.raton("mouseReleased", boton.x, boton.y, { button: "left", clickCount: 1 });
+      await espera(500);
+      const medir = () => {
+        const z = document.querySelector(".ms-sub .pc-scroll");
+        if (!z) return null;
+        const c = z.getBoundingClientRect();
+        const panel = z.closest(".ms").getBoundingClientRect();
+        const ult = z.lastElementChild.getBoundingClientRect();
+        return { arriba: Math.round(z.scrollTop), alto: z.clientHeight, todo: z.scrollHeight, x: Math.round(c.left + c.width / 2), y: Math.round(c.top + Math.min(c.height, innerHeight - c.top) / 2), pie: Math.round(c.bottom), panel: Math.round(panel.bottom), ventana: innerHeight, ultimo: Math.round(ult.bottom), adentro: z.contains(document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2)) };
+      };
+      const antes = await a.en(medir);
+      ok(antes && antes.todo > antes.alto, `cupo de Misión, ${que}: hay más de lo que entra (${JSON.stringify(antes)})`);
+      if (!antes) continue;
+      ok(antes.pie <= antes.ventana, `cupo de Misión, ${que}: el pie de la lista queda adentro de la ventana (${antes.pie} de ${antes.ventana})`);
+      for (let i = 0; i < 12; i++) await a.rueda(antes, 400);
+      const fin = await a.en(medir);
+      ok(fin.arriba > 0 && fin.ultimo <= fin.pie + 1, `cupo de Misión, ${que}: la rueda llega al final (${JSON.stringify(fin)})`);
+      if (fotos) await a.foto(`cupo-mision-${que.replace(/\W+/g, "-")}`);
+    } finally {
+      a.cerrar();
+    }
+  }
+}
+
 /** Las capturas que se miran: escritorio, claro y oscuro, en reposo y con el mouse encima. */
 async function retratos() {
   for (const tema of ["oscuro", "claro"]) {
@@ -611,6 +656,7 @@ if (!solo || solo === "barra") await barraLarga();
 if (!solo || solo === "pagina") await paginaEnMovimiento();
 if (!solo || solo === "traido") await chatTraido();
 if (!solo || solo === "margenes") await margenesSinTapar();
+if (!solo || solo === "cupo") await cupoDeMision();
 if (fotos) await retratos();
 console.log(fallas ? `${fallas} fallas` : "todo bien");
 process.exit(fallas ? 1 : 0);

@@ -339,6 +339,7 @@ const CASOS: Record<string, Caso> = {
   orq_cuando: { antes: null, valor: "siempre", malos: ["nunca", {}], queda: (j) => j.orquestacion.cuando },
   orq_cuando_texto: { antes: null, valor: "Si tarda mucho", malos: [5, "a".repeat(5000)], queda: (j) => j.orquestacion.cuando_texto },
   orq_ayudantes: { antes: null, valor: 3, malos: [0, 99, 2.5, "3"], queda: (j) => j.orquestacion.ayudantes },
+  perfil: { antes: "equilibrado", valor: "ahorro", malos: ["enorme", null, 1], queda: (j) => j.perfil },
   avances_vivo: { antes: true, valor: false, malos: ["no", null], queda: (j) => j.avances_vivo },
   excluir: { antes: ["fable"], valor: ["fable", "haiku"], malos: [["con espacio"], "fable", [1], null], queda: (j) => j.excluir },
   efforts_permitidos: { antes: null, valor: { opus: ["low", "high"] }, malos: [{ opus: ["enorme"] }, { "con espacio": [] }, { opus: "low" }, []], queda: (j) => j.efforts_permitidos },
@@ -371,7 +372,7 @@ for (const [campo, c] of Object.entries(CASOS)) {
 
 const PROHIBIDOS = [
   "reparto", "workers", "locales", "calidad", "nota_compactar", "compactar_quieto", "chat_limpio", "nota_compactar_pct", "nota_compactar_tarea_pct", "tope_vivos",
-  "orquestacion", "cierre", "memoria_compartida", "permitir_max", "gemini", "claude", "sin_cupo", "perfil", "destrabar", "topes_uso", "google_codigo_5h", "planes",
+  "orquestacion", "cierre", "memoria_compartida", "permitir_max", "gemini", "claude", "sin_cupo", "destrabar", "topes_uso", "google_codigo_5h", "planes",
   "worker:otro", "claves", "version", "__proto__", "constructor",
 ];
 for (const campo of PROHIBIDOS) {
