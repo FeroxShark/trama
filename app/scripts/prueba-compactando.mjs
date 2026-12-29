@@ -359,12 +359,12 @@ try {
   ok(await hasta(() => document.querySelector(".lider-linea")?.textContent.includes("New lead") || !document.querySelector(".conv .el"), 10), "Ctrl+N abre un líder nuevo");
   await escribir(".caja-zona textarea", "compactá y contestá");
   await tecla("Enter");
-  const c3 = await hasta(chat, 8);
-  ok(c3?.hojas === 3 && c3.mueve, `el líder de la app compacta: las hojas en su chat: ${c3?.texto}`);
+  const c3 = await hasta(() => !!document.querySelector(".lt .cp .cp-tira") && document.querySelector(".lt")?.innerText.replace(/\s+/g, " ").slice(0, 80), 5);
+  ok(c3, `el líder de la app compacta: la prensa en la escena de su chat: ${c3}`);
   const fa = await en(filaLider, '[data-lider][aria-current="true"]');
-  // Sin el hook (este claude es falso) no van las hojas, pero lo que hace el chat ya se lee en su logo: el cerebro (que va sin dibujito) y la frase.
-  ok(fa?.piensa && !fa.hojas && fa.frase === "Compacting", `y su fila, sin la marca del hook, lo dice con el logo y la frase: ${JSON.stringify(fa)}`);
-  ok(await hasta(() => !document.querySelector(".pliegue[data-compactando]"), 8), "al terminar de compactar se van");
+  // Sin el hook (este claude es falso) la fila no lleva la prensa, pero lo que hace el chat ya se lee en su logo: el cerebro (que va sin dibujito) y la frase.
+  ok(fa?.piensa && !fa.prensa && fa.frase === "Compacting", `y su fila, sin la marca del hook, lo dice con el logo y la frase: ${JSON.stringify(fa)}`);
+  ok(await hasta(() => !document.querySelector(".lt .cp"), 10), "al terminar de compactar cierra el ciclo y el logo vuelve");
   ok(await hasta(() => [...document.querySelectorAll(".conv *")].some((e) => e.children.length === 0 && /compacted/i.test(e.textContent)), 5), 'y queda la raya de "compacted"');
   ok(await hasta(() => [...document.querySelectorAll(".conv .el")].some((e) => e.textContent.includes("eco: compactá")), 10), "y contesta");
 } finally {

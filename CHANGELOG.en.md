@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- While a conversation is being compacted, the AI logo turns into a press: it squeezes the messages and puts out the summary. When the engine reports it, the chat then says how big it was before and after.
 - **While it thinks, the logo becomes a brain.** Each model has its own, in its colours, built from the parts of its own logo.
 - **While it runs a command, the logo is the console.** You see the command, what comes out and whether it ended well or badly, without opening anything.
 - **A helper's screen is new.** At the top what it was asked, in the middle the logo with what it has in its hands, and below every step on a timeline.
