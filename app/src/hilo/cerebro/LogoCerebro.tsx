@@ -11,8 +11,8 @@ import "./cerebro.css";
 
 export type EstadoCerebro = "logo" | "entra" | "piensa" | "sale" | "vuelve";
 
-const DATOS: Datos = { claude: TRAZO_CLAUDE, gemini: TRAZO_GEMINI, gpt: TRAZO_OPENAI, google: G_GOOGLE, naranja: NARANJA_CLAUDE, degrade: DEGRADE_GEMINI };
-const MARCAS: Record<Empresa | "agy", Marca> = { agy: "agy", anthropic: "claude", google: "gemini", openai: "gpt", grok: "grok", opencode: "opencode", local: "local", ollama: "ollama", dsh: "dsh" };
+export const DATOS: Datos = { claude: TRAZO_CLAUDE, gemini: TRAZO_GEMINI, gpt: TRAZO_OPENAI, google: G_GOOGLE, naranja: NARANJA_CLAUDE, degrade: DEGRADE_GEMINI };
+export const MARCAS: Record<Empresa | "agy", Marca> = { agy: "agy", anthropic: "claude", google: "gemini", openai: "gpt", grok: "grok", opencode: "opencode", local: "local", ollama: "ollama", dsh: "dsh" };
 /** Las tres animaciones de una vez: de qué cuadro a cuál (de los 14), cuántos escalones y cuánto duran. `sale` saltea uno de por medio. */
 export const UNA_VEZ = {
   entra: { de: 0, a: 13, pasos: 14, ms: 1120 },
@@ -22,13 +22,13 @@ export const UNA_VEZ = {
 const enCuadro = (i: number) => `translateX(${(-100 * i) / 14}%)`;
 
 // ---------- las imágenes compartidas ----------
-type Capas = { color?: string; tinta?: string };
+export type Capas = { color?: string; tinta?: string };
 type Armado = { ent: Capas; vida: Capas };
 const armados = new Map<string, Armado>();
 const pedidos = new Map<string, Promise<Armado>>();
 let cola: Promise<unknown> = Promise.resolve();
 
-async function imagen(svg: string | null): Promise<string | undefined> {
+export async function imagen(svg: string | null): Promise<string | undefined> {
   if (!svg) return undefined;
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   const img = new Image();
@@ -38,18 +38,24 @@ async function imagen(svg: string | null): Promise<string | undefined> {
 }
 const capas = async (c: { color: string | null; tinta: string | null }): Promise<Capas> => ({ color: await imagen(c.color), tinta: await imagen(c.tinta) });
 
+/** De a uno y cada uno en su propia tarea: varios pedidos juntos no traban la ventana. La usa también la consola. */
+export function enCola<T>(hacer: () => Promise<T>): Promise<T> {
+  const p = cola.then(() => new Promise((r) => setTimeout(r))).then(hacer);
+  cola = p.catch(() => {});
+  return p;
+}
+
 function armar(marca: Marca, tam: Tam): Promise<Armado> {
   const clave = `${marca} ${tam}`;
   let p = pedidos.get(clave);
   if (!p) {
-    // De a uno y cada uno en su propia tarea: varios pedidos juntos no traban la ventana.
-    p = cola.then(() => new Promise((r) => setTimeout(r))).then(async () => {
+    p = enCola(async () => {
       const t = dibujarTiras(marca, tam, DATOS);
       const a = { ent: await capas(t.ent), vida: await capas(t.vida) };
       armados.set(clave, a);
       return a;
     });
-    cola = p.catch(() => pedidos.delete(clave));
+    p.catch(() => pedidos.delete(clave));
     pedidos.set(clave, p);
   }
   return p;
@@ -62,10 +68,10 @@ export function precargarCerebro(empresa: Empresa | "agy", tam: Tam): Promise<vo
 
 // ---------- menos movimiento (el sistema o `body.quieto`) ----------
 const medio = () => (typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null);
-const sinMovimiento = () => !!medio()?.matches || document.body.classList.contains("quieto");
+export const sinMovimiento = () => !!medio()?.matches || document.body.classList.contains("quieto");
 const oyentes = new Set<() => void>();
 let soltar: (() => void) | null = null;
-function suscribirQuieto(f: () => void) {
+export function suscribirQuieto(f: () => void) {
   oyentes.add(f);
   if (!soltar) {
     const avisar = () => oyentes.forEach((o) => o());
@@ -90,7 +96,7 @@ function suscribirQuieto(f: () => void) {
 // ---------- a la vista: un solo observador para todas las copias ----------
 const miradas = new WeakMap<Element, (v: boolean) => void>();
 let mira: IntersectionObserver | null = null;
-function mirar(n: Element, f: (v: boolean) => void) {
+export function mirar(n: Element, f: (v: boolean) => void) {
   if (typeof IntersectionObserver !== "function") {
     f(true);
     return () => {};

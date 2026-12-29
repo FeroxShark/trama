@@ -23,24 +23,24 @@ export type Datos = {
 };
 export type Tiras = { ent: { color: string | null; tinta: string | null }; vida: { color: string | null; tinta: string | null } };
 
-type P = [number, number];
+export type P = [number, number];
 type Pieza = { p: P[]; ang: number };
-type Parte = { p: P[]; w: (s: number) => number };
-type Cuadro = { color: string; tinta: string };
+export type Parte = { p: P[]; w: (s: number) => number };
+export type Cuadro = { color: string; tinta: string };
 
-const TINTA = "#fff"; // en la capa `tinta` sólo cuenta la transparencia
+export const TINTA = "#fff"; // en la capa `tinta` sólo cuenta la transparencia
 const LUZ: Record<Marca, string> = { claude: "#ffd9c8", gemini: "#e4e8ff", agy: "#ffffff", gpt: TINTA, grok: TINTA, opencode: TINTA, local: TINTA, ollama: TINTA, dsh: TINTA };
-const conColor = (m: Marca) => m === "claude" || m === "gemini" || m === "agy";
+export const conColor = (m: Marca) => m === "claude" || m === "gemini" || m === "agy";
 
 // ---------- geometría ----------
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const mix = (p: P, q: P, t: number): P => [lerp(p[0], q[0], t), lerp(p[1], q[1], t)];
-const suave = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-const tope = (v: number) => Math.min(1, Math.max(0, v));
+export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+export const mix = (p: P, q: P, t: number): P => [lerp(p[0], q[0], t), lerp(p[1], q[1], t)];
+export const suave = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+export const tope = (v: number) => Math.min(1, Math.max(0, v));
 const espejo = (pts: P[]): P[] => pts.map(([x, y]) => [100 - x, y]);
-const f = (n: number) => +n.toFixed(2);
+export const f = (n: number) => +n.toFixed(2);
 const rad = (g: number) => (g * Math.PI) / 180;
-const polar = (g: number, r: number): P => [50 + r * Math.cos(rad(g)), 50 + r * Math.sin(rad(g))];
+export const polar = (g: number, r: number): P => [50 + r * Math.cos(rad(g)), 50 + r * Math.sin(rad(g))];
 const arco = (a: number, b: number, r: number): P[] => Array.from({ length: 13 }, (_, i) => polar(lerp(a, b, i / 12), r));
 
 function cubica(a: P, b: P, c: P, d: P, n = 14): P[] {
@@ -156,17 +156,17 @@ export function piezasCerebro(marca: Marca): Pieza[] {
 const CAJA: Record<Marca, [number, number, number]> = {
   claude: [0, 0, 24], gemini: [0, 0, 24], gpt: [165, 165, 386], grok: [0, 0, 24], opencode: [0, 0, 24], local: [0, 0, 24], agy: [0, 0, 55], ollama: [0, 0, 24], dsh: [0, 0, 24],
 };
-const trazo = (c: string, w = 2) => `fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`;
+export const trazo = (c: string, w = 2) => `fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`;
 /** La «G» del logo de Grok como trazo: una imagen SVG no ve las fuentes de la página. */
 const G_DE_GROK = "M14.9 9.8C14.3 9 13.4 8.6 12.3 8.6C10.2 8.6 9 10 9 12C9 14 10.2 15.4 12.3 15.4C13.4 15.4 14.3 15 14.9 14.5V12.3H12.5";
 const grados = (datos: Datos, id: string, lado: number) =>
   `<linearGradient id="${id}" x1="0" y1="${lado}" x2="${lado}" y2="0" gradientUnits="userSpaceOnUse">${datos.degrade.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join("")}</linearGradient>`;
 /** Una máscara que deja todo menos `hueco` (negro). */
-const mascara = (id: string, hueco: string, lado = 100) =>
+export const mascara = (id: string, hueco: string, lado = 100) =>
   `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${lado}" height="${lado}"><path fill="#fff" d="M0 0h${lado}v${lado}H0z"/>${hueco}</mask>`;
 
 /** El logo tal como está en Trama, puesto en la caja de 100 (lado `l`, centrado). `id` distingue sus máscaras dentro de la tira. */
-function logoReal(marca: Marca, datos: Datos, id: string, l = 100, cx = 50, cy = 50): Cuadro {
+export function logoReal(marca: Marca, datos: Datos, id: string, l = 100, cx = 50, cy = 50): Cuadro {
   const [vx, vy, v] = CAJA[marca];
   const caja = (d: string) => (d ? `<svg x="${f(cx - l / 2)}" y="${f(cy - l / 2)}" width="${f(l)}" height="${f(l)}" viewBox="${vx} ${vy} ${v} ${v}" overflow="visible">${d}</svg>` : "");
   const c = TINTA;
@@ -189,10 +189,10 @@ function logoReal(marca: Marca, datos: Datos, id: string, l = 100, cx = 50, cy =
 }
 
 // ---------- las partes de cada logo (de dónde nace cada pieza) ----------
-const parte = (pts: P[], w: Parte["w"]): Parte => ({ p: repartir(pts, 24), w });
+export const parte = (pts: P[], w: Parte["w"]): Parte => ({ p: repartir(pts, 24), w });
 /** Un punto de la caja de 24 de un logo, en la caja de 100 (logo a 92 de lado). */
 const de24 = (x: number, y: number): P => [4 + (x * 92) / 24, 4 + (y * 92) / 24];
-function partesLogo(marca: Marca): Parte[] {
+export function partesLogo(marca: Marca): Parte[] {
   const fino = () => 7.5;
   if (marca === "claude") return [11, 29, 51, 77, 103, 132, 163, 199, 241, 275, 310, 342].map((g) => parte([polar(g, 6), polar(g, 43)], fino));
   if (marca === "gemini") return [-90, 0, 90, 180].map((g) => parte([polar(g, 1), polar(g, 45)], (s) => 1 + 27 * Math.pow(1 - s, 2.4)));
@@ -247,7 +247,7 @@ function cercana(partes: Parte[], ang: number): Parte {
 }
 
 /** Una línea con ancho variable y puntas redondas, como relleno. */
-function cinta(p: P[], ancho: (u: number) => number): string {
+export function cinta(p: P[], ancho: (u: number) => number): string {
   const n = p.length - 1;
   const izq: P[] = [];
   const der: P[] = [];
@@ -273,7 +273,7 @@ function cinta(p: P[], ancho: (u: number) => number): string {
   return "M" + todo.map(([x, y]) => `${f(x)} ${f(y)}`).join("L") + "Z";
 }
 
-function colorPieza(marca: Marca, ang: number, datos: Datos): string {
+export function colorPieza(marca: Marca, ang: number, datos: Datos): string {
   if (marca === "claude") return datos.naranja;
   if (marca === "gemini") return "url(#G)";
   if (marca !== "agy") return TINTA;
@@ -284,8 +284,8 @@ function colorPieza(marca: Marca, ang: number, datos: Datos): string {
 const linea = (pts: P[], color: string, w: number) => `<polyline ${trazo(color, w)} points="${pts.map(([x, y]) => `${f(x)},${f(y)}`).join(" ")}"/>`;
 
 // Grosor de la línea: en miniatura, más gruesa y con menos trazos (sin los pliegues de abajo).
-const GROSOR: Record<Tam, number> = { grande: 6.6, chico: 7.4, mini: 9.4 };
-const sirve = (i: number, tam: Tam) => tam !== "mini" || (i !== 4 && i !== 10);
+export const GROSOR: Record<Tam, number> = { grande: 6.6, chico: 7.4, mini: 9.4 };
+export const sirve = (i: number, tam: Tam) => tam !== "mini" || (i !== 4 && i !== 10);
 
 // ---------- la marca chica: distingue a las blancas (y el sello de Antigravity) ----------
 type Sello = { hueco: string; dibujo: string };
@@ -381,7 +381,7 @@ export function cuadroVida(marca: Marca, tam: Tam, datos: Datos, i: number): Cua
 }
 
 /** Los cuadros en fila, como una sola imagen SVG; null si la capa está vacía. */
-function tira(cuadros: string[], datos: Datos): string | null {
+export function tira(cuadros: string[], datos: Datos): string | null {
   if (!cuadros.some(Boolean)) return null;
   const n = cuadros.length;
   const todo = cuadros.map((c, i) => (c ? `<svg x="${i * 100}" width="100" height="100" viewBox="0 0 100 100">${c}</svg>` : "")).join("");
