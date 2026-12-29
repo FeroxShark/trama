@@ -911,6 +911,8 @@ export function compactarFijo(id: string, si: boolean) {
   compactandoFijo = si ? { ...resto, [id]: Math.floor(Date.now() / 1000) - 38 } : resto;
   oyentesCompactando.forEach((f) => f(compactandoFijo));
 }
+// Las capturas de la prensa la prenden y la apagan desde afuera, como el hook.
+if (MODO.captura) (globalThis as { __compactar?: typeof compactarFijo }).__compactar = compactarFijo;
 /** Lo que manda el main, mirado: sólo los ids con su hora. */
 const compactandoDe = (x: unknown): Compactando =>
   x && typeof x === "object" ? Object.fromEntries(Object.entries(x).filter((e): e is [string, number] => typeof e[1] === "number")) : {};

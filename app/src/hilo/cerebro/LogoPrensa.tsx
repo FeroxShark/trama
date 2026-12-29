@@ -7,7 +7,8 @@ import { Logo } from "../Logos";
 import type { Empresa } from "../modelos";
 import { useCompactado } from "../vivo";
 import type { Tam } from "./figura";
-import { DATOS, enCola, imagen, MARCAS, mirar, sinMovimiento, suscribirQuieto } from "./LogoCerebro";
+import { LogoConsola } from "./LogoConsola";
+import { DATOS, enCola, imagen, MARCAS, mirar, sinMovimiento, suscribirQuieto, LogoCerebro } from "./LogoCerebro";
 import { CUADROS, dibujarPrensa, type Pintura, type Tira } from "./prensa-figura";
 import { finPrensa, pasoPrensa, prensaInicial, type Compactado, type DesdePrensa, type FasePrensa, type Prensa } from "./prensa-logica";
 import "./prensa.css";
@@ -154,7 +155,14 @@ export function LogoPrensa({ empresa, tam, prensa }: { empresa: Empresa | "agy";
   const hay = puesta && !fallo && fase !== "logo";
   return (
     <span ref={caja} className="cp" data-e={fase} data-tam={tam} aria-hidden="true">
-      {hay ? <i ref={tira} className="cp-tira" data-tira={puesta.cual} style={{ width: `${CUADROS[puesta.cual] * 100}%`, backgroundImage: `url("${puesta.url}")`, "--cp-n": CUADROS[puesta.cual] } as CSSProperties} /> : <Logo empresa={empresa} />}
+      {hay ? <i ref={tira} className="cp-tira" data-tira={puesta.cual} style={{ width: `${CUADROS[puesta.cual] * 100}%`, backgroundImage: `url("${puesta.url}")`, "--cp-n": CUADROS[puesta.cual] } as CSSProperties} /> : fase === "entra" && desde === "cerebro" ? (
+        // Mientras se arma la primera tira sigue la forma que había: nunca un parpadeo al logo.
+        <LogoCerebro empresa={empresa} tam={tam} estado="piensa" />
+      ) : fase === "entra" && desde === "consola" ? (
+        <LogoConsola empresa={empresa} tam={tam} estado="corre" />
+      ) : (
+        <Logo empresa={empresa} />
+      )}
     </span>
   );
 }

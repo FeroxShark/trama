@@ -1063,6 +1063,9 @@ function Escena({ d, m, conFallo = false, activo, abiertoMs }: { d: Trabajando; 
           </div>
         );
       const r = d.recien;
+      // Compactando, el renglón cuenta eso y no el pedido.
+      const cual = d.clave === "compactar" && d.dicho && "c" in d.dicho ? d.dicho.c : null;
+      if (cual) return <EnPalabras frase={t(cual === "compactar" ? "prensa.resume" : cual === "compactoMal" ? "prensa.entera" : "prensa.sigue")} />;
       if (!r || (r.fallo && conFallo)) return <EnPalabras frase={t("trabaja.viendo")} />;
       const clave = r.fallo ? "trabaja.recienMal" : "d" in r.dicho ? "trabaja.loUltimo" : "trabaja.recien";
       return <EnPalabras frase={t(clave, { x: decir(r.dicho, r.fallo ? "e" : "v") })} />;
