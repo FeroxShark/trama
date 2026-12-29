@@ -53,11 +53,11 @@ test("carrilesCompletos: 5 h y semana siempre juntas; la que falta queda sin dat
   assert.deepEqual(carrilesCompletos([{ id: "1m", pct: 20, vuelve: null }]).map(sin), [["1m", 20], null]);
 });
 
-test("«Usar» dice que vale para los chats nuevos (texto y tooltip) y el chat nombra su cuenta", () => {
-  assert.match(es["cu.usarPrimero"], /nuevos/);
-  assert.match(es["cu.usarPrimeroQue"], /chats nuevos/);
-  assert.match(es["cu.usarPrimeroQue"], /conservan su cuenta/);
-  assert.match(es["riel.noCambia"], /chats nuevos/);
+test("«Usar» dice que vale también para los chats que ya existen (texto y tooltip) y el chat nombra su cuenta", () => {
+  assert.doesNotMatch(es["cu.usarPrimero"], /nuevos/);
+  assert.match(es["cu.usarPrimeroQue"], /chats que ya existen, desde su próximo mensaje/);
+  assert.match(es["cu.usarPrimeroQue"], /a mano queda con la suya/);
+  assert.match(es["riel.noCambia"], /todos los chats/);
   assert.match(es["cuenta.lider.etiqueta"], /este chat/);
 });
 

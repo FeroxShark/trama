@@ -4,6 +4,7 @@
 // `tests/lider.test.ts`.
 import { tokensDeUso } from "./uso-contexto.ts";
 import { ausenciaSana, type Ausencia } from "./ausencia.ts";
+import { esIdCuenta } from "./uso-cuentas.ts";
 import { perdidasDe } from "./cache-perdida.ts";
 import type { EstadoPregunta } from "./preguntas-chat.ts";
 import { notaDeOtroChat, textoDeNota } from "./mensajes-otro-chat.ts";
@@ -1183,6 +1184,11 @@ export function leerGuardados(texto: string): Guardado[] {
         ...(l.modo === "plan" && esModo(l.modoPrevio) && l.modoPrevio !== "plan" ? { modoPrevio: l.modoPrevio as Modo } : {}),
         ...(l.rol === "analista" ? { rol: "analista" as const } : {}),
         ...(typeof l.cwd === "string" && path.isAbsolute(l.cwd) ? { cwd: l.cwd } : {}),
+        // La cuenta es del chat: sin estas cuatro, reiniciar Trama lo pasaba a la de siempre. A uno que no la tiene no se le inventa.
+        ...(esIdCuenta(l.cuenta) && l.cuenta !== "claude" ? { cuenta: l.cuenta } : {}),
+        ...(typeof l.cuentaFija === "boolean" ? { cuentaFija: l.cuentaFija } : {}),
+        ...(esIdCuenta(l.cuentaAnterior) ? { cuentaAnterior: l.cuentaAnterior } : {}),
+        ...(esIdCuenta(l.otraCuenta) ? { otraCuenta: l.otraCuenta } : {}),
         ...(l.ultracode === true ? { ultracode: true } : {}),
         ...(l.fast === true ? { fast: true } : {}),
         ...(ausenciaSana(l.ausencia) ? { ausencia: ausenciaSana(l.ausencia)! } : {}),
