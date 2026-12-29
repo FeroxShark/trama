@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { main, type Deps } from "../electron/cli/pa/cli.ts";
 import { deps as depsReales } from "../electron/cli/pa.ts";
 import {
-  archivoLibro, claveCreditos, cuentaDe, desdeCiclo, errorDeCreditos, leerLibro, liquidar, modoCreditos, reservar, textoCreditos, type Libro,
+  archivoLibro, claveCreditos, cuentaDe, datosCreditos, desdeCiclo, errorDeCreditos, leerLibro, liquidar, marcaLibro, modoCreditos, reservar, textoCreditos, type Libro,
 } from "../electron/cli/pa/creditos-claude.ts";
 import type { Env, Pa } from "../electron/cli/pa/entorno.ts";
 import { argsClaude, armarLanzamiento, lanzarClaude, type Corrida } from "../electron/cli/pa/lanzar.ts";
@@ -331,5 +331,45 @@ test("con el límite de sesión guardado: apagado sale 76 como siempre; con cré
       assert.ok(!r.e.includes(CLAVE));
     }
     assert.ok(existsSync(limite), "el límite del plan sigue anotado");
+  }
+});
+
+// --- lo que encontró la revisión del motor ----------------------------------------------------------------------------------------
+
+test("si el libro se pierde después de haberse escrito, no se gasta (ni se olvida el corte)", async () => {
+  const x = caso({ modelos: { creditosClaude: "siempre" } });
+  const r = await reservar(x.pa, "a", "");
+  assert.ok(!("no" in r));
+  await liquidar(x.pa, r, 3, "clave");
+  assert.ok(existsSync(marcaLibro(x.pa.state)));
+  rmSync(archivoLibro(x.pa.state));
+  assert.equal(leerLibro(x.pa.state), null);
+  assert.match(JSON.stringify(await reservar(x.pa, "b", "")), /falta o no se entiende/);
+  assert.match(textoCreditos(x.pa), /no se usan/);
+  assert.equal(datosCreditos(x.pa)!.libre, 0, "sin libro no hay nada libre, no está todo libre");
+  assert.ok(!existsSync(archivoLibro(x.pa.state)), "no se rehízo un libro en blanco");
+});
+
+test("un pedido que redondea a menos de US$ 0,01 no se paga con créditos: nunca sale --max-budget-usd 0", async () => {
+  const x = caso({ modelos: { creditosClaude: "siempre" } });
+  for (const pedido of ["0.001", "0.0099", "1e-9"]) assert.match(JSON.stringify(await reservar(x.pa, "a", pedido)), /menor que US\$ 0,01/, pedido);
+  const justo = await reservar(x.pa, "a", "0.01");
+  assert.ok(!("no" in justo) && justo.usd === 0.01);
+  await liquidar(x.pa, justo as Exclude<typeof justo, { no: string }>, 0);
+  assert.equal(await lanzar(x, corrida(x, { maxBudget: "0.001" })), 0, x.err());
+  const [a] = anotados(x);
+  assert.equal(a!.helper, null, "fue con el plan");
+  assert.equal(a!.args[a!.args.indexOf("--max-budget-usd") + 1], "0.001");
+  assert.deepEqual(leerLibro(x.pa.state)!.reservas, {});
+});
+
+test("un día de renovación imposible o posterior al real no hace que se deje de contar gasto", () => {
+  const dia = 86_400_000;
+  // se renuevan de verdad el 5 y alguien puso 20: el 21, lo gastado el 10 sigue siendo de este ciclo
+  const ahora = Date.parse("2027-01-21T12:00:00Z");
+  for (const creditosClaudeDia of [20, 21, 1, 31, 0, 32, -3, 2.5, "20", null]) {
+    const x = caso({ modelos: { creditosClaude: "siempre", creditosClaudeDia } });
+    const libro: Libro = { cargos: [{ usd: 40, t: ahora - 11 * dia, id: "a" }, { usd: 5, t: ahora - 31 * dia, id: "b" }, { usd: 9, t: ahora - 40 * dia, id: "viejo" }], reservas: {} };
+    assert.equal(cuentaDe(x.pa, libro, ahora).gastado, 45, String(creditosClaudeDia));
   }
 });

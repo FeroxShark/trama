@@ -24,7 +24,11 @@ export const TOPE_CICLO_USD = 95;
 export const TOPE_CORRIDA_USD = 10;
 /** Con menos libre que esto no se arranca: no alcanza ni para leer la tarea. */
 export const MINIMO_USD = 1;
-/** Sin `creditosClaudeDia` no se sabe cuándo se renueva: en cualquier ventana de 31 días, a lo sumo el tope (así ningún ciclo lo pasa). */
+/**
+ * Lo gastado se cuenta SIEMPRE en los últimos 31 días: en cualquier ventana así, a lo sumo el tope (ningún ciclo lo pasa). El
+ * `creditosClaudeDia` lo escribe la persona y Trama no puede comprobarlo: si fuera posterior al día real, contar desde él dejaría afuera
+ * gasto del ciclo de verdad. Sirve para decir cuándo se renuevan y para levantar el corte por saldo, nunca para dejar de contar.
+ */
 const VENTANA_MS = 31 * 86_400_000;
 
 export type ModoCreditos = "nunca" | "cuando-no-alcance" | "siempre";
@@ -42,6 +46,8 @@ const modelosDe = (x: Ctx) => new Modelos(x.env, x.io, x.home, x.plat);
 export const modoCreditos = (x: Ctx): ModoCreditos => modelosDe(x).creditosClaude();
 
 export const archivoLibro = (state: string) => path.join(state, "creditos-claude.json");
+/** Queda desde la primera vez que se escribe el libro: si después el libro no está, no es que no se gastó, es que se perdió. */
+export const marcaLibro = (state: string) => path.join(state, "creditos-claude.marca");
 
 /** La clave, sólo de claves.env, o "". */
 export function claveCreditos(x: Ctx): string {
@@ -90,10 +96,10 @@ const vivo = (pid: number): boolean => {
   }
 };
 
-/** El libro; vacío si no hay, null si está y no se entiende (entonces no se gasta: no se sabe cuánto va). */
+/** El libro; vacío si nunca hubo, null si no se entiende o se perdió (entonces no se gasta: no se sabe cuánto va). */
 export function leerLibro(state: string): Libro | null {
   const f = archivoLibro(state);
-  if (!existsSync(f)) return { cargos: [], reservas: {} };
+  if (!existsSync(f)) return existsSync(marcaLibro(state)) ? null : { cargos: [], reservas: {} };
   try {
     const j = JSON.parse(readFileSync(f, "utf8")) as Libro;
     const bien = (v: { usd?: unknown; t?: unknown }) => typeof v?.usd === "number" && Number.isFinite(v.usd) && v.usd >= 0 && typeof v.t === "number";
@@ -106,9 +112,13 @@ export function leerLibro(state: string): Libro | null {
 
 export type Cuenta = { gastado: number; reservado: number; libre: number; corte: Corte | null };
 
-/** Las cuentas del ciclo. Una reserva de un `pa` muerto cuenta como gastada entera: no se sabe cuánto fue. */
+/** Desde cuándo cuenta lo gastado: lo más viejo entre los últimos 31 días y el ciclo según el día (que puede sumar un día, nunca sacar). */
+export const desdeConteo = (dia: number | null, ahora: number): number => Math.min(ahora - VENTANA_MS, desdeCiclo(dia, ahora));
+
+/** Las cuentas. Una reserva de un `pa` muerto cuenta como gastada entera: no se sabe cuánto fue. */
 export function cuentaDe(x: Ctx, libro: Libro, ahora = Date.now()): Cuenta {
-  const desde = desdeCiclo(modelosDe(x).creditosClaudeDia(), ahora);
+  const dia = modelosDe(x).creditosClaudeDia();
+  const desde = desdeConteo(dia, ahora);
   let gastado = 0;
   let reservado = 0;
   for (const c of libro.cargos) if (c.t >= desde) gastado += c.usd;
@@ -118,7 +128,7 @@ export function cuentaDe(x: Ctx, libro: Libro, ahora = Date.now()): Cuenta {
   }
   const k = libro.corte;
   // se levanta al cambiar claves.env; el de saldo, además, con el ciclo siguiente
-  const corte = k && k.marca === marcaClaves(x) && (k.motivo === "clave" || k.t >= desde) ? k : null;
+  const corte = k && k.marca === marcaClaves(x) && (k.motivo === "clave" || k.t >= desdeCiclo(dia, ahora)) ? k : null;
   return { gastado, reservado, libre: Math.max(0, TOPE_CICLO_USD - gastado - reservado), corte };
 }
 
@@ -141,6 +151,8 @@ async function conLibro<T>(x: Ctx, f: (l: Libro) => T): Promise<T | null> {
     const tmp = `${archivo}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify(libro) + "\n", { mode: 0o600 });
     renameSync(tmp, archivo);
+    // después del libro: cortado en el medio, queda el libro sin marca (se repone en la próxima) y nunca la marca sin libro
+    if (!existsSync(marcaLibro(x.state))) writeFileSync(marcaLibro(x.state), "", { mode: 0o600 });
     return out;
   } finally {
     await lock.liberar().catch(() => {});
@@ -182,7 +194,7 @@ export function porQueNo(x: Ctx, settings: string[] = []): string {
   const d = desvio(x.env, settings);
   if (d) return `hay ${d}, que mandaría el pago a otro lado`;
   const libro = leerLibro(x.state);
-  if (!libro) return `no se entiende ${archivoLibro(x.state)} y no se sabe cuánto va gastado`;
+  if (!libro) return `falta o no se entiende ${archivoLibro(x.state)} y no se sabe cuánto va gastado`;
   return sinLugar(cuentaDe(x, libro));
 }
 
@@ -221,6 +233,8 @@ export async function reservar(x: Ctx, id: string, pedido: string, settings: str
     const no = sinLugar(c);
     if (no) return { no };
     const monto = Math.floor(Math.min(Number(pedido) > 0 ? Number(pedido) : TOPE_CORRIDA_USD, c.libre) * 100) / 100;
+    // un `--max-budget-usd 0` podría leerse como «sin tope»
+    if (!(monto >= 0.01)) return { no: "el tope de la llamada es menor que US$ 0,01" };
     libro.reservas[llave] = { usd: monto, t: Date.now(), pid: process.pid, id };
     return { llave, usd: monto, clave };
   });
@@ -282,11 +296,11 @@ const MODO_EN_PALABRAS: Record<ModoCreditos, string> = {
 export function textoCreditos(x: Ctx): string {
   const modo = modoCreditos(x);
   const libro = leerLibro(x.state);
-  if (!libro) return modo === "nunca" ? "" : `Créditos de API: no se entiende ${archivoLibro(x.state)}; no se usan.`;
+  if (!libro) return modo === "nunca" ? "" : `Créditos de API: falta o no se entiende ${archivoLibro(x.state)}; no se usan.`;
   const c = cuentaDe(x, libro);
   if (modo === "nunca" && !c.gastado && !c.reservado) return "";
   const dia = modelosDe(x).creditosClaudeDia();
-  const periodo = dia === null ? "en los últimos 31 días" : `en este ciclo (se renueva el ${dia})`;
+  const periodo = `en los últimos 31 días${dia === null ? "" : ` (se renuevan el ${dia})`}`;
   const reservado = c.reservado ? `, ${usd(c.reservado)} apartados por workers corriendo` : "";
   const no = modo === "nunca" ? "" : !claveCreditos(x) ? `no hay ${CLAVE_CREDITOS} en claves.env` : sinLugar(c);
   return `Créditos de API (${MODO_EN_PALABRAS[modo]}): ${usd(c.gastado)} gastados ${periodo}${reservado}; quedan ${usd(c.libre)} de ${usd(TOPE_CICLO_USD)}.${no ? ` Ahora no se usan: ${no}.` : ""}`;
@@ -296,8 +310,9 @@ export function textoCreditos(x: Ctx): string {
 export function datosCreditos(x: Ctx): { modo: ModoCreditos; gastado: number; reservado: number; libre: number; texto: string } | null {
   const texto = textoCreditos(x);
   if (!texto) return null;
-  const libro = leerLibro(x.state) ?? { cargos: [], reservas: {} };
-  const c = cuentaDe(x, libro);
+  const libro = leerLibro(x.state);
+  // sin libro no se sabe cuánto va: nada libre, no «todo libre»
+  const c = libro ? cuentaDe(x, libro) : { gastado: 0, reservado: 0, libre: 0 };
   return { modo: modoCreditos(x), gastado: c.gastado, reservado: c.reservado, libre: c.libre, texto };
 }
 
