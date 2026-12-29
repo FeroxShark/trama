@@ -14,7 +14,7 @@ const sid = val("--session-id") ?? val("--resume") ?? "00000000-0000-4000-8000-0
 const model = val("--model") ?? "sonnet";
 // El modo que pidió Trama (nunca bypass en la demo: el ícono saldría rojo).
 const modo = args.includes("--dangerously-skip-permissions") ? "bypassPermissions" : (val("--permission-mode") ?? "default");
-const full = () => (model.startsWith("claude-") ? model : model === "opus" ? "claude-opus-5-5" : "claude-sonnet-5-5");
+const full = () => (model.startsWith("claude-") ? model : model === "opus" ? "claude-opus-5-5" : "claude-sonnet-5-6");
 const dir = path.join(process.env.HOME, ".claude", "projects", process.cwd().replace(/[^A-Za-z0-9]/g, "-"));
 mkdirSync(dir, { recursive: true });
 const file = path.join(dir, `${sid}.jsonl`);
@@ -82,7 +82,6 @@ if (args.includes("-p") && val("--output-format") === "json") {
     for (let j = i; ; j++) {
       const [name, input, ms, salida] = vuelta[j % vuelta.length];
       if (name) await tool(name, input, ms, salida); else await sleep(ms);
-      if (j % 3 === 2) texto("…");
     }
   }
   else if (/pricing|precios/i.test(tarea.split("\n")[0])) { await sleep(2000); done(informe(T.decisionWorker)); }
