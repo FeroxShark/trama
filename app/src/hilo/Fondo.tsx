@@ -7,6 +7,7 @@ import { t } from "../i18n";
 import { pintorDura } from "../tiempo";
 import { Parar } from "./Parar";
 import { type SalidaTarea, type TareaFondo } from "./fondo-logica";
+import { repetirALaVista } from "./repetir-a-la-vista";
 import { alScroll, bajar, seguidor, seguir } from "./seguir";
 
 /** Cada cuánto se vuelve a leer el final de la salida de una tarea desplegada (sólo con la vista a la vista; plegada o desmontada no se lee). */
@@ -23,25 +24,13 @@ export function Salida({ ruta, que }: { ruta: string | null; que: string }) {
   useEffect(() => {
     if (!ruta) return;
     let vivo = true;
-    let espera: ReturnType<typeof setTimeout> | undefined;
-    const paso = async () => {
-      espera = undefined;
-      // Con la ventana escondida no se lee; `visibilitychange` retoma.
-      if (document.hidden) return;
+    const parar = repetirALaVista(async () => {
       const r = await fuente.tareaSalida(ruta).catch(() => null);
-      if (!vivo) return;
-      setSal((p) => (p && r && p.texto === r.texto && p.recortado === r.recortado ? p : r));
-      espera = setTimeout(paso, SALIDA_MS);
-    };
-    const volvio = () => {
-      if (!document.hidden && vivo && espera === undefined) void paso();
-    };
-    document.addEventListener("visibilitychange", volvio);
-    void paso();
+      if (vivo) setSal((p) => (p && r && p.texto === r.texto && p.recortado === r.recortado ? p : r));
+    }, SALIDA_MS);
     return () => {
       vivo = false;
-      if (espera !== undefined) clearTimeout(espera);
-      document.removeEventListener("visibilitychange", volvio);
+      parar();
     };
   }, [ruta]);
   const texto = sal?.texto ?? "";

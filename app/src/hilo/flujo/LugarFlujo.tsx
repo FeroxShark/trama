@@ -222,27 +222,34 @@ export function LugarFlujo({ clave, ve, lugar, grafo, detalle, justo, agrandado,
   useEffect(() => () => soltarRef.current?.(), []);
   /** Sigue el puntero hasta soltar. `alFin` sólo si llegó a mover: un clic no elige nada. */
   const seguir = (e: ReactPointerEvent<HTMLElement>, alMover: (dx: number, dy: number) => void, alFin: () => void) => {
-    const [x0, y0] = [e.clientX, e.clientY];
+    // Con otro ya puesto, el de antes termina donde quedó.
+    soltarRef.current?.();
+    const { clientX: x0, clientY: y0, pointerId } = e;
     let movio = false;
     const mover = (e2: PointerEvent) => {
+      if (e2.pointerId !== pointerId) return;
       const [dx, dy] = [e2.clientX - x0, e2.clientY - y0];
       if (!movio && Math.hypot(dx, dy) < 3) return;
       if (!movio) setTirando(true);
       movio = true;
       alMover(dx, dy);
     };
+    const alLevantar = (e2: PointerEvent) => e2.pointerId === pointerId && soltar();
+    const alEsconder = () => document.hidden && soltar();
     const soltar = () => {
       window.removeEventListener("pointermove", mover);
-      window.removeEventListener("pointerup", soltar);
-      window.removeEventListener("pointercancel", soltar);
+      window.removeEventListener("pointerup", alLevantar);
+      window.removeEventListener("pointercancel", alLevantar);
+      document.removeEventListener("visibilitychange", alEsconder);
       soltarRef.current = null;
       setTirando(false);
       if (movio) alFin();
     };
     soltarRef.current = soltar;
     window.addEventListener("pointermove", mover);
-    window.addEventListener("pointerup", soltar);
-    window.addEventListener("pointercancel", soltar);
+    window.addEventListener("pointerup", alLevantar);
+    window.addEventListener("pointercancel", alLevantar);
+    document.addEventListener("visibilitychange", alEsconder);
   };
   const tirar = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || tira) return;

@@ -118,11 +118,12 @@ export function HojaCelular(p: Props) {
   }, [montada]);
 
   // --- El dedo ---
-  const dedo = useRef<{ y0: number; base: number; y: number; t: number; v: number; movio: boolean } | null>(null);
+  /** `id`: el puntero de la cabecera que la lleva; `null`, el dedo del contenido. */
+  const dedo = useRef<{ id: number | null; y0: number; base: number; y: number; t: number; v: number; movio: boolean } | null>(null);
   const arrastro = useRef(-Infinity);
-  const tomar = (y: number) => {
+  const tomar = (y: number, id: number | null = null) => {
     frenar();
-    dedo.current = { y0: y, base: pos.current?.y ?? 0, y, t: performance.now(), v: 0, movio: false };
+    dedo.current = { id, y0: y, base: pos.current?.y ?? 0, y, t: performance.now(), v: 0, movio: false };
   };
   const llevar = (y: number) => {
     const d = dedo.current;
@@ -139,8 +140,8 @@ export function HojaCelular(p: Props) {
     if (!d) return;
     dedo.current = null;
     if (d.movio) arrastro.current = performance.now();
-    // Se quedó quieto antes de soltar: no hay tirón.
-    const v = performance.now() - d.t > 80 ? 0 : d.v;
+    // Se quedó quieto antes de soltar, o lo cortó el sistema: no hay tirón.
+    const v = corto || performance.now() - d.t > 80 ? 0 : d.v;
     const baja = !corto && d.movio ? bajaAlSoltar(pos.current?.y ?? 0, v, alto()) : !abierta;
     ir(!baja, v);
     if (baja && abierta) alCerrar();
@@ -159,6 +160,7 @@ export function HojaCelular(p: Props) {
       return true;
     };
     const baja = (e: TouchEvent) => {
+      if (mio) return;
       const x = e.touches[0];
       const de = e.target as HTMLElement;
       ini = e.touches.length === 1 && !de.closest(".hoja-cab, input, textarea") ? { x: x.clientX, y: x.clientY, id: x.identifier } : null;
@@ -177,7 +179,15 @@ export function HojaCelular(p: Props) {
       mano.current.llevar(x.clientY);
     };
     const suelta = (e: TouchEvent) => {
+      // Otro dedo que se levanta no corta el que la lleva.
+      if ([...e.touches].some((q) => q.identifier === ini?.id)) return;
       if (mio) mano.current.soltar(e.type === "touchcancel");
+      ini = null;
+      mio = false;
+    };
+    const alEsconder = () => {
+      if (!document.hidden) return;
+      mano.current.soltar(true);
       ini = null;
       mio = false;
     };
@@ -185,7 +195,11 @@ export function HojaCelular(p: Props) {
     el.addEventListener("touchmove", mueve, { passive: false });
     el.addEventListener("touchend", suelta);
     el.addEventListener("touchcancel", suelta);
+    document.addEventListener("visibilitychange", alEsconder);
     return () => {
+      // Se fue con el dedo puesto: el final ya no llega, y sin esto no se la podría volver a agarrar.
+      dedo.current = null;
+      document.removeEventListener("visibilitychange", alEsconder);
       el.removeEventListener("touchstart", baja);
       el.removeEventListener("touchmove", mueve);
       el.removeEventListener("touchend", suelta);
@@ -195,17 +209,17 @@ export function HojaCelular(p: Props) {
   const cab = {
     onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
       if (e.button !== 0 || dedo.current) return;
-      tomar(e.clientY);
+      tomar(e.clientY, e.pointerId);
       // Con la captura puesta de entrada, el clic de un botón de la cabecera se perdería: se toma al moverse.
     },
     onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
-      if (!dedo.current) return;
+      if (dedo.current?.id !== e.pointerId) return;
       llevar(e.clientY);
       if (dedo.current.movio && !e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.setPointerCapture(e.pointerId);
     },
-    onPointerUp: () => soltar(),
-    onPointerCancel: () => soltar(true),
-    onPointerLeave: (e: PointerEvent<HTMLDivElement>) => !e.currentTarget.hasPointerCapture(e.pointerId) && soltar(true),
+    onPointerUp: (e: PointerEvent<HTMLDivElement>) => dedo.current?.id === e.pointerId && soltar(),
+    onPointerCancel: (e: PointerEvent<HTMLDivElement>) => dedo.current?.id === e.pointerId && soltar(true),
+    onPointerLeave: (e: PointerEvent<HTMLDivElement>) => dedo.current?.id === e.pointerId && !e.currentTarget.hasPointerCapture(e.pointerId) && soltar(true),
   };
 
   // --- El toque accidental ---

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { PedidoFondo, VistaWorkerVivo } from "../../electron/worker-vivo-tipos.ts";
 import { fuente } from "../datos/fuente";
+import { repetirALaVista } from "./repetir-a-la-vista";
 import { elegirVivo, type Elegido } from "./worker-vivo-logica";
 
 /** Cada cuánto se pregunta. */
@@ -33,47 +34,29 @@ export function useWorkerVivo(ids: readonly string[], fondo: PedidoFondo | null,
     const pedido = JSON.parse(clave) as string[] | PedidoFondo;
     const pedidos: (string | PedidoFondo)[] = Array.isArray(pedido) ? pedido : [pedido];
     let sigue = true;
-    let enCurso = false;
-    let espera: ReturnType<typeof setTimeout> | undefined;
     let firma = "";
-    const paso = async () => {
-      if (!sigue || document.hidden || enCurso) return;
-      espera = undefined;
-      enCurso = true;
-      try {
-        if (ref.current?.checkVisibility?.() !== false) {
-          // El id con el que se pidió: el de otra máquina lleva su prefijo y el motor de allá contesta sin él.
-          const vistas = (
-            await Promise.all(
-              pedidos.map(async (p) => {
-                const v = await fuente.workerVivo(p).catch(() => null);
-                return esVista(v) ? { ...v, id: typeof p === "string" ? p : p.id } : null;
-              }),
-            )
-          ).filter((v) => v !== null);
-          if (!sigue) return;
-          const e = (elegido.current = elegirVivo(elegido.current, vistas, performance.now()));
-          const ahora = JSON.stringify([e?.vista.id, e?.vista.sello, vistas.map((v) => [v.id, v.sello])]);
-          // Sin nada nuevo no se redibuja.
-          if (ahora !== firma) {
-            firma = ahora;
-            setVivo({ leido: true, elegido: e?.vista ?? null, vistas: new Map(vistas.map((v) => [v.id, v])) });
-          }
-        }
-      } finally {
-        enCurso = false;
-      }
-      if (sigue && !document.hidden) espera = setTimeout(paso, CADA_VIVO_MS);
-    };
-    const volvio = () => {
-      if (!document.hidden && sigue && !enCurso && espera === undefined) void paso();
-    };
-    document.addEventListener("visibilitychange", volvio);
-    void paso();
+    const parar = repetirALaVista(async () => {
+      if (ref.current?.checkVisibility?.() === false) return;
+      // El id con el que se pidió: el de otra máquina lleva su prefijo y el motor de allá contesta sin él.
+      const vistas = (
+        await Promise.all(
+          pedidos.map(async (p) => {
+            const v = await fuente.workerVivo(p).catch(() => null);
+            return esVista(v) ? { ...v, id: typeof p === "string" ? p : p.id } : null;
+          }),
+        )
+      ).filter((v) => v !== null);
+      if (!sigue) return;
+      const e = (elegido.current = elegirVivo(elegido.current, vistas, performance.now()));
+      const ahora = JSON.stringify([e?.vista.id, e?.vista.sello, vistas.map((v) => [v.id, v.sello])]);
+      // Sin nada nuevo no se redibuja.
+      if (ahora === firma) return;
+      firma = ahora;
+      setVivo({ leido: true, elegido: e?.vista ?? null, vistas: new Map(vistas.map((v) => [v.id, v])) });
+    }, CADA_VIVO_MS);
     return () => {
       sigue = false;
-      if (espera !== undefined) clearTimeout(espera);
-      document.removeEventListener("visibilitychange", volvio);
+      parar();
     };
   }, [clave, ref]);
   return vivo;

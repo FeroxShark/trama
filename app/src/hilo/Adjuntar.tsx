@@ -67,11 +67,22 @@ export function useAdjuntar({ alElegir, alAbrir }: { alElegir: (fs: File[]) => v
     else input();
     setAbierta(false);
   };
+  /** Lo pegado que todavía no entró en la caja. */
+  const porEntrar = useRef<(() => void) | null>(null);
+  // Si la caja se va antes, entra en el acto: queda en el borrador de ese chat y no se pierde.
+  useEffect(() => () => porEntrar.current?.(), []);
   // Lo pegado entra cuando el menú terminó de bajar: la caja no crece abajo de algo que se está moviendo.
   const pegarCopiadas = () => {
     const fs = pegables;
     setAbierta(false);
-    setTimeout(() => elegir.current(fs), SALIDA_MS);
+    porEntrar.current?.();
+    const entrar = () => {
+      clearTimeout(reloj);
+      porEntrar.current = null;
+      elegir.current(fs);
+    };
+    const reloj = setTimeout(entrar, SALIDA_MS);
+    porEntrar.current = entrar;
   };
 
   const entrada = (cual: Selector) => (

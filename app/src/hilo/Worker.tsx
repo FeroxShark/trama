@@ -28,7 +28,7 @@ import { archivoDeRuta, type AccionArchivo } from "../../electron/archivo-ruta";
 import { Filas } from "./Diff";
 import { BotonRepeticion } from "./Repeticion";
 import { Escenario } from "./worker-escenario/Escenario";
-import { comoHerramientas, type EstadoEscena } from "./worker-escenario/escenario-logica";
+import { comoHerramientas, escenaDe } from "./worker-escenario/escenario-logica";
 import { EnlaceArchivo, EnlaceTexto, FotoArchivo } from "./VerArchivo";
 import { defDe } from "./modelos";
 import { MODELOS_WORKER, modeloDe } from "./opciones";
@@ -1151,7 +1151,6 @@ export function VistaWorker({ h, estado, vista, settle, alCerrar, alRetomar, alP
   const decide = estado === "decision";
   const murio = estado === "murio";
   const frenado = murio && h.frenado_en != null;
-  const falla = murio && !frenado;
   // En otra máquina: sin conexión queda lo guardado y no se ofrece pedirle nada (el aviso está en la cabecera, Vista.tsx).
   const remoto = useRemoto(h);
   const manda = remoto?.manda ?? true;
@@ -1185,8 +1184,7 @@ export function VistaWorker({ h, estado, vista, settle, alCerrar, alRetomar, alP
     });
   };
 
-  const enCola = h.en_cola && estado === "trabajando";
-  const escena: EstadoEscena = enCola ? "cola" : colgado ? "trabado" : vive ? "trabajando" : decide ? "pide" : frenado ? "frenado" : h.a_medias && (estado === "entregado" || estado === "listo") ? (h.continua ? "siguio" : "medias") : falla || h.fallo ? "falla" : "listo";
+  const escena = escenaDe(h, estado);
 
   const final = textoFinal(vista.pasos) ?? (vive ? null : h.resultado);
   const { resultado } = useMemo(() => resumenDe(final), [final]);

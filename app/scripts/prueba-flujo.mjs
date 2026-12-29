@@ -141,7 +141,7 @@ const cartas = () => document.querySelectorAll(".flujo-nodo").length;
 /** El ancho que le da la ventana al mapa, sin depender de cuánto tomó el chat. */
 const ancho = (px) => {
   const s = (document.querySelector("#ancho-prueba") ?? document.head.appendChild(Object.assign(document.createElement("style"), { id: "ancho-prueba" })));
-  s.textContent = `.hilo-b3-chat{flex:1 1 0%!important;max-width:none!important;width:auto!important}.flujo-panel{flex:0 0 ${px}px!important}`;
+  s.textContent = `.flujo-panel{flex:0 0 ${px}px!important}`;
 };
 /** Tarjetas encimadas, letra recortada en lo que no puede faltar y si el mapa quedó a tamaño real. */
 const mirar = () => {

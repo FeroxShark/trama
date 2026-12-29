@@ -81,7 +81,10 @@ function hace(finEn: number): string {
   return tr("flujo.haceHora", { h: Math.floor(s / 3600) });
 }
 
-/** Junta los eventos de puntero y aplica a lo sumo uno por frame; al soltar aplica el último. Devuelve cómo limpiarlo al desmontar. */
+/**
+ * Junta los eventos de puntero y aplica a lo sumo uno por frame; al soltar aplica el último. Devuelve cómo
+ * cortarlo (otro dedo, desmontar): cortado por lo que sea, `alSoltar` se llama siempre y una sola vez.
+ */
 export function arrastrar(alMover: (e: PointerEvent) => void, alAplicar: (e: PointerEvent) => void, alSoltar: (cancelado: boolean) => void, pointerId?: number): () => void {
   let raf = 0;
   let ultimo: PointerEvent | null = null;
@@ -92,7 +95,6 @@ export function arrastrar(alMover: (e: PointerEvent) => void, alAplicar: (e: Poi
     ultimo = null;
   };
   const quitar = () => {
-    if (!activo) return;
     activo = false;
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
@@ -100,7 +102,7 @@ export function arrastrar(alMover: (e: PointerEvent) => void, alAplicar: (e: Poi
     window.removeEventListener("pointermove", mover);
     window.removeEventListener("pointerup", soltar);
     window.removeEventListener("pointercancel", soltar);
-    window.removeEventListener("blur", cortar);
+    document.removeEventListener("visibilitychange", alEsconder);
   };
   const mover = (e: PointerEvent) => {
     if (pointerId !== undefined && e.pointerId !== pointerId) return;
@@ -116,14 +118,17 @@ export function arrastrar(alMover: (e: PointerEvent) => void, alAplicar: (e: Poi
     alSoltar(e.type === "pointercancel");
   };
   const cortar = () => {
+    if (!activo) return;
     quitar();
     alSoltar(true);
   };
+  // `blur` no: el foco también se va por cosas que no levantan el dedo (el teclado, un iframe).
+  const alEsconder = () => document.hidden && cortar();
   window.addEventListener("pointermove", mover);
   window.addEventListener("pointerup", soltar);
   window.addEventListener("pointercancel", soltar);
-  window.addEventListener("blur", cortar);
-  return quitar;
+  document.addEventListener("visibilitychange", alEsconder);
+  return cortar;
 }
 
 const MUDA_MS = 260;
@@ -346,7 +351,8 @@ export function FlujoCanvas({
   /** La cámara que puso la persona; sin ella, la justa (100 %, centrada o desde arriba). */
   const [camSuya, setCamSuya] = useState<Camara | null>(null);
   const [arrastrandoFondo, setArrastrandoFondo] = useState(false);
-  const tirandoNodo = useRef(false);
+  /** El arrastre que está corriendo una tarjeta: cada uno suelta sólo el suyo. */
+  const tirandoNodo = useRef<object | null>(null);
   const arrastreRef = useRef<(() => void) | null>(null);
   useEffect(() => () => arrastreRef.current?.(), []);
   const [hoverId, setHoverId] = useState<string | null>(null);
@@ -584,11 +590,13 @@ export function FlujoCanvas({
     const d0 = desplazamientos[n.id] ?? { dx: 0, dy: 0 };
     const z0 = cam.z;
     let movio = false;
+    const este = {};
     arrastreRef.current?.();
     arrastreRef.current = arrastrar(
       (e2) => {
         if (!movio && Math.hypot(e2.clientX - x0, e2.clientY - y0) / z0 > 4) {
-          movio = tirandoNodo.current = true;
+          movio = true;
+          tirandoNodo.current = este;
           mudanzas.current.get(n.id)?.cancel();
         }
       },
@@ -600,7 +608,7 @@ export function FlujoCanvas({
       },
       (cancelado) => {
         arrastreRef.current = null;
-        if (movio) requestAnimationFrame(() => (tirandoNodo.current = false));
+        if (movio) requestAnimationFrame(() => tirandoNodo.current === este && (tirandoNodo.current = null));
         else if (!cancelado) alSeleccionar(n.id);
       },
       e.pointerId,

@@ -153,8 +153,10 @@ export function GraficoElegir({
   };
   const sube = (ev: PointerEvent<SVGSVGElement>) => {
     const t0 = toque.current;
+    // Otro dedo que se levanta no corta el que elige.
+    if (!t0 || t0.id !== ev.pointerId) return;
     toque.current = null;
-    if (!t0 || t0.id !== ev.pointerId || t0.arrastra) return;
+    if (t0.arrastra) return;
     const p = donde(ev);
     elegir(cerca(porLinea.find((l) => l[0]?.d.linea.base === t0.base) ?? [], p, 1));
   };
@@ -194,7 +196,7 @@ export function GraficoElegir({
       onKeyDown={teclas}
     >
       {m ? (
-        <svg width={ancho} height={alto} viewBox={`0 0 ${ancho} ${alto}`} aria-hidden="true" onPointerDown={baja} onPointerMove={mueve} onPointerUp={sube} onPointerCancel={() => (toque.current = null)}>
+        <svg width={ancho} height={alto} viewBox={`0 0 ${ancho} ${alto}`} aria-hidden="true" onPointerDown={baja} onPointerMove={mueve} onPointerUp={sube} onPointerCancel={(ev) => void (toque.current?.id === ev.pointerId && (toque.current = null))}>
           <g className="el-ejes">
             <text x={margen.izq - letra * 1.8} y={letra * 1.1} className="el-eje-t">
               {t("elegir.ejeY")}

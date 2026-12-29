@@ -311,8 +311,8 @@ const PASO = 60;
 /** Lo que dura un vuelo: mientras tanto, lo que llega no hace cola. */
 const DURA = 1150;
 let vuelo: Vuelo | null = null;
-/** El logo del vuelo en curso y el número que muestra. */
-let enVuelo: HTMLElement | null = null;
+/** El vuelo en curso: el logo que lleva el número, y lo que se deshace si su renglón se desmonta. */
+let enVuelo: { logo: HTMLElement; hecho: EnCurso } | null = null;
 
 /** El número sobre el logo: cuántos avisos representa este vuelo. */
 function contar(logo: HTMLElement, n: number, delay: number, ms: number, hecho: EnCurso) {
@@ -331,10 +331,10 @@ function contar(logo: HTMLElement, n: number, delay: number, ms: number, hecho: 
 
 /** Otro aviso llegó en pleno vuelo: el número del logo lo suma. */
 function sumar(n: number) {
-  if (!enVuelo?.isConnected || n < JUNTOS) return;
-  const num = enVuelo.querySelector(".av-llevo");
+  if (!enVuelo?.logo.isConnected || n < JUNTOS) return;
+  const num = enVuelo.logo.querySelector(".av-llevo");
   if (num) num.textContent = String(n);
-  else contar(enVuelo, n, 0, 600, { anims: [], nodos: [], relojes: [] });
+  else contar(enVuelo.logo, n, 0, 600, enVuelo.hecho);
 }
 
 const aLaVista = (el: Element) => {
@@ -476,7 +476,7 @@ function animar(caja: HTMLElement, zona: HTMLElement, logo: HTMLElement, cuantos
   if (!filas.length || !marcas[0]) return false;
   const juntos = cuantos >= JUNTOS;
   const dos = !juntos && filas.length > 1;
-  enVuelo = logo;
+  enVuelo = { logo, hecho };
   for (const a of antes) {
     a.effect?.updateTiming({ delay: dos ? 130 : 200 });
     a.play();
@@ -560,6 +560,8 @@ function llegar(caja: HTMLElement, datos: DatosLlegada, texto: string): (() => v
     for (const r of hecho.relojes) window.clearTimeout(r);
     for (const a of hecho.anims) a.cancel();
     for (const n of hecho.nodos) n.remove();
+    // El que llegue ahora no le suma a un vuelo deshecho.
+    if (enVuelo?.hecho === hecho) enVuelo = null;
     soltar();
   };
 }

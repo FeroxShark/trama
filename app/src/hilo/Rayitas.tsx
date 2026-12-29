@@ -750,6 +750,13 @@ function Tira({ sid, clave, zona, datos, desde, cola, alPedirCola, alIr, enHoja 
       limpiar();
       if (eraActivo) terminar();
     };
+    /** La ventana se escondió con el dedo puesto: puede no llegar nunca el final. */
+    const alEsconder = () => {
+      if (!document.hidden) return;
+      const eraActivo = activo;
+      limpiar();
+      if (eraActivo) terminar();
+    };
     const sinScroll = (e: TouchEvent) => {
       if (activo && e.cancelable) e.preventDefault();
     };
@@ -770,6 +777,7 @@ function Tira({ sid, clave, zona, datos, desde, cola, alPedirCola, alIr, enHoja 
       boton.click();
     };
     t?.addEventListener("click", pasar);
+    document.addEventListener("visibilitychange", alEsconder);
     const nodos = t ? [z, t] : [z];
     for (const n of nodos) {
       n.addEventListener("pointerdown", bajar);
@@ -781,10 +789,11 @@ function Tira({ sid, clave, zona, datos, desde, cola, alPedirCola, alIr, enHoja 
       n.addEventListener("contextmenu", sinMenu);
     }
     return () => {
+      // Al girar el teléfono con el dedo puesto se desmonta sin final: lo que llegó mientras tanto entra igual.
       limpiar();
-      corriendo.current = false;
-      setDial(null);
+      terminar();
       t?.removeEventListener("click", pasar);
+      document.removeEventListener("visibilitychange", alEsconder);
       for (const n of nodos) {
         n.removeEventListener("pointerdown", bajar);
         n.removeEventListener("pointermove", mover);

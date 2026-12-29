@@ -53,7 +53,8 @@ export function seguirDedo(el: HTMLElement, de: string | null, sentido: 1 | -1, 
     ini = null;
     mio = false;
   };
-  // Una notificación que saca el foco o girar el teléfono en pleno arrastre suelta el gesto sin salto.
+  // Esconder la ventana o girar el teléfono en pleno arrastre suelta el gesto sin salto. `blur` no: el foco también se va por cosas
+  // que no levantan el dedo (el teclado, un iframe).
   const cortar = () => {
     if (mio) mano.current.soltar(true, 0);
     ini = null;
@@ -63,14 +64,15 @@ export function seguirDedo(el: HTMLElement, de: string | null, sentido: 1 | -1, 
   el.addEventListener("touchmove", mueve, { passive: false });
   el.addEventListener("touchend", suelta);
   el.addEventListener("touchcancel", suelta);
-  window.addEventListener("blur", cortar);
+  const alEsconder = () => document.hidden && cortar();
+  document.addEventListener("visibilitychange", alEsconder);
   window.addEventListener("resize", cortar);
   return () => {
     el.removeEventListener("touchstart", baja);
     el.removeEventListener("touchmove", mueve);
     el.removeEventListener("touchend", suelta);
     el.removeEventListener("touchcancel", suelta);
-    window.removeEventListener("blur", cortar);
+    document.removeEventListener("visibilitychange", alEsconder);
     window.removeEventListener("resize", cortar);
   };
 }

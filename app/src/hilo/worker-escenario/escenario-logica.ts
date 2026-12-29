@@ -2,12 +2,24 @@
 // tiene entre manos, y lo que dejó (cambios guardados e imágenes). Todo sale de los mismos pasos (../worker-datos.ts). Puro: lo
 // prueba `tests/worker-escenario.test.ts`.
 import { t } from "../../i18n/index.ts";
-import type { Herramienta } from "../../datos/contrato.ts";
+import type { Estado, Herramienta, Hilo } from "../../datos/contrato.ts";
 import type { Paso } from "../../datos/pasos.ts";
 import { commitDe, esCambio, esCommit, esPrueba, falla, nombreDeArchivo, pensarConFila, testsDe } from "../worker-datos.ts";
 
 /** En qué está la pantalla. «Sin conexión» no es uno de estos: va encima de cualquiera (sin botones). */
 export type EstadoEscena = "trabajando" | "listo" | "trabado" | "falla" | "frenado" | "medias" | "siguio" | "pide" | "cola";
+
+/** En qué está la escena de un worker. Al que le falta información espera, como el que pregunta; si nadie le contestó a tiempo, quedó frenado. */
+export function escenaDe(h: Pick<Hilo, "en_cola" | "frenado_en" | "a_medias" | "continua" | "fallo" | "falta_vencida">, estado: Estado): EstadoEscena {
+  if (h.en_cola && estado === "trabajando") return "cola";
+  if (estado === "colgado") return "trabado";
+  if (estado === "trabajando") return "trabajando";
+  if (estado === "decision") return "pide";
+  if (estado === "falta-info") return h.falta_vencida ? "frenado" : "pide";
+  if (estado === "murio") return h.frenado_en != null ? "frenado" : "falla";
+  if (h.a_medias && (estado === "entregado" || estado === "listo")) return h.continua ? "siguio" : "medias";
+  return h.fallo ? "falla" : "listo";
+}
 
 export type ClaseMomento = "leer" | "mirar" | "buscar" | "cambiar" | "guardar" | "probar" | "correr" | "delegar" | "pensar" | "mensaje" | "otro";
 
