@@ -6,6 +6,7 @@
 - **Dictar se ve distinto.** Mientras hablás, el logo baja a la caja y late con tu voz. Después escribe ahí mismo lo que dijiste, palabra por palabra, sin tapar nada.
 - **Los ayudantes que terminaron se van solos de la lista a los cinco minutos,** aunque otros del mismo chat sigan trabajando.
 - **En el celular, pasar de un costado al otro sigue a tu dedo en todo el recorrido.** Si te arrepentís y volvés, vuelve. Los bordes ahora son la mitad de finos.
+- **La barra para saltar por el chat ya está en el celular, y en las dos marca las decisiones.** Apoyás el dedo en el borde derecho, corrés y soltás donde querés ir. Tocás un rombo y ves la pregunta, las opciones que había y cuál elegiste; si una te espera, queda avisada arriba.
 
 ## 0.4.16
 
