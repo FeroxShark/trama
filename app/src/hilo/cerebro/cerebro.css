@@ -30,8 +30,13 @@
 .cb > .cb-vida-mueve {
   visibility: visible;
 }
-.cb[data-e="piensa"] > .cb-ent {
+/* Pensando, y antes de que arranque la vuelta, el cerebro entero (cuadro 13 de 14; `sale`, el 12). */
+.cb[data-e="piensa"] > .cb-ent,
+.cb[data-e="vuelve"] > .cb-ent {
   transform: translateX(-92.857143%);
+}
+.cb[data-e="sale"] > .cb-ent {
+  transform: translateX(-85.714286%);
 }
 .cb > i::before,
 .cb > i::after {

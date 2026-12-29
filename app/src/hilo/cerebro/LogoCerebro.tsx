@@ -118,6 +118,8 @@ export function LogoCerebro({ empresa, estado, tam, onFin }: { empresa: Empresa 
   /** null: todavía no se sabe. */
   const [aLaVista, setALaVista] = useState<boolean | null>(null);
   const [, repintar] = useState(0);
+  /** La clave cuyo dibujo no se pudo armar. */
+  const [fallo, setFallo] = useState<string | null>(null);
   // Una animación de una vez que ya terminó; se olvida apenas cambia el estado.
   const [paso, setPaso] = useState({ estado, terminado: false });
   if (paso.estado !== estado) setPaso({ estado, terminado: false });
@@ -136,12 +138,12 @@ export function LogoCerebro({ empresa, estado, tam, onFin }: { empresa: Empresa 
     let vivo = true;
     armar(marca, tam).then(
       () => vivo && repintar((n) => n + 1),
-      () => {}, // sin imagen queda el logo de siempre
+      () => vivo && setFallo(clave), // sin imagen queda el logo de siempre
     );
     return () => {
       vivo = false;
     };
-  }, [hace, marca, tam]);
+  }, [hace, marca, tam, clave]);
 
   useLayoutEffect(() => {
     if (!unaVez) return;
@@ -152,7 +154,7 @@ export function LogoCerebro({ empresa, estado, tam, onFin }: { empresa: Empresa 
       setPaso({ estado: unaVez, terminado: true });
       alTerminar.current?.();
     };
-    const sinVer = quieto || aLaVista === false || document.hidden || (unaVez !== "entra" && !armados.has(clave));
+    const sinVer = quieto || aLaVista === false || document.hidden || fallo === clave || (unaVez !== "entra" && !armados.has(clave));
     const nodo = tiraEnt.current;
     let animacion: Animation | undefined;
     if (sinVer) queueMicrotask(terminar);
@@ -165,7 +167,7 @@ export function LogoCerebro({ empresa, estado, tam, onFin }: { empresa: Empresa 
       vivo = false;
       animacion?.cancel();
     };
-  }, [unaVez, quieto, aLaVista, clave, !!tiras]);
+  }, [unaVez, quieto, aLaVista, clave, fallo, !!tiras]);
 
   // La vida la mueve el reloj común (en fase con lo demás que se mueve); avisarle cuando empieza y cuando termina.
   useEffect(() => {
