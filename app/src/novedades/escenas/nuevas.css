@@ -16,6 +16,12 @@
 .qce-filas b { font-weight: 550; }
 .qce-filas small { font-size: 13px; }
 
+/* --- Compactar: la prensa. Los renglones guardan su lugar: al cambiar el texto no se corre nada. --- */
+.qce-prensa .qce-logazo { width: 132px; height: 132px; }
+.qce-dos > .qce-prensa { gap: 6px; padding-top: 44px; }
+.qce-prensa b { margin-top: 14px; font-size: 17px; }
+.qce-prensa small { font-size: 14px; }
+
 /* --- Ayudante: el pedido, el logo, lo que tiene entre manos y la línea. --- */
 .qce-e-ayudante .qce-cab b { white-space: nowrap; }
 .qce-pidio { left: 20px; right: 20px; top: 68px; }

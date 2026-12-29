@@ -52,13 +52,11 @@ const halos = de("halo");
 const brillos = de("brillo");
 /** El resplandor detrás de la corona de un líder que está respondiendo. */
 const fulgores = de("fulgor");
-/** Las tres hojas que se pliegan mientras un líder compacta (`data-k`: 0, 1, 2; B19). */
-const pliegan = de("pliega");
 /** El testimonio que va de un líder al otro mientras pasa la posta (B19). */
 const postas = de("posta");
 /** El cursor de la salida de un comando que todavía corre (la vista de worker): prende y apaga. */
 const parpadean = de("parpadea");
-const todas = [ondas, laten, halos, brillos, fulgores, pliegan, postas, parpadean];
+const todas = [ondas, laten, halos, brillos, fulgores, postas, parpadean];
 
 const quieto = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -66,7 +64,6 @@ const ONDA_MS = 1800;
 const HALO_MS = 2600;
 const BRILLO_MS = 2400;
 const FULGOR_MS = 2200;
-const PLIEGUE_MS = 1600;
 const POSTA_MS = 1400;
 const PARPADEO_MS = 1000;
 
@@ -84,7 +81,6 @@ function limpiar() {
   for (const n of halos) n.style.cssText = "";
   for (const n of brillos) n.style.backgroundPosition = "";
   for (const n of fulgores) n.style.cssText = "";
-  for (const n of pliegan) n.style.transform = "";
   for (const n of postas) n.style.cssText = "";
   for (const n of parpadean) n.style.opacity = "";
   limpiarEscenas();
@@ -133,12 +129,6 @@ function tic() {
     n.style.opacity = (0.3 + 0.5 * f).toFixed(2);
   }
 
-  // Las hojas de afuera van hacia la del medio y se achatan, y vuelven: un fuelle.
-  const pl = suave(0.5 - 0.5 * Math.cos(2 * Math.PI * fase(t, PLIEGUE_MS)));
-  for (const n of pliegan) {
-    const k = Number(n.dataset.k ?? 1) - 1;
-    n.style.transform = `translateY(${(-k * 0.3 * pl).toFixed(3)}em) scaleY(${(1 - 0.45 * pl).toFixed(3)})`;
-  }
   // El testimonio cruza de un punto al otro, aparece al salir y se apaga al llegar.
   const po = fase(t, POSTA_MS);
   for (const n of postas) {

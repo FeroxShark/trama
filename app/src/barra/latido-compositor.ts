@@ -114,6 +114,8 @@ const PIEZAS: Pieza[] = [
       return { transform: `scaleX(${n2(1 - 0.3 * k)})`, opacity: String(n2(1 - 0.35 * k)) };
     },
   },
+  // La prensa que compacta (LogoPrensa.tsx): una tira de 40 cuadros, contada desde su `data-origen` para arrancar en el primero.
+  { clase: "cp-vida-mueve", vivas: de("cp-vida-mueve"), ms: 3200, pasos: PASOS_GESTO, lineal: true, pose: (p) => ({ transform: `translateX(${n2(-100 * p)}%)` }) },
   // El cerebro que piensa (src/hilo/cerebro): una tira de 48 cuadros que sólo se corre, un cuadro cada 80 ms.
   { clase: "cb-vida-mueve", vivas: de("cb-vida-mueve"), ms: 3840, pasos: PASOS_GESTO, lineal: true, pose: (p) => ({ transform: `translateX(${n2(-100 * p)}%)` }) },
   // La consola que corre un comando (LogoConsola.tsx): los renglones son una tira de 30 cuadros y el cursor parpadea.
@@ -177,7 +179,8 @@ function cuadros(p: Pieza, pasos: number): { keyframes: Keyframe[]; easing: stri
   return { keyframes, easing: "linear" };
 }
 
-type Viva = { animacion: Animation; clase: string; pasos: number; enPausa: boolean };
+/** `origen`: desde cuándo cuenta su reloj; 0 (el del documento) salvo una pieza con `data-origen`, que arranca en su primer cuadro. */
+type Viva = { animacion: Animation; clase: string; pasos: number; enPausa: boolean; origen: number };
 const registro = new Map<HTMLElement, Viva>();
 let barrido = 0;
 /** Arranca el timer de latido.ts si no está andando: sin foco, las piezas las mueve él. */
@@ -195,8 +198,8 @@ function soltar(n: HTMLElement) {
 function ritmo(v: Viva, aMano: boolean, ahora: number) {
   if (aMano) {
     v.animacion.pause();
-    v.animacion.currentTime = ahora;
-  } else v.animacion.startTime = 0; // en pausa, poner `startTime` también la larga
+    v.animacion.currentTime = ahora - v.origen;
+  } else v.animacion.startTime = v.origen; // en pausa, poner `startTime` también la larga
   v.enPausa = aMano;
 }
 
@@ -205,7 +208,7 @@ export const hayQueMover = () => registro.size > 0 && !MODO.quieto && !document.
 
 /** Un paso del timer sin foco: todas las piezas a la fase del reloj `t` (`performance.now()`). */
 export function moverSinFoco(t: number) {
-  if (hayQueMover()) for (const v of registro.values()) if (v.enPausa) v.animacion.currentTime = t;
+  if (hayQueMover()) for (const v of registro.values()) if (v.enPausa) v.animacion.currentTime = t - v.origen;
 }
 
 /**
@@ -250,7 +253,7 @@ export function sincronizarCompositor(): boolean {
         animacion.pause();
         animacion.currentTime = 0;
       }
-      const viva: Viva = { animacion, clase: pieza.clase, pasos, enPausa: false };
+      const viva: Viva = { animacion, clase: pieza.clase, pasos, enPausa: false, origen: Number(n.dataset?.origen ?? 0) };
       if (!MODO.quieto) ritmo(viva, aMano, ahora);
       registro.set(n, viva);
     }

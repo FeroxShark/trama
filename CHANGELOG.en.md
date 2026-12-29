@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- While a conversation is being compacted, the AI logo turns into a press: it squeezes the messages and puts out the summary. When the engine reports it, the chat then says how big it was before and after.
+
 ## 0.4.18
 
 - **While it thinks, the logo becomes a brain.** Each model has its own, in its colours, built from the parts of its own logo.

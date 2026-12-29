@@ -444,7 +444,7 @@ export type AvisoLider =
   | { clase: "reintento"; intento: number; max: number; espera_ms: number; estado: number | null; error: string | null }
   | { clase: "limite"; rechazado: boolean; ventana: string | null; hasta: number | null; uso: number | null; extra?: true; cierre?: { suscripcion: string; restante: number } }
   | { clase: "error"; texto: string; codigo: string | null }
-  | { clase: "compacto"; auto: boolean; antes: number | null }
+  | { clase: "compacto"; auto: boolean; antes: number | null; /** Lo que quedó (`postTokens`), si el motor lo dice. */ despues?: number | null }
   | { clase: "nota"; texto: string; grave: boolean }
   | { clase: "cuenta"; anterior: string | null }
   | { clase: "cuentaSigue"; motivo: "sinSesion" | "sinConversacion" }

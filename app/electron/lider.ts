@@ -1062,11 +1062,10 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
           // Los de Claude lo hacen con su hook (hook-compactando.mjs).
           if (clase !== "claude") void olvidarModoLider(g.sid, PA_STATE);
         }
-        // La marca de la lista (compactando.ts): en Claude la pone y la saca su hook. Se saca también al cerrar el turno, por si no llegó a compactar.
-        if (clase !== "claude") {
-          if (e.tipo === "hace" && e.hace.que === "compactando") marcarCompactando(DIR_COMPACTANDO, g.sid, true);
-          else if (e.tipo === "fin" || (e.tipo === "aviso" && e.aviso.clase === "compacto")) marcarCompactando(DIR_COMPACTANDO, g.sid, false);
-        }
+        // La marca de la lista (compactando.ts): en Claude la pone y la saca su hook. Se saca también al cerrar el turno, por si no llegó a compactar
+        // (si falla, Claude no corre su PostCompact y la fila seguiría compactando hasta vencer).
+        if (clase !== "claude" && e.tipo === "hace" && e.hace.que === "compactando") marcarCompactando(DIR_COMPACTANDO, g.sid, true);
+        else if (e.tipo === "fin" || (clase !== "claude" && e.tipo === "aviso" && e.aviso.clase === "compacto")) marcarCompactando(DIR_COMPACTANDO, g.sid, false);
         if (e.tipo === "mensaje" && e.texto && (clase === "claude" || clase === "gemini" || clase === "codex") && !local && !extra.ollama && notaCompactarGuardado()) {
           const nota = extraerNotaDeTexto(e.texto);
           if (nota) {

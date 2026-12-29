@@ -22,6 +22,7 @@ import { fabricanteDe } from "../ui/marca-modelo";
 import { Logo } from "./Logos";
 import { LogoCerebro, precargarCerebro, type EstadoCerebro } from "./cerebro/LogoCerebro";
 import { LogoConsola, precargarConsola, type EstadoConsola } from "./cerebro/LogoConsola";
+import { LogoPrensa, useDesde, type PrensaViva } from "./cerebro/LogoPrensa";
 import type { Tam } from "./cerebro/figura";
 import type { Empresa } from "./modelos";
 import { ImagenLocal } from "./Imagenes";
@@ -173,6 +174,9 @@ export type FormaLogo =
   | { tipo: "cerebro"; estado: Exclude<EstadoCerebro, "logo"> }
   | { tipo: "consola"; estado: Exclude<EstadoConsola, "logo">; desde: "logo" | "cerebro"; listo?: boolean };
 
+const LOGO: FormaLogo = { tipo: "logo" };
+const SIN_PRENSA: PrensaViva = { fase: "logo", desde: "logo", base: null, cierre: null, alFin: () => {} };
+
 export function objetivoDeMov(mov: Mov): ObjetivoLogo {
   if (mov === "piensa") return "piensa";
   if (mov === "corre") return "corre";
@@ -237,14 +241,15 @@ export function finFormaLogo(f: FormaLogo, obj: ObjetivoLogo, res: ResultadoCons
   return f;
 }
 
-function useFormaLogo(mov: Mov, resultado: ResultadoConsola, deEntrada: boolean) {
+/** `tapado`: en su lugar está la prensa; al destaparse arranca desde el logo. */
+function useFormaLogo(mov: Mov, resultado: ResultadoConsola, deEntrada: boolean, tapado = false) {
   const obj = objetivoDeMov(mov);
   const objRef = useRef(obj);
   objRef.current = obj;
   const resRef = useRef(resultado);
   resRef.current = resultado;
   const [forma, setForma] = useState<FormaLogo>(() => formaInicialLogo(mov, deEntrada, resultado));
-  const sig = pasoFormaLogo(forma, obj, resultado);
+  const sig = !tapado ? pasoFormaLogo(forma, obj, resultado) : forma.tipo === "logo" ? forma : LOGO;
   if (sig !== forma) setForma(sig);
   const alFin = useCallback(() => {
     setForma((f) => finFormaLogo(f, objRef.current, resRef.current));
@@ -1058,6 +1063,9 @@ function Escena({ d, m, conFallo = false, activo, abiertoMs }: { d: Trabajando; 
           </div>
         );
       const r = d.recien;
+      // Compactando, el renglón cuenta eso y no el pedido.
+      const cual = d.clave === "compactar" && d.dicho && "c" in d.dicho ? d.dicho.c : null;
+      if (cual) return <EnPalabras frase={t(cual === "compactar" ? "prensa.resume" : cual === "compactoMal" ? "prensa.entera" : "prensa.sigue")} />;
       if (!r || (r.fallo && conFallo)) return <EnPalabras frase={t("trabaja.viendo")} />;
       const clave = r.fallo ? "trabaja.recienMal" : "d" in r.dicho ? "trabaja.loUltimo" : "trabaja.recien";
       return <EnPalabras frase={t(clave, { x: decir(r.dicho, r.fallo ? "e" : "v") })} />;
@@ -1514,6 +1522,8 @@ type Props = {
   detalleAbierto?: boolean;
   /** Hay un panel abierto junto a la caja (conectores): la escena queda en su renglón para no sacarle alto. */
   recogida?: boolean;
+  /** Compactando (o mostrando cómo terminó): el logo es la prensa. */
+  prensa?: PrensaViva | null;
   /** Lo que escucha además del turno (reacciones-logica.ts); sin esto no reacciona. */
   senales?: Senales | null;
   /** El volumen del micrófono mientras se dicta. */
@@ -1650,7 +1660,7 @@ export function avanzarComando(prev: SeguimientoComando, d: Trabajando, clave: s
   return { clave, estado: d.estado, cierreId, renglonesLen, ultimoRenglon, renglon: prev.renglon + sube, resultado };
 }
 
-function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alElegirOpcion, preguntaPanel = null, cajaOcupada = false, alAbrirWorker, alDetalle, detalleAbierto = false, recogida = false, senales = null, nivel, repetir, seccion }: Props & { seccion: RefObject<HTMLElement | null> }) {
+function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alElegirOpcion, preguntaPanel = null, cajaOcupada = false, alAbrirWorker, alDetalle, detalleAbierto = false, recogida = false, prensa = null, senales = null, nivel, repetir, seccion }: Props & { seccion: RefObject<HTMLElement | null> }) {
   useIdioma();
   const id = useId();
   const maquina = useContext(MaquinaDelChat);
@@ -1942,7 +1952,9 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   const trabajando = !post && !plegada && (fase === "fuera" || fase === "despide");
   const movActual: Mov = trabajando && !mira && !d.faltan && rea.titulo !== "trabado" ? movDe(d.estado) : "quieto";
   const resConsola: ResultadoConsola = mira || rea.titulo === "trabado" ? null : cmd.resultado;
-  const { forma: formaLogo, alFin: alFinLogo } = useFormaLogo(movActual, resConsola, deEntrada);
+  const prensando = !!prensa && prensa.fase !== "logo";
+  const { forma: formaLogo, alFin: alFinLogo } = useFormaLogo(movActual, resConsola, deEntrada, prensando);
+  const prensaLogo = useDesde(prensa ?? SIN_PRENSA, formaLogo.tipo);
 
   // Precargar cerebro y consola de esta empresa mientras trabaja (nunca en reposo ni plegado).
   const empresaChat = empresaDe(modelo);
@@ -2229,8 +2241,14 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
               <span className="lt-as-caja" data-lt-agarra="">
                 <span ref={reacciona} className="lt-reacciona">
                   <span ref={voz} className="lt-voz">
-                    <LogoVivo modelo={modelo} mov={movActual} tam="chico" renglon={cmd.renglon} resultado={resConsola} deEntrada={deEntrada} forma={formaLogo} alFin={alFinLogo} />
-                    <CaraDelLogo cara={cara} />
+                    {prensando ? (
+                      <span className="lt-logo">
+                        <LogoPrensa empresa={empresaChat} tam="chico" prensa={prensaLogo} />
+                      </span>
+                    ) : (
+                      <LogoVivo modelo={modelo} mov={movActual} tam="chico" renglon={cmd.renglon} resultado={resConsola} deEntrada={deEntrada} forma={formaLogo} alFin={alFinLogo} />
+                    )}
+                    {prensando ? null : <CaraDelLogo cara={cara} />}
                   </span>
                 </span>
               </span>

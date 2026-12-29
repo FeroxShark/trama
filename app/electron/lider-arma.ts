@@ -606,7 +606,7 @@ export type Aviso =
   /** Un error del turno: `result` con `is_error` (o `errors[]`), o un `assistant` con `error`. */
   | { clase: "error"; texto: string; codigo: string | null }
   /** `system/compact_boundary`: compactó (auto o /compact), con los tokens de antes. */
-  | { clase: "compacto"; auto: boolean; antes: number | null }
+  | { clase: "compacto"; auto: boolean; antes: number | null; /** `post_tokens`: lo que quedó, si el motor lo dice. */ despues?: number | null }
   /** `system/notification` (color error/warning) o `system/informational` warning: el texto de `claude`. */
   | { clase: "nota"; texto: string; grave: boolean }
   /** Razonamiento de otra cuenta de Claude en la conversación (`esAvisoOtraCuenta`): `anterior` es la cuenta de antes, que pone lider.ts (id; `null`: no se sabe). */
@@ -812,7 +812,7 @@ function deSistema(o: any): Evento[] {
       ];
     case "compact_boundary": {
       const m = o.compact_metadata ?? o.compactMetadata ?? {};
-      return [{ tipo: "aviso", aviso: { clase: "compacto", auto: m.trigger === "auto", antes: num(m.pre_tokens ?? m.preTokens) } }];
+      return [{ tipo: "aviso", aviso: { clase: "compacto", auto: m.trigger === "auto", antes: num(m.pre_tokens ?? m.preTokens), ...(num(m.post_tokens ?? m.postTokens) !== null ? { despues: num(m.post_tokens ?? m.postTokens) } : {}) } }];
     }
     case "notification": {
       const texto = str(o.text);
