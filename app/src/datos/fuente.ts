@@ -1996,7 +1996,7 @@ function preguntasConForma(variante: string): Pregunta[] {
   return dos ? [una, { question: "¿Y el logo?", header: "Se puede quedar o irse.", multiSelect: false, options: [{ label: "Que se quede", description: "" }, { label: "Que se vaya", description: "" }] }] : [una];
 }
 function preguntaConFotosAltas(variante: string): Pregunta {
-  const [, sin, n] = FOTOS_PEDIDAS.exec(variante)!;
+  const [, sin, , n] = FOTOS_PEDIDAS.exec(variante)!;
   const foto = (ancho: number, alto: number, tono: number) => (sin ? {} : { foto: { ruta: `/muestra/fotos/${ancho}x${alto}-${tono}.png`, ancho, alto } });
   return {
     question: "¿Cuál de las formas te gusta más para mostrar el jardín en la página?",
