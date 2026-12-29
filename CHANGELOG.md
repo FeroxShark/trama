@@ -1,5 +1,10 @@
 # Cambios
 
+## Sin publicar
+
+- **En el celular, la barra de la derecha se agarra a la primera.** Se ve igual que antes, pero ya no se suelta si el chat todavía se viene moviendo o si el dedo entra un poco torcido. Un toque corto en ese borde ya no abre Misión sin querer: sigue estando su pestaña, y también deslizar de costado.
+- **Los ayudantes tampoco pueden leer tus claves con un programa armado al vuelo.** El candado ahora mira también lo que un comando le pasa a otro.
+
 ## 0.4.19
 
 - **El mapa de Flujo es otro.** Cada ayudante muestra su logo, qué está haciendo y sus últimos pasos, y sólo se mueve cuando pasa algo. Ocupa el ancho justo al costado, se guarda solo cuando terminan todos, y abrirlo o cerrarlo ya no recarga el chat.

@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+- **On your phone, the bar on the right grabs on the first try.** It looks the same as before, but it no longer lets go if the chat is still moving or your finger comes in a little slanted. A short tap on that edge no longer opens Mission by accident: its tab is still there, and so is swiping sideways.
+- **Helpers can't read your keys with a program put together on the fly either.** The lock now also looks at what one command hands to another.
+
 ## 0.4.19
 
 - **The Flow map is a new one.** Each helper shows its logo, what it is doing and its latest steps, and it only moves when something happens. It takes just the width it needs on the side, puts itself away when everyone finishes, and opening or closing it no longer reloads the chat.
