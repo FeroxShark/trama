@@ -284,7 +284,7 @@ await espera(500);
 await tocar("[data-renglon]");
 await espera(60);
 const otro = await empujes();
-ok(uno.length === 18 && enSeguida.length <= 18 && enSeguida.every((x) => uno.includes(x)) && otro.length === 18 && !otro.some((x) => uno.includes(x)), `renglones: cinco juntos son un empujón y a lo sumo dos por segundo (${uno.length}, ${enSeguida.length} y ${otro.length} consolas; la mini no lleva renglones pero sí cursor: se cuentan las 27 menos ninguna)`);
+ok(uno.length === 18 && enSeguida.every((x) => uno.includes(x)) && otro.length === 18 && !otro.some((x) => uno.includes(x)), `renglones: cinco juntos son un empujón y a lo sumo dos por segundo (grande y chico: ${uno.length}, ${enSeguida.length} y ${otro.length} animaciones; la mini no se mueve)`);
 
 // Movimiento reducido: el sistema y `body.quieto`.
 for (const [que, prender] of [
@@ -300,7 +300,8 @@ for (const [que, prender] of [
   await tocar("[data-renglon]");
   await espera(100);
   const animaciones = () => en(() => document.getAnimations().filter((a) => a.playState === "running").length);
-  ok((await animaciones()) === 0 && (await cuantas("corre")) === 27, `${que}: la consola corriendo, quieta (${await animaciones()} animaciones)`);
+  await todas("corre").catch(() => {});
+  ok((await animaciones()) === 0 && (await cuantas("corre")) === 27, `${que}: la consola corriendo, quieta (${await animaciones()} animaciones, ${await cuantas("corre")} consolas)`);
   await poner("bien");
   await espera(300);
   ok((await animaciones()) === 0 && (await cuantas("bien")) === 27, `${que}: el tilde sin animar`);
@@ -353,7 +354,7 @@ if (fotos) {
   // (cada 80 ms) sobre las animaciones de la app.
   const cuadros = path.join(tmp, "cuadros");
   mkdirSync(cuadros);
-  await medida([412, 760], 2, true);
+  await medida([412, 900], 2, true);
   await cargar();
   let k = 0;
   const sacar = async () => writeFileSync(path.join(cuadros, `${String(k++).padStart(4, "0")}.png`), Buffer.from(await foto(), "base64"));
@@ -374,6 +375,8 @@ if (fotos) {
       await fijar(i * 80 + 1);
       await sacar();
     }
+    // Las de una vez quedaron en pausa: terminarlas, para que la app siga.
+    await en(() => document.getAnimations().forEach((x) => x.id !== "latido-compositor" && x.finish()));
   };
   const correr = async (pasos, renglonEn = []) => {
     await poner("corre");

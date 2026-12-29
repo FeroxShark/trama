@@ -11,10 +11,10 @@ export type Consola = { ent: Capas; entc: Capas; base: Capas; cursor: Capas; lin
 
 type Tres = [P, P, P];
 /** El «>»: arriba, vértice y abajo. En miniatura ocupa toda la altura: no hay renglones. */
-export const SIGNO: Record<Tam, Tres> = { grande: [[10, 45], [39, 66.5], [10, 88]], chico: [[10, 41], [43, 66], [10, 91]], mini: [[14, 14], [46, 49], [14, 84]] };
+export const SIGNO: Record<Tam, Tres> = { grande: [[10, 45], [39, 66.5], [10, 88]], chico: [[10, 41], [43, 66], [10, 91]], mini: [[15, 15], [48, 50], [15, 85]] };
 /** Dónde va el cursor (centro y lado de la marca); ahí mismo quedan el tilde y la cruz. */
 export const CURSOR: Record<Tam, { c: P; l: number }> = { grande: { c: [70, 69], l: 34 }, chico: { c: [73, 65], l: 40 }, mini: { c: [76, 66], l: 40 } };
-const ANCHO: Record<Tam, number> = { grande: 10, chico: 14, mini: 19 };
+const ANCHO: Record<Tam, number> = { grande: 10, chico: 14, mini: 22 };
 
 type Parteada = Parte & { color: string };
 const NADA: Cuadro = { color: "", tinta: "" };
@@ -55,7 +55,7 @@ export function signo(marca: Marca, tam: Tam, datos: Datos, id = "c"): Cuadro {
     }
     if (marca === "gemini") {
       // el lado cóncavo de la estrella, en punta
-      const k = w * 0.95;
+      const k = w * (tam === "mini" ? 1.15 : 0.95);
       return forma(
         `M${a[0] - 3} ${a[1] - 3}Q${v[0] - 8} ${v[1] - k * 1.5} ${v[0] + k * 0.7} ${v[1]}Q${v[0] - 8} ${v[1] + k * 1.5} ${b[0] - 3} ${b[1] + 3}Q${v[0] - k * 1.6} ${v[1] + k * 0.5} ${v[0] - k * 1.4} ${v[1]}Q${v[0] - k * 1.6} ${v[1] - k * 0.5} ${a[0] - 3} ${a[1] - 3}Z`,
         c,
@@ -71,7 +71,7 @@ export function signo(marca: Marca, tam: Tam, datos: Datos, id = "c"): Cuadro {
     if (marca === "grok") return linea([a, v, b], c, w * 0.82, "butt", "miter") + (tam === "mini" ? "" : linea([[v[0] + 2, v[1]], [v[0] - 14, v[1]]], c, w * 0.82, "butt"));
     if (marca === "opencode") {
       // escalera de cuadrados
-      const s = tam === "grande" ? 12 : tam === "chico" ? 18 : 19;
+      const s = tam === "grande" ? 12 : tam === "chico" ? 18 : 23;
       const n = tam === "chico" ? 3 : 5;
       return Array.from({ length: n }, (_, i) => {
         const t = i / (n - 1);
@@ -87,8 +87,8 @@ export function signo(marca: Marca, tam: Tam, datos: Datos, id = "c"): Cuadro {
       if (tam !== "grande") return todo;
       return `${mascara(id + "n", [a, v, b].map((p) => punto(p, w * 0.32, "#000")).join(""))}<g mask="url(#${id}n)">${todo}</g>`;
     }
-    // la llama: trazo fino y redondo, con las dos orejas arriba
-    if (marca === "ollama") return linea([a, v, b], c, w * 0.74) + (tam === "mini" ? "" : [0, 10].map((x) => linea([[a[0] + x, a[1] + x * 0.74], [a[0] + x, a[1] + x * 0.74 - 9]], c, w * 0.5)).join(""));
+    // la llama: trazo redondo, como su contorno (la cara va en el cursor)
+    if (marca === "ollama") return linea([a, v, b], c, w * 0.74);
     // DeepSeek Harness: el «>» de su marco, de puntas rectas
     if (marca === "dsh") return linea([a, v, b], c, w * (tam === "mini" ? 0.8 : 0.7), "square", "round");
     // Antigravity: los cuatro colores de la G
@@ -127,7 +127,7 @@ const estrella = (x: number, y: number, rx: number, ry: number) =>
 /** El cursor en miniatura: un bloque grueso al pie, con la silueta de la marca. A 16 px la marca entera no se lee. */
 function cursorMini(marca: Marca, datos: Datos): string {
   const c = liso(marca, datos);
-  const [x, y, w, h] = [56, 72, 42, 22];
+  const [x, y, w, h] = [57, 71, 41, 24];
   if (marca === "claude") return bloque(x, y, w, h, h / 2, c);
   // una estrella aplastada
   if (marca === "gemini") return forma(estrella(x + w / 2, y + 6, w / 2 + 2, 20), "url(#G)") + bloque(x + 6, y + 8, w - 12, h - 8, 5, "url(#G)");
@@ -153,7 +153,11 @@ export function cursor(marca: Marca, tam: Tam, datos: Datos, id = "c"): Cuadro {
     // la G de Google en pocos trazos; en el grande, con la insignia de Claude
     const [arriba, der, izq, abajo] = google(datos);
     const r = l * (tam === "grande" ? 0.48 : 0.46);
-    const tramo = (a: number, b: number, col: string) => linea(Array.from({ length: 13 }, (_, i) => mix(c, polar(lerp(a, b, i / 12), 1), r * 0.82)), col, r * 0.46, "butt");
+    const enArco = (g: number): P => {
+      const [x, y] = polar(g, r * 0.82);
+      return [c[0] + x - 50, c[1] + y - 50];
+    };
+    const tramo = (a: number, b: number, col: string) => linea(Array.from({ length: 13 }, (_, i) => enArco(lerp(a, b, i / 12))), col, r * 0.46, "butt");
     const g = tramo(-145, -40, arriba) + tramo(0, 48, der) + tramo(48, 142, abajo) + tramo(142, 217, izq) + linea([c, [c[0] + r, c[1]]], der, r * 0.42, "butt");
     if (tam !== "grande") return sumar({ color: g, tinta: "" }, guion);
     const [sx, sy, sr] = [c[0] + 16, c[1] + 11, 8];

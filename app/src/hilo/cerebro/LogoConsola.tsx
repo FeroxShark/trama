@@ -203,16 +203,16 @@ export function LogoConsola({ empresa, estado, tam, renglon = 0, desde = "logo",
     return () => queueMicrotask(latir);
   }, [vive]);
 
-  // Cada renglón nuevo de la salida es un empujón; los que llegan antes de medio segundo no suman.
+  // Cada renglón nuevo de la salida es un empujón; los que llegan antes de medio segundo no suman. La miniatura no lleva renglones.
   const visto = useRef(renglon);
   const empujado = useRef(-ENTRE_EMPUJONES);
   useEffect(() => {
     const hay = renglon > visto.current;
     visto.current = renglon;
-    if (!hay || !vive || document.hidden || performance.now() - empujado.current < ENTRE_EMPUJONES) return;
+    if (!hay || !vive || tam === "mini" || document.hidden || performance.now() - empujado.current < ENTRE_EMPUJONES) return;
     empujado.current = performance.now();
     cuerpo.current?.animate(aEscalones(EMPUJE, (y) => ({ transform: `translateY(${y}%)` })), { duration: EMPUJE.length * PASO });
-  }, [renglon, vive]);
+  }, [renglon, vive, tam]);
 
   const { c } = CURSOR[tam];
   const entrada = fase === "entra" && desde === "cerebro" ? tiras?.entc : tiras?.ent;
