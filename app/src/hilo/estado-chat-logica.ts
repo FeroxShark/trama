@@ -53,7 +53,7 @@ export function textoLlano(crudo: string): string {
 
 // --- Los workers ----------------------------------------------------------------------------------------------------------------
 
-export type EstadoFila = "corre" | "quieto" | "cola" | "falta" | "fallo" | "frenado" | "termino";
+export type EstadoFila = "corre" | "quieto" | "cola" | "falta" | "fallo" | "frenado" | "medias" | "siguio" | "termino";
 /** Por qué espera uno en cola: la clave del texto. */
 export type MotivoCola = "lugar" | "proyecto" | "cupo" | "memoria" | "juego" | "turno";
 export type FilaWorker = {
@@ -85,6 +85,8 @@ export function estadoFila(h: Hilo): EstadoFila {
   if (estaEnMarcha(h)) return h.en_cola ? "cola" : h.frenado_en ? "frenado" : h.estado === "colgado" ? "quieto" : "corre";
   if (h.estado === "murio") return h.frenado_en != null ? "frenado" : "fallo";
   if (h.estado === "falta-info") return h.falta_vencida ? "frenado" : "falta";
+  // Frenó a medias: no es «terminó»; si siguió solo, lo que falta va en la corrida que lo sigue.
+  if (h.a_medias && (h.estado === "entregado" || h.estado === "listo")) return h.continua ? "siguio" : "medias";
   return h.fallo ? "fallo" : "termino";
 }
 
@@ -105,7 +107,7 @@ const filaDe = (h: Hilo): FilaWorker => {
 };
 
 /** Lo que salió mal va primero; después lo que corre, lo que espera y lo que ya terminó. */
-const ORDEN: Record<EstadoFila, number> = { fallo: 0, falta: 1, corre: 2, quieto: 3, cola: 4, frenado: 5, termino: 6 };
+const ORDEN: Record<EstadoFila, number> = { fallo: 0, falta: 1, medias: 2, corre: 3, quieto: 4, cola: 5, frenado: 6, siguio: 7, termino: 8 };
 
 export type Tanda = { /** Los que el líder todavía espera: corriendo o en cola. */ esperando: number; fallaron: number; terminaron: number; filas: FilaWorker[] };
 
@@ -121,7 +123,7 @@ export function tandaDeWorkers(corridas: readonly Hilo[], ahora: number): Tanda 
     if (estaEnMarcha(h) || retomados.has(h.id) || h.estado === "archivado" || h.estado === "descartado" || h.estado === "revertido") return false;
     const f = fin(h);
     if (f === null) return false;
-    const mal = estadoFila(h) === "fallo" || estadoFila(h) === "falta";
+    const mal = ["fallo", "falta", "medias"].includes(estadoFila(h));
     return desde !== null ? f >= desde : mal && ahora - f <= FALLO_RECIENTE_S;
   });
   const filas = [...marcha, ...resto].map(filaDe).sort((a, b) => ORDEN[a.estado] - ORDEN[b.estado] || (a.estado === "termino" ? (b.desde ?? 0) - (a.desde ?? 0) : (a.desde ?? 0) - (b.desde ?? 0)));

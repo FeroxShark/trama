@@ -35,6 +35,8 @@ import {
   Webhook,
   X,
   type LucideIcon,
+  CirclePause,
+  Redo2,
 } from "lucide-react";
 import { locale, t, type ClaveSola } from "../i18n";
 import { IcActividad, IcDecidir, IcFallo, IcOk, IcProbar } from "../ui/iconos";
@@ -254,16 +256,20 @@ const ESTADO_AVISO: Record<EstadoFilaAviso, { Icono: LucideIcon; rotulo: ClaveSo
   decision: { Icono: IcDecidir, rotulo: "sistema.avisoChipDecision", n: "aviso", Chapa: IcDecidir },
   faltaInfo: { Icono: Info, rotulo: "sistema.avisoFaltaInfo", n: "aviso", Chapa: Info },
   falla: { Icono: IcFallo, rotulo: "sistema.avisoFallo", n: "mal", Chapa: X },
+  medias: { Icono: CirclePause, rotulo: "estado.medias", n: "aviso", Chapa: CirclePause },
+  siguio: { Icono: Redo2, rotulo: "estado.siguio", n: "corre", Chapa: Redo2 },
   probar: { Icono: IcProbar, rotulo: "sistema.avisoProbar", n: "probar", Chapa: IcProbar },
   corre: { Icono: IcActividad, rotulo: "sistema.avisoCorre", n: "corre", Chapa: IcActividad },
 };
 
 /** Los contadores de una tanda, en este orden. Terminó con o sin resumen cuentan juntos. */
-const CONTADORES: { estados: EstadoFilaAviso[]; tono: Tono; rotulo: "sistema.contOk" | "sistema.contDecision" | "sistema.contFaltaInfo" | "sistema.contFalla" | "sistema.contProbar" | "sistema.contCorre" }[] = [
+const CONTADORES: { estados: EstadoFilaAviso[]; tono: Tono; rotulo: "sistema.contOk" | "sistema.contDecision" | "sistema.contFaltaInfo" | "sistema.contFalla" | "sistema.contMedias" | "sistema.contSiguio" | "sistema.contProbar" | "sistema.contCorre" }[] = [
   { estados: ["termino", "sinResumen"], tono: "ok", rotulo: "sistema.contOk" },
   { estados: ["decision"], tono: "aviso", rotulo: "sistema.contDecision" },
   { estados: ["faltaInfo"], tono: "aviso", rotulo: "sistema.contFaltaInfo" },
   { estados: ["falla"], tono: "error", rotulo: "sistema.contFalla" },
+  { estados: ["medias"], tono: "aviso", rotulo: "sistema.contMedias" },
+  { estados: ["siguio"], tono: "acento", rotulo: "sistema.contSiguio" },
   { estados: ["probar"], tono: "neutro", rotulo: "sistema.contProbar" },
   { estados: ["corre"], tono: "acento", rotulo: "sistema.contCorre" },
 ];

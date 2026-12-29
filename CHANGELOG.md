@@ -2,6 +2,8 @@
 
 ## Sin publicar
 
+- **Elegís cómo trabajan los ayudantes.** En Ajustes, dentro de Modelos, hay tres interruptores nuevos: seguir solo si queda a medias, avisar si dos hacen lo mismo y que otro revise lo delicado. También desde el celular.
+- **Lo que quedó a medias ya no parece terminado.** El ayudante dice «Quedó a medias», o «Siguió solo» si ya siguió por su cuenta.
 - **Dos ayudantes ya no hacen lo mismo sin que te enteres.** Si el encargo está repetido, el segundo no arranca y se dice con cuál choca. Si van a tocar los mismos archivos, Trama lo avisa.
 - **Los títulos de los chats ya no pierden letras.** Uno que empezaba con «Checkout» o «Historial» salía cortado.
 - **En el celular las imágenes del chat aparecen mucho antes.** Se traen sólo las que estás viendo, un GIF muestra enseguida su primer cuadro y después se mueve, y al ampliar ves la chica mientras llega la original. Las que ya viste quedan guardadas en el teléfono, y se muestran sólo si la PC confirma que las podés seguir viendo.

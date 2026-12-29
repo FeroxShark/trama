@@ -7,7 +7,7 @@ import type { Paso } from "../../datos/pasos.ts";
 import { commitDe, esCambio, esCommit, esPrueba, falla, nombreDeArchivo, pensarConFila, testsDe } from "../worker-datos.ts";
 
 /** En qué está la pantalla. «Sin conexión» no es uno de estos: va encima de cualquiera (sin botones). */
-export type EstadoEscena = "trabajando" | "listo" | "trabado" | "falla" | "frenado" | "pide" | "cola";
+export type EstadoEscena = "trabajando" | "listo" | "trabado" | "falla" | "frenado" | "medias" | "siguio" | "pide" | "cola";
 
 export type ClaseMomento = "leer" | "mirar" | "buscar" | "cambiar" | "guardar" | "probar" | "correr" | "delegar" | "pensar" | "mensaje" | "otro";
 

@@ -1186,7 +1186,7 @@ export function VistaWorker({ h, estado, vista, settle, alCerrar, alRetomar, alP
   };
 
   const enCola = h.en_cola && estado === "trabajando";
-  const escena: EstadoEscena = enCola ? "cola" : colgado ? "trabado" : vive ? "trabajando" : decide ? "pide" : frenado ? "frenado" : falla || h.fallo ? "falla" : "listo";
+  const escena: EstadoEscena = enCola ? "cola" : colgado ? "trabado" : vive ? "trabajando" : decide ? "pide" : frenado ? "frenado" : h.a_medias && (estado === "entregado" || estado === "listo") ? (h.continua ? "siguio" : "medias") : falla || h.fallo ? "falla" : "listo";
 
   const final = textoFinal(vista.pasos) ?? (vive ? null : h.resultado);
   const { resultado } = useMemo(() => resumenDe(final), [final]);

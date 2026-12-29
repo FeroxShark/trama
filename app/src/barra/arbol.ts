@@ -184,7 +184,7 @@ export type Atencion = "fallo" | "decision";
 export const FALLO_RECIENTE_S = 86400;
 
 /** Un worker entregado que falló (rc ≠ 0 o `is_error`): «No terminó». */
-export const noTermino = (it: Item) => it.estado === "entregado" && it.h.fallo === true;
+export const noTermino = (it: Item) => it.estado === "entregado" && it.h.fallo === true && !it.h.continua;
 
 /** Falló y todavía cuenta: murió sin que lo frenara `pa --parar`, o entregó fallado hace menos de 24 h. `ahora` en epoch s (inyectable en tests). */
 export const esFallo = (it: Item, ahora: number = Math.floor(Date.now() / 1000)) =>

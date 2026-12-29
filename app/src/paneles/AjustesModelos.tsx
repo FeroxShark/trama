@@ -46,6 +46,7 @@ import "./orq/equipo.css";
 import { PlanesSuscripcion } from "./AjustesPlanes";
 import type { VistaPlanes } from "../../electron/costo-planes-texto";
 import { AutocompactFilas } from "./AjustesAutocompact";
+import { AjustesAyudantes } from "./AjustesAyudantes";
 import { AjustesMemoria } from "./AjustesMemoria";
 import { AdvisorFilas } from "./AjustesAdvisor";
 import { AjustesOrquestador } from "./AjustesOrquestador";
@@ -624,6 +625,8 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
             soloPc={soloPc}
             abrirInicial={VARIANTE === "mdl-lider" ? "chat" : VARIANTE === "mdl-auto-elegir" || VARIANTE === "mdl-pago-cel" ? { tipo: "diseno" } : /^mdl-comparar-(hoja|varios|tabla|sindato)$/.test(VARIANTE) ? { tipo: "codigo-acotado" } : null}
           />
+
+          <AjustesAyudantes b={b} cambiar={cambiar} />
 
           <div className="orq-plegables">
             <Plegable titulo={t("orq.reglas")} resumen={prendidas === 1 ? t("orq.unaPrendida") : t("orq.prendidas", { n: prendidas })} abiertoInicial={VARIANTE === "mdl-auto-reglas"}>

@@ -477,6 +477,8 @@ const hora = (epochS: number, ahoraMs: number) => {
 function comoTermino(a: AvisoWorker): string {
   // Las dos empiezan igual: la vista reconoce el estado por ese principio (`DICHO`).
   if (a.tipo === "fin" && a.faltaInfo) return `frenó: le falta información.${a.sigueEsperando === undefined ? "" : ` Sigue esperando hace ${a.sigueEsperando} min.`}`;
+  // De otra máquina, el resultado de la que sigue no llega solo acá (la bandeja es de la corrida que se encargó): se dice de dónde leerlo.
+  if (a.tipo === "fin" && a.siguioCon && a.maquina) return `quedó a medias y siguió solo en ${a.maquina} con el id ${a.siguioCon}: no lo relances. Lo que dé se lee con \`pa --hilo ${a.siguioCon}\` en ${a.maquina}.`;
   if (a.tipo === "fin" && a.siguioCon) return `quedó a medias y siguió solo con el id ${a.siguioCon}: no lo relances, el resultado llega con ése.`;
   if (a.tipo === "fin" && a.aMedias) return `quedó a medias${a.decision ? " pidiendo una decisión" : ""}.`;
   if (a.esRevision) return a.revision === "no-se-pudo" ? "terminó y no se pudo revisar." : "terminó y ya lo revisó otro modelo.";
@@ -523,7 +525,9 @@ export function avisoDeRemoto(maquina: string, r: AvisoRemoto, ts: number): Avis
       const res = resultadoEnAviso(r.resultado);
       // Sin bloque RESULTADO, lo que faltó igual tiene que llegar.
       if (r.tipo === "falta" && !res.resumen) Object.assign(res, { resumen: `${FRENO_FALTA}\nFALTA: ${una(r.falta, 290)}`, recortado: true });
-      return { ...base, tipo: "fin", motivo: "", ...(r.tipo === "falta" ? { faltaInfo: true } : {}), ...res };
+      // Siguió solo allá: como el de acá, sólo se dice eso. Su resultado queda en la otra máquina, con la corrida que sigue.
+      if (r.continua) return { ...base, tipo: "fin", motivo: "", aMedias: true, siguioCon: r.continua };
+      return { ...base, tipo: "fin", motivo: "", ...(r.tipo === "falta" ? { faltaInfo: true } : {}), ...(r.aMedias ? { aMedias: true } : {}), ...res };
     }
     case "falla":
       return falla(detalle || `salió con código ${r.rc ?? "?"}`);
@@ -769,15 +773,15 @@ function textoTerminados(a: AvisoWorker): string {
 }
 
 /** Cómo quedó un worker en un aviso: terminó, terminó pidiendo una decisión, terminó sin resumen, frenó por falta de información, o falló. */
-export type EstadoAviso = "termino" | "decision" | "sinResumen" | "faltaInfo" | "falla";
+export type EstadoAviso = "termino" | "decision" | "sinResumen" | "faltaInfo" | "falla" | "medias" | "siguio";
 
 /** Lo que la vista saca de un aviso ya escrito: qué workers, cuáles fallaron. Una tanda trae una entrada por worker. */
 export type AvisoTexto = { tanda: boolean; falla: boolean; /** No es de un worker: volvió el cupo y el chat sigue solo (electron/cierre-chats.ts). */ volvioCupo?: boolean; trabajos: { id: string; tarea: string; falla: boolean; estado: EstadoAviso }[] };
 
-/** El estado de un worker a partir de lo que dice su aviso («terminó», «terminó pidiendo una decisión», «terminó sin resumen», «falló»). */
-const estadoDe = (dicho: string): EstadoAviso => (dicho === "falló" ? "falla" : dicho.includes("decisión") ? "decision" : dicho.includes("sin resumen") ? "sinResumen" : dicho.startsWith("frenó") ? "faltaInfo" : "termino");
+/** El estado de un worker a partir de lo que dice su aviso («terminó», «terminó pidiendo una decisión», «terminó sin resumen», «quedó a medias», «falló»). */
+const estadoDe = (dicho: string): EstadoAviso => (dicho === "falló" ? "falla" : dicho.includes("decisión") ? "decision" : dicho.includes("sin resumen") ? "sinResumen" : dicho.startsWith("frenó") ? "faltaInfo" : dicho.includes("siguió solo") ? "siguio" : dicho.startsWith("quedó a medias") ? "medias" : "termino");
 /** Lo que se dice de un worker al principio de su línea o de su aviso solo: el verbo y lo que lo califica. */
-const DICHO = "((?:terminó|quedó a medias)(?: pidiendo una decisión| sin resumen)?|frenó: le falta información|falló)";
+const DICHO = "((?:terminó|quedó a medias)(?: y siguió solo| pidiendo una decisión| sin resumen)?|frenó: le falta información|falló)";
 
 /** ¿Es un aviso automático de Trama? Por la marca con que empieza (`MARCA_AVISO_TRAMA`). */
 export const esAvisoTrama = (texto: string): boolean => texto.trimStart().startsWith(MARCA_AVISO_TRAMA);

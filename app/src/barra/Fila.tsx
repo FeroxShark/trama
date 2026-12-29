@@ -160,7 +160,7 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
                 <Punto tipo={t.tipo} clave={h.id} />
               </span>
             ) : (
-              <Glifo g={glifoDe(t?.tipo)} palabra={t?.tipo === "term" ? t.texto : undefined} />
+              <Glifo g={t?.glifo ?? glifoDe(t?.tipo)} palabra={t?.tipo === "term" ? t.texto : undefined} />
             )
           }
         />

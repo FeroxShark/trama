@@ -61,7 +61,7 @@ import {
 } from "../../electron/modelos-tipos";
 import type { PresetContextoOrq } from "../../electron/autocompact-tope";
 import type { AdvisorConfig } from "../../electron/advisor";
-import { MOTORES_MEMORIA, type MotorMemoria } from "../../electron/modelos-tipos";
+import { AYUDANTES, MOTORES_MEMORIA, type AjusteAyudantes, type MotorMemoria } from "../../electron/modelos-tipos";
 import type { AjustesCierre } from "../../electron/valida-ajustes";
 import type { EffortCalidad } from "../../electron/efforts-calidad";
 import { defDe, effortDeModelo, TABLA } from "../hilo/modelos";
@@ -108,6 +108,8 @@ export type Borrador = {
   advisorOrquestador: AdvisorConfig;
   /** Muestra avances cortos mientras se trabaja; prendido por defecto. */
   avancesVivo: boolean;
+  /** Cómo trabajan los ayudantes (`seguir_solo`, `avisar_repetidos`, `revisar_entre_si`); prendidos por defecto. */
+  ayudantes: Record<AjusteAyudantes, boolean>;
   /** Modo líder liviano + orquestador, con sus defaults explícitos para el borrador. */
   /** `modo`, `estilo`, `cuando`, `cuandoTexto` y `ayudantes` (cómo reparte un líder): sólo lo elegido; sin nada no se escribe. */
   orquestacion: { activo: boolean; modelo?: Eleccion; revisionPrevia: boolean; presetContexto: PresetContextoOrq; modo?: ModoOrq; estilo?: EstiloOrq; cuando?: CuandoOrq; cuandoTexto?: string; ayudantes?: number };
@@ -177,6 +179,7 @@ export const borradorDe = (e: EstadoModelos): Borrador => ({
   advisor: { ...(e.config.advisor ?? {}) },
   advisorOrquestador: { ...(e.config.advisor_orquestador ?? {}) },
   avancesVivo: e.config.avances_vivo ?? true,
+  ayudantes: Object.fromEntries(AYUDANTES.map((k) => [k, e.config[k] ?? true])) as Borrador["ayudantes"],
   orquestacion: {
     activo: e.config.orquestacion?.activo ?? false,
     ...(e.config.orquestacion?.modelo ? { modelo: { ...e.config.orquestacion.modelo } } : {}),
@@ -252,6 +255,7 @@ export function configDe(b: Borrador): ConfigModelos | null {
     ...(Object.keys(b.advisor).length ? { advisor: { ...b.advisor } } : {}),
     ...(Object.keys(b.advisorOrquestador).length ? { advisor_orquestador: { ...b.advisorOrquestador } } : {}),
     ...(b.avancesVivo === false ? { avances_vivo: false } : {}),
+    ...b.ayudantes,
     ...(b.orquestacion.activo || b.orquestacion.modelo || b.orquestacion.revisionPrevia === false || b.orquestacion.presetContexto !== "equilibrado" || Object.keys(estiloConfig(b.orquestacion)).length
       ? {
           orquestacion: {
@@ -300,6 +304,7 @@ const huella = (c: ConfigModelos) =>
     Object.entries(c.advisor ?? {}).sort(([a], [z]) => (a < z ? -1 : 1)),
     Object.entries(c.advisor_orquestador ?? {}).sort(([a], [z]) => (a < z ? -1 : 1)),
     c.avances_vivo ?? true,
+    AYUDANTES.map((k) => c[k] ?? true),
     [c.orquestacion?.activo ?? false, c.orquestacion?.modelo ?? null, c.orquestacion?.revision_previa ?? true, c.orquestacion?.preset_contexto ?? "equilibrado"],
     // «trama» y «equilibrado» escritos son lo mismo que no decir nada.
     [c.orquestacion?.modo ?? "trama", c.orquestacion?.estilo ?? "equilibrado", c.orquestacion?.cuando ?? null, c.orquestacion?.cuando_texto?.trim() ?? null, c.orquestacion?.ayudantes ?? null],
@@ -399,6 +404,7 @@ export function elegirEffortLider(b: Borrador, effort: string): Borrador {
 }
 
 export const ponerAvancesVivo = (b: Borrador, avancesVivo: boolean): Borrador => ({ ...b, avancesVivo });
+export const ponerAyudantes = (b: Borrador, k: AjusteAyudantes, v: boolean): Borrador => ({ ...b, ayudantes: { ...b.ayudantes, [k]: v } });
 export const ponerOrquestacionActiva = (b: Borrador, activo: boolean): Borrador => ({ ...b, orquestacion: { ...b.orquestacion, activo } });
 export function elegirModeloOrquestador(b: Borrador, id: string): Borrador {
   const { modelo: _, ...resto } = b.orquestacion;
