@@ -15,6 +15,7 @@ import type { Reparto } from "../electron/cli/pa/programas.ts";
 import { clasificarCierre, sigueConcreto, sumarAnterior, vueltaDe } from "../electron/cli/pa/seguir-solo.ts";
 import { motivoNoSeguro, type HiloSeguro } from "../electron/seguro.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
+import { CHATGPT, CLAVE, codexFalso } from "./codex-falso-login.ts";
 
 const cierre = (resultado: string, sigue: string, o: { decision?: string; freno?: string; falta?: string } = {}) =>
   [
@@ -161,7 +162,7 @@ function maquina(conf?: object) {
     fs.writeFileSync(p.join(d,t+".cola"),"esperando el puesto 1");
     // espera-justificada: es la vida del hijo de mentira, que tiene que seguir vivo mientras pa mira su cola; el test no la espera.
     setTimeout(()=>{},300);`;
-  const correr = async (ts: string, args: string[], texto: string, commitea = true) => {
+  const correr = async (ts: string, args: string[], texto: string, commitea = true, modelo = "claude-sonnet-5-5") => {
     const c = { o: "", e: "" };
     const io: Io = { out: (s) => void (c.o += s), err: (s) => void (c.e += s) };
     const ejecutar: NonNullable<OpcionesLanzar["ejecutar"]> = async (lz) => {
@@ -173,7 +174,7 @@ function maquina(conf?: object) {
       writeFileSync(lz.out, JSON.stringify({ type: "result", is_error: false, result: texto, session_id: lz.c.sid, num_turns: 3 }));
       return 0;
     };
-    const rc = await main(["demo", "--tipo", "codigo-acotado", "-m", "claude-sonnet-5-5", ...args], { ...env, PA_TS: ts, PA_JEFE: "lider", PA_JEFE_ID: "11111111-2222-4333-8444-555555555555" }, io, {
+    const rc = await main(["demo", "--tipo", "codigo-acotado", "-m", modelo, ...args], { ...env, PA_TS: ts, PA_JEFE: "lider", PA_JEFE_ID: "11111111-2222-4333-8444-555555555555" }, io, {
       reparto,
       claudeConSesion: () => true,
       esEjecutable: () => true,
@@ -183,7 +184,7 @@ function maquina(conf?: object) {
   };
   const hilo = (id: string, campo: string) => new RegExp(`^${campo}=(.*)$`, "m").exec(readFileSync(path.join(dir, `${id}.hilo`), "utf8"))?.[1] ?? "";
   const vistos = () => readdirSync(dir).filter((n) => n.endsWith(".visto"));
-  return { env, dir, correr, hilo, vistos };
+  return { raiz, env, dir, correr, hilo, vistos };
 }
 
 const T = (n: number) => `20261229-10000${n}-1`;
@@ -230,6 +231,23 @@ test("sin commits, apagado en Ajustes o completo: no lanza otra", async () => {
   for (const m of [a, b, c]) assert.deepEqual(m.vistos(), []);
   assert.match(rb.o, /QUEDÓ A MEDIAS/);
   assert.doesNotMatch(rc.o, /A MEDIAS/);
+});
+
+test("con Codex sigue sola sólo si entra con la suscripción: con clave de API, o sin saberlo, se paga aparte", async () => {
+  const con = async (login: string) => {
+    const m = maquina();
+    // El sí para la primera vuelta no alcanza para otra.
+    Object.assign(m.env, { HILOS_CODEX: codexFalso(m.raiz, login).bin, CODEX_HOME: path.join(m.raiz, "codex") });
+    return { m, r: await m.correr(T(1), ["--ok-dueno", "Objetivo: los ocho puntos"], MEDIAS, true, "codex:gpt-6.2-sol-high") };
+  };
+  const [suscripcion, clave, desconocido] = await Promise.all([con(CHATGPT), con(CLAVE), con("process.exit(0);")]);
+  assert.equal(suscripcion.r.rc, 0, suscripcion.r.e);
+  assert.equal(suscripcion.m.vistos().length, 1, suscripcion.r.e);
+  for (const { m, r } of [clave, desconocido]) {
+    assert.equal(r.rc, 0, r.e);
+    assert.match(r.e, /no sigue solo: su modelo se paga aparte/);
+    assert.deepEqual(m.vistos(), []);
+  }
 });
 
 test("`pa --esperar` de la que siguió sola entrega la línea y sale 0", async () => {

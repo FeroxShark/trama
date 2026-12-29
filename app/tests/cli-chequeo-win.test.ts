@@ -95,7 +95,7 @@ test("chequearAgy sin sesión de Google: lo dice así, no como plugin faltante, 
 
 test("chequearCodex en win32: codex.cmd por cmd.exe, sin shell", () => {
   const m = mundo();
-  const { f, llamadas } = falso([""], 0);
+  const { f, llamadas } = falso([], 0, "Logged in using ChatGPT");
   assert.equal(chequearCodex({ proyecto: "demo", tarea: "x", env: m.env, plat: "win32", spawn: f, buscar: () => "C:\\Users\\ana\\AppData\\Roaming\\npm\\codex.cmd" }), "");
   assert.match(llamadas[0]!.file, /cmd\.exe$/i);
   assert.match(llamadas[0]!.args[3]!, /codex\.cmd login status"$/);
@@ -110,5 +110,7 @@ test("chequeoCodex con clave de API: pedido con -m sólo va si la persona lo eli
     assert.equal(esPago(ver(clave, false)), true, plat);
     assert.equal(ver(clave, true), "", plat);
     assert.equal(ver("Logged in using ChatGPT", false), "", plat);
+    assert.equal(esPago(ver("otra cosa", false)), true, `${plat}: sin saber con qué entra, tampoco`);
+    assert.equal(ver("otra cosa", true), "", plat);
   }
 });

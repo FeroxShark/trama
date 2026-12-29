@@ -129,13 +129,27 @@ test("con -m y clave de API sale sólo si la persona lo eligió; con la suscripc
   }
 });
 
-test("el chequeo automático de codex rechaza lo que no sea la suscripción; el de -m, sólo la clave de API", () => {
+test("con -m y sin saber con qué entra no sale sin el sí, y dice qué hacer; una falla pasajera se pregunta de nuevo", async () => {
+  const no = await mundo("process.exit(0);").pa("-m", ID);
+  assert.deepEqual([no.rc, no.modelo], [98, ""], no.err);
+  assert.match(no.err, /no pude saber si codex entra con la suscripción.*si usás la suscripción, entrá con `codex login` y repetila.*--ok-dueno/);
+  const si = await mundo("process.exit(0);").pa("-m", ID, "--ok-dueno");
+  assert.deepEqual([si.rc, si.modelo], [0, ID], si.err);
+  // la primera vez falla y la segunda contesta
+  const m = mundo(`const { existsSync, writeFileSync } = await import("node:fs"); const f = process.argv[1] + ".ya"; if (existsSync(f)) { ${CHATGPT} } else { writeFileSync(f, ""); process.exit(1); }`);
+  const r = await m.pa("-m", ID);
+  assert.deepEqual([r.rc, r.modelo, r.motor], [0, ID, "codex"], r.err);
+  assert.equal(m.consultas(), 2);
+});
+
+test("el chequeo automático de codex y el de -m rechazan lo que no sea la suscripción", () => {
   const ver = (login: string, sinPedirlo: boolean) => textoDe(chequeoCodex({ proyecto: "demo", tarea: "x", env: mundo(login).env, sinPedirlo: sinPedirlo ? ID : undefined }));
   assert.match(ver(CLAVE, true), /clave de API/);
   assert.match(ver("process.exit(0);", true), /no pude saber/);
   assert.match(ver(`process.stderr.write("Not logged in\\n"); process.exit(1);`, true), /no tiene sesión/);
   assert.equal(ver(CHATGPT, true), "");
   assert.match(ver(CLAVE, false), /clave de API/);
+  assert.match(ver("process.exit(0);", false), /no pude saber/);
   assert.equal(ver(CHATGPT, false), "");
 });
 

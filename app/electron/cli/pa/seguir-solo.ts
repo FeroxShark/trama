@@ -3,13 +3,17 @@
 // del `.listo`: así el líder se entera de una sola vez. Hasta dos por pedido, y ninguna si la vuelta no agregó commits.
 // Deja en el `.hilo`: `a_medias=<causa>`, `continua=<id de la que sigue>` y `continua_vuelta=<1|2>` (en la que frenó, no en la que sigue).
 import path from "node:path";
+import { hallarCodex } from "../../binario.ts";
 import { git } from "../base/git.ts";
 import { escribirAtomicoSync } from "../base/archivo.ts";
+import { esEjecutable } from "../base/buscar.ts";
+import { sesionCodex } from "../codex-sesion.ts";
 import { argsHijo, lanzarAsync } from "./async.ts";
 import { Salida, type Pa } from "./entorno.ts";
 import { hiloPoner, type Lanzamiento } from "./lanzar.ts";
+import { conCuenta } from "./motores/llamada.ts";
 import type { Llamada } from "./politica.ts";
-import { Modelos } from "./modelos.ts";
+import { esCodex, Modelos } from "./modelos.ts";
 import { pagoSinElegir } from "./pago.ts";
 import { campoDe, campoJson, decisionDe, decisionEsNada, faltaDe, leerCampo, leerSalida, sigueDe, textoResultado } from "./resultado-lanzar.ts";
 import { armarSeguirCon, secretoDelResumen } from "./seguir-con.ts";
@@ -137,6 +141,13 @@ export function sumarAnterior(texto: string, anterior: string, id: string): stri
   return `${texto.slice(0, i)}\n${[...previas, `Antes, en ${id} (frenó a medias y siguió solo): ${corto}`].join("\n")}${texto.slice(i)}`;
 }
 
+/** ¿Codex entra con la suscripción, en la cuenta de esta corrida? El nombre del modelo no dice que cobra: con clave de API se paga por uso. */
+function codexConSuscripcion(pa: Pa, cuenta: Lanzamiento["c"]["cuentaEnv"]): boolean {
+  const env = conCuenta(pa.env, { sacar: cuenta?.quitar, poner: cuenta?.poner });
+  const bin = hallarCodex(env, pa.home, (f) => esEjecutable(f, pa.plat), pa.plat);
+  return !!bin && sesionCodex(bin, { env, home: pa.home, plat: pa.plat }) === "chatgpt";
+}
+
 /**
  * El cierre de una corrida: anota si quedó a medias, lanza la que sigue y, si ésta ya era una continuación, le suma lo anterior.
  * Se llama con el puesto todavía tomado: la que sigue hace cola y entra cuando ésta lo suelta. Devuelve si siguió sola.
@@ -174,6 +185,7 @@ export async function seguirSolo(pa: Pa, llamada: Llamada, l: Lanzamiento, rc: n
   if (!commits) return no(commits === null ? "no pude mirar sus commits" : "esta vuelta no agregó commits");
   // Un modelo que se paga aparte lo aprueba una persona cada vez: lo que aprobó para la primera vuelta no alcanza para otra.
   if (l.pagadoUsd !== undefined || pagoSinElegir(c.modelo, { env: pa.env, modelos, tipo: c.tipo ?? "", leer: false, okDueno: false, aprobados: "" })) return no("su modelo se paga aparte");
+  if (esCodex(c.modelo) && !codexConSuscripcion(pa, c.cuentaEnv)) return no("su modelo se paga aparte (codex no entra con la suscripción de ChatGPT, o no pude comprobarlo: `codex login status`)");
   const tope = Number(c.maxBudget) || 0;
   const plata = tope > 0 ? Math.round((tope - (Number(j.total_cost_usd) || 0)) * 10_000) / 10_000 : 0;
   if (tope > 0 && plata <= 0) return no("gastó su tope de plata");

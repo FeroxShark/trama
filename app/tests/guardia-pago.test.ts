@@ -45,6 +45,60 @@ test("en PowerShell y con rutas de Windows, lo mismo", () => {
   for (const c of ["pa --hilos", "& 'C:\\trama\\bin\\pa.cmd' --hilo 1", "Select-String pa a.txt", "Get-ChildItem app\\electron\\cli\\pa", "node scripts/test.mjs tests/pa-pago.test.ts", "Get-Command pa"]) assert.equal(ver(c, "PowerShell"), null, c);
 });
 
+test("`codex` no se corre para pedirle trabajo; su versión, su ayuda y con qué entra, sí", () => {
+  for (const c of [
+    "codex exec hola", "codex e hola", "codex", "codex hola", "codex resume --last", "codex exec resume --last sigo", "codex review", "codex -m gpt-6 exec hola", "codex -c model=x exec hola", "/usr/bin/codex exec hola",
+    "env -u PA_WORKER codex exec hola", "npx -y @openai/codex exec hola", "npx @openai/codex@latest exec hola", "npm exec -- codex exec hola", "pnpm dlx @openai/codex exec hola", "bunx @openai/codex exec hola",
+    "node /usr/lib/node_modules/@openai/codex/bin/codex.js exec hola", "bash -c 'codex exec hola'", "echo hola | codex exec -", "codex login status; codex exec hola", "codex exec -- --help", "P=codex; $P exec hola", "P='codex exec'; $P hola",
+    "codex cloud exec hola", "codex mcp-server", "x=$(codex exec hola)",
+  ]) for (const m of ["claude", "codex"]) assert.match(ver(c, "Bash", m) ?? "pasó", FRENO, c);
+  for (const c of [
+    "codex --version", "codex -V", "codex --help", "codex exec --help", "codex help exec", "codex login status", "codex login status 2>&1 | head -3", "codex -c a=b login status", "timeout 5 codex login status", "which codex", "command -v codex",
+    "grep -rn 'codex exec' app", "ls motor/codex", "cat ~/.codex/config.toml", "cat app/electron/cli/codex-sesion.ts", "node scripts/test.mjs tests/codex-clave-pa.test.ts", "git commit -m 'codex exec ya no pasa' -- a", "git log --grep codex",
+    "npm view @openai/codex version", "npm ls @openai/codex", "pgrep -f codex", "for m in codex pa; do echo $m; done", "HILOS_CODEX=/tmp/codex node scripts/test.mjs tests/x.test.ts", "echo codex exec hola", "cat > a.md <<'X'\ncodex exec hola\nX",
+  ]) for (const m of ["claude", "codex"]) assert.equal(ver(c, "Bash", m), null, c);
+});
+
+test("`opencode run` sin modelo tampoco: usaría el de su configuración", () => {
+  for (const c of ["opencode run hola", "opencode run", "opencode --print-logs run hola", "opencode run -c sigo", "opencode run -m '' hola", "npx opencode-ai run hola", "opencode --prompt hola"]) assert.match(ver(c) ?? "pasó", FRENO, c);
+  for (const c of ["opencode run --model opencode/big-pickle hola", "opencode run hola -m opencode-go/x", "opencode run --help", "opencode session list", "opencode auth list"]) assert.equal(ver(c), null, c);
+});
+
+test("por adentro de otro programa que lo lanza, tampoco; usar ese programa para otra cosa, sí", () => {
+  for (const c of [
+    "tmux new -d 'pa demo x'", "tmux new-session -d -s a pa demo x", "tmux new -ds a 'codex exec hola'", "tmux -L otro neww -n a 'pa demo x'", "tmux split-window -l 20 'pa demo x'", "tmux send-keys -t a 'pa demo x' Enter", "tmux send-keys -l 'pa demo x'",
+    "tmux new -d \\; send-keys 'pa demo x' Enter", "tmux run-shell 'pa demo x'", "tmux if-shell true 'run-shell \"pa demo x\"'", "tmux new -d bash -c 'pa demo x'", "tmux respawn-pane -k 'opencode run hola'",
+    "screen -dmS a pa demo x", "screen -d -m codex exec hola", "screen -S a -X stuff 'pa demo x\\n'", "screen -S a -X screen pa demo x", "screen bash -c 'pa demo x'",
+    "parallel pa demo ::: x", "parallel -j 4 'pa demo {}' ::: x y", "parallel ::: 'pa demo x' 'ls'", "parallel {} demo x ::: pa", "echo 'pa demo x' | parallel", "parallel -j 2 <<X\npa demo x\nX", "sem codex exec hola", "parallel opencode run ::: hola",
+    "taskset 1 pa demo x", "taskset -c 0-3 pa demo x", "env -u PA_WORKER -u PA_CORRIDA taskset 1 pa demo x", "chrt -b 0 pa demo x", "choom -n 5 -- pa demo x", "unbuffer pa demo x", "dtach -n /tmp/s pa demo x", "busybox sh -c 'pa demo x'",
+    "script -c 'pa demo x' /dev/null", "script --command 'pa demo x'", "script --command='pa demo x' a", "script -q a -- pa demo x", "su ana -c 'pa demo x'",
+    "echo 'pa demo x' | at now", "printf '%s\\n' 'pa demo x' | batch", "at now + 1 minute <<< 'pa demo x'", "at now <<'X'\npa demo x\nX", "watch 'pa demo x'", "watch -n 5 pa demo x", "watch -n5 'codex exec hola'",
+    "systemd-run --user codex exec hola", "systemd-run --user --on-active=5 bash -c 'pa demo x'", "systemd-inhibit pa demo x", "xterm -e pa demo x", "kitty pa demo x", "echo -e 'pa demo x' | bash", "C='pa demo x'; bash -c \"$C\"", "C='pa demo x'; eval \"$C\"",
+  ]) assert.match(ver(c) ?? "pasó", FRENO, c);
+  for (const c of [
+    "tmux ls", "tmux new -d -s pa 'npm test'", "tmux new -s pa", "tmux new -ds codex", "tmux kill-session -t pa", "tmux attach -t codex", "tmux rename-window pa", "tmux send-keys -t pa 'npm test' Enter", "tmux send-keys -t a 'pa --hilos' Enter", "tmux neww -n pa npm test",
+    "tmux new -d git commit -m 'pa demo x'", "tmux capture-pane -pt pa", "screen -ls", "screen -r pa", "screen -d pa", "screen -dmS pa npm test", "screen -S pa -X quit", "screen -S pa -X stuff 'npm test\\n'",
+    "parallel grep pa ::: a b", "parallel -j 4 'node scripts/test.mjs {}' ::: tests/pa-pago.test.ts tests/codex-clave-pa.test.ts", "parallel pa --hilo ::: 1 2", "ls app/electron/cli/pa | parallel wc -l", "parallel --version", "parallel echo ::: pa codex",
+    "taskset 1 grep pa a.txt", "taskset -cp 0 123", "taskset -c 0 node scripts/test.mjs tests/codex-clave-pa.test.ts", "script -qc 'npm test' pa.log", "script pa.log", "echo 'ls pa' | at now", "at -l", "at now <<'X'\nls pa\nX",
+    "watch -n 1 'pa --hilos'", "watch grep pa a.txt", "watch ls app/electron/cli/pa", "systemd-run --user --unit=pa npm test", "npm exec tsc -- -p pa", "echo 'pa demo x' | grep pa", "echo 'pa demo x' > a.txt",
+  ]) assert.equal(ver(c), null, c);
+});
+
+test("ponerle otro nombre, tampoco", () => {
+  for (const c of ["alias q=pa\nq demo x", "alias q='pa demo'", "alias q=~/.local/bin/pa", "alias q=codex", "alias q=opencode", "alias q=dsh", "alias ll='ls -l' q=pa", "alias q='env -u PA_WORKER pa'", "alias q=$(which pa)", "alias o='opencode run'"]) assert.match(ver(c) ?? "pasó", FRENO, c);
+  for (const c of ["alias", "alias ll='ls -la'", "alias pa=echo", "alias h='pa --hilos'", "alias v='codex --version'", "alias g='grep pa'", "grep 'alias q=pa' a.sh", "alias cdpa='cd app/electron/cli/pa'"]) assert.equal(ver(c), null, c);
+  for (const c of [
+    "Set-Alias q pa; q demo x", "Set-Alias -Name q -Value pa", "New-Alias q codex", "New-Alias -Value 'C:\\trama\\bin\\pa.cmd' -Name q", "sal q opencode", "nal q dsh", "Set-Alias -Scope Global q pa", "$p='pa'; & $p demo x", "$p = 'pa'\n& $p demo x", "$P = \"codex\"; & $p exec hola",
+    "$script:p='C:\\trama\\bin\\pa.cmd'; & $p demo x", "$r = pa demo x", "$r = codex exec hola", "'pa demo x' | iex", "'pa demo x' | Invoke-Expression", "\"codex exec hola\" | iex", "echo 'pa demo x' | iex", "$c = 'pa demo x'; iex $c", "$c = 'pa demo x'; $c | iex", "Invoke-Expression -Command 'pa demo x'",
+    "Start-Job { pa demo x }", "1..3 | % { pa demo $_ }", "'pa demo x' | powershell -Command -", "Start-Process codex -ArgumentList 'exec','hola'", "cmd /c start /b pa demo x", "codex exec hola", "codex.cmd exec hola", "& 'C:\\npm\\codex.ps1' exec hola", "opencode run hola", "schtasks /create /tn a /tr 'pa demo x'",
+    "wt pa demo x",
+  ]) assert.match(ver(c, "PowerShell") ?? "pasó", FRENO, c);
+  for (const c of [
+    "Set-Alias pa echo", "Set-Alias ll Get-ChildItem", "Set-Alias -Name codex -Value echo", "Get-Alias pa", "$p='pa'; echo $p", "$p = 'pa'; & $p --hilos", "$p = 'codex'; & $p --version", "$x = 'pa' + 'x'", "$x = 'pa' -replace 'p','q'", "$lista = 'pa', 'codex'", "$r = pa --hilos", "$r = Get-Content pa.txt",
+    "'pa demo x' | Out-File a.txt", "'npm test' | iex", "'pa demo x' | Select-String pa", "codex --version", "codex login status", "$v = codex --version", "Get-ChildItem | Where-Object { $_.Name -eq 'pa' }", "Get-ChildItem app | % { Select-String codex $_ }", "git commit -m 'pa demo x' -- a", "Get-Content motor\\bin\\pa",
+  ]) assert.equal(ver(c, "PowerShell"), null, c);
+});
+
 test("vale para todos los motores que corren la guardia", () => {
   for (const m of ["claude", "agy", "codex", "grok", "opencode"]) assert.match(ver("env -u PA_WORKER pa demo x", "Bash", m) ?? "pasó", FRENO, m);
 });

@@ -303,7 +303,7 @@ testPosix("Gemini y ChatGPT: el hash del commit pasa sólo en un pedido de --aud
     const fuera = carpetaTemporal("motores-bin-");
     const programa = (nombre: string, cuerpo: string) => writeFileSync(path.join(fuera, nombre), `#!/bin/sh\n${cuerpo}\n`, { mode: 0o755 });
     programa("agy", `echo '${JSON.stringify({ command: { data: { hooks: [{ name: "pa-worker", actions: [{ event: "PreToolUse" }] }] } } })}'`);
-    programa("codex", "exit 0");
+    programa("codex", "echo Logged in using ChatGPT");
     const registro = path.join(fuera, "registry.json");
     writeFileSync(registro, JSON.stringify({ projects: [{ name: "demo", path: r.dir }] }));
     const env = { HOME: fuera, PATH: `${fuera}:${process.env.PATH}`, PROYECTOS_REGISTRY: registro, HILOS_CODEX: path.join(fuera, "codex") };

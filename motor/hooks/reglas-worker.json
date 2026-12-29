@@ -254,7 +254,7 @@
     "patron": {
       "incluido": "^(?:(?:opencode-go|nvidia|ollama|lmstudio|llama\\.cpp|github-copilot)/.+|opencode/(?:.*-free|big-pickle)|.+:free)$"
     },
-    "mensaje": "un worker no lanza otros workers ni modelos que se pagan aparte del plan. De `pa` valen sólo `pa --hilo <id>` y `pa --hilos`. Si hace falta otra cosa, decilo en DECISION."
+    "mensaje": "un worker no lanza otros workers ni modelos que se pagan aparte del plan. De `pa` valen sólo `pa --hilo <id>` y `pa --hilos`; de `codex`, `--version`, `--help` y `login status`; `opencode run`, con `-m` y un modelo incluido. Si hace falta otra cosa, decilo en DECISION."
   },
   {
     "id": "ajustes",

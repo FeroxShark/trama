@@ -276,10 +276,16 @@ export function chequeoCodex(d: DatosChequeo): ResultadoChequeo {
     return motivo && `${motivo}: no lo uso solo (para elegirlo a mano: -m ${d.sinPedirlo})`;
   }
   const s = Number(d.env.PA_CODEX_CHEQUEO_S) > 0 ? Number(d.env.PA_CODEX_CHEQUEO_S) : 20;
-  const r = correr(bin, ["login", "status"], { env: d.envCuenta ?? d.env, encoding: "utf8", timeout: s * 1000, stdio: ["ignore", "pipe", "pipe"] }, d, plat);
-  if (r.status !== 0) return "codex no tiene sesión iniciada (codex login)";
-  if (!d.elegido && veredictoDeLogin(r.status, `${r.stdout ?? ""}\n${r.stderr ?? ""}`) === "clave") return { texto: motivoCodex("clave"), candado: false, pago: true };
-  return "";
+  const preguntar = () => {
+    const r = correr(bin, ["login", "status"], { env: d.envCuenta ?? d.env, encoding: "utf8", timeout: s * 1000, stdio: ["ignore", "pipe", "pipe"] }, d, plat);
+    return { estado: r.status, v: veredictoDeLogin(r.status, `${r.stdout ?? ""}\n${r.stderr ?? ""}`) };
+  };
+  let { estado, v } = preguntar();
+  // Una falla pasajera no deja afuera a quien usa la suscripción: se pregunta otra vez.
+  if (v === "desconocido" && !(d.elegido && estado === 0)) ({ estado, v } = preguntar());
+  if (estado !== 0) return "codex no tiene sesión iniciada (codex login)";
+  if (d.elegido || v === "chatgpt") return "";
+  return { texto: v === "clave" ? motivoCodex(v) : `o puede ser: ${motivoCodex(v)}; si usás la suscripción, entrá con \`codex login\` y repetila`, candado: false, pago: true };
 }
 
 export const MOTIVO_SIN_SESION_GROK = "Grok no tiene sesión iniciada (grok login --device-code)";
