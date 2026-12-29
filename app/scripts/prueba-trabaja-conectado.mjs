@@ -7,6 +7,7 @@
 //   npm run build && python3 ../motor/scripts/guardia_pruebas.py -- node scripts/prueba-trabaja-conectado.mjs
 //   FOTOS=<carpeta>: dónde dejar las capturas y el GIF (default ~/.local/state/trama/capturas-trabaja/conectado del HOME, que la
 //   guardia cambia por uno de prueba: para quedárselas, pasar la carpeta).
+import { desplegarCarpetas } from "./desplegar-carpetas.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -20,17 +21,22 @@ mkdirSync(fotos, { recursive: true });
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** El chat queda dentro de un proyecto plegado de la barra: se despliega hasta poder tocarlo. */
-const abrirDeLaBarra = (a, titulo) =>
-  a.hasta(
-    `«${titulo}» en la barra`,
-    (t) => {
-      const elegir = [...document.querySelectorAll("button, [role='menuitem'], [role='button']")].find((x) => x.textContent?.toLowerCase().includes(t));
-      if (elegir) return elegir.click(), true;
-      [...document.querySelectorAll("button")].find((x) => /^fe/i.test(x.textContent ?? ""))?.click();
-      return false;
-    },
-    titulo,
-  );
+// El chat queda dentro de un proyecto plegado (se llama como la carpeta de quien corre la prueba): se despliegan todos y se busca.
+const abrirDeLaBarra = async (a, titulo) => {
+  const tope = Date.now() + 15_000;
+  const tocar = (t) => {
+    const elegir = [...document.querySelectorAll("button, [role='menuitem'], [role='button']")].find((x) => x.textContent?.toLowerCase().includes(t));
+    elegir?.click();
+    return !!elegir;
+  };
+  while (Date.now() < tope) {
+    if (await a.en(tocar, titulo)) return;
+    await desplegarCarpetas(a.en);
+    if (await a.en(tocar, titulo)) return;
+    await espera(200);
+  }
+  await a.hasta(`«${titulo}» en la barra`, tocar, titulo);
+};
 
 let fallas = 0;
 const ok = (cond, que) => {

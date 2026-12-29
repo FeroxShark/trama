@@ -310,7 +310,7 @@ export function primeraOracion(respuesta: string, max = 160): string {
     respuesta
       .replace(/```[\s\S]*?(?:```|$)/g, "\n")
       .split("\n")
-      .map((l) => l.replace(/^\s*(?:#{1,6}|>|[-*+]|\d+\.)\s+/, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`]{1,3}(?=\S)|(?<=\S)[*_`]{1,3}(?![\w])/g, "").trim())
+      .map((l) => l.replace(/^\s*(?:#{1,6}|>|[-*+]|\d+\.)\s+/, "").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`]{1,3}(?=\S)|(?<=\S)[*_`]{1,3}(?![\w])/g, "").trim())
       .find((l) => l && !l.startsWith("|") && !/:$/.test(l)) ?? "";
   const corte = /^.*?[.!?](?=\s|$)/.exec(renglon)?.[0] ?? renglon;
   return recortarDetalle(ocultarSecretos(corte), max);

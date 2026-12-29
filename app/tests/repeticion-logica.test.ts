@@ -122,6 +122,7 @@ test("antes y ahora: sólo con dos miradas distintas a una imagen del mismo nomb
 
 test("la primera oración de la respuesta, sin marcas", () => {
   assert.equal(primeraOracion("## Resumen:\n\n- **Listo** el `botón`. Falta probar."), "Listo el botón.");
+  assert.equal(primeraOracion("![captura](/tmp/a.png)\n\nAsí quedó la portada."), "Así quedó la portada.");
   assert.equal(primeraOracion(""), "");
 });
 

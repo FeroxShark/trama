@@ -14,13 +14,14 @@ registerHooks({
     if (spec.startsWith(".") && !/\.\w+$/.test(spec) && ctx.parentURL?.startsWith("file:")) {
       const ts = path.resolve(path.dirname(fileURLToPath(ctx.parentURL)), spec + ".ts");
       if (existsSync(ts)) return next(spec + ".ts", ctx);
+      if (existsSync(path.join(ts.slice(0, -3), "index.ts"))) return next(spec + "/index.ts", ctx);
     }
     return next(spec, ctx);
   },
 });
 
 // `contrato` lee el modo de la ventana al cargarse.
-Object.assign(globalThis, { location: new URL("http://localhost/") });
+Object.assign(globalThis, { location: new URL("http://localhost/"), window: globalThis });
 
 const L = await import("../src/paneles/orq/equipo-logica.ts");
 const C = await import("../src/paneles/orq/contrato.ts");
