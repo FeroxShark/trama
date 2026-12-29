@@ -75,8 +75,9 @@ const GESTOS: Pieza[] = [
 /** El cursor de la consola en sus 15 cuadros: nueve prendido, uno a medias, cuatro apagado y uno a medias. */
 const parpadeo = (i: number) => (i < 9 ? 1 : i === 9 || i === 14 ? 0.55 : 0.18);
 
-/** El logo del botón del modelo mientras está afuera (dictado o escena de trabajo): su equipo no gira en vacío. */
-const LOGO_AFUERA = ".ml[data-prestado], .barra-c[data-dic-logo] .cm-casa";
+/** El logo del botón del modelo mientras está afuera (dictado o escena de trabajo) no gira en vacío; tampoco en la escena de
+ *  «Qué cambió» que está en pausa. */
+const LOGO_AFUERA = '.ml[data-prestado], .barra-c[data-dic-logo] .cm-casa, .qce-e-modos:not([data-cuadro="corre"])';
 
 const PIEZAS: Pieza[] = [
   {

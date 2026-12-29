@@ -1,10 +1,7 @@
-/* Los modos en el logo del botón del modelo (ModosLogo.tsx). Sólo transform y opacity; lo que se repite (el giro y las estelas)
-   lo mueve src/barra/latido-compositor.ts en escalones de 80 ms, no una animación CSS. Quieto con movimiento reducido. La caja no cambia de tamaño: todo va posicionado. */
+/* Los modos en el logo del botón del modelo (ModosLogo.tsx). El logo se ve siempre entero y derecho; los modos son marcas chicas
+   alrededor, medidas en % de su tamaño. Sólo transform y opacity; lo que se repite (el giro y las rayas) lo mueve
+   src/barra/latido-compositor.ts en escalones de 80 ms, no una animación CSS. Quieto con movimiento reducido. */
 .ml {
-  position: relative;
-  display: inline-flex;
-}
-.ml-rueda {
   position: relative;
   display: inline-flex;
 }
@@ -15,82 +12,112 @@
 .ml-centro {
   transition: transform var(--t-snappy);
 }
-/* Ultracode: tres logos grandes en triángulo, que giran juntos. */
+/* Ultracode: el logo un poco más chico y dos chiquitos a sus costados en diagonal, que dan vueltas alrededor. */
+.ml-rueda,
 .ml-socio {
   position: absolute;
   inset: 0;
 }
 .ml[data-gestos~="equipo"] .ml-centro {
-  transform: translate(0, -37%) scale(0.64);
+  transform: scale(0.86);
 }
-.ml-rueda > .ml-socio:nth-child(2) {
-  transform: translate(-34%, 21%) scale(0.64);
+.ml-rueda > .ml-socio:first-child {
+  transform: translate(48%, -48%) scale(0.42);
 }
-.ml-rueda > .ml-socio:nth-child(3) {
-  transform: translate(34%, 21%) scale(0.64);
+.ml-rueda > .ml-socio:last-child {
+  transform: translate(-48%, 48%) scale(0.42);
 }
-/* Fast: el logo corrido a la derecha e inclinado, con dos estelas gruesas de distinto largo que se afinan hacia atrás. */
-.ml[data-gestos~="estela"] .ml-centro {
-  transform: translateX(22%) skewX(-14deg) scale(0.82);
-}
-.ml[data-gestos~="equipo"][data-gestos~="estela"] .ml-centro {
-  transform: translate(0, -37%) scale(0.64);
-}
-.ml[data-gestos~="equipo"][data-gestos~="estela"] .ml-rueda {
-  translate: 18% 0;
+/* Fast: dos rayas de distinto largo a la izquierda, sin tocar el logo, que se corre apenas para hacerles lugar. */
+.ml[data-gestos~="estela"] :is(.ml-centro, .ml-rueda) {
+  translate: 14% 0;
 }
 .ml-estela {
   position: absolute;
-  top: 10%;
-  right: 60%;
-  bottom: 10%;
-  width: 85%;
-  background: var(--ambar);
-  clip-path: polygon(100% 4%, 0 24%, 100% 42%, 100% 58%, 34% 76%, 100% 96%);
+  top: 0;
+  right: 96%;
+  bottom: 0;
+  width: 50%;
   transform-origin: right;
 }
-/* Plan: el logo quieto y chico arriba a la izquierda, y la lista tildada grande abajo a la derecha. */
-.ml[data-gestos~="plan"] .ml-rueda {
-  transform: translate(-36%, -30%) scale(0.55);
+.ml-estela::before,
+.ml-estela::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  height: 14%;
+  border-radius: var(--r-cap);
+  background: var(--ambar);
+}
+.ml-estela::before {
+  top: 28%;
+  width: 100%;
+}
+.ml-estela::after {
+  top: 60%;
+  width: 66%;
+}
+/* Los dos juntos: el equipo a la derecha, quieto, y las rayas a la izquierda. */
+.ml[data-gestos~="equipo"][data-gestos~="estela"] .ml-socio:first-child {
+  transform: translate(50%, -46%) scale(0.4);
+}
+.ml[data-gestos~="equipo"][data-gestos~="estela"] .ml-socio:last-child {
+  transform: translate(50%, 46%) scale(0.4);
+}
+/* Plan: el logo quieto y la lista tildada en la esquina, sobre una chapa para que no se confunda con él. */
+.ml[data-gestos~="plan"] .ml-centro {
+  transform: translate(-8%, -8%) scale(0.86);
 }
 .ml-plan {
   position: absolute;
-  right: -28%;
-  bottom: -24%;
+  right: -36%;
+  bottom: -32%;
   display: inline-flex;
-  width: 96%;
-  height: 96%;
+  width: 70%;
+  height: 70%;
+  padding: 1px;
+  border-radius: 3px;
+  background: var(--sup-2);
   color: var(--texto-1);
 }
 .ml-plan > svg {
   width: 100%;
   height: 100%;
 }
-/* En plan todo está detenido: sin estela. */
+/* En plan todo está detenido: sin rayas. */
 .ml[data-gestos~="plan"] .ml-estela {
   display: none;
 }
+/* El renglón del botón y, abajo, las palabras de los modos: entran en el alto del botón, sin salirse de la caja. */
+.ml-texto {
+  display: inline-flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.2;
+}
+.ml-linea {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--esp-1-5);
+}
 .ml-palabras {
-  position: absolute;
-  z-index: 2;
-  bottom: calc(100% + 0.3rem);
-  left: var(--esp-1);
   display: flex;
-  gap: var(--esp-1);
+  gap: var(--esp-1-5);
   pointer-events: none;
+}
+/* Con dos, sólo las palabras: con sus íconos pasaban el ancho del nombre y le comían lugar al campo. */
+.ml-texto .ml-palabra:first-child:nth-last-child(2) > svg,
+.ml-texto .ml-palabra:first-child:nth-last-child(2) ~ .ml-palabra > svg {
+  display: none;
 }
 .ml-palabra {
   display: inline-flex;
   align-items: center;
   gap: var(--esp-0-5);
-  padding: 0 var(--esp-1);
-  border: 1px solid var(--borde-2);
-  border-radius: var(--r-cap);
-  background: var(--sup-2);
   color: var(--texto-1);
   font-size: var(--letra-3);
   font-weight: 600;
-  line-height: 1.35;
+  line-height: 1.2;
   white-space: nowrap;
 }
 .ml-palabra > svg {
@@ -102,7 +129,7 @@
 .ml[data-prestado] :is(.ml-socio, .ml-estela, .ml-plan) {
   visibility: hidden;
 }
-.ml[data-entra~="ultracode"] :is(.ml-centro, .ml-socio) {
+.ml[data-entra~="ultracode"] .ml-socio {
   animation: ml-sale 0.48s steps(6) both;
 }
 .ml[data-entra~="fast"] .ml-centro > * {

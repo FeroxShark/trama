@@ -76,10 +76,9 @@
 .qce-modos small { font-size: 14px; }
 .qce-logo-modo { display: grid; place-items: center; width: 100%; height: 160px; }
 .qce-logo-modo > * { transform: scale(3.2); }
-.qce-logo-modo .ml-palabras { display: none; }
-.qce-logo-modo > svg, .qce-logo-modo .ml-centro > svg, .qce-logo-modo .ml-orbita svg { width: 24px; height: 24px; }
-.qce-logo-caja { position: static; display: grid; place-items: center; width: 56px; height: 44px; }
-.qce-logo-caja > svg, .qce-logo-caja .ml-centro > svg, .qce-logo-caja .ml-orbita svg { width: 22px; height: 22px; }
+.qce-logo-modo > svg, .qce-logo-modo .ml-centro > svg, .qce-logo-modo .ml-socio > svg { width: 24px; height: 24px; }
+.qce-logo-caja { position: static; display: flex; align-items: center; gap: 10px; min-width: 0; height: 44px; white-space: nowrap; }
+.qce-logo-caja > svg, .qce-logo-caja .ml-centro > svg, .qce-logo-caja .ml-socio > svg { width: 22px; height: 22px; }
 .qce-e-modos .qce-botones { gap: 10px; }
 /* Lo que se repite sólo corre en la escena que se ve. */
 .qce-e-modos:not([data-cuadro="corre"]) .ml * { animation-play-state: paused; }

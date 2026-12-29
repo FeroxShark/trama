@@ -471,14 +471,20 @@ export function MenuModelo(p: Props) {
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => (abierto ? cerrar(false) : abrir())}
       >
-        <span className="cm-casa">
-          <span className="cm-hueco" aria-hidden="true" />
-          <ModosLogo chat={p.chat ?? ""} modelo={modelo} tapado={abierto && angosto} estado={{ ultracode: p.ultracode, fast: p.fast, plan: modo === "plan" && !modoFijo }}>
-            <MarcaModelo modelo={modelo} tam="normal" parte="logo" />
-          </ModosLogo>
-        </span>
-        <span className="cm-n">{nombre}</span>
-        {nivel ? <span className="cm-e">{nivel}</span> : null}
+        <ModosLogo
+          chat={p.chat ?? ""}
+          modelo={modelo}
+          tapado={abierto && angosto}
+          estado={{ ultracode: p.ultracode, fast: p.fast, plan: modo === "plan" && !modoFijo }}
+          linea={
+            <>
+              <span className="cm-n">{nombre}</span>
+              {nivel ? <span className="cm-e">{nivel}</span> : null}
+            </>
+          }
+        >
+          <MarcaModelo modelo={modelo} tam="normal" parte="logo" />
+        </ModosLogo>
         {cupo?.sin ? <Ban className="pbtn-cupo" size={13} strokeWidth={2.2} aria-hidden="true" /> : null}
         {p.pendiente ? <Clock className="cm-reloj" size={13} strokeWidth={2.2} aria-hidden="true" /> : null}
       </button>
