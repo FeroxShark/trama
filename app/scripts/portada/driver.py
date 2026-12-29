@@ -22,12 +22,12 @@ for b in ("claude", "pa"): os.symlink(f"/opt/bin/{b}", f"{H}/.local/bin/{b}")
 
 # Cada pieza pide su ventana: tamaño en px y zoom (el ancho CSS es tamaño/zoom). Las fotos de paneles usan los datos de ejemplo.
 VENTANA = {"hero": ("1920 1200", 1.25), "recorrido": ("1800 1125", 1.5), "equipo": ("840 1300", 2), "logos": ("840 1300", 2),
-           "pregunta": ("840 1300", 2), "ayudante": ("1800 1200", 1.5), "modelos": ("1800 1400", 1.5), "celular": ("824 1784", 2)}
+           "pregunta": ("840 1300", 2), "ayudante": ("1800 1200", 1.5), "modelos": ("1200 1500", 2.2), "celular": ("824 1784", 2)}
 TAM, ESCALA = VENTANA.get(PIEZA, ("1800 1125", 1.5))
 env = dict(os.environ, HILOS_PANTALLA="/tmp/pant/demo", TRAMA_PANTALLA_DIR="/tmp/pant", HILOS_FIXTURES="0", HILOS_IDIOMA=IDIOMA,
            HILOS_TAM=TAM, HILOS_ESCALA=str(ESCALA), HILOS_PERFIL=f"{H}/perfil", HILOS_PA="/opt/bin/pa", HILOS_CLAUDE="/opt/bin/claude",
            HILOS_TEMA="oscuro")
-if PIEZA == "modelos": env.update(HILOS_FIXTURES="1", HILOS_CAPTURA="ajustes", HILOS_VARIANTE="mdl-curva")
+if PIEZA == "modelos": env.update(HILOS_FIXTURES="1", HILOS_CAPTURA="ajustes", HILOS_VARIANTE="mdl-comparar-hoja")
 os.makedirs("/tmp/pant/demo", exist_ok=True)
 log = open(f"/out/electron.log", "w")
 PUERTO_CDP = 9333

@@ -27,7 +27,10 @@ tmp = tempfile.mkdtemp(prefix="trama-exportar-")
 maestro = f"{tmp}/maestro.mkv"
 desde = marcas[m["desde"]] if m.get("desde") else 0
 hasta = marcas[m["hasta"]] if m.get("hasta") else None
-f = ["fps=30", f"trim=start={desde}" + (f":end={hasta}" if hasta else ""), "setpts=PTS-STARTPTS", *filtros(m["ancho"]),
+# El recorrido no pasa de 22 s: si la corrida salió más larga, se acelera apenas.
+largo = (hasta or marcas.get("fin", 0)) - desde + m.get("quieto_al_final", 1)
+ritmo = min(1.0, 21.6 / largo) if pieza == "recorrido" and largo > 0 else 1.0
+f = [f"trim=start={desde}" + (f":end={hasta}" if hasta else ""), f"setpts=(PTS-STARTPTS)*{ritmo:.4f}", "fps=30", *filtros(m["ancho"]),
      f"tpad=stop_mode=clone:stop_duration={m.get('quieto_al_final', 1)}"]
 ff("-f", "concat", "-safe", "0", "-i", f"{o}/cuadros/lista.txt", "-vf", ",".join(f), "-c:v", "ffv1", maestro)
 ff("-i", maestro, "-c:v", "libx264", "-preset", "slow", "-crf", "19", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", f"{base}.mp4")
@@ -37,7 +40,7 @@ for fps, colores in ((20, 192), (20, 128), (15, 128), (15, 96), (12, 96), (12, 6
     ff("-i", maestro, "-vf", f"fps={fps},split[a][b];[a]palettegen=max_colors={colores}:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle",
        "-loop", "0", f"{base}.gif")
     if os.path.getsize(f"{base}.gif") <= tope: break
-t = max(0, marcas[m["quieta"]] - desde + m.get("quieta_mas", 0))
+t = max(0, (marcas[m["quieta"]] - desde + m.get("quieta_mas", 0)) * ritmo)
 ff("-ss", f"{t:.2f}", "-i", maestro, "-frames:v", "1", "-c:v", "libwebp", "-quality", "90", "-update", "1", f"{base}-quieta.webp")
 dur = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f"{base}.mp4"]))
 ancho, alto = map(int, subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", f"{base}.mp4"]).decode().strip().split(","))
