@@ -1091,3 +1091,61 @@ test("orquestacion: estado sólo lee y devuelve señales y reglas; guardarlas, s
     rmSync(skillPropia, { recursive: true, force: true });
   }
 });
+
+test("lider:marcas devuelve mensajes y decisiones con botones (también desde el celular)", async () => {
+  nucleo.armarNucleo();
+  const sid = "33333333-3333-3333-3333-333333333333";
+  const dir = path.join(process.env.CLAUDE_CONFIG_DIR!, "projects", "marcas");
+  mkdirSync(dir, { recursive: true });
+  const lineas = [
+    { type: "user", uuid: "u1", sessionId: sid, cwd: casa, timestamp: "2026-12-20T12:00:00.000Z", message: { role: "user", content: "Armame la portada" } },
+    {
+      type: "assistant",
+      uuid: "u2",
+      sessionId: sid,
+      cwd: casa,
+      timestamp: "2026-12-20T12:01:00.000Z",
+      message: {
+        id: "m1",
+        role: "assistant",
+        model: "claude-opus-5-6",
+        content: [
+          {
+            type: "tool_use",
+            id: "toolu_m1",
+            name: "AskUserQuestion",
+            input: {
+              questions: [
+                {
+                  question: "¿Qué portada va?",
+                  header: "Portada",
+                  multiSelect: false,
+                  options: [
+                    { label: "La azul (Recommended)", description: "Arriba" },
+                    { label: "La verde", description: "Centro" },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    },
+    {
+      type: "user",
+      uuid: "u3",
+      sessionId: sid,
+      cwd: casa,
+      timestamp: "2026-12-20T12:02:00.000Z",
+      message: {
+        role: "user",
+        content: [{ type: "tool_result", tool_use_id: "toolu_m1", content: 'The user answered: "¿Qué portada va?"="La azul (Recommended)". Read the answers carefully.' }],
+      },
+    },
+    { type: "user", uuid: "u4", sessionId: sid, cwd: casa, timestamp: "2026-12-20T12:03:00.000Z", message: { role: "user", content: "Seguí con la galería" } },
+  ];
+  writeFileSync(path.join(dir, `${sid}.jsonl`), lineas.map((l) => JSON.stringify(l)).join("\n") + "\n");
+  const r = (await desdeElCelu("lider:marcas", { sid })) as { mensajes: { texto: string }[]; decisiones: { pregunta: string; elegida: string | null; estado: string }[] };
+  assert.deepEqual(r.mensajes.map((m) => m.texto), ["Armame la portada", "Seguí con la galería"]);
+  assert.deepEqual(r.decisiones.map((d) => [d.pregunta, d.elegida, d.estado]), [["¿Qué portada va?", "La azul", "elegida"]]);
+});

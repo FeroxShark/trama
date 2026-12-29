@@ -1,24 +1,50 @@
-// Las rayitas al borde izquierdo del chat: una por mensaje de la persona, para saltar de uno a otro. Se estiran bajo el mouse, con un
-// globo que dice cómo empieza el mensaje, y abajo van las flechas y el contador. Lo puro está en rayitas-logica.ts; los mensajes que el
-// chat no cargó salen de src/datos/marcas-chat.ts. Vive aparte de `ChatLider`: el texto que va llegando no la vuelve a dibujar, y se
-// arma recién con los mensajes ya pintados: abrir un chat no la espera (scripts/medir-abrir.mjs).
-import { ChevronDown, ChevronUp, Image } from "lucide-react";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
-import { useAngosto } from "../angosto";
+// Las rayitas del chat (PC al borde izquierdo, celular al borde derecho con dial en forma A): saltan entre tus mensajes y marcan las
+// decisiones (rayita = mensaje tuyo, rombo lleno con «?» = te espera, rombo hueco = ya elegida o descartada). Tocar una decisión abre su
+// tarjeta (reusando Preguntas.tsx) con la pregunta, las opciones (con sus fotos si las traía), cuál se eligió y «Ir al mensaje». Con una
+// decisión sin contestar fuera de la vista, aparece un renglón fijo arriba del chat que lleva directo a ella.
+// Lo puro está en rayitas-logica.ts; lo no cargado sale de src/datos/marcas-chat.ts. Vive aparte de `ChatLider`: el texto que va llegando
+// no la vuelve a dibujar, y se arma recién con los mensajes ya pintados (scripts/medir-abrir.mjs).
+import { ArrowDown, ChevronDown, ChevronUp, Image, X } from "lucide-react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useAngosto, useAtrasHoja } from "../angosto";
 import { es } from "../atajos";
 import { rayitasAntes } from "../datos/marcas-chat";
+import type { Tablero } from "../datos/tablero";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { cuando } from "../tiempo";
-import { ALCANCE, cercana, conPregunta, deItems, dibujadas, distribuir, iguales, marcasQueEntran, onda, ultimaArriba, unir, type Rayita } from "./rayitas-logica";
+import { VistaDecision } from "./Preguntas";
+import type { Tarjeta } from "./preguntas-logica";
+import {
+  ALCANCE,
+  bajoDedo,
+  conPregunta,
+  deItems,
+  dialParadas,
+  dibujadas,
+  distribuir,
+  esDecision,
+  estadoMarca,
+  iguales,
+  marcasQueEntran,
+  onda,
+  pendienteDeChat,
+  ultimaArriba,
+  unir,
+  type Rayita,
+} from "./rayitas-logica";
 import { AIRE_SALTO, soltarScroll } from "./scrollGuardado";
 import type { Item } from "./turnos";
 import "./tira-rayitas.css";
 
-/** El margen que hace falta a la izquierda del texto para que no lo tapen (px). */
+/** El margen que hace falta a la izquierda del texto en PC para que no lo tapen (px). */
 const LUGAR = 66;
 /** Un mensaje que empieza hasta acá abajo del borde ya es el que se está leyendo (px). */
 const LEYENDO = 140;
+/** Tiempo que hay que apoyar el dedo en el borde derecho del celular para abrir el dial (ms). */
+const ESPERA_DIAL = 150;
+/** Franja táctil en el borde derecho del celular (px): el dedo la alcanza sin tapar texto. */
+const FRANJA_DEDO = 44;
 
 /** Las de cada chat que ya se abrió: al volver aparecen de entrada, sin esperar al main. */
 const recordadas = new Map<string, Rayita[]>();
@@ -30,12 +56,24 @@ function recordar(sid: string, r: Rayita[]) {
 }
 
 /** De dónde salen las de lo cargado. El objeto cambia sólo cuando cambia algo de esto, no con cada pedazo de texto. */
-export type DatosRayitas = { items: readonly Item[]; /** Dónde está cada pregunta abierta (`conPregunta`). */ lugares: readonly string[]; ocupado: boolean };
+export type DatosRayitas = {
+  items: readonly Item[];
+  /** Dónde está cada pregunta abierta (`conPregunta`). */
+  lugares: readonly string[];
+  ocupado: boolean;
+  /** Las preguntas abiertas del chat (modelo y tablero), para marcar las que esperan y poder contestarlas. */
+  preguntas?: readonly Tarjeta[];
+  tandas?: readonly { id: string; tool_use_id: string | null }[];
+  tablero?: Tablero | null;
+};
 
 /** Las de lo cargado: las mismas de antes si el cambio no las tocó. */
-function useRayitas({ items, lugares, ocupado }: DatosRayitas): Rayita[] {
+function useRayitas({ items, lugares, ocupado, preguntas, tandas, tablero }: DatosRayitas): Rayita[] {
   const antes = useRef<Rayita[]>([]);
-  const r = useMemo(() => deItems(items, conPregunta(items, new Set(lugares), ocupado)), [items, lugares, ocupado]);
+  const r = useMemo(
+    () => deItems(items, conPregunta(items, new Set(lugares), ocupado), { preguntas, tandas, tablero }),
+    [items, lugares, ocupado, preguntas, tandas, tablero],
+  );
   return (antes.current = iguales(antes.current, r) ? antes.current : r);
 }
 
@@ -50,7 +88,50 @@ type Props = {
   parcial?: boolean;
   /** Lleva el chat a ese mensaje, trayéndolo si hace falta. `false`: no se pudo o ya se pidió otro. */
   alIr: (r: Rayita) => Promise<boolean>;
+  /** Tarjeta viva de `PreguntasDelChat` para contestar una decisión abierta sin copiar lógica. */
+  enHoja?: (clave: string) => ReactNode;
 };
+
+/** La marca por forma (visible también en blanco y negro): rayita, rombo lleno con «?» o rombo hueco. */
+function FormaMarca({ r }: { r: Pick<Rayita, "decision"> }) {
+  const est = estadoMarca(r);
+  if (est === "espera")
+    return (
+      <span className="ray-mk ray-mk-espera" aria-hidden="true">
+        <b>?</b>
+      </span>
+    );
+  if (est === "elegida" || est === "descartada") return <span className="ray-mk ray-mk-lista" aria-hidden="true" />;
+  return <span className="ray-mk ray-mk-yo" aria-hidden="true" />;
+}
+
+/** Etiqueta de estado con palabras (nunca sólo color). */
+function textoEstado(r: Rayita): string {
+  const d = r.decision;
+  if (!d) return r.ts === null ? t("rayitas.vos") : `${t("rayitas.vos")} · ${cuando(r.ts)}`;
+  if (d.estado === "espera") return t("rayitas.teEspera");
+  if (d.estado === "elegida" && d.elegida) return t("rayitas.elegiste", { opcion: d.elegida });
+  return t("rayitas.noContestada");
+}
+
+function etiquetaStop(r: Rayita, n: number, total: number): string {
+  if (r.decision) {
+    const base =
+      r.decision.estado === "espera"
+        ? t("rayitas.decisionEspera", { texto: r.decision.pregunta })
+        : r.decision.estado === "elegida"
+          ? t("rayitas.decisionTomada", { texto: r.decision.pregunta })
+          : t("rayitas.decisionSinRespuesta", { texto: r.decision.pregunta });
+    return `${base}. ${textoEstado(r)}`;
+  }
+  return [
+    t("rayitas.salto", { n: n + 1, total, texto: r.texto || t("rayitas.sinTexto") }),
+    r.pregunta ? t("rayitas.pregunta") : "",
+    r.fotos ? t(r.fotos === 1 ? "rayitas.foto1" : "rayitas.fotoN", { n: r.fotos }) : "",
+  ]
+    .filter(Boolean)
+    .join(". ");
+}
 
 export const Rayitas = memo(function Rayitas(p: Props) {
   const leido = p.desde !== null;
@@ -72,24 +153,38 @@ export const Rayitas = memo(function Rayitas(p: Props) {
   return pintado ? <Tira {...p} /> : null;
 });
 
-function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr }: Props) {
+type Lugar = { top: number; alto: number; panel: number; movil: boolean };
+type DialEstado = { k: number; cy: number; nace: boolean };
+type TarjetaAbierta = { k: number; cy: number };
+type VueltaEstado = { top: number; fondo: boolean };
+
+function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }: Props) {
   useIdioma();
   const rayitas = useRayitas(datos);
   const angosto = useAngosto();
   const [antes, setAntes] = useState<Rayita[] | null>(() => recordadas.get(sid) ?? null);
-  const [lugar, setLugar] = useState<{ top: number; alto: number; panel: number } | null>(null);
+  const [lugar, setLugar] = useState<Lugar | null>(null);
   const [actual, setActual] = useState(-1);
   const [mira, setMira] = useState(-1);
+  const [dial, setDial] = useState<DialEstado | null>(null);
+  const [tarjeta, setTarjeta] = useState<TarjetaAbierta | null>(null);
+  const [vuelta, setVuelta] = useState<VueltaEstado | null>(null);
+  const [pendienteOculta, setPendienteOculta] = useState(false);
   const [dicho, setDicho] = useState("");
   const via = useRef<HTMLDivElement>(null);
   const globo = useRef<HTMLDivElement>(null);
+  const tarjetaEl = useRef<HTMLDivElement>(null);
 
   // Lo que falta cargar se pregunta una vez. Hasta saberlo no se dibuja ninguna: aparecen todas juntas, ya en su lugar.
   const falta = !parcial && desde !== null && desde > 0;
+  const abiertasIds = useMemo(
+    () => new Set((datos.tandas ?? []).map((x) => x.tool_use_id).filter((id): id is string => !!id)),
+    [datos.tandas],
+  );
   useEffect(() => {
     if (!falta || desde === null) return;
     let sigue = true;
-    void rayitasAntes(sid, desde).then((r) => {
+    void rayitasAntes(sid, desde, datos.tablero, abiertasIds).then((r) => {
       if (!sigue) return;
       if (r) recordar(sid, r);
       setAntes((x) => r ?? x ?? []);
@@ -102,8 +197,20 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr }: Props) 
 
   const lista = useMemo(() => (falta ? unir(antes ?? [], rayitas, desde ?? 0) : rayitas), [falta, antes, rayitas, desde]);
   const listo = desde !== null && (!falta || antes !== null);
+  const pendiente = useMemo(() => pendienteDeChat(lista), [lista]);
 
-  // --- Cuál es la actual ---
+  const cerrarTarjeta = useCallback(() => {
+    setTarjeta(null);
+    setMira(-1);
+  }, []);
+  useAtrasHoja(angosto && tarjeta !== null, cerrarTarjeta, "rayitas");
+
+  // Si la decisión abierta en la tarjeta cambió (se contestó) o desapareció, cerrar o mantenerla al día.
+  useEffect(() => {
+    if (tarjeta && !lista[tarjeta.k]) setTarjeta(null);
+  }, [tarjeta, lista]);
+
+  // --- Cuál es la actual y si la decisión pendiente está fuera de la vista ---
   const marcas = useRef(new Map<string, Element>());
   const elemento = useCallback(
     (key: string): Element | null => {
@@ -118,33 +225,60 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr }: Props) 
     },
     [zona],
   );
+  const elementoDe = useCallback(
+    (r: Rayita): Element | null => elemento(r.key) ?? (r.irA ? elemento(r.irA) : null) ?? elemento(`m${r.i}`),
+    [elemento],
+  );
+
   /** A dónde se saltó: es la actual mientras siga donde se la dejó (la de abajo puede estar a la vista también). */
   const destino = useRef<string | null>(null);
-  const vigente = useRef({ lista, desde, actual });
+  const vigente = useRef({ lista, desde, actual, pendiente, angosto, vuelta });
   const largo = useRef(lista.at(-1)?.key);
-  vigente.current = { lista, desde, actual };
+  vigente.current = { lista, desde, actual, pendiente, angosto, vuelta };
   const poner = useCallback((k: number) => {
     vigente.current.actual = k;
     setActual(k);
   }, []);
+
   const medir = useCallback(() => {
     const z = zona.current;
-    const { lista, desde } = vigente.current;
+    const { lista, desde, pendiente, vuelta } = vigente.current;
     if (!z?.clientHeight || !lista.length) return;
-    const arriba = z.getBoundingClientRect().top;
+    const zr = z.getBoundingClientRect();
+    const arriba = zr.top;
     const alFondo = z.scrollHeight - z.scrollTop - z.clientHeight < 4;
+    if (alFondo && vuelta?.fondo) setVuelta(null);
+    // ¿La decisión pendiente está a la vista?
+    if (!pendiente) {
+      setPendienteOculta(false);
+    } else if (pendiente.r.i < (desde ?? 0)) {
+      setPendienteOculta(true);
+    } else {
+      const elPend =
+        elementoDe(pendiente.r) ??
+        (!vigente.current.angosto ? z.querySelector(".conv .tp-pendientes") : null);
+      if (elPend) {
+        const er = elPend.getBoundingClientRect();
+        const enVista = er.bottom > zr.top + 32 && er.top < zr.bottom - 32;
+        setPendienteOculta(!enVista);
+      } else {
+        // Sin elemento propio en `.conv`: si está al final y el chat está al fondo, se considera a la vista.
+        const alFinal = pendiente.k >= lista.length - 2;
+        setPendienteOculta(!(alFondo && alFinal));
+      }
+    }
     if (destino.current) {
       const k = lista.findIndex((x) => x.key === destino.current);
-      const e = k < 0 ? null : elemento(destino.current);
+      const e = k < 0 ? null : elementoDe(lista[k]!);
       // Sin elemento: está en camino.
       if (k >= 0 && (!e || alFondo || Math.abs(e.getBoundingClientRect().top - arriba - AIRE_SALTO) < 4)) return poner(k);
       destino.current = null;
     }
     if (alFondo) return poner(lista.length - 1);
     const k0 = Math.max(0, lista.findIndex((x) => x.i >= (desde ?? 0)));
-    const k = ultimaArriba(lista.length - k0, (j) => (elemento(lista[k0 + j]!.key)?.getBoundingClientRect().top ?? -Infinity) - arriba, LEYENDO);
+    const k = ultimaArriba(lista.length - k0, (j) => (elementoDe(lista[k0 + j]!)?.getBoundingClientRect().top ?? -Infinity) - arriba, LEYENDO);
     poner(Math.max(0, k0 + k));
-  }, [zona, elemento, poner]);
+  }, [zona, elementoDe, poner]);
 
   useLayoutEffect(() => {
     // Mandó otro mensaje: el actual vuelve a ser el que se ve.
@@ -159,7 +293,7 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr }: Props) 
     const z = zona.current;
     const panel = z?.parentElement;
     const conv = z?.querySelector<HTMLElement>(".conv");
-    if (!z || !panel || !conv || angosto) return setLugar(null);
+    if (!z || !panel || !conv) return setLugar(null);
     let cuadro = 0;
     const alMover = () => {
       cuadro ||= requestAnimationFrame(() => {
@@ -171,11 +305,27 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr }: Props) 
       const p = panel.getBoundingClientRect();
       const r = z.getBoundingClientRect();
       if (!r.height) return;
-      const texto = conv.getBoundingClientRect().left + (parseFloat(getComputedStyle(conv).paddingLeft) || 0) - p.left;
       const top = Math.round(r.top - p.top);
       const alto = Math.round(r.height);
       const alPanel = Math.round(p.height);
-      setLugar((x) => (texto < LUGAR || alto < 240 ? null : x?.top === top && x.alto === alto && x.panel === alPanel ? x : { top, alto, panel: alPanel }));
+      if (angosto) {
+        setLugar((x) =>
+          alto < 160
+            ? null
+            : x?.movil && x.top === top && x.alto === alto && x.panel === alPanel
+              ? x
+              : { top, alto, panel: alPanel, movil: true },
+        );
+      } else {
+        const texto = conv.getBoundingClientRect().left + (parseFloat(getComputedStyle(conv).paddingLeft) || 0) - p.left;
+        setLugar((x) =>
+          texto < LUGAR || alto < 240
+            ? null
+            : x && !x.movil && x.top === top && x.alto === alto && x.panel === alPanel
+              ? x
+              : { top, alto, panel: alPanel, movil: false },
+        );
+      }
       alMover();
     };
     ubicar();
@@ -192,16 +342,25 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr }: Props) 
 
   // --- Saltar ---
   const ir = useCallback(
-    (k: number) => {
+    (k: number, opts?: { recordarVuelta?: boolean }) => {
       const { lista } = vigente.current;
       const n = Math.min(lista.length - 1, Math.max(0, k));
       const r = lista[n];
       if (!r) return;
+      const z = zona.current;
+      if (opts?.recordarVuelta && z && !vigente.current.vuelta) {
+        const fondo = z.scrollHeight - z.scrollTop - z.clientHeight < 4;
+        setVuelta({ top: z.scrollTop, fondo });
+      }
       destino.current = r.key;
       poner(n);
-      setDicho(t("rayitas.salto", { n: n + 1, total: lista.length, texto: r.texto || t("rayitas.sinTexto") }));
+      setDicho(
+        r.decision
+          ? t("rayitas.saltoDecision", { n: n + 1, total: lista.length, texto: r.decision.pregunta })
+          : t("rayitas.salto", { n: n + 1, total: lista.length, texto: r.texto || t("rayitas.sinTexto") }),
+      );
       void alIr(r).then((llego) => {
-        const e = llego ? elemento(r.key) : null;
+        const e = llego ? elementoDe(r) : null;
         if (!e) {
           if (!llego && destino.current === r.key) {
             destino.current = null;
@@ -216,10 +375,30 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr }: Props) 
         e.addEventListener("animationend", () => e.removeAttribute("data-llego"), { once: true });
       });
     },
-    [alIr, elemento, medir, poner],
+    [alIr, elementoDe, medir, poner, zona],
   );
+
+  const volverDondeEstaba = useCallback(() => {
+    const z = zona.current;
+    const v = vigente.current.vuelta;
+    if (!z || !v) return;
+    soltarScroll(clave);
+    destino.current = null;
+    z.scrollTop = v.fondo ? z.scrollHeight : v.top;
+    setVuelta(null);
+    medir();
+  }, [zona, clave, medir]);
+
+  // Alt+↑ / Alt+↓ en PC y Escape para cerrar la tarjeta abierta.
   useEffect(() => {
     const tecla = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape" && (tarjeta !== null || dial !== null)) {
+        e.preventDefault();
+        setTarjeta(null);
+        setDial(null);
+        return;
+      }
+      if (angosto) return;
       const d = es("mensajeAnterior", e) ? -1 : es("mensajeSiguiente", e) ? 1 : 0;
       if (!d || e.defaultPrevented || !zona.current?.clientHeight || !vigente.current.lista.length) return;
       if (e.target instanceof HTMLSelectElement || document.querySelector('[aria-modal="true"]')) return;
@@ -228,17 +407,35 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr }: Props) 
     };
     window.addEventListener("keydown", tecla);
     return () => window.removeEventListener("keydown", tecla);
-  }, [ir, zona]);
+  }, [ir, zona, angosto, tarjeta, dial]);
 
-  const { ys, paso } = useMemo(() => distribuir(lista, lugar?.alto ?? 0), [lista, lugar?.alto]);
-  const visibles = useMemo(() => dibujadas(ys, paso), [ys, paso]);
-  const senales = useMemo(() => marcasQueEntran(lista, ys), [lista, ys]);
-  const seVe = listo && !!lugar && lista.length > 1;
+  const { ys, paso } = useMemo(
+    () =>
+      distribuir(
+        lista,
+        lugar?.alto ?? 0,
+        lugar?.movil ? { pie: 16, aire: 24, pasoMax: 14 } : undefined,
+      ),
+    [lista, lugar?.alto, lugar?.movil],
+  );
+  const visibles = useMemo(() => dibujadas(ys, paso, (k) => esDecision(lista[k]!)), [ys, paso, lista]);
+  const senales = useMemo(() => (lugar?.movil ? [] : marcasQueEntran(lista, ys)), [lista, ys, lugar?.movil]);
+  const tieneDecisiones = useMemo(() => lista.some(esDecision), [lista]);
+  const seVe = listo && !!lugar && (lista.length > 1 || tieneDecisiones);
 
-  // La rueda sobre las rayitas mueve el chat.
+  // En el celular: un poquito de aire a la derecha de `.conv` sólo cuando la barra está visible, así no tapa el texto.
+  useLayoutEffect(() => {
+    const panel = zona.current?.parentElement;
+    if (!panel) return;
+    const ponerAire = seVe && !!lugar?.movil;
+    panel.toggleAttribute("data-rayitas-movil", ponerAire);
+    return () => panel.removeAttribute("data-rayitas-movil");
+  }, [zona, seVe, lugar?.movil]);
+
+  // La rueda sobre las rayitas mueve el chat (PC).
   useEffect(() => {
     const v = via.current;
-    if (!v) return;
+    if (!v || lugar?.movil) return;
     const rueda = (e: WheelEvent) => {
       const z = zona.current;
       if (!z || e.ctrlKey || e.metaKey || !e.deltaY) return;
@@ -248,12 +445,12 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr }: Props) 
     };
     v.addEventListener("wheel", rueda, { passive: false });
     return () => v.removeEventListener("wheel", rueda);
-  }, [seVe, zona, clave]);
+  }, [seVe, zona, clave, lugar?.movil]);
 
-  // La onda: sólo se tocan las vecinas de la del mouse, sin volver a dibujar las demás.
+  // La onda del mouse en PC: sólo se tocan las vecinas, sin volver a dibujar las demás.
   useLayoutEffect(() => {
     const v = via.current;
-    if (!v || mira < 0) return;
+    if (!v || lugar?.movil || mira < 0) return;
     let c = visibles.findIndex((k) => k >= mira);
     if (c < 0) c = visibles.length - 1;
     const tocadas: HTMLElement[] = [];
@@ -274,84 +471,502 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr }: Props) 
       });
   }, [mira, visibles, ys, lugar]);
 
+  // Ubicación vertical de la tarjeta abierta (PC y celular): siempre adentro del panel.
+  useLayoutEffect(() => {
+    const el = tarjetaEl.current;
+    if (!el || !lugar) return;
+    const cy = dial ? lugar.top + dial.cy : tarjeta ? lugar.top + tarjeta.cy : null;
+    if (cy === null) return;
+    const altoT = el.offsetHeight;
+    const minTop = Math.max(8, lugar.top + 8);
+    const maxTop = Math.max(minTop, lugar.panel - altoT - 8);
+    el.style.top = `${Math.max(minTop, Math.min(maxTop, cy - altoT / 2))}px`;
+  }, [dial, tarjeta, lugar]);
+
+  // Quitar la clase `nace` tras el primer cuadro del dial (así el primer encuadre no salta y el movimiento posterior es suave).
+  useLayoutEffect(() => {
+    if (!dial?.nace) return;
+    const id = requestAnimationFrame(() => setDial((d) => (d ? { ...d, nace: false } : null)));
+    return () => cancelAnimationFrame(id);
+  }, [dial?.nace]);
+
+  // --- El dedo en el celular (Forma A: apoyar un instante y correr en vertical, sin robar scroll ni deslizar ni Filos) ---
+  const datosMovil = useRef({ lista, ys, lugar, ir });
+  datosMovil.current = { lista, ys, lugar, ir };
+  useEffect(() => {
+    const z = zona.current;
+    if (!z || !seVe || !lugar?.movil) return;
+    let timer = 0;
+    let activo = false;
+    let comido = false;
+    let pid = -1;
+    let x0 = 0;
+    let y0 = 0;
+    let ultimoK = -1;
+    let ultimoCy = 0;
+
+    const limpiar = () => {
+      if (timer) clearTimeout(timer);
+      timer = 0;
+      pid = -1;
+      activo = false;
+    };
+    const dentro = (clientX: number, clientY: number) => {
+      const r = z.getBoundingClientRect();
+      return clientX >= r.right - FRANJA_DEDO && clientX <= r.right && clientY >= r.top && clientY <= r.bottom;
+    };
+    const moverA = (clientY: number, nace = false) => {
+      const { lista, ys } = datosMovil.current;
+      const r = z.getBoundingClientRect();
+      const ry = clientY - r.top;
+      const k = bajoDedo(lista, ys, ry, 13);
+      if (k < 0) return;
+      const cy = Math.max(20, Math.min(r.height - 20, ry));
+      ultimoK = k;
+      ultimoCy = cy;
+      setDial((d) => (!nace && d && d.k === k && Math.abs(d.cy - cy) < 1 ? d : { k, cy, nace }));
+    };
+    const abrirDial = (clientY: number) => {
+      timer = 0;
+      if (z.closest(".app")?.hasAttribute("data-arrastre")) return limpiar();
+      activo = true;
+      setTarjeta(null);
+      moverA(clientY, true);
+    };
+    const decisionEn = (clientY: number): number => {
+      const { lista, ys } = datosMovil.current;
+      const r = z.getBoundingClientRect();
+      // Si el toque cae sobre la manija central de Misión (Filos.tsx), se lo dejamos al filo.
+      const hayMision = !!z.parentElement?.querySelector('.filo[data-lado="mision"]');
+      if (hayMision && Math.abs(clientY - (r.top + r.height / 2)) <= FRANJA_DEDO) return -1;
+      const ry = clientY - r.top;
+      let mejor = -1;
+      let dist = 18;
+      for (let k = 0; k < lista.length; k++) {
+        if (!esDecision(lista[k]!)) continue;
+        const d = Math.abs(ys[k]! - ry);
+        if (d <= dist) {
+          dist = d;
+          mejor = k;
+        }
+      }
+      return mejor;
+    };
+    const bajar = (e: PointerEvent) => {
+      if (e.button !== 0 || pid !== -1) return;
+      const el = e.target as HTMLElement | null;
+      if (el?.closest("button, a, input, textarea, select, .ray-tarjeta, .hoja-cel, .am-fila")) return;
+      if (document.querySelector(".hoja-cel[data-abierta]")) return;
+      if (!dentro(e.clientX, e.clientY)) return;
+      comido = false;
+      pid = e.pointerId;
+      x0 = e.clientX;
+      y0 = e.clientY;
+      timer = window.setTimeout(() => abrirDial(y0), ESPERA_DIAL);
+    };
+    const mover = (e: PointerEvent) => {
+      if (e.pointerId !== pid) return;
+      if (activo) {
+        e.stopPropagation();
+        moverA(e.clientY, false);
+        return;
+      }
+      if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 8) limpiar();
+    };
+    const subir = (e: PointerEvent) => {
+      if (e.pointerId !== pid) return;
+      const eraActivo = activo;
+      const corto = !eraActivo && !!timer && Math.hypot(e.clientX - x0, e.clientY - y0) <= 8;
+      limpiar();
+      if (eraActivo) {
+        comido = true;
+        setDial(null);
+        const k = ultimoK;
+        const r = datosMovil.current.lista[k];
+        if (r) {
+          if (esDecision(r)) setTarjeta({ k, cy: ultimoCy });
+          else datosMovil.current.ir(k, { recordarVuelta: true });
+        }
+        return;
+      }
+      if (corto) {
+        const decK = decisionEn(e.clientY);
+        if (decK >= 0) {
+          comido = true;
+          const zr = z.getBoundingClientRect();
+          setTarjeta({ k: decK, cy: Math.max(20, Math.min(zr.height - 20, e.clientY - zr.top)) });
+        }
+      }
+    };
+    const cancelar = (e: PointerEvent) => {
+      if (e.pointerId !== pid) return;
+      const eraActivo = activo;
+      limpiar();
+      if (eraActivo) setDial(null);
+    };
+    const sinScroll = (e: TouchEvent) => {
+      if (activo && e.cancelable) e.preventDefault();
+    };
+    const finToque = (e: TouchEvent) => {
+      if (comido && e.cancelable) e.preventDefault();
+      comido = false;
+    };
+    const sinMenu = (e: Event) => {
+      if (timer || activo) e.preventDefault();
+    };
+
+    z.addEventListener("pointerdown", bajar);
+    z.addEventListener("pointermove", mover);
+    z.addEventListener("pointerup", subir);
+    z.addEventListener("pointercancel", cancelar);
+    z.addEventListener("touchmove", sinScroll, { passive: false });
+    z.addEventListener("touchend", finToque, { passive: false });
+    z.addEventListener("contextmenu", sinMenu);
+    return () => {
+      limpiar();
+      setDial(null);
+      z.removeEventListener("pointerdown", bajar);
+      z.removeEventListener("pointermove", mover);
+      z.removeEventListener("pointerup", subir);
+      z.removeEventListener("pointercancel", cancelar);
+      z.removeEventListener("touchmove", sinScroll);
+      z.removeEventListener("touchend", finToque);
+      z.removeEventListener("contextmenu", sinMenu);
+    };
+  }, [zona, seVe, lugar?.movil]);
+
   if (!seVe || !lugar) return <span className="ray-dicho" role="status">{dicho}</span>;
-  const en = (y: number) => cercana(ys, y - (via.current?.getBoundingClientRect().top ?? 0));
+
+  const movil = lugar.movil;
+  const enPc = (y: number) => bajoDedo(lista, ys, y - (via.current?.getBoundingClientRect().top ?? 0), 7, 14);
   const teclas = (e: KeyboardEvent) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === "Escape") return cerrarTarjeta();
+    if (e.key === "Enter" && actual >= 0 && esDecision(lista[actual]!)) {
+      e.preventDefault();
+      setTarjeta({ k: actual, cy: ys[actual]! });
+      return;
+    }
     const k = { ArrowUp: actual - 1, ArrowDown: actual + 1, Home: 0, End: lista.length - 1 }[e.key];
     if (k === undefined) return;
     e.preventDefault();
-    ir(k);
-    setMira(Math.min(lista.length - 1, Math.max(0, k)));
+    const n = Math.min(lista.length - 1, Math.max(0, k));
+    ir(n);
+    setMira(n);
   };
-  const v = lista[mira];
+
   // Al cargar lo anterior la lista puede achicarse un dibujo antes de que `medir` corrija `actual`: esa rayita ya no existe.
   const sueltas = visibles.includes(actual) || !lista[actual] ? visibles : [...visibles, actual];
+  const v = !movil && !tarjeta && mira >= 0 ? lista[mira] : undefined;
+  const rDial = dial ? lista[dial.k] : undefined;
+  const rTarjeta = tarjeta ? lista[tarjeta.k] : undefined;
+  const paradas = dial ? dialParadas(lista.length, dial.k, dial.cy, lugar.alto, !movil) : [];
+  const pistaY = dial ? Math.max(6, Math.min(Math.max(6, lugar.alto - 326), dial.cy - 160)) : 0;
+  const mostrarFijada = !!pendiente && pendienteOculta && !dial && !tarjeta;
+
+  const tocarFijada = () => {
+    if (!pendiente) return;
+    ir(pendiente.k, { recordarVuelta: true });
+    if (movil) setTarjeta({ k: pendiente.k, cy: Math.min(180, lugar.alto / 2) });
+  };
+
+  const renderTarjeta = (r: Rayita, corta: boolean) => {
+    const dec = r.decision;
+    const viva = !corta && dec?.estado === "espera" && r.claveAbierta && enHoja ? enHoja(r.claveAbierta) : null;
+    return (
+      <div
+        ref={tarjetaEl}
+        className="ray-tarjeta"
+        data-movil={movil || undefined}
+        data-corta={corta || undefined}
+        data-estado={estadoMarca(r)}
+        role="dialog"
+        aria-label={etiquetaStop(r, dial ? dial.k : tarjeta?.k ?? 0, lista.length)}
+      >
+        {!corta ? (
+          <button type="button" className="ray-cerrar" aria-label={t("rayitas.cerrarTarjeta")} onClick={cerrarTarjeta}>
+            <X size={16} strokeWidth={2.2} aria-hidden="true" />
+          </button>
+        ) : null}
+        {dec ? (
+          corta ? (
+            <>
+              <p className="ray-tar-q">{dec.pregunta}</p>
+              <div className="ray-tar-est" data-estado={dec.estado}>
+                <FormaMarca r={r} />
+                <span>{textoEstado(r)}</span>
+              </div>
+            </>
+          ) : viva ? (
+            <>
+              <div className="ray-tar-viva">{viva}</div>
+              <div className="ray-tar-pie">
+                <span className="ray-tar-est" data-estado={dec.estado}>
+                  <FormaMarca r={r} />
+                  <span>{textoEstado(r)}</span>
+                </span>
+                <button
+                  type="button"
+                  className="ray-ir"
+                  onClick={() => {
+                    const k = tarjeta?.k ?? 0;
+                    cerrarTarjeta();
+                    ir(k, { recordarVuelta: true });
+                  }}
+                >
+                  {t("rayitas.irAlMensaje")}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <VistaDecision d={dec} />
+              <div className="ray-tar-pie">
+                <span className="ray-tar-est" data-estado={dec.estado}>
+                  <FormaMarca r={r} />
+                  <span>{textoEstado(r)}</span>
+                </span>
+                <button
+                  type="button"
+                  className="ray-ir"
+                  onClick={() => {
+                    const k = tarjeta?.k ?? 0;
+                    cerrarTarjeta();
+                    ir(k, { recordarVuelta: true });
+                  }}
+                >
+                  {t("rayitas.irAlMensaje")}
+                </button>
+              </div>
+            </>
+          )
+        ) : (
+          <>
+            <div className="ray-tar-est" data-estado="yo">
+              <FormaMarca r={r} />
+              <span>{textoEstado(r)}</span>
+            </div>
+            <p className="ray-tar-dicho">{r.texto || t("rayitas.sinTexto")}</p>
+            {r.fotos ? (
+              <span className="ray-tar-fotos">
+                <Image size={14} strokeWidth={2} aria-hidden="true" />
+                {t(r.fotos === 1 ? "rayitas.foto1" : "rayitas.fotoN", { n: r.fotos })}
+              </span>
+            ) : null}
+            {!corta ? (
+              <div className="ray-tar-pie ray-tar-pie-solo">
+                <button
+                  type="button"
+                  className="ray-ir"
+                  onClick={() => {
+                    const k = tarjeta?.k ?? 0;
+                    cerrarTarjeta();
+                    ir(k, { recordarVuelta: true });
+                  }}
+                >
+                  {t("rayitas.irAlMensaje")}
+                </button>
+              </div>
+            ) : null}
+          </>
+        )}
+      </div>
+    );
+  };
+
   return (
     <>
+      {mostrarFijada && pendiente?.r.decision ? (
+        <button
+          type="button"
+          className="ray-fijada"
+          data-movil={movil || undefined}
+          style={{ top: lugar.top + 6 }}
+          onClick={tocarFijada}
+        >
+          <FormaMarca r={pendiente.r} />
+          <span className="ray-fijada-tx">
+            <b>{t("rayitas.teEsperaUna")}</b>
+            <small>{pendiente.r.decision.pregunta}</small>
+          </span>
+        </button>
+      ) : null}
+
+      {dial || tarjeta ? (
+        <div
+          className="ray-velo"
+          data-movil={movil || undefined}
+          style={{ top: lugar.top, height: lugar.alto }}
+          onClick={() => {
+            setDial(null);
+            cerrarTarjeta();
+          }}
+        />
+      ) : null}
+
       <div
         ref={via}
         className="ray"
+        data-movil={movil || undefined}
+        data-abierto={dial ? "" : undefined}
         role="listbox"
-        tabIndex={0}
-        aria-label={t("rayitas.lista")}
+        tabIndex={movil ? -1 : 0}
+        aria-label={t(tieneDecisiones ? "rayitas.listaDecisiones" : "rayitas.lista")}
         aria-activedescendant={actual >= 0 ? `ray-${sid}-${actual}` : undefined}
         style={{ top: lugar.top, height: lugar.alto }}
-        onPointerMove={(e) => setMira(en(e.clientY))}
-        onPointerLeave={() => setMira(-1)}
-        onClick={(e) => {
-          const k = en(e.clientY);
-          if (k >= 0) ir(k);
-        }}
-        onKeyDown={teclas}
-        onFocus={(e) => e.currentTarget.matches(":focus-visible") && setMira(actual)}
-        onBlur={() => setMira(-1)}
+        onPointerMove={movil ? undefined : (e) => !tarjeta && setMira(enPc(e.clientY))}
+        onPointerLeave={movil ? undefined : () => setMira(-1)}
+        onClick={
+          movil
+            ? undefined
+            : (e) => {
+                const k = enPc(e.clientY);
+                if (k < 0) return;
+                const r = lista[k]!;
+                if (esDecision(r)) {
+                  setMira(-1);
+                  setTarjeta({ k, cy: ys[k]! });
+                } else {
+                  cerrarTarjeta();
+                  ir(k);
+                }
+              }
+        }
+        onKeyDown={movil ? undefined : teclas}
+        onFocus={movil ? undefined : (e) => e.currentTarget.matches(":focus-visible") && setMira(actual)}
+        onBlur={movil ? undefined : () => setMira(-1)}
       >
-        {sueltas.map((k) => (
-          <Raya key={lista[k]!.key} id={`ray-${sid}-${k}`} n={k} total={lista.length} r={lista[k]!} y={ys[k]!} actual={k === actual} />
-        ))}
+        {sueltas.map((k) => {
+          const r = lista[k]!;
+          if (esDecision(r)) {
+            return (
+              <DecisionStop
+                key={r.key}
+                id={`ray-${sid}-${k}`}
+                n={k}
+                total={lista.length}
+                r={r}
+                y={ys[k]!}
+                actual={k === actual || tarjeta?.k === k}
+              />
+            );
+          }
+          return <Raya key={r.key} id={`ray-${sid}-${k}`} n={k} total={lista.length} r={r} y={ys[k]!} actual={k === actual} />;
+        })}
         {senales.map((m) => (
           <b key={`${m.que}${lista[m.k]!.key}`} className="ray-m" data-n={m.k} data-que={m.que} data-junto={m.junto || undefined} data-actual={m.k === actual || undefined} style={{ top: ys[m.k] }} aria-hidden="true">
             {m.que === "pregunta" ? "?" : null}
           </b>
         ))}
       </div>
-      <div className="ray-pie" style={{ top: lugar.top + lugar.alto }}>
-        <button type="button" aria-label={t("rayitas.anterior")} data-tip={t("rayitas.anterior")} disabled={actual <= 0} onClick={() => ir(vigente.current.actual - 1)}>
-          <ChevronUp size={16} strokeWidth={2} aria-hidden="true" />
-        </button>
-        <span>{`${actual + 1} / ${lista.length}`}</span>
-        <button type="button" aria-label={t("rayitas.siguiente")} data-tip={t("rayitas.siguiente")} disabled={actual >= lista.length - 1} onClick={() => ir(vigente.current.actual + 1)}>
-          <ChevronDown size={16} strokeWidth={2} aria-hidden="true" />
-        </button>
-      </div>
+
+      {!movil ? (
+        <div className="ray-pie" style={{ top: lugar.top + lugar.alto }}>
+          <button type="button" aria-label={t("rayitas.anterior")} data-tip={t("rayitas.anterior")} disabled={actual <= 0} onClick={() => ir(vigente.current.actual - 1)}>
+            <ChevronUp size={16} strokeWidth={2} aria-hidden="true" />
+          </button>
+          <span>{`${actual + 1} / ${lista.length}`}</span>
+          <button type="button" aria-label={t("rayitas.siguiente")} data-tip={t("rayitas.siguiente")} disabled={actual >= lista.length - 1} onClick={() => ir(vigente.current.actual + 1)}>
+            <ChevronDown size={16} strokeWidth={2} aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+
+      {dial ? (
+        <div className="ray-dial" data-nace={dial.nace || undefined} style={{ top: lugar.top, height: lugar.alto }} aria-hidden="true">
+          <i className="ray-pista" style={{ transform: `translateY(${pistaY}px)` }} />
+          {paradas.map((p) => {
+            const r = lista[p.k]!;
+            return (
+              <span
+                key={r.key}
+                className="ray-g"
+                data-sel={p.sel || undefined}
+                data-estado={estadoMarca(r)}
+                style={{
+                  transform: `translate(${p.dx.toFixed(1)}px, ${p.y.toFixed(1)}px) scale(${p.escala.toFixed(3)})`,
+                  opacity: p.opacidad,
+                }}
+              >
+                <FormaMarca r={r} />
+              </span>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {rDial ? renderTarjeta(rDial, true) : rTarjeta ? renderTarjeta(rTarjeta, false) : null}
+
       {v ? (
-        <div ref={globo} className="ray-globo" aria-hidden="true">
-          <p>{v.texto || t("rayitas.sinTexto")}</p>
-          {v.pregunta ? (
-            <span data-que="pregunta">
-              <b>?</b>
-              {t("rayitas.pregunta")}
-            </span>
-          ) : null}
-          {v.fotos ? (
-            <span>
-              <Image size={14} strokeWidth={2} />
-              {t(v.fotos === 1 ? "rayitas.foto1" : "rayitas.fotoN", { n: v.fotos })}
-            </span>
-          ) : null}
+        <div ref={globo} className="ray-globo" data-estado={estadoMarca(v)} aria-hidden="true">
+          {v.decision ? (
+            <>
+              <p>{v.decision.pregunta}</p>
+              <span data-que={v.decision.estado === "espera" ? "pregunta" : "decision"}>
+                <FormaMarca r={v} />
+                {textoEstado(v)}
+              </span>
+            </>
+          ) : (
+            <>
+              <p>{v.texto || t("rayitas.sinTexto")}</p>
+              {v.pregunta ? (
+                <span data-que="pregunta">
+                  <b>?</b>
+                  {t("rayitas.pregunta")}
+                </span>
+              ) : null}
+              {v.fotos ? (
+                <span>
+                  <Image size={14} strokeWidth={2} />
+                  {t(v.fotos === 1 ? "rayitas.foto1" : "rayitas.fotoN", { n: v.fotos })}
+                </span>
+              ) : null}
+            </>
+          )}
           <div>
             <time>{v.ts === null ? "" : cuando(v.ts)}</time>
             <span>{t("rayitas.de", { n: mira + 1, total: lista.length })}</span>
           </div>
         </div>
       ) : null}
+
+      {vuelta && !dial && !tarjeta ? (
+        <button
+          type="button"
+          className="ray-vuelta"
+          data-movil={movil || undefined}
+          style={{ top: lugar.top + lugar.alto - 54 }}
+          onClick={volverDondeEstaba}
+        >
+          <ArrowDown size={16} strokeWidth={2.2} aria-hidden="true" />
+          <span>{t("rayitas.volver")}</span>
+        </button>
+      ) : null}
+
       <span className="ray-dicho" role="status">{dicho}</span>
     </>
   );
 }
 
 const Raya = memo(function Raya({ id, n, total, r, y, actual }: { id: string; n: number; total: number; r: Rayita; y: number; actual: boolean }) {
-  const dice = [t("rayitas.salto", { n: n + 1, total, texto: r.texto || t("rayitas.sinTexto") }), r.pregunta ? t("rayitas.pregunta") : "", r.fotos ? t(r.fotos === 1 ? "rayitas.foto1" : "rayitas.fotoN", { n: r.fotos }) : ""];
-  return <i id={id} className="ray-i" role="option" aria-selected={actual} aria-label={dice.filter(Boolean).join(". ")} data-n={n} style={{ top: y }} />;
+  return <i id={id} className="ray-i" role="option" aria-selected={actual} aria-label={etiquetaStop(r, n, total)} data-n={n} style={{ top: y }} />;
+});
+
+const DecisionStop = memo(function DecisionStop({ id, n, total, r, y, actual }: { id: string; n: number; total: number; r: Rayita; y: number; actual: boolean }) {
+  const est = estadoMarca(r);
+  return (
+    <span
+      id={id}
+      className="ray-d"
+      role="option"
+      aria-selected={actual}
+      aria-label={etiquetaStop(r, n, total)}
+      data-n={n}
+      data-estado={est}
+      style={{ top: y }}
+    >
+      <FormaMarca r={r} />
+    </span>
+  );
 });

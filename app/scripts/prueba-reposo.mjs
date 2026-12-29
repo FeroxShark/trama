@@ -394,6 +394,17 @@ try {
   ok(llegando.estilo_s <= TECHOS["con foco"].estilo, `un aviso llegando: ${llegando.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
   ok(llegando.layout_s <= TECHOS["con foco"].layout, `un aviso llegando: ${llegando.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
   ok(await en(() => !document.querySelector(".av-ficha, .av-gesto, .av-llevo")), "terminada la llegada no queda nada volando");
+  // Las rayitas con 300 mensajes, 6 decisiones (una sin contestar) y el renglón fijado arriba: quieto, sin timers ni recalcs.
+  url.searchParams.set("captura", "lider-formato");
+  url.searchParams.set("variante", "rayitas-decisiones");
+  await en(() => (window.__vieja = true));
+  await cdp("Page.navigate", { url: url.href });
+  if (!(await hasta(() => !window.__vieja && !!document.querySelector(".ray-fijada") && document.querySelectorAll(".ray-d").length === 6, 20))) throw new Error("no aparecieron las rayitas con decisiones");
+  // espera-justificada: se mide el reposo tras terminar la entrada del renglón fijado.
+  await espera(600);
+  const rayitas = await medir();
+  ok(rayitas.estilo_s <= TECHOS["con foco"].estilo, `rayitas con decisiones: ${rayitas.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
+  ok(rayitas.layout_s <= TECHOS["con foco"].layout, `rayitas con decisiones: ${rayitas.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
 } catch (e) {
   console.error(`FALLA: ${e.message}`);
   codigo = 1;

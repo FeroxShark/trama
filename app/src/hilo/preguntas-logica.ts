@@ -307,9 +307,9 @@ const sugeridaPrimero = (ops: OpcionTarjeta[]): OpcionTarjeta[] => [...ops.filte
 export function tarjetaDePregunta(pedido: string, q: Pregunta, n: number): Tarjeta {
   const opciones = q.options.map((o): OpcionTarjeta => {
     const m = sinMarca(o.label);
-    return { id: o.label, etiqueta: m.texto, detalle: o.description ?? "", sugerida: m.sugerida };
+    return { id: o.label, etiqueta: m.texto, detalle: o.description ?? "", sugerida: m.sugerida, ...(o.foto ? { foto: o.foto } : {}) };
   });
-  return { clave: `${pedido}#${n}`, origen: "modelo", pedido, q: n, pregunta: q.question, contexto: q.header ?? "", opciones: sugeridaPrimero(opciones), varias: q.multiSelect };
+  return { clave: `${pedido}#${n}`, origen: "modelo", pedido, q: n, pregunta: q.question, contexto: q.header ?? "", opciones: sugeridaPrimero(opciones), varias: q.multiSelect, ...(q.foto ? { foto: q.foto } : {}) };
 }
 
 /** Un pedido del tablero (`desdeItem`) como tarjeta: su opción por defecto va primera y marcada. */

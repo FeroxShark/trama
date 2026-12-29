@@ -1,9 +1,10 @@
-// De dónde salen los mensajes de la persona que el chat todavía no cargó (las rayitas, src/hilo/Rayitas.tsx) y cómo se trae uno lejano.
+// De dónde salen los mensajes de la persona y las decisiones que el chat todavía no cargó (las rayitas, src/hilo/Rayitas.tsx) y cómo se trae uno lejano.
 import { MODO } from "../modo";
 import { main } from "../puente";
 import type { Mensaje, RespuestaHilo } from "./contrato";
 import { fuente } from "./fuente";
-import { deMensajes, type Rayita } from "../hilo/rayitas-logica";
+import type { Tablero } from "./tablero";
+import { deMarcasChat, deMensajes, type Rayita } from "../hilo/rayitas-logica";
 
 /** Lo que se pide de más arriba del mensaje buscado: queda contexto y el chat no pide otra página al llegar. */
 const DE_MAS = 20;
@@ -11,12 +12,13 @@ const TOPE = 500;
 
 const conMain = () => (MODO.fixtures ? undefined : main);
 
-/** Las rayitas de antes de `antes`. `null`: no se pudo saber (una máquina con una Trama vieja): quedan las de lo cargado. */
-export async function rayitasAntes(sid: string, antes: number): Promise<Rayita[] | null> {
+/** Las rayitas (mensajes y decisiones) de antes de `antes`. `null`: no se pudo saber (una máquina con una Trama vieja): quedan las de lo cargado. */
+export async function rayitasAntes(sid: string, antes: number, tablero?: Tablero | null, abiertas?: ReadonlySet<string>): Promise<Rayita[] | null> {
   const m = conMain();
   try {
-    if (m) return deMensajes((await m.lider.marcas({ sid, antes })) as Mensaje[]);
-    return deMensajes((await traerHasta(sid, antes, 0))?.mensajes ?? []);
+    if (m) return deMarcasChat(await m.lider.marcas({ sid, antes }), tablero);
+    const ms = (await traerHasta(sid, antes, 0))?.mensajes ?? [];
+    return deMensajes(ms, { tablero, abierta: abiertas ? (id) => abiertas.has(id) : undefined });
   } catch {
     return null;
   }
