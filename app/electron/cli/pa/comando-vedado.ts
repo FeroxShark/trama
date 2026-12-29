@@ -723,5 +723,15 @@ export function motivoVedado(cmd: string, plat: Plataforma): string {
     const m = elevacion(cmd);
     if (m) return m;
   }
-  return analizar(cmd, plat === "win32", 0);
+  return analizar(cmd, plat === "win32", 0) || aMedias(cmd);
+}
+
+/** `python3 …/guardia_pruebas.py` (o `"$PA_GUARDIA"`) sin nada detrás: el guardia solo no comprueba nada. */
+const GUARDIA_SOLA =
+  /(?:^|[;&|(]\s*)(?:\w+=\S+\s+)*(?:(?:\S*[\/\\])?(?:python[\d.]*|py)(?:\.exe)?\s+(?:-[A-Za-z]+\s+)*)?["']?(?:(?:[^\s"';&|]*[\/\\])?guardia_pruebas\.py|\$\{?PA_GUARDIA\}?|%PA_GUARDIA%)["']?(?:\s+--)?(?=\s*(?:$|[;&|)]|\d?>))/;
+
+/** Lo que quedó a medio escribir aunque el shell lo pueda leer: termina en `--`, o es el guardia de las pruebas sin comando. */
+function aMedias(cmd: string): string {
+  if (/(?:^|\s)--\s*$/.test(cmd)) return cortado("termina en «--»");
+  return GUARDIA_SOLA.test(cmd) ? cortado("«guardia_pruebas.py» sin nada que correr") : "";
 }
