@@ -3474,6 +3474,7 @@ export function armarNucleo() {
   // Con una cuenta recién conectada o agregada, su uso se pide ya (sin esperar a la vuelta de cada 5 minutos): si no, queda en «sin dato».
   cuentasVarias(manejar, cuentasDeEstaMaquinaVarias(enTerminal), (que) => {
     void refrescarCupos(true);
+    if (que === "preferir" || que === "quitar") void lider.seguirCuentaPrincipal().catch(silencio("cuenta-principal"));
     if (que === "login" || que === "agregar") void lider.pedirUsoCuentas(true).then((nuevo) => { if (nuevo) void refrescarCupos(true); });
   });
 

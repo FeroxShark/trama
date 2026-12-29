@@ -21,7 +21,7 @@ export type PlanCuentaClaude = (typeof PLANES_CLAUDE)[number];
  * Una cuenta tal como la lista `cuentas --json`. `defecto`: la de siempre (su id es el del proveedor). `logueado`: `null` = no se preguntó o no se sabe.
  * `plan`: el de OpenCode de una cuenta agregada de OpenCode (el de la de siempre está en modelos.json, `opencode_plan`).
  * `planDetectado`: el que dijo `opencode models` (`plan_detectado`, sólo con `--verificar`; no distingue Go de Go Plus).
- * `preferida`: la que usan primero los líderes y workers nuevos de su proveedor (`cuentas preferir`; una por proveedor, sin elegir es la de siempre).
+ * `preferida`: la principal de su proveedor (`cuentas preferir`; una por proveedor, sin elegir es la de siempre).
  */
 export type PerfilCuenta = { id: string; proveedor: ProveedorCuenta; nombre: string; defecto: boolean; preferida: boolean; logueado: boolean | null; plan?: PlanCuentaOc; planDetectado?: PlanCuentaOc; planClaude?: PlanCuentaClaude };
 export type ListaCuentas = { version: 1; cuentas: PerfilCuenta[] };
@@ -135,7 +135,7 @@ export async function quitarCuenta(d: DepsVarias, id: unknown, borrarCredenciale
   await cli(d, ["quitar", id, ...(borrarCredenciales === true ? ["--borrar-credenciales"] : [])], TOPE_RAPIDO);
 }
 
-/** Deja a esa cuenta como la que se usa primero en su proveedor (`cuentas preferir`): lo nuevo la usa, lo que ya corre no cambia. */
+/** Deja a esa cuenta como la principal de su proveedor (`cuentas preferir`). En Claude la siguen también los chats que ya existen, desde su próximo mensaje (`lider.seguirCuentaPrincipal`). */
 export async function preferirCuenta(d: DepsVarias, id: unknown): Promise<void> {
   if (!idValido(id)) throw new Error(marca("main.cuentasDato"));
   await cli(d, ["preferir", id], TOPE_RAPIDO);

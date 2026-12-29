@@ -1,7 +1,7 @@
 // El uso de las cuentas agregadas de Claude (`~/.config/trama/cuentas.json`, proveedor `claude`): ninguna statusline lo deja si la
 // persona no abre una sesión interactiva con esa cuenta (en Windows casi nunca), así que la app lo pide por `get_usage` y lo guarda
 // donde `reparto --cupos` lo lee: `<PA_STATE>/cuentas/<id>/uso.json`. Node puro.
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { caminoDe, homeDe, plataformaActual, type Plataforma } from "./rutas.ts";
 import { hayTranscriptSync } from "./transcript-zst.ts";
 import type { Lectura } from "./uso.ts";
@@ -40,7 +40,7 @@ export function cuentasClaude(env: Env = process.env, home = homeDe(env), plat: 
 
 /**
  * La cuenta agregada de Claude que la persona dejó como la que se usa primero (`cuentas preferir`, `preferidas.claude` de cuentas.json), si
- * existe; `undefined`: la de siempre. Los líderes de la app nuevos nacen con ésta; no cambia la de los que ya existen.
+ * existe; `undefined`: la de siempre. La siguen los chats nuevos, los workers y los chats que ya existen (`cuentaQueToca`).
  */
 export function preferidaClaude(env: Env = process.env, home = homeDe(env), plat: Plataforma = plataformaActual(), leer: (f: string) => string = (f) => readFileSync(f, "utf8")): string | undefined {
   try {
@@ -70,10 +70,60 @@ export function usoParaReparto(l: Lectura): {
 export const archivoUsoCuenta = (paState: string, id: string, plat: Plataforma = plataformaActual()): string => caminoDe(plat).join(paState, "cuentas", id, "uso.json");
 
 /** El entorno de un `claude` de esa cuenta: su carpeta y sin claves de API que le tapen el login. */
-export function entornoCuenta(env: NodeJS.ProcessEnv, dir: string): NodeJS.ProcessEnv {
-  const e: NodeJS.ProcessEnv = { ...env, CLAUDE_CONFIG_DIR: dir };
-  for (const v of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"]) delete e[v];
+export function entornoCuenta(env: NodeJS.ProcessEnv, dir: string, plat: Plataforma = plataformaActual()): NodeJS.ProcessEnv {
+  const e: NodeJS.ProcessEnv = { ...env };
+  const sacar = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CONFIG_DIR"];
+  // En Windows las variables no distinguen mayúsculas, pero esta copia del entorno sí: se sacan escritas como estén.
+  for (const k of Object.keys(e)) if (sacar.includes(plat === "win32" ? k.toUpperCase() : k)) delete e[k];
+  e.CLAUDE_CONFIG_DIR = dir;
   return e;
+}
+
+/** ¿La carpeta de Claude `dir` ve la conversación `sid`? Mira `projects/<carpeta>/<sid>.jsonl` (o su comprimido). */
+export function veConversacion(dir: string, sid: string, plat: Plataforma = plataformaActual()): boolean {
+  const c = caminoDe(plat);
+  try {
+    const proyectos = c.join(dir, "projects");
+    return readdirSync(proyectos).some((p) => hayTranscriptSync(c.join(proyectos, p, `${sid}.jsonl`)));
+  } catch {
+    return false; // sin projects
+  }
+}
+
+/** Por qué un chat no puede pasar a la cuenta principal. */
+export type CuentaTrabada = "sinSesion" | "sinConversacion";
+
+/** Lo que se mira del disco (se inyecta para probar Windows desde Linux). Nunca se lee ninguna credencial: sólo si está. */
+export type DiscoCuentas = { leer: (f: string) => string; existe: (f: string) => boolean; ve: (dir: string, sid: string) => boolean };
+
+/**
+ * ¿Con qué cuenta tiene que salir el próximo mensaje de un chat? Uno al que la persona le eligió la cuenta a mano (`aMano`) queda con la
+ * suya; el resto sigue a la principal de ahora (`cuentas preferir`, que sólo la escribe la persona: nunca se cambia por el cupo). Si
+ * la principal no puede seguir la conversación (sin iniciar sesión, o su carpeta no la ve), se queda con la que tenía y `trabada` dice por qué.
+ * `sids`: las sesiones que el chat retoma. `cuenta` y el resultado: `undefined` es la de siempre.
+ */
+export function cuentaQueToca(
+  x: { cuenta: string | undefined; aMano: boolean; sids: readonly string[] },
+  env: Env = process.env,
+  home = homeDe(env),
+  plat: Plataforma = plataformaActual(),
+  disco: Partial<DiscoCuentas> = {},
+): { cuenta: string | undefined; trabada?: CuentaTrabada } {
+  if (x.aMano) return { cuenta: x.cuenta };
+  const leer = disco.leer ?? ((f: string) => readFileSync(f, "utf8"));
+  const existe = disco.existe ?? existsSync;
+  const ve = disco.ve ?? ((dir: string, sid: string) => veConversacion(dir, sid, plat));
+  const principal = preferidaClaude(env, home, plat, leer);
+  if (principal === x.cuenta) return { cuenta: x.cuenta };
+  const c = caminoDe(plat);
+  const agregadas = cuentasClaude(env, home, plat, leer);
+  const siempre = env.CLAUDE_CONFIG_DIR || c.join(home, ".claude");
+  const nueva = agregadas.find((a) => a.id === principal);
+  if (nueva && !existe(c.join(nueva.dir, ".credentials.json"))) return { cuenta: x.cuenta, trabada: "sinSesion" };
+  const antes = agregadas.find((a) => a.id === x.cuenta)?.dir ?? siempre;
+  const despues = nueva?.dir ?? siempre;
+  if (x.sids.some((sid) => ve(antes, sid) && !ve(despues, sid))) return { cuenta: x.cuenta, trabada: "sinConversacion" };
+  return { cuenta: principal };
 }
 
 /**
@@ -83,16 +133,6 @@ export function entornoCuenta(env: NodeJS.ProcessEnv, dir: string): NodeJS.Proce
  * de otra cuenta (en Windows, de antes de que `projects` se compartiera).
  */
 export function cuentaConConversacion(sid: string, cuentas: CuentaClaude[], home: string, excepto: string, plat: Plataforma = plataformaActual()): string | null {
-  const c = caminoDe(plat);
-  const candidatas: [string, string][] = [["claude", c.join(home, ".claude")], ...cuentas.map((x): [string, string] => [x.id, x.dir])];
-  for (const [id, dir] of candidatas) {
-    if (id === excepto) continue;
-    try {
-      const proyectos = c.join(dir, "projects");
-      if (readdirSync(proyectos).some((p) => hayTranscriptSync(c.join(proyectos, p, `${sid}.jsonl`)))) return id;
-    } catch {
-      /* sin projects */
-    }
-  }
-  return null;
+  const candidatas: [string, string][] = [["claude", caminoDe(plat).join(home, ".claude")], ...cuentas.map((x): [string, string] => [x.id, x.dir])];
+  return candidatas.find(([id, dir]) => id !== excepto && veConversacion(dir, sid, plat))?.[0] ?? null;
 }

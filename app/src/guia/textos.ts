@@ -168,7 +168,7 @@ export const tourEn = {
   "tour.lider.fondo.t": "What is running, above the box",
   "tour.lider.fondo.b": "The line on top of the box says what the lead is doing, which workers it is waiting for and what it left in the background. Open it to see live output or stop one thing.",
   "tour.lider.cuenta.t": "Chat account",
-  "tour.lider.cuenta.b": "Each chat shows which account it runs on and lets you change it here. \"Use for new\" only sets the account for upcoming chats.",
+  "tour.lider.cuenta.b": "Each chat shows which account it runs on and lets you change it here. \Otherwise the chat follows the main account.",
 
   "tour.caja.carpeta.t": "Chat folder",
   "tour.caja.carpeta.b": "Starts on Auto and picks the project you mention in your message. You can also pick a folder manually.",
@@ -352,7 +352,7 @@ export const tourEs: Record<keyof typeof tourEn, string> = {
   "tour.lider.fondo.t": "Lo que está corriendo, arriba de la caja",
   "tour.lider.fondo.b": "La línea de arriba de la caja dice qué hace el líder, a qué workers espera y qué dejó de fondo. Abrila para ver la salida en vivo o parar una sola cosa.",
   "tour.lider.cuenta.t": "Cuenta del chat",
-  "tour.lider.cuenta.b": "Cada chat muestra con qué cuenta corre y podés cambiarla acá. «Usar en nuevos» sólo define con qué cuenta arrancan los próximos.",
+  "tour.lider.cuenta.b": "Cada chat muestra con qué cuenta corre y podés cambiarla acá. Si no, el chat sigue a la cuenta principal.",
 
   "tour.caja.carpeta.t": "Carpeta del chat",
   "tour.caja.carpeta.b": "Arranca en Auto y elige el proyecto que nombres en tu mensaje. También podés elegir una carpeta a mano.",

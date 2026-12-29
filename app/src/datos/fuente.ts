@@ -38,7 +38,7 @@ import { MODO } from "../modo";
 import { idioma, t, textoMain } from "../i18n";
 import { borradoChatDe, chatsHistorialDe, comoSettle, convsClaudeCodeDe, GENERAL, type AvisoWorker, type ChatHistorial, type ConvClaudeCode, type ResultadoBorrarChat, type ComandoClaude, type Estilos, type EventoLider, type EventoPa, type Hilo, type Leidos, type Mensaje, type Nombres, type Orden, type PuntoControl, type Pregunta, puntosValidos, type RespuestaHilo, type RespuestaHilos, type RespuestaImagenes, type RespuestaLideres, type Retomado, retomadoDe, type Statusline, type Traido, traidoDe, type Tokens, type Uso } from "./contrato";
 import { hiloDePa } from "./paHilo";
-import { listaValida, resultadoValido, type ListaCuentas, type PerfilCuenta, type PlanCuentaClaude, type PlanCuentaOc, type ProveedorCuenta, type ResultadoCuenta } from "./cuentas";
+import { EVENTO_CUENTAS, listaValida, resultadoValido, type ListaCuentas, type PerfilCuenta, type PlanCuentaClaude, type PlanCuentaOc, type ProveedorCuenta, type ResultadoCuenta } from "./cuentas";
 import { ordenDe } from "../barra/orden";
 import { consumoDe, consumoFijo, type Consumo, type Pedido } from "./consumo";
 import type { PedidoFondo } from "../../electron/worker-vivo-tipos";
@@ -524,7 +524,7 @@ export interface Fuente {
   alCambiarGrok(fn: () => void): () => void;
   /** El plan de una cuenta agregada: el de OpenCode (gratis / go / go-plus) o el de Claude (pro / max), con `cuentas plan`. */
   planCuenta(id: string, plan: PlanCuentaOc | PlanCuentaClaude): Promise<ResultadoCuenta>;
-  /** Deja a esa cuenta como la que se usa primero en su proveedor: los líderes y workers nuevos la usan, lo que ya corre no cambia. */
+  /** Deja a esa cuenta como la principal de su proveedor; un turno en curso no cambia. */
   preferirCuenta(id: string): Promise<ResultadoCuenta>;
   /** Relanzar con la versión nueva los líderes que no están respondiendo. */
   reiniciarLideres(): Promise<{ reiniciados: number; ocupados: number }>;
@@ -3530,7 +3530,10 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     return resultadoValido(await m.cuentas.plan(id, plan).catch(() => null));
   },
   async preferirCuenta(id) {
-    return resultadoValido(await m.cuentas.preferir(id).catch(() => null));
+    const r = resultadoValido(await m.cuentas.preferir(id).catch(() => null));
+    // El chat abierto tiene que mostrarlo ya, sin esperar a que la ventana vuelva a tener el foco.
+    globalThis.window?.dispatchEvent(new Event(EVENTO_CUENTAS));
+    return r;
   },
   alCambiarAvisoAgy(fn) {
     return m.agy.alCambiar((a) => fn(avisoValido(a)));

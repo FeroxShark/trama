@@ -21,6 +21,9 @@ const PLANES_CLAUDE: readonly string[] = ["pro", "max"];
  * (sólo en la lista verificada; no distingue Go de Go Plus); ausente = no se preguntó o no se pudo saber. `preferida`: la que usan primero los
  * líderes y workers nuevos de su proveedor (una por proveedor).
  */
+/** La persona cambió la cuenta principal: quien tenga la lista a la vista la vuelve a pedir. */
+export const EVENTO_CUENTAS = "trama:cuentas";
+
 export type PerfilCuenta = { id: string; proveedor: ProveedorCuenta; nombre: string; defecto: boolean; preferida: boolean; logueado: boolean | null; plan?: PlanCuentaOc; planDetectado?: PlanCuentaOc; /** El de una cuenta AGREGADA de Claude (`cuentas plan ID pro|max`); ausente: no eligió (vale el de la de siempre, `pa --plan`). */ planClaude?: PlanCuentaClaude };
 export type ListaCuentas = { version: 1; cuentas: PerfilCuenta[] };
 export type ResultadoCuenta = { ok: true; id?: string } | { ok: false; error: string };

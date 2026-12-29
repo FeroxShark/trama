@@ -11,7 +11,7 @@ import { correr } from "../base/proc.ts";
 import { git } from "../base/git.ts";
 import { esEjecutable } from "../base/buscar.ts";
 import { entornoCmd } from "../../binario.ts";
-import { avisarFalta, type Pa } from "./entorno.ts";
+import { avisarFalta, heredaCuentaClaude, type Pa } from "./entorno.ts";
 import { guardarLoHecho, notaDeLoHecho } from "./continuar.ts";
 import { esLimiteDeClaude, vuelveDeClaude } from "../../limite-claude.ts";
 import { leerEspera, MAX_RETOMAS, ponerEspera, retomaSolo } from "./espera-cupo.ts";
@@ -246,7 +246,8 @@ export async function esperarReinicio(pa: Pa, l: Llamada, adm: Pick<Admision, "e
 /** `cuenta_preparar` sin tocar nada: la cuenta y su entorno (`env -u A K=V`), o null si no va con ese proveedor. */
 async function prepararCuenta(pa: Pa, id: string, prov: string): Promise<{ cuenta: string; env: NonNullable<Corrida["cuentaEnv"]> } | null> {
   const vacio = { poner: {}, quitar: [] };
-  if (["claude", "google", "chatgpt", "grok", "opencode"].includes(id)) return id === prov ? { cuenta: id, env: vacio } : null;
+  // La de siempre no hereda la carpeta de la cuenta agregada con que corra el que llama.
+  if (["claude", "google", "chatgpt", "grok", "opencode"].includes(id)) return id === prov ? { cuenta: id, env: id === "claude" && heredaCuentaClaude(pa) ? { poner: {}, quitar: ["CLAUDE_CONFIG_DIR"] } : vacio } : null;
   const r = await cuentasProceso(pa).env(id);
   if (r.rc !== 0) return null;
   let j: { proveedor?: unknown; sacar?: unknown; poner?: unknown } = {};

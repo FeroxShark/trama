@@ -7,7 +7,7 @@ import path from "node:path";
 import { esAgyIgnorado } from "../../agy-modelos.ts";
 import { claudeActual } from "../../claude-actual.ts";
 import { ahoraS, leerTexto } from "./corridas.ts";
-import { salir, conDueno, dondeSeBusco, type Pa } from "./entorno.ts";
+import { salir, conDueno, dondeSeBusco, heredaCuentaClaude, type Pa } from "./entorno.ts";
 import { limiteDe } from "./lanzar.ts";
 import { errorModeloAgy, errorModeloGrok, GROK_SIN_LEER_WIN, grokEquivalente, geminiEquivalente as equivalenteDeMotores } from "./motores/modelos.ts";
 import { chequeoOllamaNube, esCandado, textoDe, type ResultadoChequeo } from "./motores/chequeo.ts";
@@ -266,6 +266,8 @@ async function cuentaPreparar(id: string, prov: string, l: Llamada, pa: Pa, deps
   if (["claude", "google", "chatgpt", "grok", "opencode"].includes(id)) {
     if (id !== prov) return aviso(`pa: la cuenta '${id}' es de ${id} y el modelo '${l.modelo}' es de ${prov}.`);
     l.cuentaUsada = id;
+    // El líder que llama puede correr con una cuenta agregada: sin sacar su carpeta, el worker de la de siempre la heredaría.
+    if (id === "claude" && heredaCuentaClaude(pa)) l.cuentaEnv = ["env", "-u", "CLAUDE_CONFIG_DIR"];
     return true;
   }
   const r = await deps.cuentas.env(id);
