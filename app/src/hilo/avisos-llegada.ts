@@ -98,11 +98,16 @@ export function MarcaAviso({ quien, n, generico, Chapa }: { quien: string | unde
 let gesto = Date.now();
 const mirando = () => estaMirando({ visible: document.visibilityState === "visible", foco: document.hasFocus(), quieto: Date.now() - gesto });
 if (typeof window !== "undefined") {
-  const volvio = () => {
+  const volvio = (e: Event) => {
     const estaba = mirando();
     gesto = Date.now();
-    // Recién ahora mira: lo que la cápsula tenía a la vista ya se vio.
-    if (!estaba) for (const sid of sinVer.keys()) mirarPrimero(sid, true);
+    // Recién ahora mira: se vuelve a medir qué quedó a la vista.
+    if (!estaba || e.type === "focus") for (const sid of sinVer.keys()) mirarPrimero(sid, true);
+    // Lo que ya estaba a la vista con la cápsula puesta se da por visto recién cuando usa la conversación (o escribe).
+    if (e.type === "focus" || e.type === "pointermove") return;
+    const donde = e.target instanceof Element ? e.target : null;
+    if (donde?.closest(".av-nuevos") || (e.type !== "keydown" && !donde?.closest(".conv-zona"))) return;
+    for (const [sid, p] of [...sinVer]) if (p.aLaVista) verTodos(sid);
   };
   for (const g of ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "focus"]) window.addEventListener(g, volvio, { capture: true, passive: true });
 }
@@ -152,8 +157,8 @@ export function useLlegadas(
 // ---------- lo que falta ver: «N avisos nuevos» --------------------------------------------------------------------------------
 
 type Falta = { n: number; llave: string; anunciar: boolean };
-/** `arriba`: el primero quedó por encima de lo que se ve (la flecha apunta para allá). */
-type Pendientes = { cajas: Map<Element, Falta>; primero: Element | null; arriba: boolean; o: IntersectionObserver | null };
+/** `salio`: el primero estuvo fuera de la vista (llegar a él ya es verlo); `aLaVista`: se ve desde el principio; `arriba`: quedó por encima. */
+type Pendientes = { cajas: Map<Element, Falta>; primero: Element | null; salio: boolean; aLaVista: boolean; arriba: boolean; o: IntersectionObserver | null };
 const sinVer = new Map<string, Pendientes>();
 /** Los que ya se vieron: volver a montarlos no los vuelve a contar. */
 const vistosYa = new Set<string>();
@@ -176,7 +181,10 @@ function verTodos(sid: string) {
   avisarSinVer();
 }
 
-/** Sólo se vigila el primero sin ver: cuando la persona llega a él, la cápsula ya cumplió. */
+/**
+ * Sólo se vigila el primero sin ver. Si estaba fuera de la vista, la cápsula cumple cuando la persona llega a él; si ya se veía,
+ * igual se muestra (es la que dice cuántos son) y se va cuando usa la conversación.
+ */
 function mirarPrimero(sid: string, denuevo = false) {
   const p = sinVer.get(sid);
   if (!p) return;
@@ -191,7 +199,9 @@ function mirarPrimero(sid: string, denuevo = false) {
     (es) => {
       const e = es.at(-1);
       if (!e) return;
-      if (e.isIntersecting && mirando()) return verTodos(sid);
+      if (e.isIntersecting && p.salio && mirando()) return verTodos(sid);
+      p.aLaVista = e.isIntersecting;
+      if (!e.isIntersecting) p.salio = true;
       const arriba = !e.isIntersecting && !!e.rootBounds && e.boundingClientRect.bottom <= e.rootBounds.top;
       if (arriba === p.arriba) return;
       p.arriba = arriba;
@@ -213,7 +223,7 @@ function sacar(sid: string, caja: Element) {
 }
 
 function esperarQueSeVea(sid: string, caja: Element, falta: Falta) {
-  const p = sinVer.get(sid) ?? { cajas: new Map<Element, Falta>(), primero: null, arriba: false, o: null };
+  const p = sinVer.get(sid) ?? { cajas: new Map<Element, Falta>(), primero: null, salio: false, aLaVista: false, arriba: false, o: null };
   sinVer.set(sid, p);
   p.cajas.set(caja, falta);
   mirarPrimero(sid);
@@ -235,7 +245,8 @@ export function AvisosNuevos({ sid }: { sid: string }) {
   // El lector de pantalla lo dice una vez por tanda, con el total.
   useEffect(() => {
     const faltan = [...(sinVer.get(sid)?.cajas.values() ?? [])].filter((x) => x.anunciar);
-    if (!faltan.length) return;
+    // En la pasada en que se registran, `n` todavía es el de antes.
+    if (!faltan.length || n !== totalDe(sid) || !n) return;
     for (const x of faltan) x.anunciar = false;
     decir(textoNuevos(n));
   }, [sid, n]);
@@ -505,8 +516,9 @@ function llegar(caja: HTMLElement, datos: DatosLlegada, texto: string): (() => v
     esperarQueSeVea(datos.sid, caja, { n: datos.n, llave: datos.llave, anunciar: datos.sinVer });
     return () => sacar(datos.sid, caja);
   };
-  if (datos.sinVer) return pendiente();
+  // Ya se animó o se vio llegar en esta sesión: no vuelve a contar.
   if (llegadas.has(datos.llave)) return;
+  if (datos.sinVer) return pendiente();
   llegadas.add(datos.llave);
   if (!aLaVista(zona)) return;
   // Llegó junto con otros y el que vuela habla por todos.
