@@ -26,7 +26,7 @@ import { paraLanzar, resolverClaude } from "../../binario.ts";
 import { tomar } from "../base/lock.ts";
 import { arbol, inicioDe, matarArbol, vivo } from "../base/proc.ts";
 import { comandoCierreCupo, comandoHook, comandoNotaCompactar, comillasShell, EVENTOS_NOTA_COMPACTAR, hookSalidaLarga, matcherShell, SALIDA_DE_ERROR_MAX, type VarianteHook } from "../hooks.ts";
-import { CIERRE_TAREA, CIERRE_TURNOS, SIN_JEFE, conJefe } from "./contrato.ts";
+import { CIERRE_TAREA, CIERRE_TURNOS, SIN_JEFE, conFrasePruebas, conJefe } from "./contrato.ts";
 import { refrescarDeCorrida } from "./sesion.ts";
 import { contratoActualizar } from "./auditar.ts";
 import { ENV_JEFE_MAQUINA, maquinaRemotaValida, workersRemotosActivos } from "./async.ts";
@@ -598,7 +598,10 @@ export const mapaDe = (pa: Pa, slug: string) => caminoDe(pa.plat).join(pa.env.PA
  * cambia en cada corrida (el jefe, el worktree, las lecciones, los otros writers, el mapa) va al final del prompt: `bloqueVariable`.
  */
 export function contratoClaude(pa: Pa, c: Corrida): string {
-  let k = contratoBase(c.motor ?? "claude");
+  const motor = c.motor ?? "claude";
+  // Git Bash sólo lo puede haber elegido un worker de claude; los demás motores en Windows corren en PowerShell.
+  const powershell = (motor !== "claude" && motor !== "ollama") || terminalAgentesGuardada() === "powershell";
+  let k = conFrasePruebas(contratoBase(motor), { plat: pa.plat, guardia: !!rutaGuardia(pa), powershell });
   k = conDueno(k, pa.env, pa.home).replace(/\n+$/, "");
   if (!c.leer && c.modeloFlojo) k += `\n${TXT_FLOJO}`;
   // Un worker de frontend o diseño carga las skills de diseño instaladas al empezar (la herramienta Skill sólo existe en claude).
@@ -1056,6 +1059,9 @@ export function entornoBase(l: Lanzamiento): Env {
   if (l.c.jefeId) r.env.PA_JEFE_ID = l.c.jefeId;
   if (l.c.jefe) r.env.PA_JEFE = l.c.jefe;
   r.env.PA_PROYECTO = l.c.slug;
+  // la nombra el contrato de todos los motores (conFrasePruebas), no sólo el de claude
+  const guardia = rutaGuardia(l.pa);
+  if (guardia) r.env.PA_GUARDIA = guardia;
   // las que el motor o la cuenta reponen después del filtro sí llegan: no van en el aviso
   const repuestas = [claveDeModelo(l.c.motor, l.c.modelo), ...Object.keys(l.c.cuentaEnv?.poner ?? {})];
   const aviso = l.entorno ? "" : avisoSacadas(r.sacadas.filter((k) => !repuestas.includes(k)), l.c.slug);
@@ -1068,8 +1074,6 @@ export function entornoBase(l: Lanzamiento): Env {
 export function entornoClaude(l: Lanzamiento): Env {
   // La terminal de los agentes (Ajustes > General, Windows): PowerShell por defecto; en Linux no suma nada (terminal-agentes.ts).
   const e: Env = { ...entornoBase(l), ...envTerminalAgentes(l.pa.plat, terminalAgentesGuardada()), ...l.envClaude, PA_WORKER: "1", GIT_EDITOR: "true", GIT_SEQUENCE_EDITOR: "true" };
-  const guardia = rutaGuardia(l.pa);
-  if (guardia) e.PA_GUARDIA = guardia;
   // la etiqueta de la corrida: lo que el worker deje vivo se encuentra por ella (procesos-corrida.ts)
   if (l.c.ts) e[VAR_CORRIDA] = l.c.ts;
   // un local: las ANTHROPIC_* del servidor van SÓLO en este proceso (regla de facturación)
