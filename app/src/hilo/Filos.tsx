@@ -9,6 +9,8 @@ import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import "./filos-celular.css";
 
+/** La flecha sin el aire de los costados, para que entre en la pestaña sin achicar el trazo. */
+const FLECHA = "3.6 3.6 16.8 16.8";
 const TOCABLE = "a, button, input, textarea, select, summary, label, img, video, [role='button'], [contenteditable='true']";
 
 export function Filos({ alLista, alMision }: { alLista: () => void; /** Sin función no hay Misión de este chat, y no asoma. */ alMision?: () => void }) {
@@ -35,13 +37,13 @@ export function Filos({ alLista, alMision }: { alLista: () => void; /** Sin func
     <>
       <button ref={uno} type="button" className="filo" data-lado="lista" aria-label={t("filo.lista")} onClick={alLista}>
         <i>
-          <ChevronRight size={10} strokeWidth={2.6} aria-hidden="true" />
+          <ChevronRight viewBox={FLECHA} strokeWidth={2.6} aria-hidden="true" />
         </i>
       </button>
       {alMision ? (
         <button type="button" className="filo" data-lado="mision" aria-label={t("filo.mision")} onClick={alMision}>
           <i>
-            <ChevronLeft size={10} strokeWidth={2.6} aria-hidden="true" />
+            <ChevronLeft viewBox={FLECHA} strokeWidth={2.6} aria-hidden="true" />
           </i>
         </button>
       ) : null}

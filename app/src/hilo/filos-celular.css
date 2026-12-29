@@ -43,15 +43,14 @@
     height: 3.25rem;
     align-items: center;
     justify-content: center;
-    /* La flecha es más ancha que la pestaña (su trazo no): sin esto ensancha la pantalla. */
-    overflow: hidden;
     background: var(--hoja);
     translate: 0 -50%;
     transition: color 0.12s ease;
   }
-  /* Centrada, sin que la caja la achique. */
+  /* La flecha mide lo que la pestaña: más ancha, ensancharía la pantalla. Su `viewBox` viene recortado (Filos.tsx). */
   .filo > i > svg {
-    flex: none;
+    width: var(--pestana);
+    height: var(--pestana);
   }
   .filo[data-lado="lista"],
   .filo[data-lado="lista"]::before,
