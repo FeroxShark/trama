@@ -93,10 +93,14 @@ test("--espejo: el test sale de tareas/, queda en espejos/<id>/ y los settings d
   assert.ok(deny.some((d) => d.startsWith("Bash(*~/")), "y la forma con ~ para Bash");
 });
 
-test("sin --espejo los settings del worker no traen permisos (no cambia nada para las demás corridas)", () => {
+test("sin --espejo, el único permiso del settings es negar claves.env (lo demás no cambia)", () => {
   const r = pa(["demo", "--sin-jefe", "-m", "claude-sonnet-5-5", "sin espejo"]);
   assert.equal(r.rc, 0, r.err);
-  assert.equal("permissions" in JSON.parse(argDe("--settings")), false);
+  const permisos = JSON.parse(argDe("--settings")).permissions;
+  assert.deepEqual(Object.keys(permisos), ["deny"], JSON.stringify(permisos));
+  assert.equal(permisos.deny.length, 1, JSON.stringify(permisos.deny));
+  // la ruta que la prueba le dio a Trama (TRAMA_CLAVES), con barras de Claude Code
+  assert.equal(permisos.deny[0], `Read(//${path.join(home, "no-hay.env").replace(/^\//, "")})`);
 });
 
 test("--espejo con la ruta que pa imprimió (un reintento) la deja donde está: una sola carpeta en espejos/", () => {
