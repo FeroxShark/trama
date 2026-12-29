@@ -13,7 +13,7 @@
    ["privado"]
   ],
   [
-   "src/paneles/(Estadisticas|estadisticas|GraficoCurva|CurvaModelos|curva)",
+   "src/paneles/(Estadisticas|estadisticas|orq/|curva)",
    ["estadisticas"]
   ],
   [

@@ -12,7 +12,9 @@ import type { Borrador, Modelo } from "../src/paneles/modelos-borrador.ts";
 registerHooks({
   resolve(spec, ctx, next) {
     if (spec.startsWith(".") && !/\.\w+$/.test(spec) && ctx.parentURL?.startsWith("file:")) {
-      const ts = path.resolve(path.dirname(fileURLToPath(ctx.parentURL)), spec + ".ts");
+      const sin = path.resolve(path.dirname(fileURLToPath(ctx.parentURL)), spec);
+      if (!existsSync(sin + ".ts") && existsSync(path.join(sin, "index.ts"))) return next(spec + "/index.ts", ctx);
+      const ts = sin + ".ts";
       if (existsSync(ts)) return next(spec + ".ts", ctx);
     }
     return next(spec, ctx);

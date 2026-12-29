@@ -30,44 +30,120 @@
   margin: 0;
 }
 
-/* --- Los tres estilos --- */
+/* --- Las tres formas de trabajo --- */
 .orq-estilos {
   display: grid;
-  width: min(100%, 32.5rem);
+  width: 100%;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--esp-1);
-  padding: var(--esp-1);
-  border-radius: var(--r-md);
-  background: var(--capa-card);
+  gap: var(--esp-2);
 }
 .orq-estilo {
   display: flex;
+  min-width: 0;
   min-height: 2.75rem;
-  align-items: center;
-  justify-content: center;
-  gap: var(--esp-1-5);
-  padding: var(--esp-1) var(--esp-2);
+  flex-direction: column;
+  gap: var(--esp-1);
+  padding: var(--esp-2);
   border: 2px solid transparent;
-  border-radius: var(--r-sm);
-  background: transparent;
+  border-radius: var(--r-md);
+  background: var(--capa-card);
   color: var(--apagado);
-  font-size: var(--letra-6);
-  line-height: 1.2;
-  text-align: center;
-  transition: background-color var(--t-snappy) ease;
+  font-size: var(--letra-4);
+  line-height: 1.25;
+  text-align: left;
+  transition: border-color var(--t-snappy) ease, background-color var(--t-snappy) ease, transform var(--t-snappy) ease;
 }
 .orq-estilo[aria-pressed="true"] {
   border-color: var(--acento);
   background: var(--acento-tinte);
+}
+.orq-estilo:not(:disabled):hover {
+  border-color: var(--borde-6);
+}
+.orq-estilo:active {
+  transform: scale(0.97);
+}
+.orq-estilo-cab {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-1);
+  color: var(--texto);
+  font-size: var(--letra-5);
+  font-weight: 600;
+}
+.orq-estilo-cab svg {
+  flex: none;
+  color: var(--tinta-acento);
+}
+.orq-estilo-dato {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--esp-1);
+}
+.orq-estilo-dato strong {
+  color: var(--texto);
+  font-variant-numeric: tabular-nums;
+}
+.orq-estilo-luego {
+  color: var(--inactivo);
+}
+.orq-estilo-que {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--esp-2-5) var(--esp-3);
+  border-radius: var(--r-sm);
+  background: var(--capa-card);
+  color: var(--apagado);
+  font-size: var(--letra-4);
+  text-wrap: pretty;
+}
+
+/* --- Esfuerzo y números de cada puesto --- */
+.orq-numeros-m {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-1) var(--esp-2);
+  color: var(--apagado);
+  font-size: var(--letra-4);
+  font-variant-numeric: tabular-nums;
+}
+.orq-nivel {
+  padding: 0 var(--esp-1-5);
+  border-radius: var(--r-xs);
+  background: var(--capa-tile);
   color: var(--texto);
   font-weight: 600;
 }
-.orq-estilo:not(:disabled):hover {
-  color: var(--texto);
+.orq-logos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-1);
 }
-.orq-estilo svg {
-  flex: none;
-  color: var(--tinta-acento);
+.orq-logos .orq-logo {
+  width: 1.625rem;
+  height: 1.625rem;
+}
+.orq-tarea[data-abierta] {
+  border-color: var(--acento);
+}
+.orq-comparar {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-self: center;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: 0 var(--esp-4);
+  border: 1px solid var(--borde-5);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--texto);
+  font-weight: 600 !important;
+}
+.orq-comparar:hover {
+  background: var(--capa-tile);
 }
 
 /* --- La orquestación propia --- */
@@ -773,19 +849,6 @@
     border-left: 2px solid var(--borde-6);
     border-bottom-left-radius: var(--r-md);
   }
-  /* La tilde va en la esquina: al lado del nombre no entra y, al bajar de renglón, empujaba todo el dibujo. */
-  .orq-estilo {
-    position: relative;
-    font-size: var(--letra-5);
-  }
-  .orq-estilo svg {
-    position: absolute;
-    top: var(--esp-1);
-    right: var(--esp-1);
-    width: 0.6875rem;
-    height: 0.6875rem;
-    stroke-width: 3;
-  }
 }
 
 @media (max-width: 35rem), (pointer: coarse) {
@@ -820,4 +883,404 @@
 }
 .orq-hoja[data-quieto] {
   animation: none;
+}
+
+/* --- La hoja de modelos (HojaModelo.tsx): el gráfico es el selector --- */
+.orq-hoja[data-lado] {
+  width: min(27rem, calc(100vw - 2rem));
+}
+.orq-hoja-x {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  flex: none;
+}
+.el-sub {
+  margin: var(--esp-1) 0;
+  color: var(--apagado);
+  font-size: var(--letra-4);
+}
+.el {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2-5);
+  font-size: var(--letra-4);
+}
+.el p,
+.el ul,
+.el figure {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.el button {
+  color: var(--texto);
+  transition: border-color var(--t-snappy) ease, background-color var(--t-snappy) ease, transform var(--t-snappy) ease;
+}
+.el button:not(:disabled):active {
+  transform: scale(0.97);
+}
+.el .el-trama {
+  border-color: var(--borde-4);
+}
+.el .el-trama[aria-pressed="true"] {
+  border-color: var(--acento);
+}
+.el-varios,
+.el-frase {
+  padding: var(--esp-2-5) var(--esp-3);
+  border: 1px solid color-mix(in srgb, var(--acento) 40%, transparent);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--acento) 9%, transparent);
+}
+.el-varios ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-1-5);
+  margin-top: var(--esp-2);
+}
+.el-varios li {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  padding-left: var(--esp-2);
+  border-radius: var(--r-cap);
+  background: var(--capa-tile);
+}
+.el-varios-logo svg {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+}
+.el-quitar {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border: 0;
+  background: transparent;
+}
+.el-frase {
+  display: flex;
+  gap: var(--esp-2);
+}
+.el-frase svg {
+  flex: none;
+  margin-top: 0.2em;
+  color: var(--tinta-acento);
+}
+.el-activo,
+.el-fila-cab {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2-5);
+}
+.el-activo {
+  flex-wrap: wrap;
+  padding: var(--esp-2-5) var(--esp-3);
+  border: 1px solid color-mix(in srgb, var(--acento) 55%, transparent);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--acento) 10%, var(--capa-card));
+}
+.el-activo-txt {
+  display: flex;
+  min-width: 8rem;
+  flex: 1;
+  flex-direction: column;
+}
+.el-activo-nom {
+  font-size: var(--letra-6);
+  font-weight: 600;
+}
+.el-activo-que,
+.el-fila-que,
+.el-figura figcaption,
+.el-cuales > p,
+.el-pie {
+  color: var(--inactivo);
+}
+.el-activo-num {
+  display: flex;
+  margin-left: auto;
+  flex-direction: column;
+  align-items: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+.el-activo-num strong {
+  font-size: var(--letra-7);
+}
+.el-vacio {
+  padding: var(--esp-4) var(--esp-3) !important;
+  border: 1px dashed var(--borde-5);
+  border-radius: var(--r-md);
+  color: var(--apagado);
+}
+
+/* El gráfico: un color por empresa, siempre con la forma del modelo. */
+.el-figura {
+  border: 1px solid var(--capa-div);
+  border-radius: var(--r-md);
+  background: var(--fondo);
+}
+.el-figura figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--esp-2);
+  padding: 0 var(--esp-3);
+}
+.el .el-ver {
+  display: inline-flex;
+  min-height: 2.75rem;
+  margin-left: auto;
+  align-items: center;
+  gap: var(--esp-1-5);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--tinta-acento);
+  font-weight: 600;
+}
+.el-plano {
+  padding: var(--esp-2) var(--esp-1) 0;
+  border-radius: var(--r-md);
+  font-size: var(--letra-3);
+}
+.el-plano svg {
+  display: block;
+  overflow: visible;
+  touch-action: pan-y;
+  cursor: pointer;
+  user-select: none;
+}
+.el-plano text {
+  fill: var(--apagado);
+  font-size: 1em;
+}
+.el-ejes line {
+  stroke: var(--capa-div);
+}
+.el-color[data-empresa="anthropic"] {
+  --tinta: var(--curva-anthropic);
+}
+.el-color[data-empresa="google"] {
+  --tinta: var(--curva-google);
+}
+.el-color {
+  --tinta: var(--curva-otras);
+}
+.el-color[data-tono="1"] {
+  --marca: color-mix(in srgb, var(--tinta) 55%, var(--texto));
+}
+.el-color[data-tono="2"] {
+  --marca: color-mix(in srgb, var(--tinta) 60%, var(--fondo));
+}
+.el-linea > path {
+  fill: none;
+  stroke: var(--marca, var(--tinta));
+  stroke-width: 2;
+}
+.el-punto,
+.el-marca,
+.el-elegido {
+  fill: var(--marca, var(--tinta));
+}
+.el-color [data-hueco] {
+  fill: var(--fondo);
+  stroke: var(--marca, var(--tinta));
+  stroke-width: 2;
+}
+.el-linea:not([data-fija]) {
+  opacity: 0.35;
+}
+.el-linea:not([data-fija]) > path {
+  stroke-width: 1;
+}
+.el-convienen {
+  fill: none;
+  stroke: var(--texto);
+  stroke-dasharray: 4 4;
+  stroke-width: 1.25;
+}
+.el-guia {
+  fill: none;
+  stroke: var(--borde-6);
+  stroke-dasharray: 3 3;
+}
+.el-halo {
+  fill: none;
+  stroke: var(--acento);
+  stroke-width: 2.5;
+}
+.el-rotulo rect {
+  fill: var(--fondo);
+  opacity: 0.88;
+}
+.el-rotulo[data-fuerte] text {
+  fill: var(--texto);
+  font-weight: 600;
+}
+.el-marca {
+  width: 0.75rem;
+  height: 0.75rem;
+  flex: none;
+}
+.el-tabla {
+  max-height: 18rem;
+  overflow: auto;
+}
+.el-tabla table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.el-tabla :is(th, td) {
+  padding: var(--esp-1-5) var(--esp-2);
+  border-bottom: 1px solid var(--capa-div);
+  text-align: left;
+}
+.el-tabla [data-num] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Esfuerzo, chips y filas. */
+.el-segmentos,
+.el-niveles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-1);
+}
+.el-segmentos {
+  padding: var(--esp-1);
+  border: 1px solid var(--capa-div);
+  border-radius: var(--r-md);
+}
+.el-segmentos button,
+.el-nivel {
+  min-height: 2.75rem;
+  padding: 0 var(--esp-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+}
+.el-segmentos button {
+  flex: 1 1 auto;
+}
+.el-nivel {
+  border-color: var(--borde-3) !important;
+}
+.el [aria-pressed="true"]:is(.el-nivel, .el-chip, .el-sumar, .el-usar, .el-segmentos button),
+.el-segmentos button[aria-pressed="true"] {
+  border-color: var(--acento) !important;
+  background: var(--acento-tinte);
+  font-weight: 600;
+}
+.el-cuales {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+}
+.el-cuales .orq-filtro {
+  padding: 0;
+}
+.el-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-1-5);
+}
+.el-chip {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: var(--esp-1-5);
+  padding: 0 var(--esp-3);
+  border: 1px solid var(--borde-4);
+  border-radius: var(--r-cap);
+  background: transparent;
+}
+.el-chip[data-sin-conectar] {
+  border-style: dashed;
+}
+.el-chip-nota {
+  color: var(--inactivo);
+}
+.el-filas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+}
+.el-fila {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  padding: var(--esp-2-5);
+  border: 1px solid var(--capa-div);
+  border-radius: var(--r-md);
+}
+.el-fila[data-activo] {
+  border-color: var(--acento);
+  background: color-mix(in srgb, var(--acento) 7%, transparent);
+}
+.el .el-fila-txt {
+  display: flex;
+  min-width: 0;
+  min-height: 2.75rem;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+.el-fila-nom {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  font-size: var(--letra-5);
+  font-weight: 600;
+}
+.el-fila-que {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--esp-2);
+}
+.el-usar,
+.el-sumar {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-1-5);
+  padding: 0 var(--esp-3);
+  border: 1px solid var(--borde-5);
+  border-radius: var(--r-sm);
+  background: transparent;
+}
+.el-usar {
+  flex: none;
+}
+.el-pie {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--esp-2);
+}
+/* En la PC la hoja de modelos va al costado, a todo el alto, con el dibujo a la vista. */
+@media (min-width: 60rem) {
+  .orq-hoja[data-lado] {
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0 0 0 auto;
+    border-width: 0 0 0 1px;
+    border-radius: 0;
+  }
+  .orq-hoja[data-lado]::backdrop {
+    background: color-mix(in srgb, var(--sombra) 45%, transparent);
+  }
+}
+@media (max-width: 35rem) {
+  .orq-hoja[data-lado] {
+    width: 100%;
+    max-height: 92dvh;
+  }
 }

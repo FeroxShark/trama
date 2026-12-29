@@ -167,6 +167,10 @@ export const PLANES_CURVA: DatosPriors = {
   ],
 };
 
+// Lo que cuesta por mes cada plan de la muestra (`feeUsd` de Priors): con él se calculan las tareas por semana.
+const PRECIO_PLAN: Record<string, number> = { "Claude Max 5x": 100, "Google AI Pro": 19.99, "ChatGPT Plus": 20 };
+for (const m of PLANES_CURVA.modelos) for (const [plan, r] of Object.entries(m.planes)) if (PRECIO_PLAN[plan]) r.precio = PRECIO_PLAN[plan];
+
 export const MODELOS_AA_CURVA = AA.map(([slug, name, creator, intelligence, cost]) => ({ slug, name, creator, intelligence, coding: null, agentic: null, ...(cost === null ? {} : { cost }) }));
 
 export const VISTA_CURVA = (bajado: number): VistaCurva => ({

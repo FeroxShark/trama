@@ -33,7 +33,8 @@ import { AjustesOpencode } from "./AjustesOpencode";
 import { AjustesConectores } from "./AjustesConectores";
 import { AjustesPrecios } from "./AjustesPrecios";
 import { ModelosParaWorkers } from "./AjustesWorkers";
-import { CurvaModelos } from "./CurvaModelos";
+import { seguirCurva } from "./curva-carga";
+import type { VistaCurva } from "../../electron/curva-modelos";
 import { canalOrquestacion, orqVista, ponerEstiloOrq, ponerModoOrq, type EstadoOrquestacion, type ReglaLider } from "./orq/contrato";
 import { cambioDeReglas, REGLA_AVANCES } from "./orq/equipo-logica";
 import { EquipoDibujo } from "./orq/EquipoDibujo";
@@ -213,6 +214,9 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
   const [uso, setUso] = useSabido<Uso | null>("uso", null);
   // Costo por suscripción: datos de planes (Priors) y el plan detectado; llegan aparte y nunca frenan el panel.
   const [planes, setPlanes] = useSabido<VistaPlanes | null>("planes", null);
+  // Lo del gráfico de la hoja de modelos (Artificial Analysis y los planes): llega aparte y se repinta con cada tabla nueva.
+  const [curva, setCurva] = useSabido<VistaCurva | null | "cargando">("curva", "cargando");
+  useEffect(() => seguirCurva(fuentePaneles, setCurva), []);
   const [entorno, setEntorno] = useSabido<EntornoOllama | null>("ollama-entorno", null);
   // Lo que `pa --modelos` dice que corre hoy tarda (corre `reparto` por tipo): la config se muestra sin esperarlo y esto llega después.
   const [efectivo, setEfectivo] = useState<EfectivoPa | null | "pendiente">(() => sabido<EfectivoPa>("modelos-efectivo") ?? "pendiente");
@@ -399,11 +403,11 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
   useEffect(() => {
     if (!visible || !ES_CAPTURA) return;
     // Captura: `mdl-agregar` deja a la vista los locales y su panel; el resto, la cabecera de la sección.
-    const mira = sec.current?.querySelector(VARIANTE === "mdl-agregar" ? ".mdl-panel" : VARIANTE === "mdl-bajando" || VARIANTE === "mdl-sinollama" || VARIANTE === "mdl-apagado" ? ".mdl-ollama" : VARIANTE.startsWith("mdl-wk") ? ".mdl-wk" : VARIANTE.startsWith("mdl-curva") ? ".curva" : VARIANTE === "mdl-sugeridos" ? ".ol-sug" : VARIANTE === "mdl-servidores" || VARIANTE === "mdl-prender" || VARIANTE === "mdl-win" || VARIANTE === "mdl-guias" ? ".lc" : VARIANTE === "mdl-tope" ? ".mdl-cruce" : VARIANTE.startsWith("mdl-compactar") ? ".mdl-compactar" : "x:not(x)");
-    if (mira) mira.scrollIntoView({ block: VARIANTE.startsWith("mdl-curva") ? "start" : "center" });
+    const mira = sec.current?.querySelector(VARIANTE === "mdl-agregar" ? ".mdl-panel" : VARIANTE === "mdl-bajando" || VARIANTE === "mdl-sinollama" || VARIANTE === "mdl-apagado" ? ".mdl-ollama" : VARIANTE.startsWith("mdl-wk") ? ".mdl-wk" : VARIANTE === "mdl-sugeridos" ? ".ol-sug" : VARIANTE === "mdl-servidores" || VARIANTE === "mdl-prender" || VARIANTE === "mdl-win" || VARIANTE === "mdl-guias" ? ".lc" : VARIANTE === "mdl-tope" ? ".mdl-cruce" : VARIANTE.startsWith("mdl-compactar") ? ".mdl-compactar" : "x:not(x)");
+    if (mira) mira.scrollIntoView({ block: "center" });
     // Las del dibujo se miran desde arriba, con el título de la categoría a la vista.
     else if (VARIANTE === "mdl-auto-reglas") sec.current?.querySelector(".orq-plegables")?.scrollIntoView({ block: "start" });
-    else if (!VARIANTE.startsWith("mdl-auto")) sec.current?.scrollIntoView({ block: "start" });
+    else if (!/^mdl-(auto|comparar)/.test(VARIANTE)) sec.current?.scrollIntoView({ block: "start" });
     // La tabla de workers carga después y empuja lo de abajo: «Contexto antes de compactar» se vuelve a centrar cuando ya está.
     if (!VARIANTE.startsWith("mdl-compactar")) return;
     const ids = [900, 1500, 2200].map((ms) => window.setTimeout(() => (VARIANTE === "mdl-compactar-limpio" ? sec.current?.querySelector(".mdl-compactar > :last-child") : (sec.current?.querySelector(".cmp-avisos") ?? sec.current?.querySelector(".mdl-compactar")))?.scrollIntoView({ block: "center" }), ms));
@@ -444,8 +448,8 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
       </Cat>
     );
 
-  const cambiar = (nuevo: Borrador) => {
-    setB(nuevo);
+  const cambiar = (nuevo: Borrador | ((actual: Borrador) => Borrador)) => {
+    setB(typeof nuevo === "function" ? (x) => (x ? nuevo(x) : x) : nuevo);
     setError(null);
     setOk(false);
     setChoque(null);
@@ -614,7 +618,9 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
             agy={e.agy ?? true}
             grok={e.grok?.listo === true}
             detectada={orq?.detectada ?? null}
-            abrirInicial={VARIANTE === "mdl-lider" ? "chat" : VARIANTE === "mdl-auto-elegir" ? { tipo: "diseno" } : null}
+            curva={curva}
+            perfilGuardado={perfilDe(e.config)}
+            abrirInicial={VARIANTE === "mdl-lider" ? "chat" : VARIANTE === "mdl-auto-elegir" ? { tipo: "diseno" } : /^mdl-comparar-(hoja|varios|tabla|sindato)$/.test(VARIANTE) ? { tipo: "codigo-acotado" } : null}
           />
 
           <div className="orq-plegables">
@@ -627,7 +633,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
               <ProbarReparto b={b} hoy={hoy} />
             </Plegable>
 
-            <Plegable titulo={t("orq.avanzado")} abiertoInicial={/^mdl-(wk|curva|compactar|grok|efectivo)/.test(VARIANTE)}>
+            <Plegable titulo={t("orq.avanzado")} abiertoInicial={/^mdl-(wk|compactar|grok|efectivo)/.test(VARIANTE)}>
               <section className="pn-sec pn-edita">
                 <div className="mdl-cab">
                   <span className="mdl-cab-t">{t("ajustes.mdlComo")}</span>
@@ -673,7 +679,6 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
                 </button>
               </p>
             ) : null}
-            <CurvaModelos b={b} />
             <ModelosParaWorkers b={b} cambiar={cambiar} planes={planes} soloPc={soloPc} />
 
             <Dato cerrado={soloPc} nombre="ajustes.mdlOrquestador" que="ajustes.mdlOrquestadorQue">
