@@ -1083,7 +1083,9 @@ test("orquestacion: estado sólo lee y devuelve señales y reglas; guardarlas va
     await assert.rejects(nucleo.llamarRemoto("orquestacion:reglas", [cambio], "cel"), /main\.modelosForma/);
     assert.equal(existsSync(reglas), false);
     const despues = (await nucleo.llamarRemoto("orquestacion:reglas", [cambio, estado.reglas], "cel")) as any;
-    assert.deepEqual(despues.reglas.at(-1), { id: "una", titulo: "Una", texto: "Hablá en verso", activa: true, mia: true });
+    const { celular, ...sumada } = despues.reglas.at(-1);
+    assert.deepEqual(sumada, { id: "una", titulo: "Una", texto: "Hablá en verso", activa: true, mia: true });
+    assert.ok(Date.parse(celular), "queda marcada como cambiada desde el celular");
   } finally {
     if (antesLocal !== undefined) process.env.TRAMA_LOCAL = antesLocal;
     rmSync(reglas, { force: true });
