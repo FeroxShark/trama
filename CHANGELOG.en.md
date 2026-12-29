@@ -7,6 +7,7 @@
 - **You can use the Claude credits your plan already includes.** They come switched off. Settings has a step-by-step guide to connect them, and Trama stops before going over what is included.
 - **From your phone you can choose a separately billed model in a chat.** It always asks first, and Trama never uses it on its own.
 - **You can read and answer a question with photos on your phone.** The options scroll inside their own area, with even photos, and the answer field and the message box always stay in view.
+- **A helper that stops halfway carries on by itself.** If its working memory fills up or it runs out of turns, another one continues in the same place, up to twice, and you get a single result with everything together. If it can't continue, the notice says it was left halfway.
 
 ## 0.4.18
 

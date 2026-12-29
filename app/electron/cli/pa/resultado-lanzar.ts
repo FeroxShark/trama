@@ -243,8 +243,23 @@ export function avisoReparto(base: string): string {
   return `— reparto NO eligió el modelo (${motivo}); corrió con ${modelo.replace(/^modelo=/, "") || "el default"}. Arreglá reparto antes de lanzar más.\n`;
 }
 
+/** Frenó a medias y siguió sola (seguir-solo.ts): lo único que se muestra de esa corrida, porque su resultado llega con la que sigue. "" si no. */
+export function avisoSiguio(out: string): string {
+  const continua = leerCampo(out.replace(/\.json$/, ".hilo"), "continua");
+  if (!continua) return "";
+  return `${path.basename(out, ".json")} quedó a medias y siguió solo con el id ${continua}: no lo relances. El resultado llega con ése, con la suma: pa --esperar '${path.basename(path.dirname(out))}' --id ${continua}\n`;
+}
+
+/** Frenó a medias y no siguió sola: que no se lea como un trabajo terminado. */
+export function avisoMedias(out: string): string {
+  const causa = leerCampo(out.replace(/\.json$/, ".hilo"), "a_medias");
+  return causa ? `— QUEDÓ A MEDIAS (${causa}) y no siguió solo: lo que falta está en su SIGUE.\n` : "";
+}
+
 /** `mostrar_resultado`: el resultado del worker, el aviso de SIN VERIFICAR, las stats y la rama. Es lo que va por stdout. */
 export async function mostrarResultado(out: string, o: { proj: string; env: Env; solapamiento?: Solapamiento }): Promise<string> {
+  const siguio = avisoSiguio(out);
+  if (siguio) return siguio;
   const j = leerSalida(out);
   const r = j?.result;
   let s = (r === undefined || r === null || r === false ? "(sin resultado)" : typeof r === "string" ? r : JSON.stringify(r)) + "\n";
@@ -252,6 +267,7 @@ export async function mostrarResultado(out: string, o: { proj: string; env: Env;
   if (!existsSync(out.replace(/\.json$/, ".leer")) && res.includes("RESULTADO:") && !verificadoDe(res)) {
     s += `— SIN VERIFICAR: el RESULTADO no trae VERIFICACION (comando + salida). No lo des por bueno: pedile la evidencia con pa '${path.basename(path.dirname(out))}' --seguir --id ${path.basename(out, ".json")} 'corré la verificación y pegá la salida'.\n`;
   }
+  s += avisoMedias(out);
   s += statsResultado(j, o.proj);
   s += avisoReparto(out.replace(/\.json$/, ""));
   s += await lineaRama(out, o.env, o.solapamiento);

@@ -742,6 +742,9 @@ function armar(h: Hecho, mtimes: Map<string, number>, ahora: number, offs: numbe
     verificado: noVacio(H.verificado) === null ? null : H.verificado === "1",
     // cómo le fue a `pa` al repetir la prueba del encargo (devolver.ts): ok, rojo o no-repetida; la clave no aparece si no había qué repetir
     ...(noVacio(H.verificacion) === null ? {} : { verificacion: H.verificacion }),
+    // frenó a medias (seguir-solo.ts) y, si siguió sola, con qué corrida
+    ...(noVacio(H.a_medias) === null ? {} : { a_medias: H.a_medias }),
+    ...(noVacio(H.continua) === null ? {} : { continua: H.continua }),
     resultado,
     archivado: noVacio(H.archivado),
     leer: esLeer,

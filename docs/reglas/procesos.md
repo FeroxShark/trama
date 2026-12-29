@@ -122,6 +122,17 @@ rastro (anota `fin=`, borra el `.running`) y `--matar` nunca señala un pid no v
 - **Un solo «Volvió el cupo» por corte:** de dos Trama con la misma carpeta de estado, lo manda la que crea la marca en `cierre-tomas/` (`electron/toma-unica.ts`, `wx`). La marca se confirma (`hecha`) cuando `cola.json` ya tiene el mensaje: si Trama se cierra antes, al abrir se vuelve a tomar pasado `PLAZO_TOMA_MS`; si se cierra después, lo que está en la cola vale y no se manda otro (`yaEnCola`). El chat de otra máquina (`laptop:…`) lo retoma el motor de allá.
 - **Lo cubren** `tests/espera-cupo.test.ts`, `tests/cli-pa-cupo-corte.test.ts`, `tests/retomar-workers.test.ts`, `tests/cierre-chats.test.ts`, `tests/lider-rechazo.test.ts`, `tests/parar-espera.test.ts`, `tests/relevo-cola.test.ts`, `tests/cupo-volvio.test.ts`, `tests/toma-unica.test.ts` y `tests/cierre-nucleo.test.ts` (los canales de verdad).
 
+## El que frena a medias sigue solo (2026-12-29, sólo en el TS)
+
+- **Qué es (`cli/pa/seguir-solo.ts`):** al cerrar, después de la devolución por rojo y antes del `.listo`, `clasificarCierre` mira si el ayudante quedó a medias por contexto, turnos o tiempo. Si dejó un SIGUE concreto, `pa` lanza otra corrida limpia en la misma rama (lo de `--seguir-con`), con el pedido original, lo hecho y ese SIGUE. Hereda líder, tipo, modelo y topes; del tope de plata, lo que quedó.
+- **La causa sale sólo del RESULTADO** y hablando de sí mismo («corté porque se me llenaba el contexto»). Un FRENÓ que nombra el contexto no alcanza: también lo escribe el que terminó.
+- **No sigue:** completo, con FALTA o una DECISION de verdad, parado a mano, una lectura, rojo después de devolvérselo, cortado por un freno de seguridad, sin uso del modelo, con un modelo que se paga aparte, sin rama propia, o con un SIGUE que le toca al líder («integrar…»).
+- **Tope:** dos por pedido (`MAX_CONTINUACIONES`), y ninguna si la vuelta no agregó commits propios (los que trae un merge no cuentan). Un `--seguir-con` a mano empieza la cuenta de cero.
+- **En el `.hilo` de la que frenó:** `a_medias=<contexto|turnos|tiempo>`, `continua=<id>` y `continua_vuelta=<1|2>`. `--hilos --json` trae `a_medias` y `continua`.
+- **Se lanza con el puesto todavía tomado:** la que sigue hace cola y entra al soltarlo. Así el `.listo` ya dice la verdad, y si no se pudo lanzar el líder lo lee como «quedó a medias».
+- **Al líder:** de la que siguió, una línea con el id nuevo (aviso, `--esperar` y stdout), sin resultado, integración ni tablero. El resultado llega con la última, con «Antes, en <id>…» por cada parte. Si no siguió, dice «quedó a medias», no «terminó».
+- **Se apaga** con `"seguir_solo": false` en `modelos.json`. Lo cubre `tests/seguir-solo.test.ts`.
+
 ## Dónde está el motor para `pa`
 
 - **Dónde está el motor para `pa`:** `resolverMotor` (`app/electron/cli/pa/entorno.ts`) lo busca en este orden: `TRAMA_MOTOR_DIR`, `<raíz>/motor` (checkout, worktree),
