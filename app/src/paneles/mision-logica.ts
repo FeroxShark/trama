@@ -7,12 +7,13 @@ import type { Hilo, Uso } from "../datos/contrato.ts";
 import type { Item, Tablero } from "../datos/tablero.ts";
 import type { SesionLider } from "../../electron/sesion-lider-texto.ts";
 import { cacheAplica } from "../../electron/cache.ts";
-import { esDeCarpeta } from "./panel-tablero-logica.ts";
+import { desdeMision, MISION_SIN_OBJETIVO_S, preguntasDelDueno, sinRepetir } from "../../electron/espera-dueno.ts";
+import { idsDeRefs, type RefDejado } from "../hilo/tablero-dejado.ts";
+
+export { MISION_SIN_OBJETIVO_S };
 
 /** Cuántas tareas hechas quedan a la vista: el resto, plegado en «N más». */
 export const TOPE_HECHO = 3;
-/** Sin objetivo anotado (o sin su hora), la misión son las últimas horas. */
-export const MISION_SIN_OBJETIVO_S = 12 * 3600;
 /** Desde acá un objetivo con actividad posterior se muestra como viejo. */
 export const OBJETIVO_VIEJO_S = 6 * 3600;
 /** Con más tareas que estas, la barra es continua. */
@@ -81,35 +82,29 @@ export function yaHecho(sesion: SesionLider, hilos: readonly Hilo[], todos: read
 }
 
 /** Desde cuándo corre la misión actual (epoch s): desde que se anotó el objetivo vigente. */
-export const inicioMision = (sesion: SesionLider, ahora: number): number => sesion.objetivoEn ?? ahora - MISION_SIN_OBJETIVO_S;
+export const inicioMision = (sesion: SesionLider, ahora: number): number => desdeMision(sesion.objetivoEn, ahora);
 
 /** Las corridas de la misión: las lanzadas desde que empezó y las que siguen en marcha. */
 export const corridasDeMision = (hilos: readonly Hilo[], desde: number): Hilo[] => hilos.filter((h) => h.inicio >= desde || estaEnMarcha(h));
 
 /**
- * Las preguntas sin contestar de los proyectos que este líder tocó, partidas en dos. `suyas`: las que salieron de sus corridas (de
- * cualquier momento), las que enlaza un pendiente de su bitácora y las de esos proyectos nacidas durante la misión (`desde`, epoch s).
- * `otras`: lo que ya estaba en el tablero de esos proyectos; no cuentan en la barra ni salen como tarjeta. Nunca las del directorio
- * donde arrancó sólo por eso. `corridas` son todas las del líder: lo suyo no se filtra por la ventana de la misión.
+ * Las preguntas sin contestar del chat (`suyas`, la cuenta de `preguntasDelDueno`, la misma de «Cómo va», la mano y la nota al líder) y
+ * las demás de sus proyectos (`otras`: no cuentan en la barra ni salen como tarjeta). `refs`: lo que se sabe por la conversación abierta
+ * (sus `tablero agregar` y avisos). `pide`: las preguntas que el chat ya tiene abiertas, para no contarlas dos veces.
  */
 export function preguntasDeMision(
   t: Tablero | null,
-  o: { sesion: SesionLider; corridas: readonly Hilo[]; slugs: Record<string, string>; desde: number; maquina?: string },
+  o: { sesion: SesionLider; corridas: readonly Hilo[]; slugs: Record<string, string>; desde: number; maquina?: string; refs?: readonly RefDejado[]; pide?: readonly PedidoMin[] },
 ): { suyas: Item[]; otras: Item[] } {
-  const res: { suyas: Item[]; otras: Item[] } = { suyas: [], otras: [] };
-  if (!t) return res;
-  const proyectos = [...new Set(o.corridas.map((h) => h.proyecto))].filter((p) => p && p !== "general");
-  const claves = o.corridas.map((h) => `pa:${h.id.slice(h.id.indexOf(":") + 1)}`);
-  const enlazados = new Set(o.sesion.pendientes.flatMap((p) => (p.tablero === null || p.hecho ? [] : [o.maquina ? `${o.maquina}:${p.tablero}` : String(p.tablero)])));
+  if (!t) return { suyas: [], otras: [] };
   const creado = (i: Item) => Date.parse(i.creado) || 0;
-  for (const i of t.columnas["espera-dueno"].filter((x) => x.tipo === "pregunta" && !x.respuesta).sort((a, b) => creado(b) - creado(a))) {
-    const directa = enlazados.has(String(i.id)) || claves.some((c) => i.clave === c || i.clave.startsWith(`${c}:`));
-    const delProyecto = !directa && proyectos.some((p) => esDeCarpeta(i, p, o.slugs));
-    if (directa || (delProyecto && creado(i) >= o.desde * 1000)) res.suyas.push(i);
-    else if (delProyecto) res.otras.push(i);
-  }
-  return res;
+  const abiertas = t.columnas["espera-dueno"].filter((x) => x.tipo === "pregunta" && !x.respuesta).sort((a, b) => creado(b) - creado(a));
+  const { suyas, otras } = preguntasDelDueno(abiertas, { ...o, pendientes: o.sesion.pendientes, ...idsDeRefs(o.refs ?? []) });
+  return { suyas: sinRepetir(suyas, (i) => i.tituloSimple || i.titulo, preguntasDe(o.pide ?? [])), otras };
 }
+
+/** Las preguntas que el chat tiene abiertas como pedido, con su texto entero. */
+export const preguntasDe = (pide: readonly PedidoMin[]): string[] => pide.flatMap((p) => (p.preguntas ?? []).flatMap((q) => (Object.hasOwn(p.contestadas ?? {}, q.question) ? [] : [q.question])));
 
 /** El objetivo quedó viejo: tiene más de `OBJETIVO_VIEJO_S` y pasó algo después de anotarlo. */
 function viejoDesde(sesion: SesionLider, hilos: readonly Hilo[], actividad: number, ahora: number): number | null {

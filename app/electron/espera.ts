@@ -168,6 +168,23 @@ export function crearEspera(
       }
       for (const sid of estados.keys()) if (!vistos.has(sid)) estados.delete(sid);
     },
+    /**
+     * El tablero cambió: los turnos terminados se vuelven a mirar, sin apagar nada mientras tanto. Sólo cambia entre esperar por una
+     * pregunta abierta (`pide`) y lo demás; lo que la persona ya contestó no vuelve.
+     */
+    revisar(): void {
+      for (const [sid, e] of estados) {
+        const antes = e.espera;
+        if (!o.clasificar || !antes || e.pide || e.ocupado) continue;
+        const vez = e.vez;
+        void o.clasificar(sid).then((c) => {
+          if (estados.get(sid) !== e || e.vez !== vez || e.espera !== antes || (antes.motivo === "pide") === (c.motivo === "pide")) return;
+          e.espera = c.motivo === "listo" && e.abierto ? null : { motivo: c.motivo, desde: antes.desde };
+          if (c.sigueSolo) e.sigueSolo = c.sigueSolo;
+          o.alCambiar?.();
+        }, () => {});
+      }
+    },
     /** El dueño abrió esa conversación: se apaga `listo` y nada más. `true` si había algo que apagar. */
     visto(sid: string): boolean {
       const e = estados.get(sid);

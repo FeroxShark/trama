@@ -12,6 +12,7 @@ import { comandoPropio, entornoPa, lanzarCmd } from "./binario.ts";
 import { errorT } from "./errores.ts";
 import { dichoPorStderr } from "./pa-error.ts";
 import { plataformaActual, vistaTablero, type Plataforma } from "./rutas.ts";
+import type { PreguntaDeTablero } from "./espera-dueno.ts";
 import { preguntasEsperan } from "./tablero-cuenta.ts";
 
 type Env = Record<string, string | undefined>;
@@ -152,6 +153,23 @@ export function preguntasEnVista(vista: unknown, ids: readonly number[]): Pregun
     const opciones = (Array.isArray(i.opciones) ? (i.opciones as Record<string, unknown>[]) : []).flatMap((o) => (typeof o?.id === "string" && typeof o.texto === "string" ? [{ id: o.id, texto: o.texto }] : []));
     return [{ id, pregunta: String(i.titulo_simple || i.titulo || ""), opciones, creada: Date.parse(String(i.creado)) || 0 }];
   });
+}
+
+/** Todas las preguntas abiertas y sin respuesta de `espera-dueno`, como las pide `preguntasDelDueno` (espera-dueno.ts). Puro. */
+export function preguntasSinContestar(vista: unknown): (PreguntaDeTablero & { id: number })[] {
+  const col = (vista as { columnas?: Record<string, unknown> } | null)?.columnas?.["espera-dueno"];
+  return (Array.isArray(col) ? (col as Record<string, unknown>[]) : []).flatMap((i) =>
+    typeof i?.id === "number" && preguntasEsperan([i]) === 1 ? [{ id: i.id, clave: String(i.clave ?? ""), proyecto: String(i.proyecto ?? ""), creado: String(i.creado ?? "") }] : [],
+  );
+}
+
+/** Lo mismo, leyendo la vista; `null` si no se puede leer. */
+export async function sinContestar(): Promise<(PreguntaDeTablero & { id: number })[] | null> {
+  try {
+    return preguntasSinContestar(JSON.parse(await readFile(VISTA, "utf8")));
+  } catch {
+    return null;
+  }
 }
 
 /** Lo mismo, leyendo la vista (sin correr el CLI); `null` si no se puede leer. */

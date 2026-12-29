@@ -27,6 +27,7 @@ import { armarMision, contarEspera, estaEnMarcha, estadoCache, estadoMision, fil
 import { suscribir } from "../hilo/vivo";
 import { paginasLider } from "../hilo/paginas-lider";
 import { vivoDeMision } from "./mision-vivo";
+import { alCambiarRefs, refsPublicadas } from "../datos/chat-abierto";
 import { fuente } from "../datos/fuente";
 import { VerFotos } from "../hilo/VerArchivo";
 import { urlDe } from "../hilo/adjuntos";
@@ -76,6 +77,9 @@ function igualDormida(a: PropsMision, b: PropsMision): boolean {
   return (Object.keys({ ...a, ...b }) as (keyof PropsMision)[]).every((k) => Object.is(a[k], b[k]));
 }
 
+/** Lo que la conversación abierta dejó en el tablero, para contar lo mismo que «Cómo va». */
+const useRefsDelChat = (sid: string | null) => useSyncExternalStore(alCambiarRefs, () => refsPublicadas(sid));
+
 export const PanelMision = memo(function PanelMision({ lider, workers, hilos, carpeta, slugs, alCerrar, alAbrirHilo, acoplado = false, dormida = false }: PropsMision) {
   useIdioma();
   const [leido, setLeido] = useState<string | null>(null);
@@ -101,9 +105,12 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
   useEffect(() => {
     if (yaLeyo) setLeido(lider?.id ?? null);
   }, [yaLeyo, lider?.id]);
+  const refs = useRefsDelChat(lider?.id ?? null);
+  const idVivo = lider?.id ?? "";
+  const pide = useSyncExternalStore(useCallback((f: () => void) => suscribir(idVivo, f), [idVivo]), () => vivoDeMision(idVivo).pide);
   const { suyas: preguntas, otras } = useMemo(
-    () => preguntasDeMision(lider ? tablero.datos : null, { sesion, corridas, slugs, desde: inicioMision(sesion, ahora), maquina: lider?.maquina }),
-    [tablero.datos, sesion, corridas, slugs, lider?.id, ahora],
+    () => preguntasDeMision(lider ? tablero.datos : null, { sesion, corridas, slugs, desde: inicioMision(sesion, ahora), maquina: lider?.maquina, refs, pide }),
+    [tablero.datos, sesion, corridas, slugs, lider?.id, ahora, refs, pide],
   );
   const mision = useMemo(
     () => (lider ? armarMision({ sesion, nombreLider: lider.nombre || t("lider.sesionJefe"), hilos: corridas, todos: hilos, preguntas: preguntas.map((p) => ({ id: String(p.id), texto: titulo(p) })), maquina: lider.maquina, ahora, actividad: lider.actividad }) : null),
@@ -189,13 +196,14 @@ export function IndicadorMision({ lider, hilos, slugs }: Pick<PropsMision, "lide
   const firma = corridas.map((h) => `${h.id}:${h.estado}`).join(",");
   const { s: sesion } = useSesion(lider?.id ?? null, firma);
   const tablero = useTableroVivo(true);
+  const refs = useRefsDelChat(lider?.id ?? null);
   const preguntas = useMemo(
-    () => preguntasDeMision(lider ? tablero.datos : null, { sesion, corridas, slugs, desde: inicioMision(sesion, ahora), maquina: lider?.maquina }).suyas.length,
-    [tablero.datos, sesion, corridas, slugs, lider?.id, ahora],
+    () => preguntasDeMision(lider ? tablero.datos : null, { sesion, corridas, slugs, desde: inicioMision(sesion, ahora), maquina: lider?.maquina, refs }).suyas.length,
+    [tablero.datos, sesion, corridas, slugs, lider?.id, ahora, refs],
   );
   if (!lider) return null;
   // El permiso o la pregunta que el líder tiene abiertos en su chat también son algo que espera.
-  const esperan = preguntas + (lider.pide || lider.espera?.motivo === "pide" ? 1 : 0);
+  const esperan = preguntas + (lider.pide || (lider.espera?.motivo === "pide" && !preguntas) ? 1 : 0);
   const marcha = corridas.filter(estaEnMarcha);
   const corre = marcha.length > 0 || lider.ocupado;
   if (!esperan && !corre) return null;
@@ -420,7 +428,8 @@ function Contenido({
   // Las preguntas del tablero de este chat se cuentan acá; las de otros chats, sólo en el enlace de abajo.
   const delChat = useMemo(() => pendientesDelChat(vivo.pide), [vivo.pide]);
   // Un líder de terminal dice que pide algo y no se sabe qué: se cuenta una cosa y se lleva a su ventana.
-  const sinDetalle = !!(lider.pide || lider.espera?.motivo === "pide") && delChat.length === 0;
+  // La mano por preguntas del tablero ya está contada abajo: no suma «una cosa» aparte.
+  const sinDetalle = !!(lider.pide || (lider.espera?.motivo === "pide" && !preguntas.length)) && delChat.length === 0;
   const espera = contarEspera(delChat, preguntas.length, sinDetalle);
   const hayTurno = totalEspera(espera) > 0;
   const turno = useMemo(() => renglonesDeTurno(delChat, preguntas.map((p) => ({ id: String(p.id), texto: titulo(p) })), sinDetalle, Infinity), [delChat, preguntas, sinDetalle]);

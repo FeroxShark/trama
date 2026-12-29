@@ -3,6 +3,7 @@
 // elegido. Cada proyecto con algo activo es una carpeta; adentro, cada líder
 // con sus workers colgando en árbol (src/barra/arbol.ts). Lo cerrado que no
 // cuelga de nadie va a "Cerrados", al fondo.
+import { publicarSlugs } from "../datos/chat-abierto";
 import {
   Fragment,
   lazy,
@@ -503,6 +504,7 @@ export function Barra() {
   const [carpetasReg, setCarpetasReg] = useState<string[]>([]);
   // Con qué nombre anota el tablero cada carpeta (nombre del registry → slug): se lee al abrir el Tablero.
   const [slugsReg, setSlugsReg] = useState<Record<string, string>>({});
+  useEffect(() => publicarSlugs(slugsReg), [slugsReg]);
   const [menu, setMenu] = useState<MenuAbierto | null>(null);
   // El menú de "Recientes" (cómo se ordena y qué muestra la barra), y los filtros: un proyecto del riel y las píldoras de arriba.
   const [menuOrden, setMenuOrden] = useState<{ x: number; y: number; origen: HTMLElement } | null>(null);
