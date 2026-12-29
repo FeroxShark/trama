@@ -114,7 +114,7 @@ testPosix("chequearAgy: privacidad primero, después agy y su plugin", () => {
 
 testPosix("chequearCodex: OpenAI en el motivo, codex en el PATH y su login", () => {
   assert.equal(chequearCodex({ proyecto: "demo", tarea: "key sk-123456", env: mundo({ codex: "exit 0" }).env }), "el pedido parece traer una clave de API (no se manda a OpenAI)");
-  assert.equal(chequearCodex({ proyecto: "demo", tarea: "x", env: mundo({ codex: "exit 0" }).env }), "");
+  assert.equal(chequearCodex({ proyecto: "demo", tarea: "x", env: mundo({ codex: "echo Logged in using ChatGPT" }).env }), "");
   assert.equal(chequearCodex({ proyecto: "demo", tarea: "x", env: mundo({ codex: "exit 1" }).env }), "codex no tiene sesión iniciada (codex login)");
   assert.match(chequearCodex({ proyecto: "demo", tarea: "x", env: mundo({}).env }), /codex no está en el PATH/);
 });

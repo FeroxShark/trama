@@ -285,7 +285,7 @@ export function chequeoCodex(d: DatosChequeo): ResultadoChequeo {
   if (v === "desconocido" && !(d.elegido && estado === 0)) ({ estado, v } = preguntar());
   if (estado !== 0) return "codex no tiene sesión iniciada (codex login)";
   if (d.elegido || v === "chatgpt") return "";
-  return { texto: v === "clave" ? motivoCodex(v) : `o puede ser: ${motivoCodex(v)}; si usás la suscripción, entrá con \`codex login\` y repetila`, candado: false, pago: true };
+  return { texto: v === "clave" ? motivoCodex(v) : `o puede que sí: ${motivoCodex(v)}; si usás la suscripción, entrá con \`codex login\` y repetila`, candado: false, pago: true };
 }
 
 export const MOTIVO_SIN_SESION_GROK = "Grok no tiene sesión iniciada (grok login --device-code)";

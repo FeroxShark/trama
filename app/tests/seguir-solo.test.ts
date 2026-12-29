@@ -11,6 +11,7 @@ import { main } from "../electron/cli/pa/cli.ts";
 import { prologo, type Env, type Io } from "../electron/cli/pa/entorno.ts";
 import type { OpcionesLanzar } from "../electron/cli/pa/lanzar.ts";
 import { lanzarProyecto } from "../electron/cli/pa/orquesta.ts";
+import { motoresDe } from "../electron/cli/pa/otros-motores.ts";
 import type { Reparto } from "../electron/cli/pa/programas.ts";
 import { clasificarCierre, sigueConcreto, sumarAnterior, vueltaDe } from "../electron/cli/pa/seguir-solo.ts";
 import { motivoNoSeguro, type HiloSeguro } from "../electron/seguro.ts";
@@ -176,6 +177,7 @@ function maquina(conf?: object) {
     };
     const rc = await main(["demo", "--tipo", "codigo-acotado", "-m", modelo, ...args], { ...env, PA_TS: ts, PA_JEFE: "lider", PA_JEFE_ID: "11111111-2222-4333-8444-555555555555" }, io, {
       reparto,
+      motores: motoresDe,
       claudeConSesion: () => true,
       esEjecutable: () => true,
       proyecto: { lanzar: lanzarProyecto({ claude, ejecutar, comandoAsync: [process.execPath, "-e", hijo, "--"], pausaAsyncMs: 20 }) },
