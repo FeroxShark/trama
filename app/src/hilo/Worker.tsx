@@ -1206,7 +1206,7 @@ export function VistaWorker({ h, estado, vista, settle, alCerrar, alRetomar, alP
   );
 
   return (
-    <div className="wk esc">
+    <div className="wk wk-escenario">
       <Escenario
         vista={vista}
         estado={escena}
