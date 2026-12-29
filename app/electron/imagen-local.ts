@@ -3,10 +3,11 @@
 // Sólo lectura, sólo rutas absolutas de imágenes (imagen-ruta.ts), de a lo más IMAGEN_LOCAL_MAX bytes y que por
 // dentro sean de verdad una imagen. Nunca lanza: lo que no se puede leer es `null` ("Imagen no disponible").
 import { stat } from "node:fs/promises";
+import path from "node:path";
 import { abrirReal, esSecreto, rutaMostrable } from "./archivos-secretos.ts";
 import { BYTES_MEDIDA, medidaDeImagen, miniaturaDeImagen } from "./imagen-miniatura.ts";
 import { rutaImagen, rutaWsl, tipoPorBytes } from "./imagen-ruta.ts";
-import type { EnPc, Imagen } from "./imagenes.ts";
+import type { EnPc, FalloImagen, Imagen, MotivoImagen } from "./imagenes.ts";
 import { enZona, seVeDeLejos, type Zona } from "./zona-remota.ts";
 
 /** El tope por archivo, en bytes. */
@@ -24,8 +25,8 @@ export type ImagenConMtime = Imagen & {
   soloChat?: true;
 };
 
-/** Lo que devuelve `leerImagenConMtime`: la imagen con su `mtime`, aviso de que no cambió, o `null` si no vale o no está. */
-export type ResultadoImagenLocal = ImagenConMtime | { sinCambio: true; mtime: number } | EnPc | null;
+/** Lo que devuelve `leerImagenConMtime`: la imagen con su `mtime`, aviso de que no cambió, motivo de fallo o `null`. */
+export type ResultadoImagenLocal = ImagenConMtime | { sinCambio: true; mtime: number } | EnPc | FalloImagen | null;
 
 /** De dónde se lee: el disco de esta máquina, o uno de mentira en las pruebas (así las de Windows corren en cualquier lado). */
 export type Disco = {
@@ -70,19 +71,30 @@ function imagenDeAca(ruta: string, plataforma: NodeJS.Platform): boolean {
 export function candidatas(x: unknown, plataforma: NodeJS.Platform = process.platform): string[] {
   const r = rutaImagen(x);
   if (!r) return [];
-  if (r.estilo === "win32") return plataforma === "win32" ? [r.ruta] : plataforma === "linux" ? [rutaWsl(r.ruta)] : [];
+  if (r.estilo === "win32") return plataforma === "win32" ? [path.win32.normalize(r.ruta)] : plataforma === "linux" ? [rutaWsl(r.ruta)] : [];
   if (plataforma !== "win32") return [r.ruta];
   // Git Bash, que usa Claude en Windows: `/c/Users/x.png` es `C:\Users\x.png`.
   const unidad = /^\/([A-Za-z])\/(.+)$/.exec(r.ruta);
-  return unidad ? [`${unidad[1]!.toUpperCase()}:\\${unidad[2]!.replace(/\//g, "\\")}`] : [];
+  return unidad ? [path.win32.normalize(`${unidad[1]!.toUpperCase()}:\\${unidad[2]}`)] : [];
+}
+
+/** ¿`x` es una ruta de red (`\\servidor`, `//servidor`, `file://servidor`), un `..` o un flujo de NTFS? Nunca se toca el disco. */
+function rutaBloqueada(x: unknown): boolean {
+  if (typeof x !== "string") return false;
+  const s = x.trim().replace(/^<(.+)>$/, "$1").replace(/^(["'])(.+)\1$/, "$2").trim();
+  if (/^[\\/]{2}/.test(s) || /^file:\/\/(?!\/|localhost\/)/i.test(s)) return true;
+  if (s.split(/[\\/]/).includes("..")) return true;
+  if (/^[A-Za-z]:[\\/]/.test(s) && s.slice(2).includes(":")) return true;
+  return false;
 }
 
 /**
  * La imagen de `x` con su `mtime`; si `siMtime` coincide con el `mtime` actual (y la cabecera sigue siendo de imagen),
  * devuelve `{ sinCambio: true, mtime }` sin leer ni mandar los bytes. Con `ancho` > 0 (miniatura para el hilo), achica PNGs
  * grandes a ese lado máximo manteniendo la proporción y nunca toca GIFs; sin `ancho` (el visor), devuelve el original entero.
- * Con `zona` (quien pide desde lejos), lo de afuera es `enPc`, salvo que `puesta` diga que el líder puso esa imagen en su
- * chat (imagenes-nombradas.ts): ahí se ve igual, si es una imagen de acá por su nombre real, no es de claves y lo es por dentro.
+ * Con `zona` (quien pide desde lejos), lo de afuera es `enPc`, salvo que `puesta` diga que el chat/worker puso o abrió esa
+ * imagen (imagenes-nombradas.ts): ahí se ve igual, si es una imagen de acá por su nombre real, no es de claves y lo es por dentro.
+ * Con `conMotivo: true`, cuando no se puede leer devuelve `{ motivo }` (`falta`, `grande`, `protegida`, `noEsImagen`) en vez de `null`.
  * Nunca lanza.
  */
 export async function leerImagenConMtime(
@@ -92,6 +104,7 @@ export async function leerImagenConMtime(
     siMtime?: number;
     ancho?: number;
     conMeta?: boolean;
+    conMotivo?: boolean;
     zona?: Zona;
     puesta?: () => Promise<boolean>;
     disco?: Disco;
@@ -105,30 +118,48 @@ export async function leerImagenConMtime(
       ? Math.min(2048, Math.round(opciones.ancho))
       : undefined;
   const conMeta = opciones.conMeta === true || anchoPedido !== undefined;
-  for (const pedida of candidatas(x, plataforma)) {
+  const fallo = (motivo: MotivoImagen): FalloImagen | null => (opciones.conMotivo ? { motivo } : null);
+  const lista = candidatas(x, plataforma);
+  if (!lista.length) return rutaBloqueada(x) ? fallo("protegida") : null;
+  let ultimoMotivo: MotivoImagen | null = null;
+  for (const pedida of lista) {
     try {
       const { zona, puesta } = opciones;
       // La conversación se mira sólo para lo de afuera de la zona.
       let fuera = !!zona && !(await seVeDeLejos(pedida, zona));
-      if (fuera && !(imagenDeAca(pedida, plataforma) && (await puesta?.()))) return { enPc: true };
+      if (fuera) {
+        if (!imagenDeAca(pedida, plataforma)) return fallo("protegida") ?? { enPc: true };
+        if (!(await puesta?.())) return { enPc: true };
+      }
       const ruta = await disco.mostrable(pedida);
-      if (!ruta) return null;
+      if (!ruta) return fallo("protegida");
       if (zona && !fuera && !enZona(ruta, zona)) {
         if (!(await puesta?.())) return { enPc: true };
         fuera = true;
       }
       // Fuera de la zona, además, el archivo al que lleva tiene que llamarse como imagen y estar en esta máquina.
-      if (fuera && (!imagenDeAca(ruta, plataforma) || esSecreto(ruta))) return { enPc: true };
+      if (fuera && (!imagenDeAca(ruta, plataforma) || esSecreto(ruta))) return fallo("protegida") ?? { enPc: true };
       const s = await disco.datos(ruta);
-      if (!s.archivo || s.tamano > IMAGEN_LOCAL_MAX) continue;
+      if (!s.archivo) {
+        ultimoMotivo = "falta";
+        continue;
+      }
+      if (s.tamano > IMAGEN_LOCAL_MAX) {
+        ultimoMotivo = "grande";
+        continue;
+      }
       const mtime = Math.trunc(s.mtimeMs);
       if (siMtime !== undefined && mtime === siMtime) {
         if (tipoPorBytes(await disco.cabecera(ruta, 16))) return { sinCambio: true, mtime };
+        ultimoMotivo = "noEsImagen";
         continue;
       }
       const b = await disco.leer(ruta);
       const tipo = tipoPorBytes(b);
-      if (!tipo) continue;
+      if (!tipo) {
+        ultimoMotivo = "noEsImagen";
+        continue;
+      }
       const medida = conMeta ? medidaDeImagen(b, tipo) : null;
       const mini = anchoPedido ? await miniaturaDeImagen(b, tipo, anchoPedido, `${ruta}\0${mtime}\0${anchoPedido}`) : null;
       const sale = mini ?? { tipo, datos: b };
@@ -140,11 +171,12 @@ export async function leerImagenConMtime(
         ...(mini ? { miniatura: true as const } : {}),
         ...(fuera ? { soloChat: true as const } : {}),
       };
-    } catch {
-      /* no está, no se puede leer: la siguiente candidata */
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException | null)?.code;
+      ultimoMotivo = code === "EACCES" || code === "EPERM" ? "protegida" : "falta";
     }
   }
-  return null;
+  return ultimoMotivo ? fallo(ultimoMotivo) : null;
 }
 
 /**

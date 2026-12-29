@@ -11,7 +11,7 @@ import type { EncargoOrquestador } from "../../electron/orquestador-texto";
 import { archivoVistoDe, tipoDeArchivo, type ArchivoVisto } from "../../electron/archivo-ruta";
 import { salidaDe, type SalidaTarea } from "../hilo/fondo-logica";
 import { imagenesDeRespuesta, paginasLider } from "../hilo/paginas-lider";
-import { esEnPc, imagenDe, type EnPc, type Imagen } from "../../electron/imagenes";
+import { esEnPc, esFalloImagen, imagenDe, type EnPc, type FalloImagen, type Imagen } from "../../electron/imagenes";
 import { estimar, type Opciones } from "../../electron/locales-calc";
 import type { EstadoLocales, ResultadoProbar } from "../../electron/locales";
 import type { ModeloDetectado, ResultadoDeteccion, ServidorLocal } from "../../electron/locales-deteccion";
@@ -262,11 +262,11 @@ export interface Fuente {
   historialChats(): Promise<ChatHistorial[]>;
   /** Borrar del todo un chat del historial: su transcript va a la papelera del sistema (sólo ése). Nunca rechaza: dice por qué no. */
   historialBorrar(sid: string): Promise<ResultadoBorrarChat>;
-  /** Una imagen local que nombra un líder en su texto (ruta absoluta); `null` si no está o no es una imagen. */
+  /** Una imagen local que nombra un líder, worker, subagente o el tablero (ruta absoluta); `null` si no está o no es una imagen. */
   /** `ancho`: la miniatura para el hilo (la achica el motor); sin él, la original. */
-  imagenLocal(ruta: string, maquina?: string, sid?: string, ancho?: number): Promise<Imagen | EnPc | null>;
+  imagenLocal(ruta: string, maquina?: string, sid?: string, ancho?: number): Promise<Imagen | EnPc | FalloImagen | null>;
   /** Un archivo que leyó, escribió o editó un worker, un subagente o un líder (ruta absoluta), para el visor; `null` si ya no está o no se puede mostrar. */
-  archivoVisto(ruta: string): Promise<ArchivoVisto | null>;
+  archivoVisto(ruta: string, sid?: string): Promise<ArchivoVisto | null>;
   /** De cada ruta absoluta, si existe en esta máquina y es archivo o carpeta (`null` si no está): confirma un nombre suelto del chat (`hilo/nombres-sueltos.ts`). */
   archivoExisten(rutas: string[]): Promise<Array<"archivo" | "carpeta" | null>>;
   /** Las últimas líneas de la salida de una tarea de fondo del líder (`Fondo.tsx`); `null` si todavía no hay (o la ruta no es de una tarea). */
@@ -4119,11 +4119,11 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     return r;
   },
   async imagenLocal(ruta, maquina, sid, ancho) {
-    const r = await m.imagen.leer(ruta, maquina, sid, ancho ? { ancho } : undefined).catch(() => null);
-    return esEnPc(r) ? { enPc: true } : imagenDe(r);
+    const r = await m.imagen.leer(ruta, maquina, sid, { ...(ancho ? { ancho } : {}), conMotivo: true }).catch(() => null);
+    return esEnPc(r) ? { enPc: true } : esFalloImagen(r) ? { motivo: r.motivo } : imagenDe(r);
   },
-  async archivoVisto(ruta) {
-    return archivoVistoDe(await m.archivoVer(ruta).catch(() => null));
+  async archivoVisto(ruta, sid) {
+    return archivoVistoDe(await m.archivoVer(ruta, sid).catch(() => null));
   },
   async workerVivo(x) {
     return (await m.workerVivo?.(x).catch(() => null)) ?? null;

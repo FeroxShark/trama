@@ -66,6 +66,26 @@ export function rutaImagen(x: unknown): RutaImagen | null {
 /** El nombre del archivo de una ruta de Windows o de Linux. */
 export const nombreDe = (ruta: string): string => ruta.split(/[\\/]/).filter(Boolean).pop() ?? ruta;
 
+/**
+ * Clave comparable de una ruta local de imagen para emparejar lo que nombró el chat con lo que pide la vista:
+ * en Windows unifica `/c/…` → `c:\…`, `/` → `\`, mayúsculas y NFC; en Linux, barras repetidas y NFC.
+ * `null` si no es una ruta local válida de imagen.
+ */
+export function claveRutaImagen(x: unknown, plat?: "linux" | "win32" | "darwin"): string | null {
+  const r = rutaImagen(x);
+  if (!r) return null;
+  let s = r.ruta.normalize("NFC");
+  if (r.estilo === "posix" && plat === "win32") {
+    const m = /^\/([A-Za-z])\/(.+)$/.exec(s);
+    if (!m) return null;
+    s = `${m[1]}:\\${m[2]}`;
+  }
+  if (r.estilo === "win32" || (plat === "win32" && /^[A-Za-z]:[\\/]/.test(s))) {
+    return s.replace(/\//g, "\\").replace(/\\{2,}/g, "\\").toLowerCase();
+  }
+  return s.replace(/\/{2,}/g, "/");
+}
+
 /** Una ruta de Windows como la ve WSL (`C:\a\x.png` → `/mnt/c/a/x.png`). */
 export const rutaWsl = (ruta: string): string => `/mnt/${ruta[0].toLowerCase()}/${ruta.slice(3).replace(/\\/g, "/")}`;
 

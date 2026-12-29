@@ -1,70 +1,162 @@
-// ¿Puso el líder esa imagen en su propio mensaje (`![texto](ruta)`)? Con esto el main deja ver desde lejos una imagen
-// de fuera de la zona (imagen-local.ts): lo decide con la conversación, nunca con lo que diga quien pide. Se lee con el
-// mismo parser con que se dibuja, así lo que va en un bloque de código, en `código` o en una cita no cuenta.
-import { rutaImagen } from "./imagen-ruta.ts";
+// ¿Puso el modelo esa imagen en su respuesta (`![texto](ruta)` o `` `ruta.png` ``) o la abrió con una herramienta de
+// archivos (`Read`, `view_file`, `Write`, `Edit`…)? Con esto el main deja ver desde lejos una imagen de fuera de la zona
+// (imagen-local.ts, archivo-ver.ts): lo decide con la conversación (o el transcript del worker/subagente, o el tablero),
+// nunca con lo que diga quien pide. Se lee con el mismo parser con que se dibuja, así lo que va en un bloque de código,
+// en una cita, en texto de la persona o en la salida de una página web / herramienta nunca cuenta.
+import { accionDeHerramienta, rutaDeHerramienta } from "./archivo-ruta.ts";
+import { claveRutaImagen, rutaImagen } from "./imagen-ruta.ts";
 import { bloques, trozos, type Bloque, type Lista } from "./markdown.ts";
+import type { Paso } from "./pasos.ts";
+import type { Plataforma } from "./rutas.ts";
+
+/** Una herramienta llamada por el modelo (`Det` de lider-arma.ts). */
+export type HerramientaDeChat = { nombre: string; entrada: Record<string, unknown> };
 
 /** Lo que se mira de un mensaje (un `Crudo` de lider-arma.ts). */
 export type MensajeDeChat = {
   rol: string;
   texto: string;
   modelo?: string | null;
+  det?: readonly HerramientaDeChat[];
+  /** Verdadero sólo si el motor confirmó en `mensajes-lider.json` que lo mandó otro líder o un worker (nunca texto de la persona). */
+  deAgente?: boolean;
   marcas?: { meta?: boolean; resumen?: boolean; error?: string | null; compacto?: unknown; destrabo?: unknown; cambio?: unknown };
 };
 
-/** Lo escribió el modelo del líder: ni la persona, ni un aviso, ni un resumen o el texto de un error. */
+/** Lo escribió el modelo del líder o un agente verificado por el motor: ni la persona, ni un resumen ni el texto de un error. */
 function delLider(m: MensajeDeChat): boolean {
+  if (m.deAgente === true) return true;
   const x = m.marcas ?? {};
   return m.rol === "assistant" && m.modelo !== "<synthetic>" && x.error === undefined && !x.meta && !x.resumen && !x.compacto && !x.destrabo && !x.cambio;
 }
 
-function enRenglon(texto: string, out: string[]): void {
+function enRenglon(texto: string, out: string[], conCodigo: boolean): void {
   for (const t of trozos(texto)) {
     if (t.tipo === "img") out.push(t.url);
-    else if (t.tipo === "b" || t.tipo === "i" || t.tipo === "s") enRenglon(t.texto, out);
+    else if (conCodigo && t.tipo === "code" && rutaImagen(t.texto)) out.push(t.texto);
+    else if (t.tipo === "b" || t.tipo === "i" || t.tipo === "s") enRenglon(t.texto, out, conCodigo);
   }
 }
 
-function enLista(l: Lista, out: string[]): void {
+function enLista(l: Lista, out: string[], conCodigo: boolean): void {
   for (const i of l.items) {
-    enRenglon(i.texto, out);
-    if (i.bloques) enBloques(i.bloques, out);
-    if (i.sub) enLista(i.sub, out);
+    enRenglon(i.texto, out, conCodigo);
+    if (i.bloques) enBloques(i.bloques, out, conCodigo);
+    if (i.sub) enLista(i.sub, out, conCodigo);
   }
 }
 
-function enBloques(lista: Bloque[], out: string[]): void {
+function enBloques(lista: Bloque[], out: string[], conCodigo: boolean): void {
   for (const b of lista) {
-    if (b.tipo === "p" || b.tipo === "h") enRenglon(b.texto, out);
-    else if (b.tipo === "ol" || b.tipo === "ul") enLista(b, out);
-    else if (b.tipo === "tabla") for (const c of [b.cabeza, ...b.filas].flat()) enRenglon(c, out);
+    if (b.tipo === "p" || b.tipo === "h") enRenglon(b.texto, out, conCodigo);
+    else if (b.tipo === "ol" || b.tipo === "ul") enLista(b, out, conCodigo);
+    else if (b.tipo === "tabla") for (const c of [b.cabeza, ...b.filas].flat()) enRenglon(c, out, conCodigo);
   }
 }
 
-/** Las rutas de las imágenes que un texto muestra como propias. */
+/** Las rutas de las imágenes (`![alt](ruta)`) que un texto muestra como propias. */
 export function imagenesDe(texto: string): string[] {
   const out: string[] = [];
-  enBloques(bloques(texto), out);
+  enBloques(bloques(texto), out, false);
   return out;
 }
 
-/** Las rutas (sin comillas ni `file://`) de todas las imágenes que los mensajes del líder muestran. */
-export function rutasDelLider(mensajes: readonly MensajeDeChat[]): Set<string> {
+/** Las rutas que un texto muestra como imagen (`![alt](ruta)`) o enlace tocable de imagen en código en línea (`` `ruta.png` ``). */
+export function imagenesMostrablesDe(texto: string): string[] {
+  const out: string[] = [];
+  enBloques(bloques(texto), out, true);
+  return out;
+}
+
+function agregarClave(out: Set<string>, candidata: unknown, plat?: Plataforma): void {
+  const k = claveRutaImagen(candidata, plat);
+  if (k) out.add(k);
+}
+
+/** Las rutas de imagen que abrió, escribió o preguntó una llamada a herramienta del modelo (nunca Bash, WebFetch ni resultados). */
+function agregarDeHerramienta(out: Set<string>, nombre: string, entrada: Record<string, unknown>, plat?: Plataforma): void {
+  if (accionDeHerramienta(nombre)) {
+    const r = rutaDeHerramienta(nombre, entrada);
+    if (r) {
+      if (rutaImagen(r)) agregarClave(out, r, plat);
+      // Codex `file_change` une varias rutas con `, ` en un solo `Write`/`Edit`.
+      else if (r.includes(", ")) for (const parte of r.split(", ")) agregarClave(out, parte, plat);
+    }
+    return;
+  }
+  if (nombre === "AskUserQuestion" && Array.isArray(entrada.questions)) {
+    for (const q of entrada.questions) {
+      if (!q || typeof q !== "object") continue;
+      const o = q as Record<string, unknown>;
+      for (const texto of [o.question, o.header, o.description]) {
+        if (typeof texto === "string") for (const u of imagenesMostrablesDe(texto)) agregarClave(out, u, plat);
+      }
+    }
+  }
+}
+
+/** Las claves normalizadas de todas las imágenes que los mensajes del líder (o sus herramientas de archivos) muestran. */
+export function rutasDelLider(mensajes: readonly MensajeDeChat[], plat?: Plataforma): Set<string> {
   const out = new Set<string>();
   for (const m of mensajes) {
-    if (!delLider(m) || !m.texto.includes("![")) continue;
-    for (const u of imagenesDe(m.texto)) {
-      const r = rutaImagen(u)?.ruta;
-      if (r) out.add(r);
+    if (!delLider(m)) continue;
+    if (m.texto && (m.texto.includes("![") || m.texto.includes("`"))) {
+      for (const u of imagenesMostrablesDe(m.texto)) agregarClave(out, u, plat);
+    }
+    if (m.det) {
+      for (const d of m.det) agregarDeHerramienta(out, d.nombre, d.entrada, plat);
     }
   }
   return out;
 }
 
-/** ¿Algún mensaje del líder muestra la imagen `ruta`? */
-export function laPusoElLider(mensajes: readonly MensajeDeChat[], ruta: unknown): boolean {
-  const pedida = rutaImagen(ruta)?.ruta;
-  return !!pedida && rutasDelLider(mensajes).has(pedida);
+/** Las claves de imágenes abiertas o nombradas por los pasos armados de un worker o subagente (Claude o stream de otro motor). */
+export function rutasDePasos(pasos: readonly Paso[], plat?: Plataforma): Set<string> {
+  const out = new Set<string>();
+  const recorrer = (lista: readonly Paso[]) => {
+    for (const p of lista) {
+      const d = p.detalle;
+      if (d.clase === "leer" || d.clase === "escribir" || d.clase === "editar") {
+        agregarClave(out, d.ruta, plat);
+      } else if (d.clase === "texto") {
+        if (d.texto.t.includes("![") || d.texto.t.includes("`")) {
+          for (const u of imagenesMostrablesDe(d.texto.t)) agregarClave(out, u, plat);
+        }
+      } else if (d.clase === "delegar") {
+        recorrer(d.pasos);
+        if (d.respuesta?.t && (d.respuesta.t.includes("![") || d.respuesta.t.includes("`"))) {
+          for (const u of imagenesMostrablesDe(d.respuesta.t)) agregarClave(out, u, plat);
+        }
+      }
+    }
+  };
+  recorrer(pasos);
+  return out;
+}
+
+/** Las claves exactas de las fotos de preguntas presentes en la vista del tablero (`vista.json`). Nunca abre carpetas enteras. */
+export function rutasDeTablero(vista: unknown, plat?: Plataforma): Set<string> {
+  const out = new Set<string>();
+  const cols = (vista as { columnas?: Record<string, unknown> } | null)?.columnas;
+  if (!cols || typeof cols !== "object") return out;
+  for (const lista of Object.values(cols)) {
+    if (!Array.isArray(lista)) continue;
+    for (const it of lista) {
+      if (!it || typeof it !== "object") continue;
+      const o = it as { imagen?: { ruta?: unknown }; opciones?: Array<{ imagen?: { ruta?: unknown } }> };
+      agregarClave(out, o.imagen?.ruta, plat);
+      if (Array.isArray(o.opciones)) {
+        for (const op of o.opciones) agregarClave(out, op?.imagen?.ruta, plat);
+      }
+    }
+  }
+  return out;
+}
+
+/** ¿Algún mensaje del líder o herramienta suya muestra la imagen `ruta`? */
+export function laPusoElLider(mensajes: readonly MensajeDeChat[], ruta: unknown, plat?: Plataforma): boolean {
+  const pedida = claveRutaImagen(ruta, plat);
+  return !!pedida && rutasDelLider(mensajes, plat).has(pedida);
 }
 
 /** Cuántos chats y cuántas rutas por chat se recuerdan. */
@@ -72,14 +164,14 @@ const TOPES = { chats: 32, rutas: 500 };
 
 /**
  * `laPusoElLider` por chat, recordando lo ya hallado (sólo rutas, con tope: nada de transcripts) para no recorrer la conversación por
- * cada imagen. `vale` dice si ese `sid` es de un líder: se pregunta antes de leer. Lo que no está se vuelve a buscar (el chat crece).
+ * cada imagen. `vale` dice si ese `sid` es de un chat/worker válido: se pregunta antes de leer. Lo que no está se vuelve a buscar (el chat crece).
  */
-export function crearImagenesPuestas(leer: (sid: string) => Promise<readonly MensajeDeChat[]>, topes = TOPES) {
+export function crearImagenesPuestas(leer: (sid: string) => Promise<readonly MensajeDeChat[]>, topes = TOPES, plat?: Plataforma) {
   const porChat = new Map<string, Set<string>>();
   // Deduplica lecturas simultáneas del mismo chat (p. ej. 3 imágenes en paralelo) para no recorrer el transcript 3 veces.
   const enVuelo = new Map<string, Promise<Set<string> | null>>();
-  return async (sid: string, ruta: unknown, vale: () => Promise<boolean>): Promise<boolean> => {
-    const pedida = rutaImagen(ruta)?.ruta;
+  return async (sid: string, ruta: unknown, vale: () => Promise<boolean>, plataforma = plat): Promise<boolean> => {
+    const pedida = claveRutaImagen(ruta, plataforma);
     if (!pedida) return false;
     const guardar = (rutas: Set<string>) => {
       porChat.delete(sid);
@@ -95,7 +187,7 @@ export function crearImagenesPuestas(leer: (sid: string) => Promise<readonly Men
     if (!cargando) {
       const tarea = (async (): Promise<Set<string> | null> => {
         if (!(await vale())) return null;
-        return rutasDelLider(await leer(sid));
+        return rutasDelLider(await leer(sid), plataforma);
       })();
       enVuelo.set(sid, tarea);
       void tarea.finally(() => {

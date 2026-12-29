@@ -14,7 +14,7 @@ import { effortsLeidos } from "../hilo/efforts";
 import { pedirImagen } from "../hilo/Imagenes";
 import { MODELO_DEFAULT, modeloDe } from "../hilo/opciones";
 import { modeloDeInicio } from "../datos/iniciar";
-import { esEnPc } from "../../electron/imagenes";
+import { esEnPc, esFalloImagen } from "../../electron/imagenes";
 import { abiertasDelChat, resultadoRespuestas, tandasPendientes, tocadaDe, type Tarjeta } from "../hilo/preguntas-logica";
 import { preguntasDelChat, refsDelChat } from "../hilo/tablero-dejado";
 import { turnos } from "../hilo/turnos";
@@ -44,7 +44,7 @@ export const noSeEscribe = (l: Lider): string | null => (l.caido ? t("recorrido.
 
 async function srcDe(ruta: string, l: Lider): Promise<string | null> {
   const img = await pedirImagen(ruta, l.maquina ?? null, l.id);
-  return img && !esEnPc(img) ? urlDe(img) : null;
+  return img && !esEnPc(img) && !esFalloImagen(img) ? urlDe(img) : null;
 }
 
 /** El detalle de un chat: su última página (no el transcript entero) y lo que tiene preguntado. */
@@ -76,7 +76,11 @@ export async function detalleDe(l: Lider): Promise<Detalle> {
   const refs = refsDelChat(turnos(mensajes, conv.transcript));
   const tablero = app && refs.length ? await fuenteTablero.leer().catch(() => null) : null;
   const preguntas = app ? abiertasDelChat(tandas, preguntasDelChat(refs, tablero)) : [];
-  // Las opciones con imagen (las del tablero): se leen con las del mensaje.
+  // La foto de la pregunta y las de sus opciones (las del tablero): se leen con las del mensaje.
+  if (preguntas[0]?.foto) {
+    const src = await srcDe(preguntas[0].foto.ruta, l);
+    if (src) fotos.set(preguntas[0].foto.ruta, src);
+  }
   for (const o of preguntas[0]?.opciones ?? []) {
     if (!o.foto) continue;
     const src = await srcDe(o.foto.ruta, l);

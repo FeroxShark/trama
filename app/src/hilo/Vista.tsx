@@ -38,7 +38,7 @@ import { BotonDormir } from "./Dormir";
 import { BotonEstado } from "./EstadoChat";
 import { CabeceraModelo } from "./CabeceraModelo";
 import { EscenaWorker } from "./EscenaWorker";
-import { MaquinaDelChat } from "./maquina-chat";
+import { MaquinaDelChat, SidDelChat } from "./maquina-chat";
 import { Marca } from "./Marca";
 import { Texto } from "./Texto";
 import { Hora, Turno } from "./Turno";
@@ -381,14 +381,20 @@ export function Vista({
       {h && estado && pasos === undefined ? (
         <Leyendo key={h.id} espera />
       ) : h && estado && conPasos ? (
-        <VistaWorker key={h.id} h={h} estado={estado} vista={conPasos} settle={settle} alCerrar={alCerrar} alRetomar={alRetomar} alPasar={alPasar} />
+        <SidDelChat.Provider value={h.id}>
+          <VistaWorker key={h.id} h={h} estado={estado} vista={conPasos} settle={settle} alCerrar={alCerrar} alRetomar={alRetomar} alPasar={alPasar} />
+        </SidDelChat.Provider>
       ) : h && estado ? (
-        <Cuerpo key={h.id} h={h} estado={estado} settle={settle} alCerrar={alCerrar} alRetomar={alRetomar} alPasar={alPasar} alAbrirHilo={alAbrirHilo} integrar={integrar} />
+        <SidDelChat.Provider value={h.id}>
+          <Cuerpo key={h.id} h={h} estado={estado} settle={settle} alCerrar={alCerrar} alRetomar={alRetomar} alPasar={alPasar} alAbrirHilo={alAbrirHilo} integrar={integrar} />
+        </SidDelChat.Provider>
       ) : sub && !lider && pasos === undefined ? (
         <Leyendo key={sub.clave} />
       ) : sub && !lider ? (
         conPasos ? (
-          <VistaSubagente key={sub.clave} u={sub.u} vista={conPasos} vive={vive} />
+          <SidDelChat.Provider value={sub.clave}>
+            <VistaSubagente key={sub.clave} u={sub.u} vista={conPasos} vive={vive} />
+          </SidDelChat.Provider>
         ) : (
           <div className="vacio">
             <span data-desliza>{tr("subv.sinTranscript")}</span>

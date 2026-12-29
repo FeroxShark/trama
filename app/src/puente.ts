@@ -167,13 +167,13 @@ export type Main = {
     listar(): Promise<unknown>;
     borrar(sid: string): Promise<unknown>;
   };
-  /** Una imagen que nombra un líder en su texto (electron/imagen-local.ts; con `maquina`, del host remoto): `{ tipo, datos }`, o `null` si no está. */
+  /** Una imagen que nombra un líder en su texto (electron/imagen-local.ts; con `maquina`, del host remoto): `{ tipo, datos }`, motivo o `null` si no está. */
   imagen: {
-    /** `ancho`: la miniatura para el hilo (la achica el host); sin él, la original. */
-    leer(ruta: string, maquina?: string, sid?: string, opts?: { ancho?: number }): Promise<unknown>;
+    /** `ancho`: la miniatura para el hilo (la achica el host); sin él, la original. `conMotivo`: devuelve `{ motivo }` en vez de `null`. */
+    leer(ruta: string, maquina?: string, sid?: string, opts?: { ancho?: number; conMotivo?: boolean }): Promise<unknown>;
   };
   /** Un archivo que nombra la actividad de un worker (electron/archivo-ver.ts), sin validar; `null` si ya no está. */
-  archivoVer(ruta: string): Promise<unknown>;
+  archivoVer(ruta: string, sid?: string): Promise<unknown>;
   /** De cada ruta, si existe y es `"archivo"` o `"carpeta"` (electron/archivo-existe.ts); `null` si no está. */
   archivoExisten(rutas: string[]): Promise<unknown>;
   /** Las últimas líneas de la salida de una tarea de fondo (electron/tarea-salida.ts), sin validar; `null` si no hay. */

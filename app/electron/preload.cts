@@ -158,13 +158,13 @@ const puente = {
     listar: (): Promise<unknown> => invocar("historialChats:listar"),
     borrar: (sid: string): Promise<unknown> => invocar("historialChats:borrar", sid),
   },
-  /** Una imagen local que nombra un líder (electron/imagen-local.ts): `{ tipo, datos }` en base64, o `null` si no está. */
+  /** Una imagen local que nombra un líder (electron/imagen-local.ts): `{ tipo, datos }` en base64, motivo o `null` si no está. */
   imagen: {
-    leer: (ruta: string, maquina?: string, sid?: string, opts?: { ancho?: number }): Promise<unknown> =>
+    leer: (ruta: string, maquina?: string, sid?: string, opts?: { ancho?: number; conMotivo?: boolean }): Promise<unknown> =>
       invocar("imagen:leer", ...(opts ? [ruta, maquina ?? "", sid ?? "", opts] : sid ? [ruta, maquina ?? "", sid] : maquina ? [ruta, maquina] : [ruta])),
   },
   /** Un archivo que nombra la actividad de un worker (electron/archivo-ver.ts), sin validar; `null` si ya no está. */
-  archivoVer: (ruta: string): Promise<unknown> => invocar("archivo:ver", ruta),
+  archivoVer: (ruta: string, sid?: string): Promise<unknown> => invocar("archivo:ver", ...(sid ? [ruta, sid] : [ruta])),
   /** De cada ruta, si existe y es `"archivo"` o `"carpeta"` (electron/archivo-existe.ts); `null` si no está. */
   archivoExisten: (rutas: string[]): Promise<unknown> => invocar("archivo:existen", rutas),
   /** Las últimas líneas de la salida de una tarea de fondo (electron/tarea-salida.ts), sin validar; `null` si no hay. */

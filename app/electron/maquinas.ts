@@ -632,15 +632,17 @@ export function crearMaquinas(o: OpcionesMaquinas) {
         const x = otras.get(maquina);
         if (!x || !visible(x)) return Promise.resolve(null);
         const ruta = args[0];
-        // El chat que la muestra va con su id de allá: el host decide con su conversación.
-        const sid = typeof args[2] === "string" && args[2] ? sinPre(x.m.id, args[2]) : "";
-        // `{ ancho }`: la miniatura del hilo. Un motor viejo no lo mira y manda la original.
+        // El chat, worker o subagente que la muestra va con su id de allá: el host decide con su conversación.
+        const sidCrudo = typeof args[2] === "string" && args[2] ? args[2] : "";
+        const sid = sidCrudo.startsWith(`sub:${x.m.id}:`) ? `sub:${sidCrudo.slice(`sub:${x.m.id}:`.length)}` : sinPre(x.m.id, sidCrudo);
+        // `{ ancho, conMotivo }`: la miniatura del hilo y el motivo en palabras simples si no se puede ver. Un motor viejo los ignora.
         const pedido = esObjeto(args[3]) && typeof args[3].ancho === "number" && args[3].ancho > 0 ? args[3].ancho : 0;
+        const conMotivo = esObjeto(args[3]) && args[3].conMotivo === true;
         return cacheImagenes.obtener(
           x.m.id,
           ruta,
           (siMtime) => {
-            const extra = { conMeta: true, ...(siMtime !== undefined ? { siMtime } : {}), ...(pedido ? { ancho: pedido } : {}) };
+            const extra = { conMeta: true, ...(siMtime !== undefined ? { siMtime } : {}), ...(pedido ? { ancho: pedido } : {}), ...(conMotivo ? { conMotivo: true } : {}) };
             return pasar(x, "imagen:leer", sid ? [ruta, extra, sid] : [ruta, extra]);
           },
           sid,

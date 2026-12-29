@@ -95,3 +95,10 @@ export function imagenDe(x: unknown): Imagen | null {
 /** En lugar de la imagen, para quien pide desde lejos: ese archivo se abre en la PC (electron/zona-remota.ts). */
 export type EnPc = { enPc: true };
 export const esEnPc = (x: unknown): x is EnPc => !!x && typeof x === "object" && (x as { enPc?: unknown }).enPc === true;
+
+/** Por qué una imagen local no se pudo mostrar (en palabras simples en la vista; nunca delata archivos fuera de la zona). */
+export type MotivoImagen = "falta" | "grande" | "protegida" | "noEsImagen";
+export type FalloImagen = { motivo: MotivoImagen };
+const MOTIVOS_IMAGEN: ReadonlySet<string> = new Set(["falta", "grande", "protegida", "noEsImagen"]);
+export const esFalloImagen = (x: unknown): x is FalloImagen =>
+  !!x && typeof x === "object" && typeof (x as { motivo?: unknown }).motivo === "string" && MOTIVOS_IMAGEN.has((x as { motivo: string }).motivo);

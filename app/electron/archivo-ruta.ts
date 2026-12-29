@@ -4,6 +4,7 @@
 // Claude Code (Read, Write, Edit…) y, por si llegan sin traducir, las de agy (view_file, write_to_file…) y las del
 // gemini-cli (read_file, write_file, replace…).
 import { rutaAbsoluta, type RutaImagen } from "./imagen-ruta.ts";
+import { esFalloImagen, type MotivoImagen } from "./imagenes.ts";
 
 export type AccionArchivo = "leer" | "escribir" | "editar";
 
@@ -148,13 +149,16 @@ export type ArchivoVisto =
   | { tipo: "imagen" | "pdf" | "audio" | "video"; mime: string; datos: string }
   | { tipo: "texto" | "markdown"; texto: string; recortado: boolean }
   /** Existe o no, desde lejos no se muestra (electron/zona-remota.ts): se abre en la PC. */
-  | { tipo: "enPc" };
+  | { tipo: "enPc" }
+  /** Una imagen que no se pudo mostrar, con su motivo en palabras simples. */
+  | { tipo: "fallo"; motivo: MotivoImagen };
 
 /** Una respuesta del IPC sin validar → `ArchivoVisto`, o `null` si no tiene esa forma. */
 export function archivoVistoDe(x: unknown): ArchivoVisto | null {
   const o = x as Record<string, unknown> | null;
   if (!o || typeof o !== "object") return null;
   if (o.tipo === "enPc") return { tipo: "enPc" };
+  if (o.tipo === "fallo" && esFalloImagen(o)) return { tipo: "fallo", motivo: o.motivo };
   if ((o.tipo === "texto" || o.tipo === "markdown") && typeof o.texto === "string") return { tipo: o.tipo, texto: o.texto, recortado: o.recortado === true };
   if ((o.tipo === "imagen" || o.tipo === "pdf" || o.tipo === "audio" || o.tipo === "video") && typeof o.mime === "string" && /^[a-z]+\/[a-z0-9.+-]+$/.test(o.mime) && typeof o.datos === "string" && o.datos)
     return { tipo: o.tipo, mime: o.mime, datos: o.datos };
