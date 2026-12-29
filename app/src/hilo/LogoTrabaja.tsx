@@ -10,15 +10,20 @@
 import { Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Brain, Check, ChevronDown, ChevronsRight, CircleHelp, Eye, Hand, Hourglass, Image, Mic, Pencil, Play, RefreshCw, Search, TriangleAlert, Users, X, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, ChevronsRight, CircleHelp, Eye, Hand, Hourglass, Image, Lightbulb, Mic, Pencil, RefreshCw, Search, SquareTerminal, TriangleAlert, Users, X, type LucideIcon } from "lucide-react";
 import { useAngosto } from "../angosto";
 import { latir } from "../barra/latido";
+import { logoDeModelo } from "../barra/marca-familia";
 import { Reloj as RelojTiempo } from "../barra/piezas";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { aLaHora, pintorHace } from "../tiempo";
 import { fabricanteDe } from "../ui/marca-modelo";
 import { Logo } from "./Logos";
+import { LogoCerebro, precargarCerebro, type EstadoCerebro } from "./cerebro/LogoCerebro";
+import { LogoConsola, precargarConsola, type EstadoConsola } from "./cerebro/LogoConsola";
+import type { Tam } from "./cerebro/figura";
+import type { Empresa } from "./modelos";
 import { ImagenLocal } from "./Imagenes";
 import { MaquinaDelChat, SidDelChat } from "./maquina-chat";
 import { escenaDeWorker } from "./trabajando";
@@ -75,6 +80,16 @@ import "./escena-trabaja.css";
 import "./necesita.css";
 
 const EMPRESA = { anthropic: "anthropic", openai: "openai", google: "google", agy: "agy", opencode: "opencode", grok: "grok", generico: "local" } as const;
+
+/** La empresa que se pasa a Logo, LogoCerebro y LogoConsola: manda `logoDeModelo`, con respaldo de fabricante y prefijo. */
+export function empresaDe(modelo: string | null | undefined): Empresa | "agy" {
+  const logo = logoDeModelo(modelo);
+  if (logo) return logo;
+  const m = modelo?.trim().toLowerCase() ?? "";
+  if (m.startsWith("ollama:")) return "ollama";
+  if (m.startsWith("dsh:")) return "dsh";
+  return EMPRESA[fabricanteDe(modelo)];
+}
 
 /** Sin recorridos: con «reducir movimiento» o con la ventana sin foco cada estado aparece terminado. */
 const quieto = () => !document.hasFocus() || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -150,11 +165,134 @@ export type Mov = "quieto" | "lento" | "piensa" | "lee" | "escribe" | "corre" | 
 const MOV: Partial<Record<EstadoTrabajo, Mov>> = { pensando: "piensa", leyendo: "lee", mirando: "lee", escribiendo: "escribe", corriendo: "corre", buscando: "busca", delegando: "delega" };
 const movDe = (e: EstadoTrabajo): Mov => MOV[e] ?? "quieto";
 
-/** El logo de la empresa del modelo (el de `Logo`, sin redibujarlo). El de Claude va partido en rayos, con una copia recortada por
- *  rayo y otra para el centro; los demás se mueven enteros. */
-export function LogoVivo({ modelo, mov }: { modelo: string | null; mov: Mov }) {
+export type ObjetivoLogo = "piensa" | "corre" | "otro" | "quieto";
+export type ResultadoConsola = "bien" | "falla" | null;
+export type FormaLogo =
+  | { tipo: "logo" }
+  | { tipo: "cerebro"; estado: Exclude<EstadoCerebro, "logo"> }
+  | { tipo: "consola"; estado: Exclude<EstadoConsola, "logo">; desde: "logo" | "cerebro"; listo?: boolean };
+
+export function objetivoDeMov(mov: Mov): ObjetivoLogo {
+  if (mov === "piensa") return "piensa";
+  if (mov === "corre") return "corre";
+  if (mov === "quieto" || mov === "lento") return "quieto";
+  return "otro";
+}
+
+/** Al entrar a un chat que ya pensaba o corría, aparece así sin repetir la entrada. */
+export function formaInicialLogo(mov: Mov, deEntrada: boolean, res: ResultadoConsola = null): FormaLogo {
+  if (!deEntrada) return { tipo: "logo" };
+  if (mov === "piensa") return { tipo: "cerebro", estado: "piensa" };
+  if (mov === "corre") return { tipo: "consola", estado: res ?? "corre", desde: "logo", ...(res ? { listo: true } : {}) };
+  return { tipo: "logo" };
+}
+
+export function pasoFormaLogo(f: FormaLogo, obj: ObjetivoLogo, res: ResultadoConsola): FormaLogo {
+  if (f.tipo === "logo") {
+    if (obj === "piensa") return { tipo: "cerebro", estado: "entra" };
+    if (obj === "corre") return { tipo: "consola", estado: "entra", desde: "logo" };
+    return f;
+  }
+  if (f.tipo === "cerebro") {
+    if (f.estado === "sale" || f.estado === "vuelve") return f;
+    if (obj === "piensa") return f;
+    if (obj === "corre") return { tipo: "consola", estado: "entra", desde: "cerebro" };
+    return { tipo: "cerebro", estado: obj === "quieto" ? "vuelve" : "sale" };
+  }
+  if (f.estado === "vuelve") return f;
+  if (f.estado === "bien" || f.estado === "falla") {
+    if (obj === "corre") {
+      if (res === null) return { tipo: "consola", estado: "corre", desde: f.desde };
+      if (res !== f.estado) return { tipo: "consola", estado: res, desde: f.desde };
+      return f;
+    }
+    if (f.listo) return { tipo: "consola", estado: "vuelve", desde: f.desde };
+    return f;
+  }
+  if (obj === "corre") {
+    if (res === "bien" || res === "falla") return { tipo: "consola", estado: res, desde: f.desde };
+    return f;
+  }
+  if (res === "bien" || res === "falla") return { tipo: "consola", estado: res, desde: f.desde };
+  return { tipo: "consola", estado: "vuelve", desde: f.desde };
+}
+
+export function finFormaLogo(f: FormaLogo, obj: ObjetivoLogo, res: ResultadoConsola): FormaLogo {
+  if (f.tipo === "cerebro") {
+    if (f.estado === "entra") return pasoFormaLogo({ tipo: "cerebro", estado: "piensa" }, obj, res);
+    return pasoFormaLogo({ tipo: "logo" }, obj, res);
+  }
+  if (f.tipo === "consola") {
+    if (f.estado === "entra") return pasoFormaLogo({ tipo: "consola", estado: "corre", desde: f.desde }, obj, res);
+    if (f.estado === "bien" || f.estado === "falla") {
+      if (obj === "corre") {
+        if (res === f.estado) return f.listo ? f : { ...f, listo: true };
+        return pasoFormaLogo({ tipo: "consola", estado: "corre", desde: f.desde }, obj, res);
+      }
+      return { tipo: "consola", estado: "vuelve", desde: f.desde };
+    }
+    return pasoFormaLogo({ tipo: "logo" }, obj, res);
+  }
+  return f;
+}
+
+function useFormaLogo(mov: Mov, resultado: ResultadoConsola, deEntrada: boolean) {
+  const obj = objetivoDeMov(mov);
+  const objRef = useRef(obj);
+  objRef.current = obj;
+  const resRef = useRef(resultado);
+  resRef.current = resultado;
+  const [forma, setForma] = useState<FormaLogo>(() => formaInicialLogo(mov, deEntrada, resultado));
+  const sig = pasoFormaLogo(forma, obj, resultado);
+  if (sig !== forma) setForma(sig);
+  const alFin = useCallback(() => {
+    setForma((f) => finFormaLogo(f, objRef.current, resRef.current));
+  }, []);
+  return { forma: sig, alFin };
+}
+
+/** El logo de la empresa del modelo: pensando se vuelve cerebro, corriendo un comando se vuelve consola y en los demás gestos
+ *  mueve el logo de `Logo` (el de Claude partido en rayos; los demás, enteros). Mantiene `modelo` y `mov` para quienes lo llaman solos. */
+export function LogoVivo({
+  modelo,
+  mov,
+  tam = "chico",
+  renglon = 0,
+  resultado = null,
+  deEntrada = false,
+  forma: formaExterna,
+  alFin: alFinExterno,
+}: {
+  modelo: string | null;
+  mov: Mov;
+  tam?: Tam;
+  renglon?: number;
+  resultado?: ResultadoConsola;
+  deEntrada?: boolean;
+  forma?: FormaLogo;
+  alFin?: () => void;
+}) {
+  const interna = useFormaLogo(formaExterna ? "quieto" : mov, formaExterna ? null : resultado, deEntrada);
+  const forma = formaExterna ?? interna.forma;
+  const alFin = alFinExterno ?? interna.alFin;
   const fab = fabricanteDe(modelo);
-  const logo = <Logo empresa={EMPRESA[fab]} />;
+  const empresa = empresaDe(modelo);
+  const conDom = typeof document !== "undefined" && !!document.body?.classList;
+  if (conDom && forma.tipo === "cerebro") {
+    return (
+      <span className="lt-logo" data-mov={mov} aria-hidden="true">
+        <LogoCerebro empresa={empresa} estado={forma.estado} tam={tam} onFin={alFin} />
+      </span>
+    );
+  }
+  if (conDom && forma.tipo === "consola") {
+    return (
+      <span className="lt-logo" data-mov={mov} aria-hidden="true">
+        <LogoConsola empresa={empresa} estado={forma.estado} tam={tam} renglon={renglon} desde={forma.desde} onFin={alFin} />
+      </span>
+    );
+  }
+  const logo = <Logo empresa={empresa} />;
   return (
     <span className="lt-logo" data-mov={mov} data-rayos={fab === "anthropic" ? "" : undefined} aria-hidden="true" onAnimationStart={alArrancar}>
       <span className="lt-giro">
@@ -182,8 +320,6 @@ function caraDe(d: Trabajando): Cara {
     case "leyendo":
     case "mirando":
       return "ojo";
-    case "corriendo":
-      return "correr";
     case "buscando":
       return "lupa";
     case "esperando":
@@ -205,9 +341,9 @@ const Ojo = () => (
   </svg>
 );
 
-const ICONO = { correr: Play, lupa: Search, mano: Hand, lapiz: Pencil, check: Check } as const;
+const ICONO = { correr: SquareTerminal, lupa: Search, mano: Hand, lapiz: Pencil, check: Check } as const;
 /** El ícono del renglón cuando la escena está plegada (el logo está en la caja). */
-const ICONO_ESTADO: Record<EstadoTrabajo, LucideIcon> = { pensando: Brain, leyendo: Eye, escribiendo: Pencil, corriendo: Play, buscando: Search, mirando: Image, delegando: Users, sigue: RefreshCw, esperando: Hand, termino: Check };
+const ICONO_ESTADO: Record<EstadoTrabajo, LucideIcon> = { pensando: Lightbulb, leyendo: Eye, escribiendo: Pencil, corriendo: SquareTerminal, buscando: Search, mirando: Image, delegando: Users, sigue: RefreshCw, esperando: Hand, termino: Check };
 
 /** Flechas que giran con el latido compartido (`latido.ts`, cero animaciones CSS infinitas; quietas sin foco o con movimiento reducido). */
 function IconoSigue({ size = 16, className }: { size?: number; className?: string }) {
@@ -691,7 +827,7 @@ function Hijo({ w, mov, de, a, vuela, espera }: { w: WorkerTrabajo; mov: Mov; de
     <>
       <span ref={puesto} className="lt-hijo" data-volvio={volvio ? "" : undefined} aria-hidden="true" style={lugar}>
         <span>
-          <LogoVivo modelo={w.modelo} mov={termino ? "quieto" : mov} />
+          <LogoVivo modelo={w.modelo} mov={termino ? "quieto" : mov} tam="mini" deEntrada={!vuela} />
         </span>
         {termino ? (
           <i className="lt-marca" data-fallo={w.fallo ? "" : undefined} data-falta={falta ? "" : undefined}>
@@ -1407,6 +1543,54 @@ function useConWorkers(datos: Trabajando, activo: boolean, ref: RefObject<Elemen
   }, [datos, vivo, activo, hayQueVer, equipo]);
 }
 
+/** Lo que la consola sabe del comando que muestra: cuántos renglones de salida llegaron y cómo terminó. */
+export type SeguimientoComando = {
+  clave: string;
+  estado: EstadoTrabajo;
+  /** El último cierre ya visto: el que había al montar es de antes y no se marca. */
+  cierreId: string | null;
+  renglonesLen: number;
+  ultimoRenglon: string;
+  renglon: number;
+  resultado: ResultadoConsola;
+};
+
+export function inicioComando(d: Trabajando, clave: string): SeguimientoComando {
+  const corre = d.estado === "corriendo";
+  return {
+    clave,
+    estado: d.estado,
+    cierreId: d.cierre?.id ?? null,
+    renglonesLen: corre ? d.renglones.length : 0,
+    ultimoRenglon: corre ? (d.renglones.at(-1)?.texto ?? "") : "",
+    renglon: 0,
+    resultado: null,
+  };
+}
+
+export function avanzarComando(prev: SeguimientoComando, d: Trabajando, clave: string): SeguimientoComando {
+  const cierreId = d.cierre?.id ?? prev.cierreId;
+  const nuevo = d.cierre && d.cierre.id !== prev.cierreId ? d.cierre.como : undefined;
+  const corre = d.estado === "corriendo";
+  const renglonesLen = corre ? d.renglones.length : 0;
+  const ultimoRenglon = corre ? (d.renglones.at(-1)?.texto ?? "") : "";
+  // La misma frase sin salida después de haberla tenido es otro comando igual al anterior: no hereda su marca.
+  const sigue = corre && prev.estado === "corriendo" && prev.clave === clave && !(prev.renglonesLen > 0 && !renglonesLen);
+  const sube = !sigue ? 0 : renglonesLen > prev.renglonesLen ? renglonesLen - prev.renglonesLen : renglonesLen > 0 && ultimoRenglon !== prev.ultimoRenglon ? 1 : 0;
+  // Sigue el mismo comando, o se acaba de salir de él: vale lo que se sabía. Uno nuevo, o ya lejos, arranca sin marca.
+  const resultado = nuevo !== undefined ? nuevo : sigue || (!corre && prev.estado === "corriendo") ? prev.resultado : null;
+  if (
+    prev.clave === clave &&
+    prev.estado === d.estado &&
+    prev.cierreId === cierreId &&
+    prev.renglonesLen === renglonesLen &&
+    prev.ultimoRenglon === ultimoRenglon &&
+    prev.resultado === resultado
+  )
+    return prev;
+  return { clave, estado: d.estado, cierreId, renglonesLen, ultimoRenglon, renglon: prev.renglon + sube, resultado };
+}
+
 function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alElegirOpcion, preguntaPanel = null, cajaOcupada = false, alAbrirWorker, alDetalle, detalleAbierto = false, recogida = false, senales = null, nivel, repetir, seccion }: Props & { seccion: RefObject<HTMLElement | null> }) {
   useIdioma();
   const id = useId();
@@ -1658,16 +1842,38 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
     [],
   );
 
+  // Seguimiento real de comandos (renglones nuevos y resultado bien/falla) y forma del logo (cerebro / consola / logo).
+  const [cmdEstado, setCmdEstado] = useState<SeguimientoComando>(() => inicioComando(d, clave));
+  const cmd = avanzarComando(cmdEstado, d, clave);
+  if (cmd !== cmdEstado) setCmdEstado(cmd);
+  const trabajando = !post && !plegada && (fase === "fuera" || fase === "despide");
+  const movActual: Mov = trabajando && !mira && !d.faltan && rea.titulo !== "trabado" ? movDe(d.estado) : "quieto";
+  const resConsola: ResultadoConsola = mira || rea.titulo === "trabado" ? null : cmd.resultado;
+  const { forma: formaLogo, alFin: alFinLogo } = useFormaLogo(movActual, resConsola, deEntrada);
+
+  // Precargar cerebro y consola de esta empresa mientras trabaja (nunca en reposo ni plegado).
+  const empresaChat = empresaDe(modelo);
+  useEffect(() => {
+    if (post || plegada) return;
+    void precargarCerebro(empresaChat, "chico");
+    void precargarConsola(empresaChat, "chico");
+  }, [empresaChat, post, plegada]);
+
   // Las reacciones mueven al logo donde esté: en la escena o, plegada, en la caja. Una vez cada una.
+  // Si la consola ya se sacude porque falló ese comando, no se suma la sacudida del logo: una sola.
+  // Se mira lo del líder y no lo de la escena, que puede llegar un cuadro después que el golpe.
   const reacciona = useRef<HTMLSpanElement>(null);
   const voz = useRef<HTMLSpanElement>(null);
   const logoDeAhora = (dentro: HTMLElement | null) => (plegada ? casa.current : dentro);
   const golpeNuevo = oye && golpe ? `${golpe.tipo}:${golpe.id}` : null;
+  const sacudeConsola = !plegada && formaLogo.tipo === "consola" && delLider.cierre?.como === "falla" && delLider.cierre.id === golpe?.id;
   useEffect(() => {
     if (!golpeNuevo || yaVisto.has(golpeNuevo)) return;
     yaVisto.add(golpeNuevo);
-    if (!quieto()) logoDeAhora(reacciona.current)?.animate?.(golpeNuevo.startsWith("fallo") ? SACUDIDA : FESTEJO, { duration: golpeNuevo.startsWith("fallo") ? 900 : 800, easing: "ease-in-out" });
-  }, [golpeNuevo]);
+    const fallo = golpeNuevo.startsWith("fallo");
+    if (fallo && sacudeConsola) return;
+    if (!quieto()) logoDeAhora(reacciona.current)?.animate?.(fallo ? SACUDIDA : FESTEJO, { duration: fallo ? 900 : 800, easing: "ease-in-out" });
+  }, [golpeNuevo, sacudeConsola]);
   const iba = useRef(rea.rapido);
   useEffect(() => {
     if (rea.rapido && !iba.current && !quieto()) logoDeAhora(reacciona.current)?.animate?.(ENVION, { duration: 500 });
@@ -1796,8 +2002,7 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
 
   const escenas = cola.anterior && esTrabajando(cola.anterior.estado) && claveEscena(cola.anterior) !== clave ? [cola.anterior, d] : [d];
   const pliegue = { duration: quieta ? 0 : PLIEGUE_S, ease: SUAVE };
-  const trabajando = fase === "fuera" || fase === "despide";
-  const cara: Cara = !trabajando ? null : mira ? "ojo" : caraDe(d);
+  const cara: Cara = !trabajando || formaLogo.tipo !== "logo" ? null : mira ? "ojo" : caraDe(d);
   const tituloVivo = d.vivo || d.faltan ? tituloSigueDe(d) : null;
   const nota = rea.nota ? textoNota(rea.nota) : null;
   const paso = fraseDe(d);
@@ -1925,7 +2130,7 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
               <span className="lt-as-caja" data-lt-agarra="">
                 <span ref={reacciona} className="lt-reacciona">
                   <span ref={voz} className="lt-voz">
-                    <LogoVivo modelo={modelo} mov={trabajando && !mira && !d.faltan && rea.titulo !== "trabado" ? movDe(d.estado) : "quieto"} />
+                    <LogoVivo modelo={modelo} mov={movActual} tam="chico" renglon={cmd.renglon} resultado={resConsola} deEntrada={deEntrada} forma={formaLogo} alFin={alFinLogo} />
                     <CaraDelLogo cara={cara} />
                   </span>
                 </span>

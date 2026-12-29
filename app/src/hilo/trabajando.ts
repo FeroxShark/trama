@@ -11,7 +11,7 @@ import { dichoDeAccion, esArchivoDeClaves, queHaceComando, taparRenglones } from
 import type { PasoVivo } from "../../electron/worker-vivo-tipos.ts";
 import type { TareaFondo } from "./fondo-logica.ts";
 import type { Techo } from "./techo-logica.ts";
-import { golpeDe } from "./reacciones-logica.ts";
+import { golpeDe, NO_ES_FALLA, resultadoConfiable } from "./reacciones-logica.ts";
 import { loQueTrajo } from "./equipo-logica.ts";
 import { TOPE_LARGO, TOPE_RENGLONES, type EstadoTrabajo, type EventoTrabajo, type OpcionTrabajo, type RenglonTrabajo, type Trabajando, type WorkerTrabajo } from "./trabajando-tipos.ts";
 
@@ -410,6 +410,25 @@ function deLaHerramienta(hace: Extract<HaceLider, { que: "herramienta" }>, d: Da
   }
 }
 
+/**
+ * Cómo terminó el último comando con resultado. «falla» es el error de la herramienta (no cuenta uno rechazado o cortado); «bien»
+ * sólo si el comando lo dice: ni recortado por una tubería ni lanzado al fondo. La tarea de fondo (`fondo`) todavía no terminó.
+ */
+function cierreDe(pasos: readonly Herramienta[], memoria: MemoriaTrabajo): Trabajando["cierre"] {
+  for (let i = pasos.length - 1; i >= 0; i--) {
+    const p = pasos[i]!;
+    if (!COMANDOS.has(p.nombre) || !p.id || p.id === "fondo") continue;
+    const salida = memoria.salidas.find((x) => x.id === p.id);
+    if (!salida && !p.resultado) continue;
+    const comando = texto(p.entrada.command);
+    let como: "bien" | "falla" | null;
+    if (salida?.error || p.resultado?.error) como = NO_ES_FALLA.test(p.resultado?.texto || salida?.lineas.join("\n") || "") ? null : "falla";
+    else como = !p.entrada.run_in_background && comando && resultadoConfiable(comando) ? "bien" : null;
+    return { id: p.id, como };
+  }
+  return undefined;
+}
+
 /** Las piezas de la escena para lo que hace ahora un worker (`PasoVivo`, ya tapado): las mismas que las del líder. Sin paso, pensando. */
 export function escenaDeWorker(paso: PasoVivo | null): Omit<Trabajando, "desde" | "workers" | "resumen"> {
   let x: Escena = escena("pensando", null, { id: "" });
@@ -421,7 +440,8 @@ export function escenaDeWorker(paso: PasoVivo | null): Omit<Trabajando, "desde" 
     x = deLaHerramienta({ que: "herramienta", nombre, detalle, ...(desc ? { desc } : {}) }, { pasos: [h], memoria } as unknown as DatosTrabajando);
   }
   const { id, ...resto } = x;
-  return { ...resto, clave: `${x.estado}:${paso?.id ?? id}` };
+  const cierre = paso ? cierreDe([{ nombre: paso.nombre, entrada: paso.entrada, id: paso.id, resultado: paso.resultado }], paso.evento ? aplicarTrabajo(sinTrabajo, paso.evento) : sinTrabajo) : undefined;
+  return { ...resto, clave: `${x.estado}:${paso?.id ?? id}`, ...(cierre ? { cierre } : {}) };
 }
 
 /** Lo último que hizo en el turno, para «Pensando»: nunca la salida vieja como si fuera lo que escribe. */
@@ -561,5 +581,6 @@ export function armarTrabajando(d: DatosTrabajando): Trabajando | null {
   }
   const { id, ...resto } = x;
   const golpe = golpeDe(d.pasos);
-  return { ...resto, clave: `${x.estado}:${id}`, desde: d.desde!, workers, resumen: null, ...(tareasResumen ? { tareas: tareasResumen } : {}), ...(golpe ? { golpe } : {}) };
+  const cierre = cierreDe(d.pasos, d.memoria);
+  return { ...resto, clave: `${x.estado}:${id}`, desde: d.desde!, workers, resumen: null, ...(tareasResumen ? { tareas: tareasResumen } : {}), ...(golpe ? { golpe } : {}), ...(cierre ? { cierre } : {}) };
 }
