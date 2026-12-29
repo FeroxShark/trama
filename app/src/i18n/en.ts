@@ -6209,6 +6209,7 @@ export const en = {
   "flujo.acercar": "Zoom in",
   "flujo.maximizar": "Maximize flow canvas",
   "flujo.restaurar": "Restore panels",
+  "flujo.volverChat": "Back to chat",
   "flujo.controles": "Canvas controls",
   "flujo.plegarChat": "Collapse leader chat",
   "flujo.mostrarChat": "Show leader chat",

@@ -6195,6 +6195,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "flujo.acercar": "Acercar mapa",
   "flujo.maximizar": "Maximizar canvas de flujo",
   "flujo.restaurar": "Restaurar paneles",
+  "flujo.volverChat": "Volver al chat",
   "flujo.controles": "Controles del canvas",
   "flujo.plegarChat": "Plegar chat del líder",
   "flujo.mostrarChat": "Mostrar chat del líder",

@@ -22,6 +22,8 @@ export const M = {
   paso: 20,
   airePasos: 8,
   altoListo: 38,
+  /** En el celular también se toca: no baja de 44 px. */
+  altoListoCelular: 46,
   margen: 14,
   tronco: 20,
   calle: 42,
@@ -62,8 +64,8 @@ export function enArbol(nodos: readonly NodoFlujo[], aristas: readonly AristaFlu
   return salida;
 }
 
-const altoCarta = (n: NodoFlujo, pasos: number, con: boolean): number =>
-  n.estado === "ok" ? M.altoListo : con && pasos ? M.alto + M.airePasos + Math.min(3, pasos) * M.paso : M.alto;
+const altoCarta = (n: NodoFlujo, pasos: number, con: boolean, celular = false): number =>
+  n.estado === "ok" ? (celular ? M.altoListoCelular : M.altoListo) : con && pasos ? M.alto + M.airePasos + Math.min(3, pasos) * M.paso : M.alto;
 
 /** Dónde entra o sale una flecha en el alto de una tarjeta. */
 const alturaPuerto = (c: Caja, u: number) => c.y + Math.min(c.h / 2, (M.alto / 2) * u);
@@ -75,6 +77,8 @@ export type MedidasMapa = {
   u?: number;
   /** Cuántos pasos hechos se saben de cada uno. */
   pasos?: ReadonlyMap<string, number>;
+  /** En el celular: siempre de arriba hacia abajo, con las tarjetas de lado a lado. */
+  celular?: boolean;
 };
 
 export function ubicarMapa(nodos: readonly NodoFlujo[], aristas: readonly AristaFlujo[], m: MedidasMapa): Mapa {
@@ -84,13 +88,13 @@ export function ubicarMapa(nodos: readonly NodoFlujo[], aristas: readonly Arista
   if (!lider) return { forma: "recta", w: 0, h: 0, cajas, flechas: [], conPasos: false };
   const lista = enArbol(nodos, aristas);
   const n = lista.length;
-  const forma: FormaMapa = n <= 1 ? "recta" : m.ancho + 1 >= anchoJusto(n, u) ? "peine" : "baja";
+  const forma: FormaMapa = m.celular ? "baja" : n <= 1 ? "recta" : m.ancho + 1 >= anchoJusto(n, u) ? "peine" : "baja";
   const margen = M.margen * u;
   const pasosDe = (id: string) => m.pasos?.get(id) ?? 0;
   const vivos = lista.filter((x) => x.nodo.estado !== "ok").length;
   const medir = (con: boolean) => {
     const sep = (con ? 16 : forma === "baja" ? 8 : 6) * u;
-    const altos = lista.map((x) => altoCarta(x.nodo, pasosDe(x.nodo.id), con) * u);
+    const altos = lista.map((x) => altoCarta(x.nodo, pasosDe(x.nodo.id), con, m.celular) * u);
     return { sep, altos, total: altos.reduce((s, h) => s + h, 0) + sep * Math.max(0, n - 1) };
   };
   const arriba = forma === "peine" ? 0 : forma === "baja" ? (M.altoLiderBajo + 18) * u : (M.altoLider + M.calle) * u;
@@ -116,7 +120,7 @@ export function ubicarMapa(nodos: readonly NodoFlujo[], aristas: readonly Arista
   } else if (forma === "baja") {
     w = Math.max(m.ancho, (M.cartaMin + M.calle + M.margen) * u);
     x0 = M.calle * u;
-    carta = Math.min(carta * 1.4, w - x0 - margen);
+    carta = m.celular ? w - x0 - margen : Math.min(carta * 1.4, w - x0 - margen);
     cajas.set(lider.id, { x: margen, y: margen, w: x0 + carta - margen, h: M.altoLiderBajo * u });
     w = x0 + carta + margen;
     y = margen + arriba;

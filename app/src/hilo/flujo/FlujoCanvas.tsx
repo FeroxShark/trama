@@ -1,7 +1,7 @@
 // Mapa vivo: el líder y sus ayudantes con flechas rectas, a tamaño real. Zoom, mover, arrastrar tarjetas, historial de ocultos y cajón
 // del elegido. El lugar de cada cosa sale de `flujo-mapa.ts`. Sólo se mueve cuando pasa algo, y sólo con transform y opacity.
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { AlertTriangle, Check, CheckCircle2, Clock, Cpu, Crown, Maximize2, Minimize2, Minus, Pause, Play, Plus, Scan, ShieldCheck, X, XCircle } from "lucide-react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { AlertTriangle, Check, CheckCircle2, ChevronUp, Clock, Cpu, Crown, Maximize2, Minimize2, Minus, Pause, Play, Plus, Scan, ShieldCheck, X, XCircle } from "lucide-react";
 import { t as tr } from "../../i18n";
 import { useIdioma } from "../../i18n/react";
 import type { Lider } from "../../datos/contrato";
@@ -17,7 +17,7 @@ import { CajonNodo, type AccionesCajon } from "./InspectorNodo";
 import { novedadesDe, pasosDeVista, SIN_HECHOS, sumarHechos, trazoDe, type Hechos, type PasoHecho } from "./flujo-etiquetas";
 import { cadenaRelacionada, type EstadoNodo, type GrafoFlujo, type NodoFlujo, type NodoHistorial } from "./flujo-logica";
 import { activosDe } from "./flujo-lugar";
-import { camaraEntera, camaraJusta, cuadrosDeViaje, flechasDe, M, sujetar, ubicarMapa, type Caja, type Camara, type Camino } from "./flujo-mapa";
+import { camaraEntera, camaraJusta, caminoEntre, cuadrosDeViaje, flechasDe, M, sujetar, ubicarMapa, type Caja, type Camara, type Camino } from "./flujo-mapa";
 import "./flujo.css";
 import { Tooltip } from "../../ui/apoyo";
 import { soloCierra } from "../../toque-afuera";
@@ -215,7 +215,20 @@ export type PropsFlujoCanvas = {
   lider?: Lider | null;
   acciones?: AccionesCajon;
   alCerrarDetalle?: () => void;
+  /** En el celular (FlujoCelular.tsx): de arriba hacia abajo y con el desplazamiento del navegador; no hay zoom ni se corren tarjetas. */
+  celular?: { alVolver: () => void };
 };
+
+/** En el celular el mapa va en una caja que se desplaza sola: así el dedo hacia los costados sigue siendo de los paneles. */
+function Rollo({ caja, alto, children }: { caja: RefObject<HTMLDivElement | null> | null; alto: number; children: ReactNode }) {
+  return caja ? (
+    <div ref={caja} className="flujo-rollo">
+      <div style={{ height: alto }}>{children}</div>
+    </div>
+  ) : (
+    children
+  );
+}
 
 export function FlujoCanvas({
   grafo,
@@ -227,10 +240,14 @@ export function FlujoCanvas({
   lider,
   acciones,
   alCerrarDetalle,
+  celular,
 }: PropsFlujoCanvas) {
   useIdioma();
   const stageRef = useRef<HTMLDivElement>(null);
   const mundoRef = useRef<HTMLDivElement>(null);
+  const rolloRef = useRef<HTMLDivElement>(null);
+  /** Celular: todo a la vista aunque se achique. */
+  const [entero, setEntero] = useState(false);
   const cablesRef = useRef<SVGSVGElement>(null);
   const nodoRefs = useRef(new Map<string, HTMLDivElement>());
   const idFlechas = useId().replace(/\W/g, "");
@@ -294,15 +311,16 @@ export function FlujoCanvas({
     }),
   );
 
+  const enCelular = Boolean(celular);
   const cuantos = JSON.stringify([...datos].map(([id, d]) => [id, d.pasos.length]));
   const mapa = useMemo(
-    () => ubicarMapa(grafo.nodos, grafo.aristas, { ancho: tam.w, alto: tam.h, u: tam.u, pasos: new Map(JSON.parse(cuantos) as [string, number][]) }),
-    [grafo.nodos, grafo.aristas, tam, cuantos],
+    () => ubicarMapa(grafo.nodos, grafo.aristas, { ancho: tam.w, alto: tam.h, u: tam.u, pasos: new Map(JSON.parse(cuantos) as [string, number][]), celular: enCelular }),
+    [grafo.nodos, grafo.aristas, tam, cuantos, enCelular],
   );
   const soloLider = grafo.nodos.length === 1;
   const cajaLider = mapa.cajas.get(liderId);
   /** El lugar del primero, con sus palabras, mientras no hay nadie. */
-  const vacio: Caja | null = soloLider && cajaLider ? { x: Math.max(M.margen * tam.u, (mapa.w - M.carta * tam.u) / 2), y: cajaLider.y + cajaLider.h + M.calle * tam.u, w: Math.min(M.carta * tam.u, mapa.w - M.margen * 2 * tam.u), h: M.altoLiderBajo * tam.u } : null;
+  const vacio: Caja | null = soloLider && cajaLider ? enCelular ? { x: M.calle * tam.u, y: cajaLider.y + cajaLider.h + 18 * tam.u, w: mapa.w - (M.calle + M.margen) * tam.u, h: M.altoLiderBajo * tam.u } : { x: Math.max(M.margen * tam.u, (mapa.w - M.carta * tam.u) / 2), y: cajaLider.y + cajaLider.h + M.calle * tam.u, w: Math.min(M.carta * tam.u, mapa.w - M.margen * 2 * tam.u), h: M.altoLiderBajo * tam.u } : null;
   const medida = { w: mapa.w, h: vacio ? vacio.y + vacio.h + M.margen * tam.u : mapa.h };
   // Con lo que la persona corrió a mano.
   const cajas = useMemo(() => new Map([...mapa.cajas].map(([id, c]) => [id, desplazamientos[id] ? { ...c, x: c.x + desplazamientos[id]!.dx, y: c.y + desplazamientos[id]!.dy } : c])), [mapa.cajas, desplazamientos]);
@@ -312,7 +330,9 @@ export function FlujoCanvas({
     return flechasDe(grafo.aristas, cajas, liderId, mapa.forma, tam.u).sort((a, b) => viva(a.tipo) - viva(b.tipo));
   }, [grafo.aristas, cajas, liderId, mapa.forma, tam.u]);
   const cadena = useMemo(() => cadenaRelacionada(grafo.aristas, hoverId), [grafo.aristas, hoverId]);
-  const cam = camSuya ?? camaraJusta(medida, tam.w, tam.h);
+  const zEntero = Math.max(0.35, Math.min(1, tam.h / Math.max(1, medida.h)));
+  const zCel = entero ? zEntero : 1;
+  const cam = enCelular ? { x: Math.round((tam.w - medida.w * zCel) / 2), y: 0, z: zCel } : (camSuya ?? camaraJusta(medida, tam.w, tam.h));
   const camRef = useRef(cam);
   camRef.current = cam;
 
@@ -392,7 +412,7 @@ export function FlujoCanvas({
   // La rueda agranda y achica, como siempre; con más ayudantes de los que entran, desliza (y con Ctrl, el zoom).
   const rueda = useRef<(e: WheelEvent) => void>(() => {});
   rueda.current = (e) => {
-    if ((e.target as Element).closest(".flujo-hist-pop")) return;
+    if (enCelular || (e.target as Element).closest(".flujo-hist-pop")) return;
     e.preventDefault();
     if (e.ctrlKey || e.metaKey || !noEntra) return hacerZoom(e.deltaY < 0 ? 0.08 : -0.08, e.clientX, e.clientY);
     const paso = e.deltaMode === 1 ? 20 : 1;
@@ -417,6 +437,14 @@ export function FlujoCanvas({
       const c = cajas.get(id);
       if (!c || !tam.w) return;
       const v = camRef.current;
+      const rollo = rolloRef.current;
+      if (rollo) {
+        const m = M.margen * tam.u;
+        const [arriba, abajo] = [c.y * v.z - m, (c.y + c.h) * v.z + m];
+        if (arriba < rollo.scrollTop) rollo.scrollTop = arriba;
+        else if (abajo > rollo.scrollTop + rollo.clientHeight) rollo.scrollTop = abajo - rollo.clientHeight;
+        return;
+      }
       const eje = (ini: number, largo: number, lugar: number, cam0: number) => {
         const m = M.margen * tam.u;
         const p = cam0 + ini * v.z;
@@ -436,7 +464,7 @@ export function FlujoCanvas({
   }, [seleccionado, tam]);
 
   const alBajarFondo = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || enCelular) return;
     if ((e.target as HTMLElement).closest(".flujo-nodo,.flujo-hud,.flujo-hist-pop")) return;
     const x0 = e.clientX;
     const y0 = e.clientY;
@@ -559,6 +587,19 @@ export function FlujoCanvas({
             </button>
           </Tooltip>
         ) : null}
+        {celular ? (
+          <>
+            {entero || noEntra ? (
+              <button type="button" className="flujo-cab-btn" aria-label={tr("flujo.encuadrar")} aria-pressed={entero} onClick={() => setEntero((v) => !v)}>
+                <Scan size={20} strokeWidth={1.8} aria-hidden />
+              </button>
+            ) : null}
+            <button type="button" className="flujo-cab-btn" aria-label={tr("flujo.volverChat")} onClick={celular.alVolver}>
+              <ChevronUp size={22} strokeWidth={1.8} aria-hidden />
+            </button>
+          </>
+        ) : (
+          <>
         <Tooltip texto={tr("flujo.encuadrar")} lado="abajo">
           <button type="button" className="flujo-cab-btn" aria-label={tr("flujo.encuadrar")} onClick={encuadrar}>
             <Scan size={16} strokeWidth={1.8} />
@@ -575,6 +616,8 @@ export function FlujoCanvas({
             {maximizado ? <Minimize2 size={16} strokeWidth={1.8} /> : <Maximize2 size={16} strokeWidth={1.8} />}
           </button>
         </Tooltip>
+          </>
+        )}
       </header>
 
       <div ref={stageRef} className="flujo-stage" data-arrastrando={arrastrandoFondo ? "true" : undefined} onPointerDown={alBajarFondo}>
@@ -587,6 +630,7 @@ export function FlujoCanvas({
           <rect width="100%" height="100%" fill={`url(#${idPuntos})`} />
         </svg>
 
+        <Rollo caja={celular ? rolloRef : null} alto={medida.h * zCel}>
         <div ref={mundoRef} className="flujo-mundo" style={{ transform: puesto(cam.x, cam.y, cam.z) }}>
           <svg ref={cablesRef} className="flujo-svg" aria-hidden="true">
             <defs>
@@ -609,7 +653,7 @@ export function FlujoCanvas({
                 />
               );
             })}
-            {vacio && cajaLider ? <path className="flujo-cable" data-tipo="queue" d={`M ${cajaLider.x + cajaLider.w / 2} ${cajaLider.y + cajaLider.h} V ${vacio.y - 3}`} markerEnd={`url(#${idFlechas}-queue)`} /> : null}
+            {vacio && cajaLider ? <path className="flujo-cable" data-tipo="queue" d={enCelular ? trazoDe(caminoEntre(cajaLider, vacio, "baja", tam.u), 8 * tam.u) : `M ${cajaLider.x + cajaLider.w / 2} ${cajaLider.y + cajaLider.h} V ${vacio.y - 3}`} markerEnd={`url(#${idFlechas}-queue)`} /> : null}
           </svg>
 
           {viajes.map((v) => (
@@ -638,10 +682,11 @@ export function FlujoCanvas({
                     aria-label={[n.titulo, textoEstadoNodo(n.estado), n.tipo === "lider" ? espera || d.hace : d.hace, n.modelo, n.tiempo].filter(Boolean).join(", ")}
                     aria-pressed={seleccionado === n.id}
                     style={{ transform: puesto(c.x, c.y), width: c.w, height: c.h }}
-                    onPointerDown={(e) => alBajarNodo(n, e)}
+                    onPointerDown={enCelular ? undefined : (e) => alBajarNodo(n, e)}
+                    onClick={enCelular ? () => alSeleccionar(n.id) : undefined}
                     onKeyDown={(e) => alTeclaNodo(n.id, e)}
                     onFocus={(e) => e.currentTarget.matches(":focus-visible") && asomar(n.id)}
-                    onMouseEnter={() => setHoverId(n.id)}
+                    onMouseEnter={enCelular ? undefined : () => setHoverId(n.id)}
                     onMouseLeave={() => setHoverId(null)}
                   >
                     <span className="flujo-fondo" aria-hidden="true" />
@@ -658,8 +703,9 @@ export function FlujoCanvas({
             </div>
           ) : null}
         </div>
+        </Rollo>
 
-        <div className="flujo-hud" role="toolbar" aria-label={tr("flujo.controles")}>
+        {celular ? null : <div className="flujo-hud" role="toolbar" aria-label={tr("flujo.controles")}>
           <Tooltip texto={tr("flujo.alejar")}>
             <button type="button" className="flujo-hud-btn" onClick={() => hacerZoom(-0.12)} aria-label={tr("flujo.alejar")}>
               <Minus size={14} strokeWidth={2} aria-hidden />
@@ -674,7 +720,7 @@ export function FlujoCanvas({
           <button type="button" className="flujo-hud-btn" onClick={ordenar}>
             {tr("flujo.ordenar")}
           </button>
-        </div>
+        </div>}
 
         {histVisible ? (
           <div

@@ -2235,7 +2235,8 @@ export function Barra() {
   useEffect(() => {
     setNodoFlujoId(null);
   }, [liderActivo?.id]);
-  const flujoDisponible = !angosto && !medio && Boolean(liderActivo || activa === LIDER_NUEVO);
+  // En el celular no va al costado: baja desde la cabecera del chat (hilo/flujo/FlujoCelular.tsx).
+  const flujoDisponible = angosto ? Boolean(liderActivo) : !medio && Boolean(liderActivo || activa === LIDER_NUEVO);
   const { ve: flujoVe, guardado: flujoGuardado, alternar: alternarFlujo } = useLugarFlujo({
     chat: liderActivo?.id ?? (activa === LIDER_NUEVO ? LIDER_NUEVO : null),
     hay: activosDe(grafoLider.resumen) > 0,
