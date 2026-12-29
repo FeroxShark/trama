@@ -1,13 +1,24 @@
 # Changes
 
+## Unreleased
+
+- **While it thinks, the logo becomes a brain.** Each model has its own, in its colours, built from the parts of its own logo.
+- **While it runs a command, the logo is the console.** You see the command, what comes out and whether it ended well or badly, without opening anything.
+- **A helper's screen is new.** At the top what it was asked, in the middle the logo with what it has in its hands, and below every step on a timeline.
+- **The team really moves.** When work is handed out, each helper shows what it is doing, and the big logo no longer shifts when they come and go.
+- **Ultracode, Fast and plan mode show on the logo.** Each with its own movement and its name in sight.
+- **Choosing models is easier, and you can do it from your phone too.** A chart compares how well each one does and how much of your plan it uses. The three ways of working say what they use.
+- **You can choose several models for the same task.** Trama uses the one that fits best, going by what is left of your plan and how hard the job is.
+- **Antigravity updates with one button on Linux,** with no password and no terminal.
+- **Chat images now show on your phone, whatever folder they are in.** The ones the model shows or looks at, the helpers' images and the ones in questions. If one can't be shown, it now says why.
+- **The bar for jumping around a chat is now on the phone too, and on both it marks the decisions.** Rest your finger on the right edge, slide and let go where you want to be. Tap a diamond to see the question, the options there were and which one you chose; if one is waiting for you, it stays flagged at the top.
+
 ## 0.4.17
 
-- **Chat images now show on your phone, whatever folder they are in.** The ones the model shows or looks at, the helpers' images and the ones in questions. If one can't be shown, it now says why.
 - **Chat notices now arrive.** When a background task finishes, a helper comes back or another chat writes to you, the notice comes in with its own logo and its own movement.
 - **Dictating looks different.** While you talk, the logo drops into the box and beats with your voice. Then it writes what you said right there, word by word, without covering anything.
 - **Helpers that finished leave the list on their own after five minutes,** even if others from the same chat are still working.
 - **On the phone, moving between the sides follows your finger all the way.** If you change your mind and go back, it goes back. The edges are now half as thick.
-- **The bar for jumping around a chat is now on the phone too, and on both it marks the decisions.** Rest your finger on the right edge, slide and let go where you want to be. Tap a diamond to see the question, the options there were and which one you chose; if one is waiting for you, it stays flagged at the top.
 
 ## 0.4.16
 

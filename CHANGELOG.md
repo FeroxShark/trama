@@ -1,13 +1,24 @@
 # Cambios
 
+## Sin publicar
+
+- **Mientras piensa, el logo se vuelve un cerebro.** Cada modelo tiene el suyo, con sus colores, y se arma con las partes de su propio logo.
+- **Mientras corre un comando, el logo es la consola.** Ves el comando, lo que va saliendo y si terminó bien o mal, sin abrir nada.
+- **La pantalla de un ayudante es nueva.** Arriba lo que le pidieron, en el medio el logo con lo que tiene entre manos, y abajo cada paso en una línea de tiempo.
+- **El equipo se mueve de verdad.** Al repartir, cada ayudante muestra lo que está haciendo, y el logo grande ya no se corre cuando llegan o se van.
+- **Ultracode, Fast y el modo plan se ven en el logo.** Cada uno con su movimiento y su nombre a la vista.
+- **Elegir modelos es más fácil, y también se puede desde el celular.** Un gráfico compara cuánto rinde cada uno y cuánto gasta de tu plan. Las tres formas de trabajar dicen qué usan.
+- **Podés elegir varios modelos para una misma tarea.** Trama usa el que mejor va según lo que te queda del plan y lo difícil del encargo.
+- **Antigravity se actualiza con un botón en Linux,** sin contraseña ni terminal.
+- **En el celular se ven las imágenes del chat, estén en la carpeta que estén.** Las que el modelo muestra o mira, las de los ayudantes y las de las preguntas. Si una no se puede ver, ahora dice por qué.
+- **La barra para saltar por el chat ya está en el celular, y en las dos marca las decisiones.** Apoyás el dedo en el borde derecho, corrés y soltás donde querés ir. Tocás un rombo y ves la pregunta, las opciones que había y cuál elegiste; si una te espera, queda avisada arriba.
+
 ## 0.4.17
 
-- **En el celular se ven las imágenes del chat, estén en la carpeta que estén.** Las que el modelo muestra o mira, las de los ayudantes y las de las preguntas. Si una no se puede ver, ahora dice por qué.
 - **Los avisos del chat ahora llegan.** Cuando termina una tarea de fondo, vuelve un ayudante o te escribe otro chat, el aviso entra con su propio logo y su movimiento.
 - **Dictar se ve distinto.** Mientras hablás, el logo baja a la caja y late con tu voz. Después escribe ahí mismo lo que dijiste, palabra por palabra, sin tapar nada.
 - **Los ayudantes que terminaron se van solos de la lista a los cinco minutos,** aunque otros del mismo chat sigan trabajando.
 - **En el celular, pasar de un costado al otro sigue a tu dedo en todo el recorrido.** Si te arrepentís y volvés, vuelve. Los bordes ahora son la mitad de finos.
-- **La barra para saltar por el chat ya está en el celular, y en las dos marca las decisiones.** Apoyás el dedo en el borde derecho, corrés y soltás donde querés ir. Tocás un rombo y ves la pregunta, las opciones que había y cuál elegiste; si una te espera, queda avisada arriba.
 
 ## 0.4.16
 
