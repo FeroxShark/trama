@@ -276,15 +276,18 @@ export class Modelos {
     return w?.modelo && esObjeto(x) && x.fijo === true ? w : null;
   }
 
-  /** Los modelos que la persona eligió para ese tipo (o para `default`), si son dos o más (`workers.<tipo>.opciones`); null si no. */
+  /**
+   * Los modelos que la persona eligió para ese tipo (o para `default`), si son dos o más (`workers.<tipo>.opciones`); null si no.
+   * No avisa de un archivo que no va: de eso se encargan las lecturas de siempre.
+   */
   lista(t: string): { clave: string; opciones: Eleccion[] } | null {
-    const w = this.worker(t);
-    const c = this.conf();
+    const c = this.leer().conf;
     const todos = c?.workers;
-    if (!w || !esObjeto(todos)) return null;
+    if (!esObjeto(todos)) return null;
+    const clave = t && t in todos ? t : "default";
     const locales = Array.isArray(c!.locales) ? (c!.locales.filter(esObjeto) as unknown as Local[]) : [];
-    const opciones = opcionesDe(todos[w.clave], locales);
-    return opciones.length ? { clave: w.clave, opciones } : null;
+    const opciones = opcionesDe(todos[clave], locales);
+    return opciones.length ? { clave, opciones } : null;
   }
 
   /** `orquestacion.modo` de modelos.json, sin validar. */
