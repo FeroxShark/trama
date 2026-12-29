@@ -6,7 +6,7 @@
 // Un líder (sesión jefe) abre su chat (src/hilo/Lider.tsx); uno de sus subagentes, sus pasos (src/hilo/Subagente.tsx).
 import { ChipEspera } from "../barra/Espera";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { Archive, Cpu, MessageSquare, Square, Timer, X } from "lucide-react";
+import { Check, Archive, Cpu, MessageSquare, Square, Timer, X } from "lucide-react";
 import { comoSettle, sinMaquina, VERSION, type Estado, type Hilo, type Lider, type Mensaje, type Tokens } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
 import { useAngosto } from "../angosto";
@@ -54,7 +54,9 @@ import { useChatEscritorio } from "./rueda-chat";
 import { mensaje } from "../puente";
 import { usePasos } from "./usePasos";
 import { recientes } from "../datos/recientes";
-import { filasPlaza, VistaWorker, WorkerExtras } from "./Worker";
+import { vistaDe } from "../datos/pasos";
+import { durWorker, filasPlaza, Tiempo, VistaWorker, WorkerExtras } from "./Worker";
+import { vaBien } from "./worker-escenario/escenario-logica";
 import { durCorta } from "./worker-datos";
 import { Info, Tooltip } from "../ui/apoyo";
 import { EstadoSub, SubagenteMigas, VistaSubagente } from "./Subagente";
@@ -179,6 +181,9 @@ export function Vista({
   // Los pasos de un worker (src/hilo/Worker.tsx): `undefined` leyendo, `null` o sin transcript, la vista de siempre.
   const pasos = usePasos(h && estado ? h.id : sub && !lider ? sub.clave : null);
   const conPasos = pasos && pasos.hay ? pasos : null;
+  // Sin transcript el escenario igual se ve cuando no hay conversación que mostrar: en la cola o sin conexión a la otra máquina.
+  const sinPasos = h && estado && !conPasos && ((h.en_cola && estado === "trabajando") || remoto?.estado === "sinConexion") ? vistaDe({ id: h.id, hay: false }) : null;
+  const enEscena = conPasos ?? sinPasos;
   const cola = h ? colaCabeceraWorker({ commits: h.commits, archivos: conPasos?.encabezado.archivos.length ?? 0 }) : "";
   const vive = sub && !h ? (sub.u ? subActivo(sub.u) : false) : estado === "trabajando" || estado === "colgado";
   const [anchoChat, setAnchoChat] = useState(leerAnchoChat);
@@ -237,14 +242,16 @@ export function Vista({
       ? (sub.lider?.maquina ?? (sub.lider ? sinMaquina(sub.lider.id).maquina : undefined) ?? null)
       : (lider?.maquina ?? (lider ? sinMaquina(lider.id).maquina : undefined) ?? null);
 
+  // «Va bien» sólo mientras corre, sin trabarse y sin que lo último ni las pruebas hayan fallado.
+  const vaBienDicho = !!conPasos && estado === "trabajando" && !h?.en_cola && vaBien(conPasos.pasos);
   const estadoWorker =
     h && estado ? (
       t?.tipo === "falta" ? (
         <ChipFalta className="chip-falta-cab" />
       ) : (
-        <span className={`estado c-${t?.tipo ?? "cerrado"}`}>
-          <i className="estado-punto">{t?.tipo === "nec" ? <span className="halo" /> : null}</i>
-          <span className="estado-t">{angosto && t?.tipo === "cola" ? tr(`cola.corta.${motivoCola(h.cola_motivo)}`) : textoEstado(h, estado) ?? cierre(estado)}</span>
+        <span className={`estado c-${t?.tipo ?? "cerrado"}`} data-va-bien={vaBienDicho ? "" : undefined}>
+          {vaBienDicho ? <Check className="estado-bien" size={13} strokeWidth={2.4} aria-hidden="true" /> : <i className="estado-punto">{t?.tipo === "nec" ? <span className="halo" /> : null}</i>}
+          <span className="estado-t">{vaBienDicho ? tr("esc.vaBien") : angosto && t?.tipo === "cola" ? tr(`cola.corta.${motivoCola(h.cola_motivo)}`) : textoEstado(h, estado) ?? cierre(estado)}</span>
         </span>
       )
     ) : null;
@@ -269,9 +276,10 @@ export function Vista({
         {h && estado ? (
           <>
             <div className="ruta" data-desliza>
-              <b className="ruta-tit" title={tareaDe(h)}>{tareaDe(h)}</b>
+              <b className="ruta-tit" title={tareaDe(h)}>{h.titulo || tareaDe(h)}</b>
               <span className="ruta-sub cab-worker">
                 {angosto ? estadoWorker : null}
+                {angosto && (vive || durWorker(h, conPasos) !== null) ? <span className="wk-tiempo"><Tiempo inicio={h.inicio} dur={durWorker(h, conPasos)} vive={vive} /></span> : null}
                 <span className="cab-proy" title={nombreCarpeta(h.proyecto, MODO.usuario, tr("barra.home"), titulos[h.proyecto])}>{nombreCarpeta(h.proyecto, MODO.usuario, tr("barra.home"), titulos[h.proyecto])}</span>
                 {angosto ? <MaquinaMigas maquina={h.maquina} /> : null}
                 <CabeceraModelo modelo={conPasos?.encabezado.modelo ?? h.modelo} titulo="" effort={conPasos?.encabezado.effort ?? h.effort ?? null} niveles={effortsDe(conPasos?.encabezado.modelo ?? h.modelo)} />
@@ -380,8 +388,8 @@ export function Vista({
       <MaquinaDelChat.Provider value={maquinaVista}>
       {h && estado && pasos === undefined ? (
         <Leyendo key={h.id} espera />
-      ) : h && estado && conPasos ? (
-        <VistaWorker key={h.id} h={h} estado={estado} vista={conPasos} settle={settle} alCerrar={alCerrar} alRetomar={alRetomar} alPasar={alPasar} />
+      ) : h && estado && enEscena ? (
+        <VistaWorker key={h.id} h={h} estado={estado} vista={enEscena} settle={settle} alCerrar={alCerrar} alRetomar={alRetomar} alPasar={alPasar} />
       ) : h && estado ? (
         <Cuerpo key={h.id} h={h} estado={estado} settle={settle} alCerrar={alCerrar} alRetomar={alRetomar} alPasar={alPasar} alAbrirHilo={alAbrirHilo} integrar={integrar} />
       ) : sub && !lider && pasos === undefined ? (

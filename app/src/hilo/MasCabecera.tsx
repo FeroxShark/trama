@@ -19,7 +19,7 @@ import { abrirDormir, abrirEstado } from "./estado-chat-abierto";
 import { abrirProgramar } from "./programar-abierto";
 import { useCacheLider } from "./flujo/ResumenLiderCab";
 import type { FlujoVista } from "./Vista";
-import { durWorker, filasPlaza, filasWorker, Tiempo } from "./Worker";
+import { filasPlaza, filasWorker } from "./Worker";
 
 /** Un dato del menú: su ícono, qué es, cuánto vale y si el valor va en mono. */
 export type DatoCabecera = { clave: string; icono?: ReactNode; texto: ReactNode; valor?: ReactNode; mono?: boolean };
@@ -138,11 +138,9 @@ export function MasDeWorker({ h, vista, vive, cola, remoto }: { h: Hilo; vista: 
   useIdioma();
   const estado = remoto && !remoto.manda ? t(remoto.estado === "sinConexion" ? "maquina.estadoCaida" : remoto.estado === "soloLectura" ? "maquina.estadoLectura" : "maquina.estadoConectando") : undefined;
   const maquina = useDatoMaquina(remoto?.id ?? h.maquina, estado);
-  const dur = durWorker(h, vista);
   const datos: DatoCabecera[] = [
     ...maquina,
-    ...(vive || dur !== null ? [{ clave: "tiempo", texto: t("cab.tiempo"), valor: <Tiempo inicio={h.inicio} dur={dur} vive={vive} /> }] : []),
-    ...(h.espera_s ? [{ clave: "espera", texto: t("cab.espero"), valor: esperaTexto(h.espera_s) }] : []),
+    ...(!vista && h.espera_s ? [{ clave: "espera", texto: t("cab.espero"), valor: esperaTexto(h.espera_s) }] : []),
     ...(cola ? [{ clave: "entrego", texto: t("cab.entrego"), valor: cola }] : []),
     ...(vista ? filasWorker(h, vista, vive) : filasPlaza(h, vive)).map(([k, v, mono]) => ({ clave: k, texto: k, valor: v, mono })),
   ];

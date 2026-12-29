@@ -1,10 +1,9 @@
-// La vista de un worker (al tocarlo en la barra): la caja con la última acción en palabras y la consigna, la tira de la corrida en
-// tiempo real, los pasos como un hilo y, a la derecha, el detalle crudo del elegido. Los pasos los arma el main de su transcript
-// (src/hilo/usePasos.ts); lo que se saca de ellos (frases, grupos, tramos, cambios, rutas) es de worker-datos.ts. A un worker no se le
-// escribe: acá sólo se mira, y se lo para. Maqueta: maquetas/rediseno-0.4/worker-vista-b-*.png.
+// La vista de un worker (al tocarlo en la barra) y los visores de un paso. La pantalla es «el escenario» (./worker-escenario/): acá
+// quedan sus botones y lo que se ve de cada paso. La caja con la última acción, la tira en tiempo real y el hilo de pasos son de la
+// vista de un subagente (Subagente.tsx). Los pasos los arma el main de su transcript (src/hilo/usePasos.ts); lo que se saca de ellos
+// (frases, grupos, tramos, cambios, rutas) es de worker-datos.ts. A un worker no se le escribe: acá sólo se mira, y se lo para.
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject, startTransition, useEffect } from "react";
-import { EscenaWorker } from "./EscenaWorker";
-import { ArrowRightLeft, Brain, Check, ChevronRight, Copy, FileText, GitCommitHorizontal, Info, LoaderCircle, MessageCircleQuestion, MessageSquare, Square, Timer, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { ArrowRightLeft, Check, ChevronRight, Copy, Ellipsis, FileText, GitCommitHorizontal, Info, LoaderCircle, MessageSquare, Square, Timer, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import { comoSettle, type Estado, type Hilo } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
 import type { Detalle, Paso, TipoPaso, VistaPasos } from "../datos/pasos";
@@ -27,6 +26,9 @@ import "./atencion.css";
 import { Entero } from "./Entero";
 import { archivoDeRuta, type AccionArchivo } from "../../electron/archivo-ruta";
 import { Filas } from "./Diff";
+import { BotonRepeticion } from "./Repeticion";
+import { Escenario } from "./worker-escenario/Escenario";
+import { comoHerramientas, type EstadoEscena } from "./worker-escenario/escenario-logica";
 import { EnlaceArchivo, EnlaceTexto, FotoArchivo } from "./VerArchivo";
 import { defDe } from "./modelos";
 import { MODELOS_WORKER, modeloDe } from "./opciones";
@@ -82,7 +84,7 @@ import {
 import { Tooltip } from "../ui/apoyo";
 
 /** El dibujo de cada tipo de paso: pensar y texto son propios; las herramientas salen del mapa único de ./accion-tipo.ts. */
-const PROPIOS: Record<string, LucideIcon> = { pensar: Brain, texto: MessageSquare };
+const PROPIOS: Record<string, LucideIcon> = { pensar: Ellipsis, texto: MessageSquare };
 const ICONO = (t: TipoPaso): LucideIcon => (TIPO_DE_CLAVE[t] ? iconoAccion(TIPO_DE_CLAVE[t]) : (PROPIOS[t] ?? iconoAccion("otra")));
 
 const compacto = (n: number) => new Intl.NumberFormat(locale(), { notation: "compact", maximumFractionDigits: 1 }).format(n);
@@ -156,6 +158,9 @@ export function filasWorker(h: Hilo, vista: VistaPasos, vive: boolean): FilaInfo
     [t("wk.infoTurnos"), String(e.turnos)],
     [t("wk.infoTokens"), tokensInfo(e)],
     ...filasPlaza(h, vive),
+    ...(h.espera_s ? [[t("cab.espero"), esperaTexto(h.espera_s)] as FilaInfo] : []),
+    ...(e.compactaciones ? [[t("esc.infoCompactado"), e.compactaciones === 1 ? t("wk.vez1") : t("wk.vezN", { n: e.compactaciones })] as FilaInfo] : []),
+    ...(vista.omitidos ? [[t("esc.infoOmitidos"), String(vista.omitidos)] as FilaInfo] : []),
   ];
 }
 
@@ -172,13 +177,7 @@ export function WorkerExtras({ h, vista, vive }: { h: Hilo; vista: VistaPasos; v
   useIdioma();
   const dur = durWorker(h, vista);
   const filasInfo = filasWorker(h, vista, vive);
-  // Sólo si esperó un puesto o lugar: el texto va visible, no en el ⓘ.
-  return (
-    <>
-      {h.espera_s ? <span className="wk-espera">{t("wk.esperoEn", { d: esperaTexto(h.espera_s) })}</span> : null}
-      <Extras inicio={h.inicio} dur={dur} vive={vive} filas={filasInfo} />
-    </>
-  );
+  return <Extras inicio={h.inicio} dur={dur} vive={vive} filas={filasInfo} />;
 }
 
 // ---- El panel: lo crudo del paso elegido ---------------------------------------------------------------------------------
@@ -446,7 +445,7 @@ function Silencio({ desde }: { desde: number }) {
 }
 
 /** El pie del panel: cómo terminó el paso, en palabras y con ícono, y lo que tardó. */
-function PieDe({ p, vive, colgado }: { p: Paso; vive: boolean; colgado: boolean }) {
+function PieDe({ p, vive, colgado, sinReloj }: { p: Paso; vive: boolean; colgado: boolean; sinReloj?: boolean }) {
   const d: Detalle = p.detalle;
   const lleva = useMemo<Pintor | null>(() => {
     if (p.estado !== "corriendo" || !vive || p.t === null) return null;
@@ -457,6 +456,7 @@ function PieDe({ p, vive, colgado }: { p: Paso; vive: boolean; colgado: boolean 
     };
   }, [p.estado, p.t, vive]);
   const dur = p.dur !== null && p.dur >= 1000 ? <span>{durCorta(p.dur)}</span> : null;
+  if (p.estado === "corriendo" && sinReloj && vive) return null;
   if (p.estado === "corriendo")
     return (
       <footer className="wk-pie" data-tono={colgado && vive ? "trabado" : vive ? "vivo" : "tenue"}>
@@ -519,7 +519,7 @@ function PieDe({ p, vive, colgado }: { p: Paso; vive: boolean; colgado: boolean 
   }
 }
 
-function DetallePaso({ p, cwd, vive, colgado, corte, dentro }: { p: Paso; cwd: string | null; vive: boolean; colgado: boolean; corte: number | null; dentro?: boolean }) {
+function DetallePaso({ p, cwd, vive, colgado, corte, dentro, sinReloj }: { p: Paso; cwd: string | null; vive: boolean; colgado: boolean; corte: number | null; dentro?: boolean; /** En el escenario: sin el reloj del paso que corre. */ sinReloj?: boolean }) {
   const crudo = useMemo(() => crudoDe(p, cwd), [p, cwd]);
   const cuerpo = useMemo(() => cuerpoDe(p, cwd, vive, colgado, corte), [p, cwd, vive, colgado, corte]);
   return (
@@ -534,7 +534,7 @@ function DetallePaso({ p, cwd, vive, colgado, corte, dentro }: { p: Paso; cwd: s
         ) : null}
       </header>
       <div className="wk-cuerpo">{cuerpo}</div>
-      <PieDe p={p} vive={vive} colgado={colgado} />
+      <PieDe p={p} vive={vive} colgado={colgado} sinReloj={sinReloj} />
     </>
   );
 }
@@ -946,19 +946,6 @@ function subVivo(ps: readonly Paso[]): string | null {
   return antes ? t("wk.antes", { q: minuscula(frasePaso(antes)) }) : null;
 }
 
-function SubTrabado({ paso, corte }: { paso: Paso | null; corte: number }) {
-  const pintor = useMemo<Pintor>(() => {
-    const sin = pintorLleva(corte);
-    const lleva = paso?.t != null ? pintorLleva(paso.t) : null;
-    return (a) => {
-      const s = sin(a);
-      const l = lleva?.(a);
-      return { en: Math.min(s.en, l?.en ?? Infinity), texto: l ? t("wk.subTrabado", { d: l.texto, s: s.texto }) : `${t("wk.sinNovedades", { d: s.texto })}.` };
-    };
-  }, [paso?.t, corte]);
-  return <Reloj pintor={pintor} />;
-}
-
 // ---- La vista ------------------------------------------------------------------------------------------------------------
 
 /** Qué paso se ve sin que el usuario haya elegido: vivo, el último con fila; falló, el último que falló; si no, el último que editó o escribió, el primero que falló o el último. */
@@ -1168,7 +1155,6 @@ export function VistaWorker({ h, estado, vista, settle, alCerrar, alRetomar, alP
   const remoto = useRemoto(h);
   const manda = remoto?.manda ?? true;
   const compacta = useCompactando(vive && (remoto?.abre ?? true) ? h.id : null);
-  const r = useRecorrido(vista, vive, falla);
 
   const [parando, setParando] = useState(false);
   const [pasando, setPasando] = useState(false);
@@ -1194,6 +1180,9 @@ export function VistaWorker({ h, estado, vista, settle, alCerrar, alRetomar, alP
     });
   };
 
+  const enCola = h.en_cola && estado === "trabajando";
+  const escena: EstadoEscena = enCola ? "cola" : colgado ? "trabado" : vive ? "trabajando" : decide ? "pide" : frenado ? "frenado" : falla || h.fallo ? "falla" : "listo";
+
   const final = textoFinal(vista.pasos) ?? (vive ? null : h.resultado);
   const { resultado } = useMemo(() => resumenDe(final), [final]);
   // La pregunta de un worker que espera una decisión (sin líder): entera, de su último mensaje.
@@ -1201,104 +1190,69 @@ export function VistaWorker({ h, estado, vista, settle, alCerrar, alRetomar, alP
   const pregunta = partida?.decision ?? h.decision;
 
   const e = vista.encabezado;
-  const ps = r.pasos;
+  const ps = useMemo(() => visibles(vista.pasos), [vista.pasos]);
   const corriendo = [...ps].reverse().find((p) => p.estado === "corriendo") ?? null;
   const ult = ps[ps.length - 1] ?? null;
   // Trabado: lo último que se supo es la última línea del transcript; desde ahí, nada.
   const corte = colgado ? (e.fin ?? (ult?.t != null ? ult.t + (ult.dur ?? 0) : h.inicio * 1000)) : null;
-  const tono: TonoCaja = colgado ? "trabado" : vive ? "vivo" : falla ? "falla" : frenado ? "frenado" : decide ? "decision" : "listo";
-  const dur = e.dur ?? (h.duracion_s !== null ? h.duracion_s * 1000 : null);
-  const larga = (resultado?.length ?? 0) > 110;
-  const Tit = ({ c }: { c: ReactNode }) => <h2 className="wk-tit" data-largo={larga ? "" : undefined}>{c}</h2>;
-
-  let titulo: ReactNode;
-  let sub: ReactNode = null;
-  if (colgado) {
-    const q = corriendo ?? ult;
-    titulo = <Tit c={q ? t("wk.trabadoEn", { q: minuscula(frasePaso(q)) }) : t("wk.trabadoSolo")} />;
-    sub = corte !== null ? <SubTrabado paso={corriendo} corte={corte} /> : null;
-  } else if (vive) {
-    const conFila = ps.filter((p) => p.detalle.clase !== "pensar" || pensarConFila(p));
-    const q = corriendo ?? conFila[conFila.length - 1] ?? null;
-    titulo = q ? <Tit c={frasePaso(q)} /> : <p className="wk-txt espera">{t("wk.espera")}</p>;
-    sub = subVivo(ps);
-  } else if (decide) {
-    titulo = <Tit c={t("wk.tituloDecision")} />;
-    sub = resultado ? <Entero texto={resultado} className="wk-txt" /> : null;
-  } else {
-    titulo = <Tit c={resultado ? <Entero texto={resultado} className="wk-txt" /> : t(falla ? "wk.tituloFalla" : frenado ? "wk.tituloFrenado" : "wk.sinResultado")} />;
-    const ultimo = ultimoPaso(ps, false);
-    const hizo = !!h.rama && (e.archivos.length > 0 || ps.some((p) => commitDe(p)));
-    sub = ultimo ? `${ultimo}${murio && hizo ? ` ${t("wk.enRama")}` : ""}` : null;
-  }
+  const hizo = !!h.rama && (e.archivos.length > 0 || ps.some((p) => commitDe(p)));
+  const ultimo = escena === "falla" || escena === "frenado" ? ultimoPaso(ps, false) : null;
+  const sub = ultimo ? `${ultimo}${murio && hizo ? ` ${t("wk.enRama")}` : ""}` : null;
+  const tests = useMemo(() => testsDe(ps), [ps]);
+  const herramientas = useMemo(() => (vive ? [] : comoHerramientas(ps)), [ps, vive]);
+  const detalle = useCallback(
+    (p: Paso, enEscena: boolean) => <DetallePaso p={p} cwd={e.cwd} vive={vive} colgado={!enEscena && colgado && p === corriendo} corte={corte} dentro sinReloj={enEscena} />,
+    [e.cwd, vive, colgado, corriendo, corte],
+  );
 
   return (
-    <div className="wk" ref={r.raiz}>
-      <div className="wk-in">
-        <Recorrido
-          r={r}
-          vista={vista}
-          vive={vive}
-          compacta={compacta}
-          corte={corte}
-          arriba={
-            <section className="wk-fin" aria-label={t("wk.resultado")} data-tono={tono} data-atencion={falla ? "falla" : decide ? "decision" : colgado ? "trabado" : undefined}>
-              <Portada
-                tono={tono}
-                r={r}
-                inicio={h.inicio}
-                dur={dur}
-                corte={corte}
-                titulo={titulo}
-                sub={sub}
-                aparte={
-                  falla || decide ? (
-                    <span className="wk-aten-chip">
-                      {falla ? <TriangleAlert size={13} strokeWidth={2.2} aria-hidden="true" /> : <MessageCircleQuestion size={13} strokeWidth={2.2} aria-hidden="true" />}
-                      {t(falla ? "wk.chipFalla" : "wk.chipDecision")}
-                    </span>
-                  ) : null
-                }
-              />
-              {errorPie ? (
-                <div className="caja-error" role="alert">
-                  {errorPie}
-                </div>
-              ) : null}
-              {decide && pregunta && manda ? <TarjetaDecision clave={`d:${h.id}`} worker={h.id} texto={pregunta} alContestar={(dicho) => pasarConRespuesta(() => alPasar(h), dicho)} /> : null}
-              {decide && pregunta && !manda ? (
-                <div className="pregunta">
-                  <div className="q">{t("estado.decision")}</div>
-                  <Texto texto={pregunta} />
-                </div>
-              ) : null}
-              {(e.tarea ?? h.tarea) ? <Consigna texto={e.tarea ?? h.tarea} /> : null}
-              <EscenaWorker h={h} estado={estado} />
-              <div className="wk-pie-caja">
-                <Chips resultado={h.resultado} vista={vista} pasos={r.pasos} vive={vive} alElegir={r.alElegir} />
-                <div className="wk-acc">
-                  {!manda ? null : vive ? (
-                    <Boton className="wk-parar" data-parar disabled={parando} onClick={parar}>
-                      <Square size={12} strokeWidth={2.4} fill="currentColor" />
-                      {parando ? t("accion.parando") : t("accion.parar")}
-                    </Boton>
-                  ) : decide ? (
-                    <Boton className="wk-parar" data-pasar data-tip={t("vista.pasarTip")} disabled={pasando} onClick={pasar}>
-                      {pasando ? t("vista.pasando") : t("vista.pasar")}
-                    </Boton>
-                  ) : murio ? (
-                    <Boton className="wk-parar wk-seguir" data-seguir-con onClick={() => setSeguir(true)}>
-                      <ArrowRightLeft size={13} strokeWidth={2.2} aria-hidden="true" />
-                      {t("aviso.seguir")}
-                    </Boton>
-                  ) : null}
-                  {settle && !vive && manda ? <AccionesWorker key={h.id} id={h.id} salida={settle} como={comoSettle(h)} alCerrar={alCerrar} alRetomar={alRetomar} className="btn2" /> : null}
-                </div>
-              </div>
-            </section>
-          }
-        />
-      </div>
+    <div className="wk esc">
+      <Escenario
+        vista={vista}
+        estado={escena}
+        tarea={e.tarea ?? h.tarea ?? null}
+        sinConexion={remoto?.estado === "sinConexion" ? remoto.nombre : null}
+        colaMotivo={h.cola_motivo}
+        corte={corte}
+        resultado={vive ? null : resultado}
+        pregunta={
+          decide && pregunta && manda ? (
+            <TarjetaDecision clave={`d:${h.id}`} worker={h.id} texto={pregunta} alContestar={(dicho) => pasarConRespuesta(() => alPasar(h), dicho)} />
+          ) : decide && pregunta ? (
+            <div className="pregunta">
+              <div className="q">{t("estado.decision")}</div>
+              <Texto texto={pregunta} />
+            </div>
+          ) : null
+        }
+        chips={(alElegir) => <Chips resultado={h.resultado} vista={vista} pasos={ps} vive={vive} alElegir={alElegir} />}
+        hayPruebas={tests !== null}
+        sub={sub}
+        error={errorPie}
+        compactando={compacta !== null ? <Compactando desde={compacta} /> : null}
+        repeticion={!vive ? <BotonRepeticion pasos={herramientas} respuesta={final ?? ""} parado={frenado} modelo={e.modelo ?? h.modelo} /> : null}
+        detalle={detalle}
+        acciones={
+          <>
+            {!manda ? null : vive ? (
+              <Boton className="wk-parar" data-parar disabled={parando} onClick={parar}>
+                <Square size={12} strokeWidth={2.4} fill="currentColor" />
+                {parando ? t("accion.parando") : t("accion.parar")}
+              </Boton>
+            ) : decide ? (
+              <Boton className="wk-parar esc-fuerte" data-pasar data-tip={t("vista.pasarTip")} disabled={pasando} onClick={pasar}>
+                {pasando ? t("vista.pasando") : t("vista.pasar")}
+              </Boton>
+            ) : murio ? (
+              <Boton className="wk-parar wk-seguir esc-fuerte" data-seguir-con onClick={() => setSeguir(true)}>
+                <ArrowRightLeft size={13} strokeWidth={2.2} aria-hidden="true" />
+                {t("aviso.seguir")}
+              </Boton>
+            ) : null}
+            {settle && !vive && manda ? <AccionesWorker key={h.id} id={h.id} salida={settle} como={comoSettle(h)} alCerrar={alCerrar} alRetomar={alRetomar} className="btn2" /> : null}
+          </>
+        }
+      />
       {seguir && manda ? (
         <SeguirCon
           de="worker"

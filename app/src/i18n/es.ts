@@ -3557,7 +3557,6 @@ export const es: { [K in keyof typeof en]: string } = {
   "wk.resultado": "Resultado",
   "wk.espera": "Todavía trabajando. El resultado aparece al terminar.",
   "wk.sinResultado": "No dejó un mensaje final.",
-  "wk.esperoEn": "esperó {d}",
   "wk.tests": "tests",
   "wk.testsN": "{n} tests",
   "wk.testsFallan": "tests fallan",
@@ -6849,4 +6848,6 @@ export const es: { [K in keyof typeof en]: string } = {
   "esc.detalle": "Detalle",
   "esc.cerrar": "Cerrar el detalle",
   "esc.linea": "Línea de tiempo",
+  "esc.infoCompactado": "Contexto compactado",
+  "esc.infoOmitidos": "Pasos que no se muestran",
 };

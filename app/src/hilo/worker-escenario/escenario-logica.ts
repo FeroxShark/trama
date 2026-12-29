@@ -2,6 +2,7 @@
 // tiene entre manos, y lo que dejó (cambios guardados e imágenes). Todo sale de los mismos pasos (../worker-datos.ts). Puro: lo
 // prueba `tests/worker-escenario.test.ts`.
 import { t } from "../../i18n/index.ts";
+import type { Herramienta } from "../../datos/contrato.ts";
 import type { Paso } from "../../datos/pasos.ts";
 import { commitDe, esCambio, esCommit, esPrueba, falla, nombreDeArchivo, pensarConFila, testsDe } from "../worker-datos.ts";
 
@@ -217,4 +218,30 @@ export function pedidoDe(tarea: string): string {
   }
   parrafo = parrafo.replace(/^#+\s*/, "");
   return /^[\s\S]*?[.!?]["»)]?(?=\s|$)/.exec(parrafo)?.[0] ?? parrafo;
+}
+
+/** Los pasos como las herramientas de un turno, para «Ver cómo lo hizo» (../Repeticion.tsx). */
+export function comoHerramientas(pasos: readonly Paso[]): Herramienta[] {
+  return pasos.flatMap((p): Herramienta[] => {
+    const d = p.detalle;
+    const h = (nombre: string, entrada: Record<string, unknown>, texto = "", cortado = false): Herramienta => ({ id: p.id, nombre, entrada, cortado, resultado: p.estado === "corriendo" ? null : { texto, error: falla(p) } });
+    switch (d.clase) {
+      case "leer":
+        return [h("Read", { file_path: d.ruta }, d.texto?.t ?? "")];
+      case "buscar":
+        return [h(d.herramienta, { pattern: d.patron, query: d.patron, url: d.patron }, d.texto?.t ?? "")];
+      case "editar":
+        return [h("MultiEdit", { file_path: d.ruta, edits: d.cambios.map((c) => ({ old_string: c.viejo.t, new_string: c.nuevo.t, replace_all: c.todo })) }, "", d.masCambios > 0 || d.cambios.some((c) => c.viejo.recortado || c.nuevo.recortado))];
+      case "escribir":
+        return [h("Write", { file_path: d.ruta, content: d.contenido.t }, "", d.contenido.recortado)];
+      case "correr":
+        return [h("Bash", { command: d.comando.t, description: d.descripcion, run_in_background: d.fondo }, d.salida?.t ?? "")];
+      case "delegar":
+        return [h("Task", { description: d.descripcion, subagent_type: d.agente }, d.respuesta?.t ?? "")];
+      case "otro":
+        return [h(d.nombre, {}, d.salida?.t ?? "")];
+      default:
+        return [];
+    }
+  });
 }

@@ -3571,7 +3571,6 @@ export const en = {
   "wk.resultado": "Result",
   "wk.espera": "Still working. The result shows up when it finishes.",
   "wk.sinResultado": "It left no final message.",
-  "wk.esperoEn": "waited {d}",
   "wk.tests": "tests",
   "wk.testsN": "{n} tests",
   "wk.testsFallan": "tests failing",
@@ -6863,4 +6862,6 @@ export const en = {
   "esc.detalle": "Details",
   "esc.cerrar": "Close details",
   "esc.linea": "Timeline",
+  "esc.infoCompactado": "Context compacted",
+  "esc.infoOmitidos": "Earlier steps not shown",
 } as const;
