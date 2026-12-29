@@ -74,6 +74,7 @@ import { codexAgotadoHasta, codexResetDicho } from "./cupo-codex.ts";
 import { errorDeGrok, grokAgotadoHasta, grokSinConversacion } from "./cupo-grok.ts";
 import { contratoBase, entornoOllama, claveDeModelo } from "./motores/llamada.ts";
 import { arreglarJsonOllama } from "./motores/salida.ts";
+import { hookPisada } from "./solapes.ts";
 import { avisoSacadas, entornoDeCorrida } from "./entorno-worker.ts";
 import { bajarPrioridad, conBajaPrioridad } from "./prioridad.ts";
 import { avisoLimpiados, dejarVivos, limpiarScope, unidadDeCorrida } from "./limpiar-scope.ts";
@@ -159,6 +160,8 @@ export interface Corrida {
   modeloFlojo?: boolean;
   /** Los otros writers del proyecto, ya formateados («- id (puesto k): tarea», uno por línea). */
   paralelos?: string;
+  /** Los ids de los vivos anteriores que tienen archivos de este encargo (solapes.ts): van a `solapa=` del `.hilo`. */
+  solapa?: string;
   /** Las líneas porcelain sucias al arrancar (vacío en un worktree). */
   baseDelta: string[];
   /** Horas de la sesión que se retoma (para el aviso del final), o null. */
@@ -463,6 +466,7 @@ export function settingsWorker(
         { hooks: [{ type: "command", command: `${latido} ${hb} post` }] },
         ...filtroInyecciones,
         ...hookSalidaLarga(hooks, matcherShell(pa.plat), opc),
+        ...(o.leer ? [] : hookPisada(pa, hooks, hb, opc)),
         ...cierreCupo,
         ...(porEventoNota.PostToolUse ?? []),
       ],
@@ -982,6 +986,7 @@ export function escribirHilo(l: Lanzamiento): void {
     ["puesto", c.puesto],
     ["espera", String(c.espera ?? 0)],
     ["lanzo", c.lanzo],
+    ...(c.solapa ? [["solapa", c.solapa] as [string, string]] : []),
     ["jefe", c.jefe],
     ["jefe_id", c.jefeId],
     ["tipo", c.tipo ?? ""],

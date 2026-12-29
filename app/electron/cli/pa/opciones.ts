@@ -71,6 +71,8 @@ export interface Opciones {
   /** Interno (lo pasa el padre de --async): la corrida de la que sale el puesto y la rama, sin armar el resumen de nuevo. */
   retomaDe: string;
   force: boolean;
+  /** `--igual`: lanzar aunque el encargo esté repetido (solapes.ts). */
+  igual: boolean;
   tarea: string;
   tipo: string;
   fase: string;
@@ -174,6 +176,7 @@ export function opcionesIniciales(proyecto: string, env: Env, plan: "pro" | "max
     autocompactPedido: "",
     retomaDe: "",
     force: false,
+    igual: false,
     tarea: "",
     tipo: env.PA_TIPO ?? "",
     fase: env.PA_FASE ?? "",
@@ -472,6 +475,7 @@ export function parsearOpciones(args: string[], o: Opciones, ctx: CtxParseo): Op
       case "--ramas-podar": o.ramasPodar = true; i++; break;
       case "--instalado": o.instalado = true; i++; break;
       case "--force": o.force = true; i++; break;
+      case "--igual": o.igual = true; i++; break;
       case "--nota": ctx.anotar(valor); dos(); break; // la nota del jefe va pegada a esta llamada
       case "--max-budget-usd":
         if (!/^[0-9]+([.][0-9]+)?$/.test(valor)) error(`pa: --max-budget-usd quiere un número en US$ (ej: 2.5), no '${valor}'.`);
