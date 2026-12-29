@@ -252,7 +252,7 @@ export type Main = {
     /** Su transcript con la forma de `pa --hilo --json`, sin validar. */
     conversacion(x: { sid: string; antes?: number | null; n?: number; sinImagenes?: boolean; soloImagenes?: boolean; soloConteo?: boolean; parcial?: boolean; antesUuid?: string | null; antesOffset?: number; parcialTotal?: number | null }): Promise<unknown>;
     /** Los mensajes de la persona anteriores a `antes`, recortados y sin imágenes (electron/marcas-chat.ts), sin validar. */
-    marcas(x: { sid: string; antes?: number | null }): Promise<unknown>;
+    marcas(x: { sid: string; antes?: number | null; parcial?: boolean; antesUuid?: string | null; antesOffset?: number; parcialTotal?: number | null }): Promise<unknown>;
     /** Mirar el transcript de uno (el abierto) o de ninguno. */
     mirar(sid: string | null): Promise<void>;
     /** El usuario abrió esa conversación (o le escribió): el líder deja de esperarlo. */

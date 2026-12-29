@@ -1,5 +1,6 @@
 // De dónde saca los datos la app: de `pa` por el main (`window.hilos`) o, en
 // bench y capturas (o con HILOS_FIXTURES=1), de los fixtures. La UI no se entera.
+import { marcasLentas, paginaLenta } from "./fixtures-rayitas";
 import type { FotoTurno } from "../../electron/foto-turno";
 import { subirPorPartes, type Control } from "./subir-por-partes";
 import { conEstado } from "./fixtures-estado";
@@ -346,6 +347,8 @@ export interface Fuente {
     antes: number | null,
     opts?: { n?: number; sinImagenes?: boolean; parcial?: boolean; antesUuid?: string | null; antesOffset?: number; parcialTotal?: number | null },
   ): Promise<RespuestaHilo>;
+  /** Los mensajes de la persona y las decisiones de antes de `antes` (`lider:marcas`), sin validar. `null`: no hay índice (fixtures): se sacan de las páginas. */
+  liderMarcas(sid: string, antes: number, cola?: { parcial: true; antesUuid?: string; antesOffset?: number; parcialTotal: number }): Promise<unknown>;
   /** Sólo las imágenes en base64 de una página del líder, pedidas después de pintar el texto. */
   liderImagenes(sid: string, antes: number | null, opts?: { n?: number }): Promise<RespuestaImagenes>;
   /** Las compactaciones del chat entero, si la página las trajo sólo de la cola (`conteoPendiente`). `null`: no se supo. */
@@ -3158,8 +3161,9 @@ const fija: Fuente = {
     oyentesLideres.forEach((f) => f(r));
     return { ok: true };
   },
-  async liderConversacion(sid, antes) {
+  async liderConversacion(sid, antes, opts) {
     if (MODO.captura === "leyendo") return new Promise<RespuestaHilo>(() => {});
+    if (MODO.variante === "rayitas-3000") return paginaLenta(sid, antes, opts, (i) => uuidFijo(sid, i));
     const c = charla(sid);
     const hasta = Math.min(c.length, antes ?? c.length);
     // La conversación larga llega entera: lo que se mide es pintarla, no paginarla.
@@ -3177,6 +3181,9 @@ const fija: Fuente = {
       modelo: null,
       compactaciones: MODO.captura === "contexto-abierto" ? 2 : MODO.captura === "lider-limpio" && MODO.variante !== "nuevo" ? 9 : 0,
     };
+  },
+  async liderMarcas(_sid, antes, cola) {
+    return MODO.variante === "rayitas-3000" ? marcasLentas(antes, !!cola) : null;
   },
   async liderImagenes(sid) {
     return { version: 1, id: sid, imagenes: [] };
@@ -4209,6 +4216,9 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     })) as RespuestaHilo;
     anotarMedidas(sid, r?.medidas);
     return r;
+  },
+  liderMarcas(sid, antes, cola) {
+    return m.lider.marcas({ sid, antes, ...cola });
   },
   async liderImagenes(sid, antes, opts) {
     const r = await m.lider.conversacion({ sid, antes, ...(opts?.n ? { n: opts.n } : {}), soloImagenes: true }).catch((e) => {

@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- **En el celular, la barra de la derecha te lleva apenas corrés el dedo.** Ya no hay que esperar: el chat se mueve con vos y al lado se lee en qué mensaje estás y de cuándo es. En los chats muy largos ahora muestra el chat entero, no sólo el final.
 - **Mientras un chat se compacta, el logo es una prensa.** Aprieta los mensajes y saca el resumen, y al terminar dice cuánto pesaba antes y cuánto después. También se ve en los ayudantes.
 - **Podés usar los créditos de Claude que ya trae tu plan.** Vienen apagados. En Ajustes hay una guía paso a paso para conectarlos, y Trama frena antes de pasarse de lo incluido.
 - **Desde el celular podés elegir en un chat un modelo que se paga aparte.** Siempre te pregunta antes, y Trama nunca lo usa sola.

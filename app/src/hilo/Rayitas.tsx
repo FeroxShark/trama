@@ -8,7 +8,7 @@ import { ArrowDown, ChevronDown, ChevronUp, Image, X } from "lucide-react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { useAngosto, useAtrasHoja } from "../angosto";
 import { es } from "../atajos";
-import { rayitasAntes } from "../datos/marcas-chat";
+import { rayitasAntes, type AnclaCola, type MarcasAntes } from "../datos/marcas-chat";
 import type { Tablero } from "../datos/tablero";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
@@ -18,14 +18,18 @@ import type { Tarjeta } from "./preguntas-logica";
 import {
   ALCANCE,
   bajoDedo,
+  calado,
   conPregunta,
+  correrRayita,
   deItems,
   dialParadas,
   dibujadas,
   distribuir,
   esDecision,
   estadoMarca,
+  gestoEnBarra,
   iguales,
+  lugarDelDedo,
   marcasQueEntran,
   onda,
   pendienteDeChat,
@@ -43,17 +47,21 @@ const LUGAR = 66;
 const AIRE_FIJADA = 68;
 /** Un mensaje que empieza hasta acá abajo del borde ya es el que se está leyendo (px). */
 const LEYENDO = 140;
-/** Tiempo que hay que apoyar el dedo en el borde derecho del celular para abrir el dial (ms). */
-const ESPERA_DIAL = 150;
-/** Franja táctil en el borde derecho del celular (px): el dedo la alcanza sin tapar texto. */
-const FRANJA_DEDO = 44;
+/** Con el dedo apoyado sin moverlo sobre el margen, cuándo aparece dónde está (ms). Corriéndolo no hay espera. */
+const QUIETO_DIAL = 150;
+/** Desde dónde se agarra la barra en el celular (px desde el borde): llega más adentro que el borde, que en Android es del Atrás. */
+const FRANJA_DEDO = 56;
+/** Hasta dónde un toque corto le pega a una marca (px). */
+const FRANJA_TOQUE = 44;
+/** El margen que deja `.conv` para la barra (px): ahí no hay texto. */
+const MARGEN_BARRA = 28;
 /** Lo que ocupan las marcas dibujadas, desde el borde derecho (px). */
 const ANCHO_BARRA = 22;
 
 /** Las de cada chat que ya se abrió: al volver aparecen de entrada, sin esperar al main. */
-const recordadas = new Map<string, Rayita[]>();
+const recordadas = new Map<string, MarcasAntes & { cola: number | null }>();
 const MAX = 20;
-function recordar(sid: string, r: Rayita[]) {
+function recordar(sid: string, r: MarcasAntes & { cola: number | null }) {
   recordadas.delete(sid);
   recordadas.set(sid, r);
   if (recordadas.size > MAX) recordadas.delete(recordadas.keys().next().value as string);
@@ -88,10 +96,12 @@ type Props = {
   datos: DatosRayitas;
   /** Desde qué mensaje está cargado (`null`: todavía no se leyó). */
   desde: number | null;
-  /** La conversación cargada es sólo la cola de un archivo grande: todavía no se piden las marcas de todo el historial. */
-  parcial?: boolean;
-  /** Lleva el chat a ese mensaje, trayéndolo si hace falta. `false`: no se pudo o ya se pidió otro. */
-  alIr: (r: Rayita) => Promise<boolean>;
+  /** De un archivo grande sólo se leyó la cola, y desde ahí se cuentan los mensajes: dónde empieza. `null`: los números son los del chat entero. */
+  cola: number | null;
+  /** Con qué ubicar en el chat entero lo que se ve, si sólo se leyó la cola. */
+  alPedirCola: () => AnclaCola | null;
+  /** Lleva el chat a ese mensaje, trayéndolo si hace falta. Devuelve la rayita con los números de ahora; `null`: no se pudo o ya se pidió otro; `otra`: cambió la cuenta en el viaje. */
+  alIr: (r: Rayita) => Promise<Rayita | null | "otra">;
   /** Tarjeta viva de `PreguntasDelChat` para contestar una decisión abierta sin copiar lógica. */
   enHoja?: (clave: string) => ReactNode;
 };
@@ -160,13 +170,23 @@ export const Rayitas = memo(function Rayitas(p: Props) {
 type Lugar = { top: number; alto: number; panel: number; movil: boolean };
 type DialEstado = { k: number; cy: number; nace: boolean };
 type TarjetaAbierta = { k: number; cy: number };
-type VueltaEstado = { top: number; fondo: boolean };
+/** Lo que faltaba hasta el final, no el scrollTop: no cambia al sumar mensajes de más arriba. */
+type VueltaEstado = { alFinal: number; fondo: boolean };
 
-function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }: Props) {
+function Tira({ sid, clave, zona, datos, desde, cola, alPedirCola, alIr, enHoja }: Props) {
   useIdioma();
   const rayitas = useRayitas(datos);
   const angosto = useAngosto();
-  const [antes, setAntes] = useState<Rayita[] | null>(() => recordadas.get(sid) ?? null);
+  const [previas, setPrevias] = useState<MarcasAntes | null>(() => {
+    const x = recordadas.get(sid);
+    return x && (cola === null || x.cola === cola) ? x : null;
+  });
+  const [fallo, setFallo] = useState(false);
+  const [intento, setIntento] = useState(0);
+  const [trayendo, setTrayendo] = useState<{ r: Rayita; cy: number } | null>(null);
+  /** Con el dedo corriendo la barra no cambia de largo: lo que llega se aplica al soltar. */
+  const corriendo = useRef(false);
+  const llegadas = useRef<MarcasAntes | null>(null);
   const [lugar, setLugar] = useState<Lugar | null>(null);
   const [actual, setActual] = useState(-1);
   const [mira, setMira] = useState(-1);
@@ -180,7 +200,7 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }:
   const tarjetaEl = useRef<HTMLDivElement>(null);
 
   // Lo que falta cargar se pregunta una vez. Hasta saberlo no se dibuja ninguna: aparecen todas juntas, ya en su lugar.
-  const falta = !parcial && desde !== null && desde > 0;
+  const falta = desde !== null && desde > 0;
   const abiertasIds = useMemo(
     () => new Set((datos.tandas ?? []).map((x) => x.tool_use_id).filter((id): id is string => !!id)),
     [datos.tandas],
@@ -188,19 +208,37 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }:
   useEffect(() => {
     if (!falta || desde === null) return;
     let sigue = true;
-    void rayitasAntes(sid, desde, datos.tablero, abiertasIds).then((r) => {
+    setFallo(false);
+    void rayitasAntes(sid, desde, datos.tablero, abiertasIds, cola === null ? null : alPedirCola()).then((r) => {
       if (!sigue) return;
-      if (r) recordar(sid, r);
-      setAntes((x) => r ?? x ?? []);
+      if (!r) return setFallo(true);
+      recordar(sid, { ...r, cola });
+      if (corriendo.current) llegadas.current = r;
+      else setPrevias(r);
     });
     return () => {
       sigue = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sid, falta]);
+  }, [sid, falta, cola, intento]);
+  const aplicarLlegadas = useCallback(() => {
+    const r = llegadas.current;
+    llegadas.current = null;
+    if (r) setPrevias(r);
+  }, []);
+  const estadoPrevias = useRef(fallo);
+  estadoPrevias.current = fallo;
+  const reintentar = useCallback(() => {
+    if (estadoPrevias.current) setIntento((n) => n + 1);
+  }, []);
 
+  // Las de antes llevan los números del chat entero: si la vista cuenta desde la cola, se corren a los suyos.
+  const antes = useMemo(() => previas && (cola === null || !previas.desfase ? previas.rayitas : previas.rayitas.map((r) => correrRayita(r, -previas.desfase))), [previas, cola]);
   const lista = useMemo(() => (falta ? unir(antes ?? [], rayitas, desde ?? 0) : rayitas), [falta, antes, rayitas, desde]);
-  const listo = desde !== null && (!falta || antes !== null);
+  /** Todavía no se sabe qué hay más arriba de lo cargado. */
+  const faltaSaber = falta && antes === null;
+  // En el celular la barra ya sirve con lo cargado, y la tarjeta dice que falta el resto; en la PC aparecen todas juntas, ya en su lugar.
+  const listo = desde !== null && (!faltaSaber || fallo || angosto);
   const pendiente = useMemo(() => pendienteDeChat(lista), [lista]);
 
   const cerrarTarjeta = useCallback(() => {
@@ -255,6 +293,8 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }:
   }, []);
 
   const medir = useCallback(() => {
+    // Con el dedo en la barra manda el dedo.
+    if (corriendo.current) return;
     const z = zona.current;
     const { lista, desde, pendiente, vuelta } = vigente.current;
     if (!z?.clientHeight || !lista.length) return;
@@ -359,7 +399,7 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }:
 
   // --- Saltar ---
   const ir = useCallback(
-    (k: number, opts?: { recordarVuelta?: boolean }) => {
+    async (k: number, opts?: { recordarVuelta?: boolean }): Promise<void> => {
       const { lista } = vigente.current;
       const n = Math.min(lista.length - 1, Math.max(0, k));
       const r = lista[n];
@@ -367,7 +407,7 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }:
       const z = zona.current;
       if (opts?.recordarVuelta && z && !vigente.current.vuelta) {
         const fondo = z.scrollHeight - z.scrollTop - z.clientHeight < 4;
-        setVuelta({ top: z.scrollTop, fondo });
+        setVuelta({ alFinal: z.scrollHeight - z.scrollTop, fondo });
       }
       destino.current = r.key;
       poner(n);
@@ -376,8 +416,15 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }:
           ? t("rayitas.saltoDecision", { n: n + 1, total: lista.length, texto: r.decision.pregunta })
           : t("rayitas.salto", { n: n + 1, total: lista.length, texto: r.texto || t("rayitas.sinTexto") }),
       );
-      void alIr(r).then((llego) => {
-        const e = llego ? elementoDe(r) : null;
+      const alla = await alIr(r);
+        // Cambió desde dónde se cuenta mientras viajaba: la misma rayita, con el número de ahora.
+        if (alla === "otra") {
+          const n = vigente.current.lista.findIndex((x) => x.ts === r.ts && x.texto === r.texto);
+          return n < 0 ? undefined : ir(n);
+        }
+        const llego = alla !== null;
+        if (alla && destino.current === r.key) destino.current = alla.key;
+        const e = alla ? elementoDe(alla) : null;
         if (!e) {
           if (!llego && destino.current === r.key) {
             destino.current = null;
@@ -390,7 +437,6 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }:
         void (e as HTMLElement).offsetWidth;
         e.setAttribute("data-llego", "");
         e.addEventListener("animationend", () => e.removeAttribute("data-llego"), { once: true });
-      });
     },
     [alIr, elementoDe, medir, poner, zona],
   );
@@ -401,7 +447,7 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }:
     if (!z || !v) return;
     soltarScroll(clave);
     destino.current = null;
-    z.scrollTop = v.fondo ? z.scrollHeight : v.top;
+    z.scrollTop = v.fondo ? z.scrollHeight : z.scrollHeight - v.alFinal;
     setVuelta(null);
     medir();
   }, [zona, clave, medir]);
@@ -492,13 +538,13 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }:
   useLayoutEffect(() => {
     const el = tarjetaEl.current;
     if (!el || !lugar) return;
-    const cy = dial ? lugar.top + dial.cy : tarjeta ? lugar.top + tarjeta.cy : null;
+    const cy = dial ? lugar.top + dial.cy : trayendo ? lugar.top + trayendo.cy : tarjeta ? lugar.top + tarjeta.cy : null;
     if (cy === null) return;
     const altoT = el.offsetHeight;
     const minTop = Math.max(8, lugar.top + 8);
     const maxTop = Math.max(minTop, lugar.panel - altoT - 8);
-    el.style.top = `${Math.max(minTop, Math.min(maxTop, cy - altoT / 2))}px`;
-  }, [dial, tarjeta, lugar]);
+    el.style.translate = `0 ${Math.round(Math.max(minTop, Math.min(maxTop, cy - altoT / 2)))}px`;
+  }, [dial, tarjeta, trayendo, lugar, faltaSaber, fallo]);
 
   // Quitar la clase `nace` tras el primer cuadro del dial (así el primer encuadre no salta y el movimiento posterior es suave).
   useLayoutEffect(() => {
@@ -507,59 +553,100 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }:
     return () => cancelAnimationFrame(id);
   }, [dial?.nace]);
 
-  // --- El dedo en el celular (Forma A: apoyar un instante y correr en vertical, sin robar scroll ni deslizar ni Filos) ---
-  const datosMovil = useRef({ lista, ys, lugar, ir });
-  datosMovil.current = { lista, ys, lugar, ir };
+  // --- El dedo en el celular: apoyar y correr, sin esperar. De costado no es nuestro (los filos), y un toque corto sigue de largo salvo sobre una decisión ---
+  const datosMovil = useRef({ lista, ys, lugar, ir, desde });
+  datosMovil.current = { lista, ys, lugar, ir, desde };
   useEffect(() => {
     const z = zona.current;
     if (!z || !seVe || !lugar?.movil) return;
     let timer = 0;
+    let cuadro = 0;
     let activo = false;
     let comido = false;
     let pid = -1;
     let x0 = 0;
     let y0 = 0;
+    let t0 = 0;
+    let tocable = false;
+    let ry = 0;
     let ultimoK = -1;
     let ultimoCy = 0;
+    let inicio: VueltaEstado = { alFinal: 0, fondo: true };
 
     const limpiar = () => {
       if (timer) clearTimeout(timer);
+      if (cuadro) cancelAnimationFrame(cuadro);
       timer = 0;
+      cuadro = 0;
       pid = -1;
       activo = false;
     };
-    const dentro = (clientX: number, clientY: number) => {
-      const r = z.getBoundingClientRect();
-      return clientX >= r.right - FRANJA_DEDO && clientX <= r.right && clientY >= r.top && clientY <= r.bottom;
+    const terminar = () => {
+      corriendo.current = false;
+      setDial(null);
+      aplicarLlegadas();
     };
-    const moverA = (clientY: number, nace = false) => {
+    const cargada = (k: number) => k >= 0 && datosMovil.current.lista[k]!.i >= (datosMovil.current.desde ?? 0);
+    /** El chat, donde está el dedo: entre dos mensajes cargados pasa de uno al otro sin saltos. */
+    const llevar = () => {
       const { lista, ys } = datosMovil.current;
-      const r = z.getBoundingClientRect();
-      const ry = clientY - r.top;
+      const { k, f } = lugarDelDedo(ys, ry);
+      if (!cargada(k)) return;
+      if (k === lista.length - 1 && f >= 0 && ry >= ys[k]!) {
+        z.scrollTop = z.scrollHeight;
+        return;
+      }
+      const arriba = z.getBoundingClientRect().top + aireDeSalto(z);
+      const donde = (n: number) => {
+        const e = lista[n] && cargada(n) ? elementoDe(lista[n]!) : null;
+        return e ? e.getBoundingClientRect().top - arriba : null;
+      };
+      const y = donde(k);
+      if (y === null) return;
+      const c = calado(f);
+      const otra = c ? donde(k + Math.sign(c)) : null;
+      const d = otra === null ? y : y + (otra - y) * Math.abs(c);
+      if (Math.abs(d) > 0.5) z.scrollTop += d;
+    };
+    const pintar = () => {
+      cuadro = 0;
+      if (!activo) return;
+      const { lista, ys, lugar } = datosMovil.current;
       const k = bajoDedo(lista, ys, ry, 13);
       if (k < 0) return;
-      const cy = Math.max(20, Math.min(r.height - 20, ry));
+      const cy = Math.max(20, Math.min((lugar?.alto ?? z.clientHeight) - 20, ry));
       ultimoK = k;
       ultimoCy = cy;
-      setDial((d) => (!nace && d && d.k === k && Math.abs(d.cy - cy) < 1 ? d : { k, cy, nace }));
+      llevar();
+      setDial((d) => (d && d.k === k && Math.abs(d.cy - cy) < 1 ? d : { k, cy, nace: !d }));
     };
-    const abrirDial = (clientY: number) => {
+    const moverA = (clientY: number) => {
+      ry = clientY - z.getBoundingClientRect().top;
+      cuadro ||= requestAnimationFrame(pintar);
+    };
+    const empezar = (clientY: number) => {
+      if (timer) clearTimeout(timer);
       timer = 0;
       if (z.closest(".app")?.hasAttribute("data-arrastre")) return limpiar();
       activo = true;
+      corriendo.current = true;
+      destino.current = null;
+      inicio = { alFinal: z.scrollHeight - z.scrollTop, fondo: z.scrollHeight - z.scrollTop - z.clientHeight < 4 };
+      soltarScroll(clave);
       setTarjeta(null);
-      moverA(clientY, true);
+      setTrayendo(null);
+      reintentar();
+      moverA(clientY);
     };
     const decisionEn = (clientY: number): number => {
       const { lista, ys } = datosMovil.current;
-      const r = z.getBoundingClientRect();
       // La marca gana también a la altura de la manija de Misión (Filos.tsx): el filo sigue en el resto del borde y con el arrastre.
-      const ry = clientY - r.top;
+      const y = clientY - z.getBoundingClientRect().top;
       let mejor = -1;
       let dist = 18;
       for (let k = 0; k < lista.length; k++) {
         if (!esDecision(lista[k]!)) continue;
-        const d = Math.abs(ys[k]! - ry);
+        const d = Math.abs(ys[k]! - y);
         if (d <= dist) {
           dist = d;
           mejor = k;
@@ -567,59 +654,83 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }:
       }
       return mejor;
     };
+    /** Una caja de adentro que baja con el dedo (un código largo) se queda con él, salvo sobre la barra. */
+    const enCajaPropia = (el: Element | null) => {
+      for (let e = el; e && e !== z; e = e.parentElement) {
+        if (e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return true;
+      }
+      return false;
+    };
     const bajar = (e: PointerEvent) => {
       if (e.button !== 0 || pid !== -1) return;
       const el = e.target as HTMLElement | null;
       if (el?.closest("input, textarea, select, .ray-tarjeta, .hoja-cel, .am-fila")) return;
       if (document.querySelector(".hoja-cel[data-abierta]")) return;
-      if (!dentro(e.clientX, e.clientY)) return;
-      // Sobre la barra ganan las rayitas aunque abajo haya un renglón tocable de lado a lado (un comando); más adentro, gana él.
-      if (e.clientX < z.getBoundingClientRect().right - ANCHO_BARRA && el?.closest("button, a, summary")) return;
+      const r = z.getBoundingClientRect();
+      const adentro = r.right - e.clientX;
+      if (adentro < 0 || adentro > FRANJA_DEDO || e.clientY < r.top || e.clientY > r.bottom) return;
+      if (adentro > MARGEN_BARRA && enCajaPropia(el)) return;
       comido = false;
       pid = e.pointerId;
       x0 = e.clientX;
       y0 = e.clientY;
-      timer = window.setTimeout(() => abrirDial(y0), ESPERA_DIAL);
+      t0 = e.timeStamp;
+      // Sobre la barra ganan las rayitas aunque abajo haya un renglón tocable de lado a lado (un comando); más adentro, gana él.
+      tocable = adentro <= ANCHO_BARRA || (adentro <= FRANJA_TOQUE && !el?.closest("button, a, summary"));
+      // Dejar el dedo quieto en el margen también dice dónde está; más adentro hay texto, y mantener apretado es del texto.
+      if (adentro <= MARGEN_BARRA) timer = window.setTimeout(() => empezar(y0), QUIETO_DIAL);
     };
     const mover = (e: PointerEvent) => {
       if (e.pointerId !== pid) return;
       if (activo) {
         e.stopPropagation();
-        moverA(e.clientY, false);
+        moverA(e.clientY);
         return;
       }
-      if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 8) limpiar();
+      // El movimiento que decide sigue de largo: así el gesto de los costados y el de mantener apretado también lo ven y lo sueltan.
+      const que = gestoEnBarra(e.clientX - x0, e.clientY - y0);
+      if (que === "correr") empezar(e.clientY);
+      else if (que === "soltar") limpiar();
     };
     const subir = (e: PointerEvent) => {
       if (e.pointerId !== pid) return;
-      const eraActivo = activo;
-      const corto = !eraActivo && !!timer && Math.hypot(e.clientX - x0, e.clientY - y0) <= 8;
-      limpiar();
-      if (eraActivo) {
+      if (!activo) {
+        const corto = tocable && e.timeStamp - t0 < QUIETO_DIAL + 150;
+        limpiar();
+        const k = corto ? decisionEn(e.clientY) : -1;
+        if (k < 0) return;
         comido = true;
-        setDial(null);
-        const k = ultimoK;
-        const r = datosMovil.current.lista[k];
-        if (r) {
-          if (esDecision(r)) setTarjeta({ k, cy: ultimoCy });
-          else datosMovil.current.ir(k, { recordarVuelta: true });
-        }
+        const zr = z.getBoundingClientRect();
+        setTarjeta({ k, cy: Math.max(20, Math.min(zr.height - 20, e.clientY - zr.top)) });
         return;
       }
-      if (corto) {
-        const decK = decisionEn(e.clientY);
-        if (decK >= 0) {
-          comido = true;
-          const zr = z.getBoundingClientRect();
-          setTarjeta({ k: decK, cy: Math.max(20, Math.min(zr.height - 20, e.clientY - zr.top)) });
-        }
+      // Lo último que se movió puede no haberse dibujado: se suelta donde está el dedo.
+      ry = e.clientY - z.getBoundingClientRect().top;
+      if (cuadro) cancelAnimationFrame(cuadro);
+      pintar();
+      limpiar();
+      comido = true;
+      const k = ultimoK;
+      const r = datosMovil.current.lista[k];
+      const esta = cargada(k);
+      terminar();
+      if (!r) return;
+      const lejos = Math.abs(z.scrollHeight - z.scrollTop - inicio.alFinal) > z.clientHeight / 2;
+      if (lejos) setVuelta((v) => v ?? inicio);
+      if (esDecision(r)) setTarjeta({ k, cy: ultimoCy });
+      else if (!esta) {
+        setTrayendo({ r, cy: ultimoCy });
+        setVuelta((v) => v ?? inicio);
+        void datosMovil.current.ir(k).finally(() => setTrayendo((x) => (x?.r === r ? null : x)));
+        return;
       }
+      medir();
     };
     const cancelar = (e: PointerEvent) => {
       if (e.pointerId !== pid) return;
       const eraActivo = activo;
       limpiar();
-      if (eraActivo) setDial(null);
+      if (eraActivo) terminar();
     };
     const sinScroll = (e: TouchEvent) => {
       if (activo && e.cancelable) e.preventDefault();
@@ -641,6 +752,7 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }:
     z.addEventListener("contextmenu", sinMenu);
     return () => {
       limpiar();
+      corriendo.current = false;
       setDial(null);
       z.removeEventListener("pointerdown", bajar);
       z.removeEventListener("pointermove", mover);
@@ -650,7 +762,7 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }:
       z.removeEventListener("touchend", finToque);
       z.removeEventListener("contextmenu", sinMenu);
     };
-  }, [zona, seVe, lugar?.movil]);
+  }, [zona, seVe, lugar?.movil, clave, elementoDe, medir, aplicarLlegadas, reintentar]);
 
   if (!seVe || !lugar) return <span className="ray-dicho" role="status">{dicho}</span>;
 
@@ -770,6 +882,11 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }:
                 {t(r.fotos === 1 ? "rayitas.foto1" : "rayitas.fotoN", { n: r.fotos })}
               </span>
             ) : null}
+            {corta && (trayendo || (faltaSaber && (fallo || dial))) ? (
+              <span className="ray-tar-falta" role="status">
+                {t(trayendo ? "rayitas.trayendo" : fallo ? "rayitas.sinAntes" : "rayitas.faltaAntes")}
+              </span>
+            ) : null}
             {!corta ? (
               <div className="ray-tar-pie ray-tar-pie-solo">
                 <button
@@ -809,9 +926,11 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }:
         </button>
       ) : null}
 
-      {dial || tarjeta ? (
+      {dial || tarjeta || trayendo ? (
         <div
           className="ray-velo"
+          // Con el chat moviéndose abajo del dedo no se lo tapa: sólo donde todavía no hay nada que mostrar.
+          data-claro={rDial && rDial.i >= (desde ?? 0) ? "" : undefined}
           data-movil={movil || undefined}
           style={{ top: lugar.top, height: lugar.alto }}
           onClick={() => {
@@ -912,7 +1031,7 @@ function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr, enHoja }:
         </div>
       ) : null}
 
-      {rDial ? renderTarjeta(rDial, true) : rTarjeta ? renderTarjeta(rTarjeta, false) : null}
+      {rDial ? renderTarjeta(rDial, true) : trayendo ? renderTarjeta(trayendo.r, true) : rTarjeta ? renderTarjeta(rTarjeta, false) : null}
 
       {v ? (
         <div ref={globo} className="ray-globo" data-estado={estadoMarca(v)} aria-hidden="true">

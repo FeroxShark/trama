@@ -226,7 +226,7 @@ try {
   await a.foto("celu-reposo-oscuro");
   await grabarCuadro(a, 6);
 
-  // Scroll vertical inmediato al costado derecho: NO abre el dial y sí mueve el chat.
+  // Apoyar en el borde derecho y correr, sin esperar: la barra lleva el chat desde el primer movimiento y dice dónde estás.
   const scrollAntes = st.scrollTop;
   const yScroll0 = Math.round(st.zona.top + st.zona.height * 0.4);
   await a.dedo.apoyar(398, yScroll0);
@@ -234,10 +234,12 @@ try {
     await a.dedo.mover(398, yScroll0 + i * 20);
     await espera(16);
   }
-  await a.dedo.levantar();
-  await espera(250);
+  await espera(60);
   st = await a.en(info);
-  ok(!st.dial && st.scrollTop < scrollAntes - 40, `celu 412: scroll vertical inmediato en el borde mueve el chat (${scrollAntes} → ${st.scrollTop}) sin abrir el dial`);
+  ok(!!st.dial && st.tarjeta?.corta && st.tarjeta.texto.length > 8, `celu 412: correr el dedo sin esperar ya lleva la barra (scroll ${scrollAntes} → ${st.scrollTop}, «${st.tarjeta?.texto.slice(0, 40)}»)`);
+  await a.dedo.levantar();
+  await a.hasta(() => !document.querySelector(".ray-dial"), 40);
+  await a.hasta(() => !document.querySelector(".ray-tarjeta"), 60);
   // Deslizamiento horizontal inmediato desde el borde derecho: tampoco abre el dial (y si trajo Misión, volvemos al chat).
   await a.dedo.apoyar(396, yScroll0);
   for (let i = 1; i <= 8; i++) {
@@ -284,7 +286,7 @@ try {
   await a.foto("celu-dial-oscuro");
   await grabarCuadro(a, 4);
   st = await a.en(info);
-  ok(Math.abs(st.scrollTop - scrollDial0) <= 2, `celu 412: correr el dial no mueve el scroll del chat (${scrollDial0} → ${st.scrollTop})`);
+  ok(st.scrollTop < scrollDial0 - 200, `celu 412: el chat se mueve con el dedo (${scrollDial0} → ${st.scrollTop})`);
   ok(/portada/i.test(st.tarjeta?.texto ?? ""), `celu 412: en la parada de portada la vista previa muestra la pregunta`);
 
   // Soltar sobre la decisión -> queda la tarjeta entera con las 3 opciones con fotos y la elegida marcada.
@@ -498,6 +500,56 @@ try {
   ok(st.tarjeta && /Enviar/.test(st.tarjeta.texto) && st.tarjeta.cabe && !mision, "celu 412 en vivo: tocar la marca abre la pregunta para contestarla ahí, sin abrir Misión");
 } finally {
   e.cerrar();
+}
+
+// --- 6. Celular, 3000 mensajes (unos 20 MB) de los que sólo se leyó la cola, con la red frenada ---
+const f = await abrir({ ancho: 412, alto: 915, mobile: true, variante: "rayitas-3000" });
+try {
+  const desde = Date.now();
+  const marcas = () => document.querySelectorAll(".ray .ray-i").length > 60;
+  const antesDeLlegar = !(await f.en(marcas));
+  ok(!!(await f.hasta(marcas, 200)), `celu 3000: la barra representa el chat entero aunque se haya leído sólo la cola (${antesDeLlegar ? `${Date.now() - desde} ms más desde que se mira` : "ya estaba lista"})`);
+  let st = await f.en(info);
+  const cargados = st.cargados;
+  const y0 = Math.round(st.zona.bottom - 40);
+  const y1 = Math.round(st.zona.top + st.zona.height * 0.35);
+  // Desde bien adentro (x=364): en Android el borde es del Atrás.
+  await f.dedo.apoyar(364, y0);
+  for (let i = 1; i <= 10; i++) {
+    await f.dedo.mover(364, y0 + ((y1 - y0) * i) / 10);
+    await espera(16);
+  }
+  await espera(80);
+  st = await f.en(info);
+  const dicho = /Pedido (\d+)/.exec(st.tarjeta?.texto ?? "")?.[1];
+  ok(!!dicho && Number(dicho) < 500 && /\d\d:\d\d/.test(st.tarjeta.texto) && st.cargados === cargados, `celu 3000: en un tramo sin cargar se lee el mensaje y la fecha («${st.tarjeta?.texto.slice(0, 60)}»)`);
+  await f.foto("celu-3000-dedo");
+  await f.dedo.levantar();
+  const t0 = Date.now();
+  const lugar = (n) => {
+    const z = document.querySelector(".conv-zona").getBoundingClientRect();
+    const e = [...document.querySelectorAll(".conv > .yo")].find((x) => x.textContent.includes(`Pedido ${n}:`));
+    return e ? Math.round(e.getBoundingClientRect().top - z.top) : null;
+  };
+  await f.hasta((n) => [...document.querySelectorAll(".conv > .yo")].some((x) => x.textContent.includes(`Pedido ${n}:`)), 400, dicho);
+  const tardo = Date.now() - t0;
+  await espera(150);
+  const a1 = await f.en(lugar, dicho);
+  await espera(700);
+  const a2 = await f.en(lugar, dicho);
+  ok(a1 !== null && a1 >= 0 && a1 < 160 && Math.abs(a1 - a2) <= 2, `celu 3000: al soltar trae el tramo (${tardo} ms) y queda en el Pedido ${dicho}, sin saltar después (${a1} → ${a2} px)`);
+  await f.foto("celu-3000-llego");
+  // De costado, desde la misma franja, sigue abriendo Misión.
+  const ym = Math.round(st.zona.top + st.zona.height * 0.6);
+  await f.dedo.apoyar(364, ym);
+  for (let i = 1; i <= 12; i++) {
+    await f.dedo.mover(364 - i * 24, ym + i);
+    await espera(16);
+  }
+  await f.dedo.levantar();
+  ok(!!(await f.hasta(() => document.querySelector(".app")?.hasAttribute("data-mision"), 40)), "celu 3000: deslizar de costado desde la franja de la barra sigue abriendo el costado");
+} finally {
+  f.cerrar();
 }
 
 console.log(fallas ? `${fallas} fallas` : "todo bien");

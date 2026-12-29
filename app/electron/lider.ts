@@ -3392,6 +3392,8 @@ export type PedidoConversacion = {
   parcialTotal?: number | null;
 };
 
+export type PedidoMarcas = Pick<PedidoConversacion, "sid" | "antes" | "parcial" | "antesUuid" | "antesOffset" | "parcialTotal">;
+
 const MAX_MEDIDAS_PAGINA = 24;
 /** Cuánto espera la página las medidas: son para que el texto no salte, nunca para frenarlo. */
 const ESPERA_MEDIDAS_MS = 150;
@@ -3494,15 +3496,27 @@ export async function carpetasDeChats(): Promise<string[]> {
 }
 
 /** Dónde está cada mensaje de la persona y cada decisión en todo el chat, también en lo que la vista no cargó (`lider:marcas`, marcas-chat.ts). */
-export async function marcasLider(x: { sid: string; antes?: number | null }): Promise<MarcasChat> {
+export async function marcasLider(x: PedidoMarcas): Promise<MarcasChat> {
   const { conv } = await convLider(String(x.sid));
+  const lista = visibles(conv.todos);
+  // La vista cuenta desde la cola que leyó: se le dice cuánto se corre para llegar a los números del chat entero.
+  const corte = x.parcial && x.antes != null ? corteReal(lista, { ...x, antes: x.antes }) : (x.antes ?? null);
   const abiertas = new Set(pendientes(x.sid).map((p) => p.tool_use_id).filter((id): id is string => !!id));
-  return marcasDeChat(visibles(conv.todos), {
-    antes: x.antes ?? null,
+  const marcas = marcasDeChat(lista, {
+    antes: corte,
     limpiar: (m) => conRemitente(m, remitentes.de, remitentes.desde()),
     abierta: (id) => abiertas.has(id) || !!preguntasChat.estadoDe(x.sid, id)?.abiertas.length,
     estadoDe: (id) => preguntasChat.estadoDe(x.sid, id),
   });
+  return x.parcial && x.antes != null && corte !== null ? { ...marcas, desplazamiento: corte - x.antes } : marcas;
+}
+
+/** Dónde cae en el chat entero el `antes` de una vista que sólo leyó la cola: por el `uuid` de su primer mensaje o, sin él, contando desde el final. */
+function corteReal(lista: readonly { uuid?: string | null }[], x: Pick<PedidoConversacion, "antesUuid" | "antesOffset" | "parcialTotal"> & { antes: number }): number {
+  let corte = x.antesUuid ? lista.findLastIndex((m) => m.uuid === x.antesUuid) : -1;
+  if (corte >= 0 && typeof x.antesOffset === "number" && x.antesOffset > 0) corte = Math.max(0, corte - Math.floor(x.antesOffset));
+  if (corte < 0) corte = typeof x.parcialTotal === "number" ? Math.max(0, lista.length - (x.parcialTotal - x.antes)) : x.antes;
+  return corte;
 }
 
 async function paginaLider(x: PedidoConversacion) {
@@ -3522,9 +3536,7 @@ async function paginaLider(x: PedidoConversacion) {
   const { conv, transcript } = await convLider(x.sid);
   if (x.antes != null && x.parcial) {
     const lista = visibles(conv.todos);
-    let corte = x.antesUuid ? lista.findLastIndex((m) => m.uuid === x.antesUuid) : -1;
-    if (corte >= 0 && typeof x.antesOffset === "number" && x.antesOffset > 0) corte = Math.max(0, corte - Math.floor(x.antesOffset));
-    if (corte < 0) corte = typeof x.parcialTotal === "number" ? Math.max(0, lista.length - (x.parcialTotal - x.antes)) : x.antes;
+    const corte = corteReal(lista, { ...x, antes: x.antes });
     const desplazamiento = corte - x.antes;
     return { ...paginaDe(conv, x.sid, transcript, { n, antes: corte, sinImagenes }), ...(desplazamiento !== 0 ? { desplazamiento } : {}) };
   }

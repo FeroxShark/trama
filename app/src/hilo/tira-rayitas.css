@@ -299,9 +299,21 @@
 }
 .ray-velo[data-movil] {
   background: var(--velo-suave);
+  transition: opacity var(--t-snappy) ease-out;
+}
+.ray-velo[data-claro] {
+  opacity: 0;
+}
+.ray-tar-falta {
+  display: block;
+  margin-top: var(--esp-1-5);
+  color: var(--texto-3);
+  font-size: var(--letra-4);
+  line-height: 1.35;
 }
 .ray-tarjeta {
   position: absolute;
+  top: 0;
   left: 68px;
   z-index: 22;
   width: min(24rem, calc(100% - 84px));

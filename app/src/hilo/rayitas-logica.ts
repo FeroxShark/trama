@@ -286,6 +286,13 @@ export function deMarcasChat(crudo: unknown, tablero?: Tablero | null): Rayita[]
   return [...usuarios, ...decs, ...tab].sort((a, b) => a.i - b.i || Number(esDecision(a)) - Number(esDecision(b)));
 }
 
+/** La misma rayita contada desde otro lado: `d` más adelante. Las decisiones tienen clave propia, que no cambia. */
+export function correrRayita(r: Rayita, d: number): Rayita {
+  if (!d) return r;
+  const clave = (k: string) => (/^m-?\d+$/.test(k) ? `m${Number(k.slice(1)) + d}` : k);
+  return { ...r, i: r.i + d, key: clave(r.key), ...(r.irA ? { irA: clave(r.irA) } : {}) };
+}
+
 /** Lo de antes de lo cargado y lo cargado, sin repetir (tampoco decisiones que ya están en lo cargado). */
 export function unir(antes: readonly Rayita[], cargadas: readonly Rayita[], desde: number): Rayita[] {
   const ids = new Set(cargadas.flatMap((x) => (x.decision ? [x.decision.id] : [])));
@@ -442,6 +449,40 @@ export function bajoDedo(rs: readonly Pick<Rayita, "decision">[], ys: readonly n
   }
   if (mejor >= 0) return mejor;
   return cercana(ys, y, Number.isFinite(margen) ? margen : Infinity);
+}
+
+/**
+ * El dedo sobre la barra, seguido: qué parada tiene al lado (`k`) y cuánto se pasó de ella (`f`, -0,5 a 0,5). Arriba de la primera y
+ * abajo de la última, la punta.
+ */
+export function lugarDelDedo(ys: readonly number[], y: number): { k: number; f: number } {
+  const n = ys.length;
+  if (!n) return { k: -1, f: 0 };
+  if (y <= ys[0]!) return { k: 0, f: 0 };
+  if (y >= ys[n - 1]!) return { k: n - 1, f: 0 };
+  let a = 0;
+  let b = n - 1;
+  while (b - a > 1) {
+    const m = (a + b) >> 1;
+    if (ys[m]! <= y) a = m;
+    else b = m;
+  }
+  const t = (y - ys[a]!) / Math.max(0.001, ys[b]! - ys[a]!);
+  return t <= 0.5 ? { k: a, f: t } : { k: b, f: t - 1 };
+}
+
+/** Cuánto del camino entre dos paradas se ve recorrido: cerca de cada una se queda en ella, y en el medio pasa sin saltos. */
+export function calado(f: number, quieto = 0.2): number {
+  const t = Math.abs(f);
+  if (t <= quieto) return 0;
+  const u = (t - quieto) / (1 - 2 * quieto);
+  return Math.sign(f) * u * u * (3 - 2 * u);
+}
+
+/** Qué quiso hacer el dedo desde donde apoyó: correr la barra (de arriba a abajo), otra cosa (de costado) o todavía no se sabe. */
+export function gestoEnBarra(dx: number, dy: number, umbral = 4): "correr" | "soltar" | "esperar" {
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < umbral) return "esperar";
+  return Math.abs(dy) >= Math.abs(dx) ? "correr" : "soltar";
 }
 
 /** Una parada del dial del celular, en posición relativa a la zona de la conversación. */

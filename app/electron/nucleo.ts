@@ -107,6 +107,7 @@ import { conLider } from "./cola-pa.js";
 import { alLeerHilos, anotarFrenados, nombrePa, cerrar, conversacion, ESTADO, ENV, escribirAtomico, hilosGuardados, leerHilos, leyendoHilos, mirarEventos, PA_STATE, parar, releerHilos, type Cerrable } from "./pa.js";
 import { esperandoWorkers, frenaReinicio, lideresConWorkers, workersEsperados, workersVivosDe } from "./relanzar.js";
 import * as lider from "./lider.js";
+import type { PedidoMarcas } from "./lider.js";
 import { dueno, nombreDueno } from "./dueno.ts";
 import { entornoLider } from "./lider-arma.js";
 import { crearCola, dichosDe, entroDesde } from "./cola.js";
@@ -3280,7 +3281,8 @@ export function armarNucleo() {
     const delHistorial = async (s: string) => (await vistasHistorial()).vistas.some((v) => v.sid === s);
     return lider.conversacionLider(p, { zona: await zonaDe(e), delHistorial });
   });
-  manejar("lider:marcas", (_e, x: { sid: string; antes?: number | null }) => lider.marcasLider({ sid: x?.sid, antes: x?.antes ?? null }));
+  manejar("lider:marcas", (_e, x: PedidoMarcas) =>
+    lider.marcasLider({ sid: x?.sid, antes: x?.antes ?? null, parcial: x?.parcial === true, antesUuid: x?.antesUuid ?? null, antesOffset: x?.antesOffset, parcialTotal: x?.parcialTotal ?? null }));
   manejar("lider:mirar", (e, sid: string | null) => mirarTranscript(quien(e), sid ? String(sid) : null));
   manejar("lider:traer", (_e, x: { sid: string; modelo: string; effort: string; nombre?: string; modo?: string; cortar?: boolean }) => {
     verEspera(String(x?.sid));

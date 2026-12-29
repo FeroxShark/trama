@@ -134,7 +134,7 @@ import { Sistema, type IntegrarAviso } from "./Sistema";
 import { EVENTO_CAMBIAR_MODELO, proveedorLibre } from "./agotados";
 import { estadosCupoModelos, estadosCupoProveedores } from "./cupo-modelos.ts";
 import { relevoEn, Sigue } from "./Posta";
-import { conservar, juntar, turnos, type Item, type Punto } from "./turnos";
+import { conservar, turnos, type Item, type Punto } from "./turnos";
 import { RegistroRenglon, useRegistroChat } from "./RegistroRenglon";
 import { AL_PRINCIPIO, lugaresDe, ubicar } from "./registro-renglon-logica";
 import type { RenglonChat } from "../../electron/registro-contrato.ts";
@@ -162,7 +162,7 @@ import { enPlano, llamadaDe, permisoClaro } from "./hoja-celular-logica";
 import { cerrarEstado } from "./estado-chat-abierto";
 import { imagenFija } from "../datos/fixtures";
 import { Adjuntos, Miniaturas, type ImagenMostrable } from "./Imagenes";
-import { anclaAnterior, anteponerPagina, aplicarImagenes, combinarPagina, cubrirCopia, paginasLider, pedidorDeFotos, sigueSirviendo, tieneImagenesPendientes, type PaginaLider } from "./paginas-lider";
+import { anclaAnterior, anteponerPagina, aplicarImagenes, combinarPagina, cubrirCopia, mismoEspacio, paginasLider, pedidorDeFotos, sigueSirviendo, tieneImagenesPendientes, type PaginaLider } from "./paginas-lider";
 import { FichasSubida, subidas, TiraAdjuntos, useAdjuntar, useCelular, useSubidas } from "./Adjuntar";
 import { tareaDeCaja } from "./subidas";
 import { falta, medida, preparando } from "./adjuntar-logica";
@@ -175,9 +175,9 @@ import { BORRADOR_IMAGENES_BASE64, BORRADOR_IMAGENES_MAX, IMAGENES_MAX, type Ima
 import { separarAdjuntos } from "../../electron/adjunto";
 import { useAsentado, useEntradas } from "../movimiento";
 import { Tooltip } from "../ui/apoyo.tsx";
-import { traerHasta } from "../datos/marcas-chat";
+import { fotosDeTramo, traerTramo } from "../datos/marcas-chat";
 import { Rayitas } from "./Rayitas";
-import type { Rayita } from "./rayitas-logica";
+import { correrRayita, type Rayita } from "./rayitas-logica";
 
 /** Lo que tarda (como mucho) la caja de un líder nuevo en bajar antes de abrirlo. */
 const BAJAR_MS = 260;
@@ -1073,21 +1073,37 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   pagVista.current = pag;
   const saltoPedido = useRef(0);
   const irAMensaje = useCallback(
-    async (r: Rayita) => {
+    async (r: Rayita): Promise<Rayita | null | "otra"> => {
       const mio = ++saltoPedido.current;
       const desde = pagVista.current?.desde ?? 0;
       const irA = (z: HTMLDivElement) => saltarA(z, seg, clave, r.key) || (!!r.irA && saltarA(z, seg, clave, r.irA)) || saltarA(z, seg, clave, `m${r.i}`);
-      if (r.i >= desde) return !!zona.current && irA(zona.current);
+      if (r.i >= desde) return zona.current && irA(zona.current) ? r : null;
       const vigente = () => mio === saltoPedido.current && sidActual.current === sid && !!zona.current;
-      const x = await traerHasta(sid, desde, r.i, vigente).catch((e) => (vigente() && setError(mensaje(e)), null));
-      if (!x || !vigente()) return false;
+      const pedida = pagVista.current;
+      const x = await traerTramo(sid, desde, r.i, pedida?.parcial ? anclaAnterior(pedida) : null, vigente).catch((e) => (vigente() && setError(mensaje(e)), null));
+      if (!x || !vigente()) return null;
+      const actual = pagVista.current;
+      // Mientras viajaba pudo cambiar desde dónde se cuenta (se leyó el archivo entero): se pide de nuevo con los números de ahora.
+      if (!pedida || !actual) return null;
+      if (!mismoEspacio(pedida, actual) || actual.desde < x.hasta - x.desplazamiento) return "otra";
+      const d = x.desplazamiento;
+      const alla = correrRayita(r, d);
+      const llego: Parameters<typeof anteponerPagina>[1] = { version: VERSION, id: sid, proyecto: "", transcript: actual.transcript, usage: null, modelo: null, ...x };
       soltarScroll(clave);
-      scroll.current = { tipo: "ir", k: r.key, respaldo: r.irA ?? `m${r.i}` };
-      flushSync(() => setPag((p) => p && { ...p, mensajes: juntar(x.mensajes, p.mensajes), desde: Math.min(p.desde, x.desde) }));
-      return true;
+      scroll.current = { tipo: "ir", k: alla.key, respaldo: alla.irA ?? `m${alla.i}` };
+      if (d !== 0) {
+        correrBase(sid, d, actual.total);
+        renumerado(conv.current);
+      }
+      flushSync(() => setPag((p) => p && anteponerPagina(p, llego).pagina));
+      if (x.imagenesPendientes)
+        void fotosDeTramo(sid, x.desde, x.hasta, alla.i, () => sidActual.current === sid, (f) => setPag((p) => (p ? { ...p, mensajes: aplicarImagenes(p.mensajes, f.imagenes) } : p)));
+      return alla;
     },
     [sid, clave, seg],
   );
+  /** Desde dónde cuenta lo que se ve, si sólo se leyó la cola: con eso el main ubica las rayitas del chat entero. */
+  const colaVista = useCallback(() => (pagVista.current?.parcial ? anclaAnterior(pagVista.current) : null), []);
   const preguntaEnActividad = vivo.pide[0];
   const preguntaVisible = preguntaEnActividad?.preguntas?.length && preguntas.some((p) => p.pedido === preguntaEnActividad.id);
   // Los mensajes que llegan con la conversación ya abierta entran con un deslizamiento (movimiento-estilos.css); el historial al abrir, no.
@@ -2283,7 +2299,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         <AvisosNuevos sid={sid} />
       </div>
 
-      {conCabecera && sid ? <Rayitas key={sid} sid={sid} clave={clave} zona={zona} datos={datosRayitas} desde={pag ? pag.desde : null} parcial={pag?.parcial} alIr={irAMensaje} enHoja={enHoja} /> : null}
+      {conCabecera && sid ? <Rayitas key={sid} sid={sid} clave={clave} zona={zona} datos={datosRayitas} desde={pag ? pag.desde : null} cola={pag?.parcial ? (pag.colaInicio ?? 0) : null} alPedirCola={colaVista} alIr={irAMensaje} enHoja={enHoja} /> : null}
       <motion.div
         className="caja-zona"
         data-preguntas={preguntas.length > 0 || undefined}
