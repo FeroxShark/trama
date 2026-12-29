@@ -2,7 +2,7 @@
 // los workers de cada isla son los de su líder. Datos inventados; sin reloj de verdad.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { calientesDe, estadoCaliente, entradasCalientes, quedan, sinCalientes, sinSueltos, sueltosCalientes, workersRecorribles } from "../src/barra/calientes-logica.ts";
+import { calientesDe, estadoCaliente, entradasCalientes, proximoEnIrse, quedan, sinCalientes, sinSueltos, sueltosCalientes, workersRecorribles } from "../src/barra/calientes-logica.ts";
 import { armarArbol, filasVisibles } from "../src/barra/arbol.ts";
 import { aRiel, filtrarArbol } from "../src/barra/riel-logica.ts";
 import { calorLider, proximoVencimiento } from "../src/barra/activas.ts";
@@ -195,6 +195,19 @@ test("cada isla trae los workers de su líder, y sólo de él", () => {
   assert.equal(de("a").estado, "corre");
   assert.deepEqual(de("a").workers.map(({ h }) => h.id).sort(), ["a1", "a2"]);
   assert.deepEqual(de("b").workers.map(({ h }) => h.id), ["b1"]);
+});
+
+test("el que terminó se ve cinco minutos y se va solo, aunque el más viejo de su tanda siga hace horas", () => {
+  const a = L("a", { cache_vence: AHORA + 20 * MIN });
+  const hecho = (id: string, hace: number) => ({ ...W(id, a, "listo", AHORA - 100 * MIN), duracion_s: 100 * MIN - hace });
+  const hilos = [W("largo", a, "trabajando", AHORA - 140 * MIN), hecho("recien", 2 * MIN), hecho("viejo", 7 * MIN)];
+  const { carpetas } = arbolDe([a], hilos);
+  const ve = (ahora: number) => calientesDe(carpetas, ahora)[0]!.workers.map(({ h }) => h.id).sort();
+  assert.deepEqual(ve(AHORA), ["largo", "recien"]);
+  const seVa = proximoEnIrse(carpetas, AHORA)!;
+  assert.equal(seVa, AHORA + 3 * MIN + 1);
+  assert.deepEqual(ve(seVa), ["largo"]);
+  assert.equal(proximoEnIrse(carpetas, seVa), null);
 });
 
 test("ningún chat se repite abajo: la lista no trae los que están en Calientes", () => {
