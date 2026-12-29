@@ -737,7 +737,7 @@ const CORRE_A_OTRO = new Map(Object.entries({
   time: [/^-[fo]$/, 0], timeout: [/^(?:-[vfp]*[sk]|--signal|--kill-after)$/, 1], stdbuf: [/^(?:-[ioe]|--(?:input|output|error))$/, 0], xargs: [/^(?:-[0rtxpo]*[IEdLnPsa]|--(?:process-slot-var|max-args|max-procs|max-lines|max-chars|arg-file|delimiter))$/, 0],
   flock: [/^(?:-[senxuFo]*[wE]|--(?:timeout|wait|conflict-exit-code))$/, 1], watch: [/^(?:-[nq]|--(?:interval|equexit))$/, 0], strace: [/^-[^eopsuE-]*[eopsuE]$/, 0], "xvfb-run": [/^-[nsefp]$/, 0], "dbus-run-session": [/^--config-file$/, 0],
   "systemd-run": [/^(?:-[pEuHM]|--(?:property|setenv|unit|slice|description|uid|gid|working-directory|machine|host|nice|on-\w+))$/, 0],
-  npx: [/^(?:-p|--package)$/, 0], bunx: [SIN_VALOR, 0], pnpx: [SIN_VALOR, 0],
+  npx: [/^(?:-[pw]|--(?:package|prefix|workspace|registry|cache))$/, 0], bunx: [SIN_VALOR, 0], pnpx: [SIN_VALOR, 0],
   taskset: [SIN_VALOR, 1], chrt: [/^(?:-[TPD]|--sched-\w+)$/, 1], choom: [/^(?:-n|--adjust)$/, 0], prlimit: [SIN_VALOR, 0], pkexec: [/^--user$/, 0], busybox: [SIN_VALOR, 0], fakeroot: [/^-[lsib]$/, 0],
   unbuffer: [SIN_VALOR, 0], dtach: [/^-[AcnNer]$/, 0], abduco: [/^-[AcnNe]$/, 0], tsp: [/^-[LNDE]$/, 0], "systemd-inhibit": [SIN_VALOR, 0], "systemd-cat": [/^-[tp]$/, 0],
 }));
@@ -772,7 +772,7 @@ const noIncluido = (programa, modelo) => cobraAparte(programa, modelo) || !new R
 /** Un programa que no se puede leer: `$c`, `${P:-x}`, `$(…)`, `{}` de xargs. Con `$BIN/pa` alcanza, porque el nombre se ve. */
 const ILEGIBLE = /^(?:[$\x60]|\{[\d./#%]*\}$)/;
 /** Nombra a uno de los que lanzan o gastan como palabra suelta, no adentro de un nombre de archivo. */
-const NOMBRA = /(?:^|[\s'"\x60=:(;{,|&<>]|bin[\\/])(?:pa|codex|opencode|opencode-ai|dsh)(?:\.(?:cmd|exe|ps1|bat|[cm]?js))?(?![\w./\\-])/i;
+const NOMBRA = /(?:^|[\s'"\x60=:(;{,|&<>]|bin[\\/]|\.[\\/])(?:pa|codex|opencode|opencode-ai|dsh)(?:\.(?:cmd|exe|ps1|bat|[cm]?js))?(?![\w./\\-])/i;
 
 const esUno = (v) => NOMBRA.test(v.replace(/:?[-+=](?=\w)/g, " ")) || ES_PA.test(binario(v)) || ES_OTRO.test(binario(v));
 /** Lo que un comando escribe para el que sigue: `echo 'pa demo x'`, `printf '%s\n' pa`, `cat <<< 'pa demo x'`. */
@@ -780,8 +780,17 @@ function escribe(g) {
   const bin = binario(g[0]);
   if (bin === "cat") return g.includes("<") ? g.slice(g.indexOf("<")).filter((x) => x !== "<") : [];
   if (!/^(?:echo|printf|write-output|write-host)$/.test(bin)) return [];
-  const dice = g.slice(1).filter((x) => !/^-[neE]+$/.test(x));
-  return bin === "printf" && dice.length > 1 && dice[0].includes("%") ? dice.slice(1) : dice;
+  const [formato = "", ...datos] = g.slice(1).filter((x) => !/^-[neE]+$/.test(x));
+  if (bin !== "printf" || !formato.includes("%")) return formato || datos.length ? [formato, ...datos] : [];
+  // El formato se repite hasta que se acaban los datos.
+  const quedan = datos.slice(0, 200);
+  let todo = "";
+  do {
+    const antes = quedan.length;
+    todo += formato.replace(/%(?:%|[-\d.]*[a-zA-Z])/g, (m) => (m === "%%" ? "%" : quedan.shift() ?? "")).replace(/\\n/g, "\n");
+    if (quedan.length === antes) break;
+  } while (quedan.length);
+  return [todo.trim()];
 }
 
 /** Lo que vale cada variable en todo el comando. La que cambia, o sale de un bucle o de otro comando, queda sin saberse (vale su propio `$nombre`); `sucias` dice cuáles pueden
@@ -801,7 +810,17 @@ function variablesDe(grupos) {
       }
       continue;
     }
-    if (/^(?:export|declare|typeset|local|readonly)$/.test(a[0])) a = a.slice(1).filter((x) => ASIGNACION.test(x));
+    if (a[0] === "printf" && a[1] === "-v" && a[2]) {
+      nada(a[2]);
+      anotar(a[2], esUno(escribe(["printf", ...a.slice(3)]).join(" ")));
+      continue;
+    }
+    const SUMA = /^([A-Za-z_]\w*)\+=([^]*)$/;
+    if (/^(?:export|declare|typeset|local|readonly)$/.test(a[0])) a = a.slice(1).filter((x) => ASIGNACION.test(x) || SUMA.test(x));
+    for (const [, n, v] of a.every((x) => ASIGNACION.test(x) || SUMA.test(x)) ? a.map((x) => SUMA.exec(x)).filter(Boolean) : []) {
+      anotar(n, esUno(v) || esUno(`${vars.get(n) ?? ""}${v}`));
+      nada(n);
+    }
     // `M=x comando` vale sólo para ese comando, y su `$M` se lee antes.
     if (!a.every((x) => ASIGNACION.test(x))) continue;
     for (const x of a) {
@@ -814,6 +833,23 @@ function variablesDe(grupos) {
     }
   }
   return { vars, sucias };
+}
+
+const PS_TEXTO = /'[^']*'|"(?:\x60[^]|[^"\x60])*"/g;
+const PS_METODO = /((?:\.|::)(\w+))\(\s*(?:'[^'\n]*'|"[^"\n]*")(?:\s*,\s*(?:'[^'\n]*'|"[^"\n]*")){0,5}\s*\)/g;
+/** Los métodos de .NET que corren el texto que les dan. */
+const PS_CORRE = /^(?:invoke\w*|create|start|addscript|addcommand|shellexecute)$/i;
+/** Un comando de PowerShell sin lo que es sólo texto: el de un método (`$a.Contains('pa')`), el que está suelto (`switch ($m) { 'pa' { … } }`, que sin `&` no corre) y las llaves que van entre comillas. */
+const psSinTextos = (t) => t.replace(PS_METODO, (todo, antes, nombre) => (PS_CORRE.test(nombre) ? todo : antes)).replace(PS_TEXTO, (x, donde, todo) => {
+  const suelto = /(?:^|[\n;{}])[ \t]*$/.test(todo.slice(Math.max(0, donde - 40), donde)) && !/^\s*\|/.test(todo.slice(donde + x.length, donde + x.length + 40));
+  return suelto ? "_" : x.replaceAll("{", "\ue010").replaceAll("}", "\ue011");
+});
+/** Las variables de PowerShell que pueden tener a uno de los que lanzan o gastan: se les asigna uno, o salen de otra que lo tiene. */
+function suciasPs(t, sucias) {
+  for (const [, n, v] of t.matchAll(/\$(?:\w+:)?(\w+)[ \t]*(?:\+?=(?!=)|in\b)[ \t]*(@?\([^)]{0,400}\)|[^\n;]{0,400})/gi))
+    if (NOMBRA.test(v) || [...v.matchAll(/\$(?:\w+:)?(\w+)/g)].some(([, o]) => sucias.has(o.toLowerCase()))) sucias.add(n.toLowerCase());
+  for (const [, v] of t.matchAll(/\b(?:set-variable|new-variable|sv|nv)[ \t]([^\n;]{0,400})/gi)) if (NOMBRA.test(v)) for (const [n] of v.matchAll(/\w+/g)) sucias.add(n.toLowerCase());
+  return sucias;
 }
 
 /** En PowerShell las llaves pueden ir pegadas (`%{pa demo x}`, `else{pa demo x}`): cada bloque es un pedazo aparte. Una palabra con espacios venía entre comillas: es un texto. */
@@ -829,7 +865,7 @@ function bloquesPs(grupo) {
       if (parte) trozos.at(-1).push(parte);
     }
   }
-  return trozos.filter((t) => t.length);
+  return trozos.filter((t) => t.length).map((t) => t.map((x) => x.replaceAll("\ue010", "{").replaceAll("\ue011", "}")));
 }
 
 /**
@@ -838,14 +874,14 @@ function bloquesPs(grupo) {
  * y `git log -- cli/pa` pasan. Se mira el comando que escribió el worker: al `codex` que lo corre a él lo lanza `pa`, por otro lado.
  */
 function lanzaOGasta(texto, donde, nivel = 0) {
-  if (typeof texto !== "string" || (!donde.nombra && !/pa|opencode|dsh|codex/i.test(texto.replace(/[\\'"\x60^\n]/g, "")))) return false;
+  if (typeof texto !== "string" || (!donde.nombra && !donde.sucias?.has("@") && !/pa|opencode|dsh|codex/i.test(texto.replace(/[\\'"\x60^\n]/g, "")))) return false;
   if (nivel > 5) return true;
   const { cwd, casa, env, powershell } = donde;
   const nombra = donde.nombra || NOMBRA.test(texto.replace(/(\$\{\w+):?[-+=]/g, "$1 "));
   const deAfuera = new Set(donde.sucias);
   const otro = (t, ps = powershell) => lanzaOGasta(t, { ...donde, powershell: ps, nombra, sucias: deAfuera }, nivel + 1);
   // `at now <<X` y `parallel <<X` corren los renglones que les llegan, como una terminal.
-  const entero = enUnRenglon(sinComentarios(texto, powershell), powershell).replace(/(^|[\n;&|(])([ \t]*)(?:(?:at|batch)\b[^\n;&|<]*|parallel(?:[ \t]+(?:-\S+|\d+))*[ \t]*)(?=<<-?[ \t]*['"\\\w])/g, "$1$2bash ");
+  const entero = enUnRenglon(sinComentarios(texto, powershell), powershell).replace(/\b(?:bash|sh|zsh|dash|ksh)[ \t]+-n(?=[ \t]*<<)/g, "cat").replace(/(^|[\n;&|(])([ \t]*)(?:(?:at|batch)\b[^\n;&|<]*|parallel(?:[ \t]+(?:-\S+|\d+))*[ \t]*)(?=<<-?[ \t]*['"\\\w])/g, "$1$2bash ");
   return (powershell ? [entero] : loQueCorre(entero)).some((trozo) => {
     // `$(which pa) demo x` y `& (Get-Command pa).Source demo x` son `pa demo x`.
     const t = trozo
@@ -856,22 +892,32 @@ function lanzaOGasta(texto, donde, nivel = 0) {
       .replace(/\(\s*(?:get-command|gcm)\s+([\w./\\-]+)\s*\)(?:\.\w+)?/gi, "$1");
     if (recorrer(t, powershell).corren.some((c) => otro(c.cuerpo))) return true;
     // Los valores de `case` y de una lista son textos: `pa) echo 2;;`, `d=(pa codex)`. La lista que nombra a uno queda anotada para cuando se la use.
-    const sinTextos = powershell ? t.replace(/(\$\w+(?:\.\w+)+)\(\s*(?:'[^'\n]*'|"[^"$\n]*")\s*\)/g, "$1") : t // `$a.Contains('pa')` compara un texto
-      .replace(/(\bcase[ \t]+(?:"[^"\n]*"|'[^'\n]*'|[^\s"']+)\s+in\b|;;&?|;&)\s*\(?[^()\n;&]*\)/g, "$1\n")
-      .replace(/(^|[\s;&|(])(\w+)\+?=\(([^();&|]*)\)/g, (todo, antes, n, valores) => `${antes}${n}=$_${valores.split(/[\s'"]+/).some(esUno) ? ":pa" : ""}`);
+    const sinTextos = powershell ? psSinTextos(t) : t
+      .replace(/(\bcase[ \t]+(?:"\$\([^()\n]{0,400}\)"|"[^"\n]{0,400}"|'[^'\n]{0,400}'|\$\([^()\n]{0,400}\)|[^\s"'()]+)\s+in\b|;;&?|;&)\s*(?:\(\s*)?[^()\s;&][^()\n;&]{0,400}\)/g, "$1\n")
+      .replace(/(^|[\s;&|(])(\w+)\[[^\]\s]{0,80}\](?=\+?=)/g, "$1$2")
+      .replace(/(^|[\s;&|(])(\w+)\+?=\(([^();&|]*)\)/g, (todo, antes, n, valores) => {
+        // `"${c[@]}"` corre el primero de la lista; `${c[1]}`, cualquiera.
+        const lista = valores.split(/[\s'"]+/).filter(Boolean);
+        const corre = new RegExp(`\\$\\{${n}\\[(?![@*0]\\])`).test(t) ? lista : lista.filter((x) => !/^-/.test(x) && !ASIGNACION.test(x) && !CORRE_A_OTRO.has(binario(x))).slice(0, 1);
+        return `${antes}${n}=$_${corre.some(esUno) ? ":pa" : ""}`;
+      });
+    if (powershell && [...t.matchAll(/(?:\.|::)(\w+)\(\s*(?:'([^'\n]*)'|"([^"\n]*)")/g)].some(([, m, a, b]) => PS_CORRE.test(m) && otro(a ?? b))) return true;
+    const funciones = new Set(powershell ? [] : [...t.matchAll(/(?:^|[\s;&|{(])(?:function\s+([\w-]+)|([\w-]+)\s*\(\s*\))/g)].map((m) => m[1] ?? m[2]));
+    // Lo que PowerShell corre con `&` o `.`: `& $a.Source demo x`.
+    const llamados = new Set(powershell ? [...t.matchAll(/(?:^|[\s;{(|])[&.]\s*(\$[\w:]+(?:\.\w+)*)/g)].map((m) => m[1]) : []);
     return (powershell || !t.includes("\\") ? [false] : [false, true]).some((sinBarras) => {
       const ctx = contexto(cwd, casa, false, powershell);
       const grupos = comandos(sinTextos, ctx, sinBarras);
       const tmux = grupos.findIndex((g) => binario(g[0]) === "tmux");
       const enPs = new Map();
-      const { vars: variables, sucias } = powershell ? { vars: new Map(), sucias: new Set() } : variablesDe(grupos);
+      const { vars: variables, sucias } = powershell ? { vars: new Map(), sucias: suciasPs(t, new Set(deAfuera)) } : variablesDe(grupos);
       // `f pa demo x` y `set -- pa demo x`: adentro, `$1` y `$@` son eso.
-      if (grupos.some((g) => !/^(?:[ef]?grep|rg|echo|printf|git|sed|awk)$/.test(binario(g[0])) && g.slice(1).some((x) => /^(?:\S*bin[\\/])?(?:pa|codex|opencode|dsh)(?:\s|$)/.test(x)))) sucias.add("@");
+      if (grupos.some((g) => (g[0] === "set" || g.some((x) => funciones.has(x) || TERMINAL.test(binario(x)))) && g.slice(1).some((x) => /^(?:(?:(?:\S*bin|\.)[\\/])?(?:pa|codex|opencode|opencode-ai|dsh)|\S*cli[\\/]pa\.js)(?:\s|$)/.test(x)))) sucias.add("@");
       for (const n of deAfuera) sucias.add(n);
       for (const n of sucias) deAfuera.add(n);
       const valor = (a) => conVariables(a.replace(/^\$\{?(?:\w+:)?(\w+)\}?$/, (todo, n) => enPs.get(n.toLowerCase()) ?? todo), env, casa, variables);
       return (powershell ? grupos.flatMap(bloquesPs) : grupos).some((g, i, grupos) => {
-        const fijo = { valor, otro, env, powershell, nombra, sucias, t, enTmux: tmux >= 0 && i > tmux, previo: grupos[i - 1] ?? [], proximo: grupos[i + 1] ?? [] };
+        const fijo = { valor, otro, env, powershell, nombra, sucias, llamados, enTmux: tmux >= 0 && i > tmux, previo: grupos[i - 1] ?? [], proximo: grupos[i + 1] ?? [] };
         const asigna = powershell && /^\$(?:\w+:)?(\w+)(?:=([^]*))?$/.exec(g[0]);
         if (!asigna || (asigna[2] === undefined && !g[1]?.startsWith("="))) return grupoLanza(g, fijo);
         // `$p = 'pa'` guarda el nombre; `$r = pa demo x` lo corre.
@@ -888,7 +934,7 @@ function lanzaOGasta(texto, donde, nivel = 0) {
 }
 
 function grupoLanza(grupo, fijo) {
-  const { valor, otro, env, previo, proximo, powershell, nombra, sucias, t, enTmux } = fijo;
+  const { valor, otro, env, previo, proximo, powershell, nombra, sucias, llamados, enTmux } = fijo;
   // Lo que le llega por la entrada: de sí mismo (`<<< x`) o del que va antes.
   const llega = (g) => (g.includes("<") ? g.slice(g.indexOf("<")).filter((x) => x !== "<") : escribe(previo));
   let a = grupo;
@@ -940,18 +986,18 @@ function grupoLanza(grupo, fijo) {
     if (cual === "coproc" && a[i + 1] === "{") i++;
     a = a.slice(i + envuelve[1]);
     // `echo pa | xargs -I% env % demo x`: en la marca va lo que llega; si no se ve, no se sabe.
-    if (marca) a = a.map((x) => x.replaceAll(marca, llega(grupo).join(" ") || "{}"));
+    if (marca) a = a.map((x) => (/^\w+$/.test(marca) && x !== marca ? x : x.replaceAll(marca, llega(grupo).join(" ") || "{}")));
   }
   const programa = valor(a[0]);
   // `P="pa demo"; $P x`: la terminal parte el valor en palabras.
   if (!powershell && programa !== a[0] && /\s/.test(programa.trim())) return grupoLanza([...programa.trim().split(/\s+/), ...a.slice(1)], fijo);
   // `for c in pa; do $c demo x; done`, `$(echo pa) demo x`: no se sabe qué corre, y el comando nombra a uno de los que gastan.
-  if (nombra && ILEGIBLE.test(programa.split(/[\\/]/).pop())) {
+  if ((nombra || sucias.has("@")) && ILEGIBLE.test(programa.split(/[\\/]/).pop())) {
     if (powershell) {
       const n = /^\$\{?(?:\w+:)?(\w+)/.exec(programa)?.[1] ?? "";
       // `$a.Contains('pa')` no corre nada; `& $a.Source demo x`, sí. Una variable que el comando no arma viene de afuera.
-      const metodo = /^\$[\w:]+\.\w/.test(programa) && !t.split(programa).slice(0, -1).some((x) => /(?:^|[\s;{(|])[&.]\s*$/.test(x));
-      const armada = !n || sucias.has(n.toLowerCase()) || /^(?:_|args|input|psitem)$/i.test(n) || [...t.matchAll(/\w+/g)].filter(([x]) => x.toLowerCase() === n.toLowerCase()).length > 1;
+      const metodo = /^\$[\w:]+\.\w/.test(programa) && !llamados.has(/^\$[\w:]+(?:\.\w+)*/.exec(programa)[0]);
+      const armada = !n || /^(?:_|args|input|psitem)$/i.test(n) || sucias.has(n.toLowerCase());
       if (!metodo && armada && a.length > 1 && !OPERADOR_PS.test(a[1]) && !/^[.=]/.test(a[1])) return true;
     } else if (programa === "$") {
       if (NOMBRA.test(proximo.join(" "))) return true;
@@ -1001,8 +1047,13 @@ function grupoLanza(grupo, fijo) {
     const pedidos = pedidoModelo("dsh", resto.map(valor), env);
     return !pedidos.length || pedidos.some(([m]) => noIncluido("dsh", m));
   }
+  /** `opencode --print-logs` todavía espera qué hacer; `opencode models` ya lo dice. */
+  const sinPedido = (g) => {
+    const k = g.findIndex((x) => ES_OTRO.test(binario(x)));
+    return k >= 0 && g.slice(k + 1).every((x, i, d) => /^-/.test(x) || /^-/.test(d[i - 1] ?? ""));
+  };
   // Con otro nombre ya no se lo reconoce al usarlo: se frena cuando se lo ponen.
-  const apodo = (v) => ES_OTRO.test(binario(v.trim())) || ["", " run x", " exec x", " headless x"].some((x) => otro(v + x));
+  const apodo = (v) => ES_OTRO.test(binario(v.trim())) || otro(v) || (sinPedido(v.trim().split(/\s+/)) && [" run x", " exec x", " headless x"].some((x) => otro(v + x)));
   if (bin === "alias") return resto.some((x) => /^[^=]+=/.test(x) && apodo(valor(x.replace(/^[^=]+=/, ""))));
   if (/^(?:set-alias|new-alias|sal|nal)$/.test(bin)) {
     const junto = resto.map((x) => /^-v\w*:([^]+)$/i.exec(x)?.[1]).find(Boolean);
@@ -1040,13 +1091,15 @@ function grupoLanza(grupo, fijo) {
     const molde = desdePositional(PARALELO, resto.slice(0, hasta)).join(" ");
     const datos = /^(?:::::|<)$/.test(resto[hasta] ?? "") ? [] : resto.slice(hasta).filter((x) => !/^:::/.test(x));
     if (!molde && !datos.length) return porLaEntrada(false);
-    return (datos.length ? datos.map((x) => (molde.includes("{}") ? molde.replaceAll("{}", x) : `${molde} ${x}`)) : [molde]).some((x) => otro(x, false));
+    // Lo que pone en el molde va entre comillas: `parallel rg {} app ::: 'codex|pa'`.
+    const citado = (x) => (molde && /[^\w./:=@%+-]/.test(x) ? `'${x.replaceAll("'", `'\\''`)}'` : x);
+    return (datos.length ? datos.map(citado).map((x) => (molde.includes("{}") ? molde.replaceAll("{}", x) : `${molde} ${x}`)) : [molde]).some((x) => otro(x, false));
   }
   if (bin === "at" || bin === "batch") return porLaEntrada(false);
   if (bin === "schtasks") return otro(resto[resto.findIndex((x) => /^\/tr$/i.test(x)) + 1] ?? "", false);
   if (/^(?:npm|pnpm|yarn)$/.test(bin)) {
     const [sub, ...args] = desdePositional(/^(?:-C|-w|--(?:prefix|workspace|dir|filter|cwd))$/);
-    return /^(?:exec|x|dlx)$/.test(sub ?? "") && grupoLanza(["npx", ...args.filter((x) => x !== "--")], fijo);
+    return /^(?:exec|x|dlx)$/.test(sub ?? "") && grupoLanza(["npx", ...(args.indexOf("--") > args.length - desdePositional(CORRE_A_OTRO.get("npx")[0], args).length ? args.filter((x) => x !== "--") : args)], fijo);
   }
   if (/^(?:xterm|konsole|gnome-terminal|kitty|alacritty|foot|ghostty|wezterm|zellij|wt)$/.test(bin)) {
     const e = resto.findIndex((x) => /^(?:-e|-x|--)$/.test(x));
@@ -1064,13 +1117,13 @@ function grupoLanza(grupo, fijo) {
     const script = resto.includes("<") || c >= 0 ? [] : desdePositional(ps ? /^-(?:executionpolicy|ep|ex|inputformat|outputformat|workingdirectory|wd|version|windowstyle|w|configurationname)$/i : /^(?:-[oO]|--rcfile|--init-file)$/);
     if (!script.length) return porLaEntrada(ps);
     // `powershell "pa demo x"` es como `-Command`; `pwsh -File codex.ps1 exec x` corre ese archivo.
-    return esPa(script) || (ps && (seguir(script) || otro(script.map(valor).join(" "), true)));
+    return esPa(script) || (ps && (seguir(script) || (!/\.ps1$/i.test(script[0]) && !resto.some((x) => /^-f(?:ile)?$/i.test(x)) && otro(script.map(valor).join(" "), true))));
   }
   if (CORRE_SCRIPT.test(bin)) {
     if (resto.some((x) => /^(?:-c|--check|-e|--eval|-p|--print)$/.test(x))) return false;
     const script = desdePositional(/^(?:-[rC]|--(?:require|import|loader|experimental-loader|conditions|env-file))$/);
     const que = /^(?:run|x)$/.test(script[0] ?? "") ? script.slice(1) : script;
-    const variable = /^\$\{?(\w+)\}?$/.exec(que[0] ?? "")?.[1];
+    const variable = /^\$\{?(\w+|@)\}?$/.exec(que[0] ?? "")?.[1]?.replace(/^\d+$/, "@");
     return esPa(que) || (variable && sucias.has(variable)) || (ES_OTRO.test(binario(que[0]).replace(/(?<=.)@.*$/, "")) && seguir(que));
   }
   if (/^(?:script|su|runuser)$/.test(bin)) {
