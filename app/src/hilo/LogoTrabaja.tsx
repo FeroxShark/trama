@@ -1861,11 +1861,12 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
 
   // Las reacciones mueven al logo donde esté: en la escena o, plegada, en la caja. Una vez cada una.
   // Si la consola ya se sacude porque falló ese comando, no se suma la sacudida del logo: una sola.
+  // Se mira lo del líder y no lo de la escena, que puede llegar un cuadro después que el golpe.
   const reacciona = useRef<HTMLSpanElement>(null);
   const voz = useRef<HTMLSpanElement>(null);
   const logoDeAhora = (dentro: HTMLElement | null) => (plegada ? casa.current : dentro);
   const golpeNuevo = oye && golpe ? `${golpe.tipo}:${golpe.id}` : null;
-  const sacudeConsola = !plegada && formaLogo.tipo === "consola" && d.cierre?.como === "falla" && d.cierre.id === golpe?.id;
+  const sacudeConsola = !plegada && formaLogo.tipo === "consola" && delLider.cierre?.como === "falla" && delLider.cierre.id === golpe?.id;
   useEffect(() => {
     if (!golpeNuevo || yaVisto.has(golpeNuevo)) return;
     yaVisto.add(golpeNuevo);

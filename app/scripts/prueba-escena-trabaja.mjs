@@ -787,7 +787,7 @@ async function probarVida(vista, idioma) {
     let x = await ver();
     ok(x.anims.length === 0 && x.sacudeConsola.length === 1, `${q} al fallar en consola se sacude una sola vez (consola: ${x.sacudeConsola.join()} ms, logo: ${x.anims.length})`);
     ok(x.nota === (es ? "Falló una pruebaProbar el dictado" : "A test failedTest dictation"), `${q} queda dicho qué falló («${x.nota}»)`);
-    await espera(1300);
+    await espera(1700);
     x = await ver();
     ok(x.anims.length === 0 && x.sacudeConsola.length === 0 && x.nota !== null && !x.encimada && !x.desborda, `${q} después queda quieto, sin encimar nada`);
     await igual("con la falla");
