@@ -1,6 +1,7 @@
 // Arma la escena de «el logo sale a trabajar» (trabajando-tipos.ts) con los eventos del motor (`EventoTrabajo`) y lo que la ventana ya
 // sabe del turno. Puro y sin React: lo prueba tests/trabajando.test.ts. Las reglas de qué es cada herramienta son las de la tarjeta
 // (actividad-logica.ts) y los workers llegan ya contados una vez (`armarTecho`).
+import { antesYDespues, type Prensa } from "./cerebro/prensa-logica.ts";
 import type { EsperaLider, Hilo, HaceLider, Herramienta, Mensaje, Pregunta, SigueSolo } from "../datos/contrato.ts";
 import { terminoTodo } from "../../electron/espera.ts";
 import { pideRespuesta, textoDePedido } from "../../electron/sin-contestar.ts";
@@ -583,4 +584,13 @@ export function armarTrabajando(d: DatosTrabajando): Trabajando | null {
   const golpe = golpeDe(d.pasos);
   const cierre = cierreDe(d.pasos, d.memoria);
   return { ...resto, clave: `${x.estado}:${id}`, desde: d.desde!, workers, resumen: null, ...(tareasResumen ? { tareas: tareasResumen } : {}), ...(golpe ? { golpe } : {}), ...(cierre ? { cierre } : {}) };
+}
+
+/** La escena mientras compacta: la misma de siempre, sin piezas; el título dice en qué está y el logo lo pone la prensa. */
+export function escenaDeCompactar(p: Pick<Prensa, "fase" | "cierre">, desde: number): Trabajando {
+  const n = antesYDespues(p.cierre);
+  const falla = p.fase === "mal" || p.fase === "vmal";
+  const listo = p.fase === "ok" || p.fase === "vuelve";
+  const dicho = falla ? { c: "compactoMal" } : !listo ? { c: "compactar" } : n ? { c: "compactadoDeA", v: { a: String(n.antes), b: String(n.despues) } } : { c: "compactado" };
+  return { clave: "compactar", estado: "pensando", que: null, dicho, desde, renglones: [], punta: null, paginas: [], imagen: null, workers: [], resumen: null };
 }

@@ -9,11 +9,13 @@
 // ExitPlanMode) y los slash commands que dijo la sesión (el menú de "/").
 // Y la cola (electron/cola.ts, espejada en src/hilo/cola.ts): lo que el usuario manda con el líder a
 // mitad de un turno espera en el main y sale al quedar libre; acá llega lo que salió.
+import { useCallback, useSyncExternalStore } from "react";
 import type { ComandoClaude, Estilos, EventoLider, HaceLider, Herramienta, Mensaje } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
 import { main } from "../puente";
 import { enElCuadro } from "../cuadro";
 import { sinReintento, sumarAviso, type AvisoVisto } from "./avisos";
+import type { Compactado } from "./cerebro/prensa-logica.ts";
 import { avanzar, mismo, sinNovedades, ultimaLinea, type Paralela, type Paso, type Salida } from "./actividad-logica";
 import { medirRitmo } from "./reacciones-logica";
 import { lineaDeTiempo, paralelasDe, type LineaTiempo } from "./linea-tiempo";
@@ -110,6 +112,8 @@ export type EnCurso = {
   resultados: Record<string, NonNullable<Herramienta["resultado"]>>;
   /** Cómo cerró el último turno (`null`: está en curso o todavía no hubo). */
   fin: FinTurno | null;
+  /** La última compactación que se vio terminar en esta ventana (`null`: ninguna). */
+  compactado: Compactado | null;
   /** Cuándo terminó el último turno (epoch ms), para «Listo, ya está todo» y «hace X». */
   finMs: number | null;
   /** Lo que el modelo escribió y la salida de sus comandos en el turno (se vuelve a `sinTrabajo` en cada turno). */
@@ -145,6 +149,7 @@ const VACIO: EnCurso = {
   salida: null,
   resultados: {},
   fin: null,
+  compactado: null,
   finMs: null,
   trabajo: sinTrabajo,
 };
@@ -293,6 +298,9 @@ const hayNovedad = (e: EnCurso, ev: EventoLider) => {
  * Cierra el turno: guarda lo que la tarjeta necesita para plegarse o quedar abierta con el error (`ind` se borra enseguida). Si no había
  * turno (el proceso se cae con el líder quieto) sólo cuenta el error; un cierre repetido (`salio` después de `fin`) no pisa lo que ya guardó.
  */
+/** El turno terminó con error todavía compactando: eso, y sólo eso, es que falló (una marca que se va sola no dice nada). */
+const sinCompactar = (e: EnCurso, error: boolean): Compactado | null => (error && e.ind.hace?.que === "compactando" ? { n: (e.compactado?.n ?? 0) + 1, ok: false, antes: null, despues: null } : e.compactado);
+
 function cierre(e: EnCurso, error: boolean): FinTurno | null {
   const estado = error && !e.parando ? "error" : e.parando ? "parado" : "listo";
   if (!e.ind.hace) {
@@ -391,8 +399,13 @@ function cambiarPor(sid: string, ev: EventoLider) {
         const medida = ev.nuevo ? { tokDesde: Date.now() } : { ritmo: medirRitmo(e.tokDesde, ev.salida, Date.now()) };
         return conInd({ ...e, tok, ...medida }, { salida: tok.previos + tok.actual });
       }
-      case "aviso":
-        return { ...e, avisos: sumarAviso(e.avisos, ev.aviso) };
+      case "aviso": {
+        const avisos = sumarAviso(e.avisos, ev.aviso);
+        if (ev.aviso.clase !== "compacto") return { ...e, avisos };
+        const x = { ...e, avisos, compactado: { n: (e.compactado?.n ?? 0) + 1, ok: true, antes: ev.aviso.antes, despues: ev.aviso.despues ?? null } };
+        // Ya compactó: hasta el próximo paso, el turno está pidiendo.
+        return e.ind.hace?.que === "compactando" ? conInd(x, { hace: { que: "pidiendo", nombre: null, detalle: null } }) : x;
+      }
       case "modo":
         return e.modo === ev.modo ? e : { ...e, modo: ev.modo };
       case "permiso": {
@@ -421,7 +434,7 @@ function cambiarPor(sid: string, ev: EventoLider) {
         // Parar termina el turno con un error que no es error.
         let avisos = sinReintento(e.avisos);
         if (ev.error && !e.parando) avisos = sumarAviso(avisos, { clase: "error", texto: ev.error, codigo: null });
-        return conInd({ ...e, parcial: "", pensando: "", avisos, parando: false, fines: e.fines + 1, pide: sueltas(e.pide), directos: 0, fin: cierre(e, !!ev.error), finMs: Date.now(), salida: null }, { hace: null });
+        return conInd({ ...e, compactado: sinCompactar(e, !!ev.error && !e.parando), parcial: "", pensando: "", avisos, parando: false, fines: e.fines + 1, pide: sueltas(e.pide), directos: 0, fin: cierre(e, !!ev.error), finMs: Date.now(), salida: null }, { hace: null });
       }
       case "estado": {
         const desde = ev.ocupado ? (e.desde ?? ahora()) : null;
@@ -435,7 +448,7 @@ function cambiarPor(sid: string, ev: EventoLider) {
       case "salio": {
         let avisos = sinReintento(e.avisos);
         if (ev.error !== null) avisos = sumarAviso(avisos, { clase: "salio", codigo: ev.codigo, texto: ev.error || null });
-        return conInd({ ...e, ocupado: false, desde: null, parcial: "", pensando: "", avisos, fines: e.fines + 1, pide: sueltas(e.pide), directos: 0, fin: cierre(e, ev.error !== null), finMs: Date.now(), salida: null }, { hace: null, desde: null });
+        return conInd({ ...e, compactado: sinCompactar(e, ev.error !== null && !e.parando), ocupado: false, desde: null, parcial: "", pensando: "", avisos, fines: e.fines + 1, pide: sueltas(e.pide), directos: 0, fin: cierre(e, ev.error !== null), finMs: Date.now(), salida: null }, { hace: null, desde: null });
       }
       default:
         return e;
@@ -552,6 +565,14 @@ export function quietoDesde(sid: string): number | null {
   const e = enCurso(sid);
   if (!e.ind.hace || e.ind.hace.que === "compactando" || e.pide.length) return null;
   return sinNovedades(e.novedad, Date.now()) ? e.novedad : null;
+}
+
+const NINGUNA: Compactado = { n: 0, ok: true, antes: null, despues: null };
+/** Cómo terminó la última compactación de `sid` (`n: 0`: ninguna todavía). `activo`: se la está esperando y hay que escuchar. */
+export function useCompactado(sid: string | null, activo: boolean): Compactado {
+  const sub = useCallback((fn: () => void) => (sid && activo ? suscribir(sid, fn) : () => {}), [sid, activo]);
+  const leer = () => (sid ? enCurso(sid).compactado : null) ?? NINGUNA;
+  return useSyncExternalStore(sub, leer, leer);
 }
 
 /** Sólo el indicador (para la fila: no repinta con cada delta del texto). */

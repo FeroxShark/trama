@@ -1,10 +1,12 @@
 // En la lista y en Misión se lee la misma corrida. El reloj compartido sólo despierta para los que arrancaron.
 import { useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, Layers } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { tituloTarea } from "../../electron/titulo-tarea";
 import { useAngosto } from "../angosto";
 import type { Estado, Hilo } from "../datos/contrato";
 import { useCompactando } from "../hilo/compactando";
+import { PrensaEnLugar } from "../hilo/cerebro/LogoPrensa";
+import { empresaDe } from "../hilo/LogoTrabaja";
 import { t } from "../i18n";
 import { duracionFina, pintorDura, pintorHace } from "../tiempo";
 import { Girando } from "../ui/Girando";
@@ -98,7 +100,7 @@ export function DetalleWorker({ h, estado, datosSuelto, renglon, arbol, cache }:
   const icono = (
     <span className="dw-ico" aria-hidden="true">
       {tipo === "trabado" ? <Punto tipo={tipo} clave={h.id} /> : tipo !== "trab" ? <Glifo g={glifoDe(tipo)} /> :
-        compacta !== null ? <Layers size={tamIco} /> : <Girando size={tamIco} strokeWidth={2.25} />}
+        <PrensaEnLugar compactando={compacta !== null} empresa={empresaDe(h.modelo)} sino={<Girando size={tamIco} strokeWidth={2.25} />} />}
     </span>
   );
   const tiempo = reloj ? <Reloj className="dw-tiempo" pintor={reloj} /> : !cola && h.duracion_s != null ? <span className="dw-tiempo">{duracionFina(h.duracion_s)}</span> : null;

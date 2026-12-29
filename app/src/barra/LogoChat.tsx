@@ -4,9 +4,12 @@
 import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Eye, Pencil, Search, Users, type LucideIcon } from "lucide-react";
 import { useCompactando } from "../hilo/compactando";
+import { callaCompactando } from "./calientes-logica";
+import { useCompactado } from "../hilo/vivo";
 import { Logo } from "../hilo/Logos";
 import { LogoCerebro, type EstadoCerebro } from "../hilo/cerebro/LogoCerebro";
 import { LogoConsola, type EstadoConsola } from "../hilo/cerebro/LogoConsola";
+import { LogoPrensa, useDesde, usePrensa } from "../hilo/cerebro/LogoPrensa";
 import type { Empresa } from "../hilo/modelos";
 import { indicador, suscribir } from "../hilo/vivo";
 import { decir } from "../hilo/actividad-logica";
@@ -131,7 +134,17 @@ export function LogoChat({ sid, modelo, estado, gesto, marca }: { sid: string; m
     forma: formaInicialChat(gesto),
   }));
   let forma = estadoForma.forma;
-  if (estadoForma.sid !== sid) {
+  // Compactando, el logo es la prensa; termina de mostrar cómo salió aunque el turno ya haya cerrado.
+  const compactando = useCompactando(sid) !== null && !callaCompactando(estado as Parameters<typeof callaCompactando>[0]);
+  const resultado = useCompactado(sid, compactando || estado === "corre");
+  const prensa = useDesde(usePrensa(compactando, resultado, sid), forma.tipo);
+  const prensando = prensa.fase !== "logo";
+  if (prensando && (estadoForma.sid !== sid || forma.tipo !== "logo")) {
+    forma = { tipo: "logo" };
+    setEstadoForma({ sid, forma });
+  } else if (prensando) {
+    // nada: la forma espera en el logo
+  } else if (estadoForma.sid !== sid) {
     forma = formaInicialChat(gesto);
     setEstadoForma({ sid, forma });
   } else {
@@ -148,7 +161,7 @@ export function LogoChat({ sid, modelo, estado, gesto, marca }: { sid: string; m
     });
   }, []);
 
-  const enLogo = forma.tipo === "logo";
+  const enLogo = forma.tipo === "logo" && !prensando;
   // Fuera de la vista no se anima (cerebro y consola tienen su propio observador compartido).
   const [aLaVista, setALaVista] = useState(true);
   useEffect(() => {
@@ -167,13 +180,15 @@ export function LogoChat({ sid, modelo, estado, gesto, marca }: { sid: string; m
   const conDom = typeof document !== "undefined" && !!document.body?.classList;
   const esDibujito = isValidElement(marca) && marca.type === Dibujito;
   // Sin dibujito en la esquina cuando ya es cerebro o consola (ni mientras sale antes del gesto siguiente).
-  const mostrarMarca = !!marca && (enLogo || !esDibujito);
+  const mostrarMarca = !!marca && !prensando && (enLogo || !esDibujito);
   const cual = `${estado}:${gesto}`;
   const nuevo = useCambio(cual);
   return (
     <span ref={ref} className="lch" data-lch={sid} data-gesto={gesto} aria-hidden="true">
       <span className={anima ? `lch-logo gm-${gesto}` : "lch-logo"}>
-        {conDom && forma.tipo === "cerebro" ? (
+        {conDom && prensando ? (
+          <LogoPrensa empresa={empresa} tam="mini" prensa={prensa} />
+        ) : conDom && forma.tipo === "cerebro" ? (
           <LogoCerebro empresa={empresa} estado={forma.estado} tam="mini" onFin={alFin} />
         ) : conDom && forma.tipo === "consola" ? (
           <LogoConsola empresa={empresa} estado={forma.estado} tam="mini" desde={forma.desde} onFin={alFin} />

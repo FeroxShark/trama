@@ -16,7 +16,7 @@ export const SIGNO: Record<Tam, Tres> = { grande: [[10, 45], [39, 66.5], [10, 88
 export const CURSOR: Record<Tam, { c: P; l: number }> = { grande: { c: [70, 69], l: 34 }, chico: { c: [73, 65], l: 40 }, mini: { c: [76, 66], l: 40 } };
 const ANCHO: Record<Tam, number> = { grande: 10, chico: 14, mini: 22 };
 
-type Parteada = Parte & { color: string };
+export type Parteada = Parte & { color: string };
 const NADA: Cuadro = { color: "", tinta: "" };
 /** Lo de la marca va a `color` o a `tinta` según la marca. */
 const capa = (marca: Marca, d: string): Cuadro => (conColor(marca) ? { color: d, tinta: "" } : { color: "", tinta: d });
@@ -209,17 +209,17 @@ export function resultado(tam: Tam, bien: boolean): string {
 }
 
 // ---------- el viaje: las partes de un dibujo se mueven y son las del otro ----------
-function partesDelLogo(marca: Marca, datos: Datos): Parteada[] {
+export function partesDelLogo(marca: Marca, datos: Datos): Parteada[] {
   return partesLogo(marca).map((s) => {
     const c = s.p[14]!;
     return { ...s, color: colorPieza(marca, Math.atan2(c[1] - 50, c[0] - 50), datos) };
   });
 }
-const partesDelCerebro = (marca: Marca, tam: Tam, datos: Datos): Parteada[] =>
+export const partesDelCerebro = (marca: Marca, tam: Tam, datos: Datos): Parteada[] =>
   piezasCerebro(marca)
     .filter((_, i) => sirve(i, tam))
     .map((z) => ({ p: z.p, w: () => GROSOR[tam], color: colorPieza(marca, z.ang, datos) }));
-function partesDeLaConsola(marca: Marca, tam: Tam, datos: Datos): Parteada[] {
+export function partesDeLaConsola(marca: Marca, tam: Tam, datos: Datos): Parteada[] {
   const [a, v, b] = SIGNO[tam];
   const { c, l } = CURSOR[tam];
   const w = ANCHO[tam];
@@ -236,7 +236,7 @@ function partesDeLaConsola(marca: Marca, tam: Tam, datos: Datos): Parteada[] {
   ];
 }
 const porAngulo = (l: Parteada[]) => [...l].sort((a, b) => Math.atan2(a.p[12]![1] - 50, a.p[12]![0] - 50) - Math.atan2(b.p[12]![1] - 50, b.p[12]![0] - 50));
-function viaje(desde: Parteada[], hacia: Parteada[], e: number): string {
+export function viaje(desde: Parteada[], hacia: Parteada[], e: number): string {
   const [a, b] = [porAngulo(desde), porAngulo(hacia)];
   const n = Math.max(a.length, b.length);
   let d = "";

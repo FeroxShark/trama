@@ -4,7 +4,6 @@
 // menú contextual y las flechas (el cursor de `Barra`) funcionan sin código aparte. Los workers sin líder cierran el bloque en una lista propia.
 // Qué dice cada señal: CONVENCIONES.md.
 import { useCompactando } from "../hilo/compactando";
-import { Hojas } from "../hilo/Posta";
 import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, Zap } from "lucide-react";
 import type { Lider } from "../datos/contrato";
@@ -21,7 +20,7 @@ import { IcCelular } from "../ui/iconos";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { proximoVencimiento } from "./activas";
 import type { Carpeta, Item } from "./arbol";
-import { proximoEnIrse, quedan, type Caliente, type EstadoCaliente, type Suelto } from "./calientes-logica";
+import { callaCompactando, proximoEnIrse, quedan, type Caliente, type EstadoCaliente, type Suelto } from "./calientes-logica";
 import { ICONO_ESTADO, PALABRA_ESTADO, pintorSigue } from "./Espera";
 import { EtiquetaMaquina } from "./Maquina";
 import { Dibujito } from "./Dibujito";
@@ -126,8 +125,7 @@ export const pintorReciente =
 export const pintorEstado = (estado: EstadoCaliente, actividad: number, cuando: number | undefined): Pintor | null =>
   estado === "reciente" ? pintorReciente(actividad) : estado === "sigue" ? pintorSigue(cuando) : null;
 
-/** Lo que manda sobre «Compactando»: el turno ya terminó y hay algo que decir. */
-export const callaCompactando = (estado: EstadoCaliente): boolean => estado === "espera" || estado === "corto" || estado === "listo";
+export { callaCompactando };
 
 /** Lo que queda de caché sobre lo que dura (de 0 a 1), escrito por el reloj compartido en `--calor` del nodo: no re-dibuja nada. Sube su pulso al de los minutos. */
 const pintorCalor =
@@ -219,7 +217,6 @@ export function Estado({ sid, estado, pintor }: { sid: string; estado: EstadoCal
   if (compacta !== null && !callaCompactando(estado))
     return (
       <span className="cal-est" data-estado="corre" data-compactando>
-        <Hojas chica />
         {tr("hace.compactando")}
       </span>
     );

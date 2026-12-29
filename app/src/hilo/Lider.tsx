@@ -45,7 +45,7 @@ import { canalDe } from "./bandeja-logica";
 import type { Senales } from "./reacciones-logica";
 import { esTrabajando } from "./logo-trabaja-logica";
 import { TrabajaMuestra } from "./logo-trabaja-muestra";
-import { armarTrabajando, ultimoTurnoDe } from "./trabajando";
+import { armarTrabajando, escenaDeCompactar, ultimoTurnoDe } from "./trabajando";
 import { tareasDeFondo } from "./fondo-logica";
 import { tandaDeWorkers } from "./estado-chat-logica";
 import { armarTecho } from "./techo-logica";
@@ -144,6 +144,7 @@ import { useTableroDejado } from "./tablero-dejado-fuente";
 import { aLaVista, anclarFondo, anotar, bajar, noLlena, seguir } from "./seguir";
 import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, saltarA, soltarScroll, medirArriba, volverAlAncla, anclaCorrida, anclaDe, type Ancla } from "./scrollGuardado";
 import { useCompactando } from "./compactando";
+import { usePrensa } from "./cerebro/LogoPrensa";
 import { useSeguir } from "./useSeguir";
 import { AvisosNuevos, useLlegadas, type DatosLlegada } from "./avisos-llegada";
 import { useChatEscritorio } from "./rueda-chat";
@@ -199,6 +200,8 @@ function renumerado(conv: HTMLElement | null) {
 }
 
 const SIN_CORRIDAS: readonly Hilo[] = [];
+/** Ninguna compactación terminada todavía en este chat. */
+const SIN_COMPACTAR = { n: 0, ok: true, antes: null, despues: null };
 
 type Props = {
   l: Lider | null;
@@ -2025,6 +2028,11 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const fondoEscena = useMemo(() => (l && !l.caido ? tareasDeFondo(mensajes) : []), [l, mensajes]);
   const tandaEscena = useMemo(() => tandaDeWorkers(corridasTecho, Math.floor(Date.now() / 1000)), [corridasTecho]);
   const turnoUltimo = useMemo(() => ultimoTurnoDe(mensajes), [mensajes]);
+  // La prensa de la compactación: un líder de la app dice en su stream cómo terminó; uno de terminal, con su conteo, sólo que terminó.
+  const compactaciones = !app && pag ? vivoCtx.compactaciones : null;
+  const resultadoCompacta = useMemo(() => (app ? (vivo.compactado ?? null) : compactaciones === null ? null : { n: compactaciones, ok: true, antes: null, despues: null }), [app, vivo.compactado, compactaciones]);
+  const prensa = usePrensa(!!l && !l.caido && compactandoAhora, app ? (resultadoCompacta ?? SIN_COMPACTAR) : resultadoCompacta, sid);
+  const prensando = prensa.fase !== "logo";
   const trabajaVivo = app && ocupado && !pasando && !compactandoAhora && !errorEnTarjeta && !l?.caido;
   const esperaPaso = trabajaVivo && vivo.ind.hace?.que === "herramienta" ? vivo.ind.hace : null;
   const comandoPaso = esperaPaso?.nombre === "Bash" ? (comandoCrudo(sid) ?? esperaPaso.detalle ?? null) : null;
@@ -2043,7 +2051,10 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const mostrarEscenaPregunta = Boolean(!CAPTURA_ESCENA && !SIN_ESCENA && app && l && !l.caido && !remota && !pasando && !compactandoAhora && !errorEnTarjeta && !conTarjetaPermiso);
   const finTurnoMs = vivo.finMs ?? (turnoUltimo.huboRespuesta ? (turnoUltimo.ultimoTs ?? l?.espera?.desde ?? null) : null);
   const datosTrabajando = useMemo(() => {
-    if (CAPTURA_ESCENA || SIN_ESCENA || !app || !l || l.caido || remota || pasando || compactandoAhora || errorEnTarjeta) return null;
+    if (CAPTURA_ESCENA || SIN_ESCENA || !app || !l || l.caido || remota || pasando || (errorEnTarjeta && !prensando)) return null;
+    // Compactando, la escena es la prensa: su título cuenta en qué está y, al terminar, cómo le fue.
+    if (prensando) return escenaDeCompactar(prensa, (vivo.desde ?? desdePedido ?? Math.floor(Date.now() / 1000)) * 1000);
+    if (compactandoAhora) return null;
     const enMarcha = ocupado;
     const desdeMs = enMarcha ? ((vivo.desde ?? desdePedido ?? Math.floor(Date.now() / 1000)) * 1000) : null;
     return armarTrabajando({
@@ -2075,6 +2086,9 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     remota,
     pasando,
     compactandoAhora,
+    prensando,
+    prensa.fase,
+    prensa.cierre,
     errorEnTarjeta,
     ocupado,
     vivo.desde,
@@ -2398,6 +2412,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
           <LogoTrabaja
             key={sid}
             datos={datosTrabajando}
+            prensa={prensando ? prensa : null}
             senales={senales}
             modelo={modeloDe(l?.modelo) ?? modelo}
             casa={casaLogo}
@@ -2421,6 +2436,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
           l={l}
           corridas={corridasTecho}
           mensajes={mensajes}
+          prensa={prensando && !datosTrabajando ? prensa : null}
           paso={errorEnTarjeta || (preguntaVisible && !pasando && vivo.ind.hace?.que !== "compactando") ? null : pasando ? "pasando" : sinDetalle ? { desde: vivo.desde ?? desdePedido ?? null } : app && sid ? "vivo" : compacta !== null ? { compacta } : null}
           modelo={modeloDe(l?.modelo) ?? modelo}
           effort={effortsDe(l?.modelo ?? modelo).length ? (l?.effort ?? effort) : null}

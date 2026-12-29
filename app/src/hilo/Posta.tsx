@@ -1,7 +1,7 @@
 // Dos momentos de un líder que no son una herramienta más (B19): compactar
-// ("Compactando conversación…", tres hojas que se pliegan como un fuelle) y
+// ("Compactando conversación…", el logo que se vuelve prensa) y
 // pasar la posta a un líder nuevo (`bin/relevo`: un testimonio que cruza de un
-// punto al otro). Lo continuo lo mueve `latido.ts` (clases `pliega`, `posta`,
+// punto al otro). Lo continuo lo mueve `latido.ts` (clases `posta` y
 // `brillo`): nada de animaciones CSS infinitas. La conversación de verdad no se
 // toca: se anima esta figurita.
 import { useEffect, useMemo } from "react";
@@ -12,38 +12,42 @@ import { Reloj } from "../barra/piezas";
 import { pintorDura } from "../tiempo";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
+import { LogoPrensa, usePrensa, type PrensaViva } from "./cerebro/LogoPrensa";
+import { antesYDespues, type Prensa } from "./cerebro/prensa-logica";
+import { empresaDe } from "./LogoTrabaja";
 import { esRelevo, relevoHecho } from "./herramientas";
 import type { Item } from "./turnos";
 
 const ENTRA = { initial: { opacity: 0, y: 4 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.16, ease: "easeOut" } } as const;
 
-/**
- * Las tres hojas que se pliegan: la figurita de "compactando", en el chat y, más
- * chica (`chica`), en la fila de la barra. `className` la ubica.
- */
-export function Hojas({ chica, className }: { chica?: boolean; className?: string }) {
-  useEffect(latir, []);
-  return (
-    <span className={className ? `pliegue-f ${className}` : "pliegue-f"} data-chica={chica ? "" : undefined} aria-hidden>
-      <span className="pliega" data-k="0" />
-      <span className="pliega" data-k="1" />
-      <span className="pliega" data-k="2" />
-    </span>
-  );
+/** Lo que se lee al lado de la prensa en cada momento; el antes y el después, sólo si el motor dio los dos. */
+export function textoPrensa(p: Pick<Prensa, "fase" | "cierre">): { que: string; cuanto: string | null } {
+  if (p.fase === "mal" || p.fase === "vmal") return { que: t("prensa.fallo"), cuanto: null };
+  if (p.fase !== "ok" && p.fase !== "vuelve") return { que: t("hace.compactandoConv"), cuanto: null };
+  const n = antesYDespues(p.cierre);
+  return { que: t("prensa.listo"), cuanto: n ? t("prensa.deA", { a: n.antes, b: n.despues }) : null };
 }
 
 /**
- * Mientras compacta: en el lugar del "qué hace" del chat. `desde` (epoch, s): hace
- * cuánto, si se sabe (lo dice la marca del hook; el stream de un líder de la app, no).
+ * La compactación en un renglón: la prensa chica y lo que pasa. `desde` (epoch, s): hace cuánto, si se sabe (lo dice la marca del
+ * hook; el stream de un líder de la app, no). `prensa`: la de quien lo monta, que así ve el final; sin ella, sólo el ciclo.
  */
-export function Compactando({ desde = null }: { desde?: number | null }) {
+export function Compactando({ desde = null, modelo, prensa, soloTexto }: { desde?: number | null; modelo?: string | null; prensa?: PrensaViva; /** Con la prensa grande al lado (la pantalla de un worker), sólo la palabra. */ soloTexto?: boolean }) {
   useIdioma();
+  const propia = usePrensa(true, null);
+  const p = prensa ?? propia;
   const dura = useMemo(() => (desde !== null ? pintorDura(desde) : null), [desde]);
+  const sigue = p.fase === "entra" || p.fase === "compacta" || p.fase === "suelta";
+  const { que, cuanto } = textoPrensa(p);
   return (
-    <motion.div className="hace pliegue" role="status" data-compactando {...ENTRA}>
-      <Hojas />
-      <span className="hace-v brillo">{t("hace.compactandoConv")}</span>
-      {dura ? <Reloj pintor={dura} className="hace-x" /> : null}
+    <motion.div className="hace pliegue" role="status" data-compactando={sigue ? "" : undefined} data-prensa={p.fase} {...ENTRA}>
+      {soloTexto ? null : (
+        <span className="pliegue-logo">
+          <LogoPrensa empresa={empresaDe(modelo)} tam="mini" prensa={p} />
+        </span>
+      )}
+      <span className={sigue ? "hace-v brillo" : "hace-v"}>{que}</span>
+      {sigue && dura ? <Reloj pintor={dura} className="hace-x" /> : cuanto ? <span className="hace-x">{cuanto}</span> : null}
     </motion.div>
   );
 }

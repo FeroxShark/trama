@@ -25,6 +25,7 @@ import { useActividadViva } from "./Hace";
 import { IconoClave } from "./IconoAccion";
 import { Parar } from "./Parar";
 import { Compactando, Pasando } from "./Posta";
+import type { PrensaViva } from "./cerebro/LogoPrensa";
 import { armarTecho, lineaTecho, unaSola, type FilaTecho, type Techo as Datos } from "./techo-logica";
 import "./techo-caja.css";
 
@@ -39,6 +40,8 @@ type Props = {
   corridas: readonly Hilo[];
   mensajes: readonly Mensaje[];
   paso: PasoChat;
+  /** La compactación que se ve en este chat (con su final), si la escena de arriba no la está mostrando. */
+  prensa?: PrensaViva | null;
   modelo: string | null;
   effort: string | null;
   piensa: boolean;
@@ -68,7 +71,8 @@ export const Techo = memo(function Techo(p: Props) {
   const fondo = useMemo(() => tareasDeFondo(mensajes), [mensajes]);
   const tanda = useMemo(() => tandaDeWorkers(corridas, Math.floor(Date.now() / 1000)), [corridas]);
   // Compactar, pasar la posta o un líder de terminal: hace algo suyo, sin herramienta que mirar. Un permiso sin contestar también manda.
-  const figura = paso === "pasando" ? <Pasando /> : paso === "vivo" && compactando ? <Compactando /> : paso && typeof paso === "object" && "compacta" in paso ? <Compactando desde={paso.compacta} /> : null;
+  const desdeCompacta = paso && typeof paso === "object" && "compacta" in paso ? paso.compacta : null;
+  const figura = paso === "pasando" ? <Pasando /> : p.prensa ? <Compactando desde={desdeCompacta} modelo={p.modelo} prensa={p.prensa} /> : paso === "vivo" && compactando && !p.escena ? <Compactando modelo={p.modelo} /> : null;
   const sinDetalle = paso && typeof paso === "object" && "desde" in paso ? paso : null;
   const espera = viva && viva.act.tipo !== "permiso" && viva.hace?.que === "herramienta" ? viva : null;
   const herramienta = espera?.hace?.nombre ?? null;
