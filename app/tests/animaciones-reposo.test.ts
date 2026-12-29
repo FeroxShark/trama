@@ -21,6 +21,8 @@ const PERMITIDAS: Record<string, string> = {
   "index.css:ultra-color": "el panel del esfuerzo con ultracode, abierto: en escalones y se pausa sin foco ([data-sin-foco])",
   "index.css:ultra-pixeles": "el panel del esfuerzo con ultracode, abierto: en escalones y se pausa sin foco ([data-sin-foco])",
   "index.css:avz-va": "barra de avance sin porcentaje, mientras dura algo que se pidió; se pausa sin foco",
+  "hilo/modos-logo-estilos.css:ml-orbita": "modo prendido en el logo: transform/opacity en escalones de 80 ms",
+  "hilo/modos-logo-estilos.css:ml-estela": "modo prendido en el logo: transform/opacity en escalones de 80 ms",
   "hilo/debate.css:dbt-parpadeo": "el cursor del debate mientras llega texto: sólo opacidad, la lleva el compositor (sin foco, pausarla no bajó ningún número: #2440)",
   "hilo/escena-trabaja.css:lt-barre": "gesto del logo mientras el modelo trabaja: en escalones (hasta 30 por segundo) y quieto sin foco",
   "hilo/escena-trabaja.css:lt-ronda": "gesto del logo mientras el modelo trabaja: en escalones (hasta 30 por segundo) y quieto sin foco",

@@ -4,7 +4,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { t } from "../i18n";
 import { prendidos, type ModoLogo } from "./modos-logo";
-import "./modos-logo.css";
+import "./modos-logo-estilos.css";
 
 type Props = { chat: string; tapado: boolean; estado: Partial<Record<ModoLogo["id"], boolean>>; children: ReactNode };
 
