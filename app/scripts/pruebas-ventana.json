@@ -55,6 +55,11 @@
    "ci": "linux-ventana",
    "mira": ["src/paneles/AjustesModelos.tsx", "src/paneles/orq/", "electron/modelos-celular.ts", "electron/modelos-config.ts", "electron/reglas-lider.ts"]
   },
+  "pregunta-fotos": {
+   "s": 10,
+   "ci": "linux-ventana",
+   "mira": ["src/hilo/necesita.css", "src/hilo/Preguntas.tsx", "src/hilo/tarjeta-pregunta.css", "src/hilo/FotosPregunta.tsx", "src/hilo/fotos-pregunta.css", "src/hilo/LogoTrabaja.tsx"]
+  },
   "rayitas-celu": {
    "s": 60,
    "ci": "linux-ventana",

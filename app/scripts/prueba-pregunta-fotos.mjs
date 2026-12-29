@@ -205,6 +205,8 @@ async function revisar(a, donde) {
   const m = await a.en(medir);
   ok(!m.encima.length, `${donde}: nada se monta sobre el campo ni la caja${m.encima.length ? ` (${m.encima.join(", ")})` : ""}`);
   ok(m.campo && m.caja && m.ancho, `${donde}: el campo y la caja, enteros a la vista${m.campo ? "" : " (falta el campo)"}${m.caja ? "" : " (falta la caja)"}${m.ancho ? "" : " (se sale de ancho)"}`);
+  const pie = await a.en(() => document.querySelector(".lt-nec-zona .tp-pie").getBoundingClientRect().height);
+  ok(pie < 100, `${donde}: el campo no se estira (${Math.round(pie)} px)`);
   const malas = await a.en(inalcanzables);
   ok(!malas.length, `${donde}: se llega a todas las opciones${malas.length ? ` (no se llega a ${malas.join(", ")})` : ""}`);
   const f = await a.en(medir);
@@ -226,6 +228,19 @@ async function conFotos(n) {
     }
     await revisar(a, `${que}, 412`);
     if (n === 3) {
+      const anchos = await a.en(() => {
+        const g = [...document.querySelectorAll(".conv > .el")].at(-1);
+        const con = (html) => {
+          const s = document.createElement("span");
+          s.innerHTML = html;
+          g.append(s);
+          const w = g.getBoundingClientRect().width;
+          s.remove();
+          return Math.round(w);
+        };
+        return [con('<span class="img-local" data-estado="cargando">…</span>'), con('<button class="img-local"><img alt=""></button>')];
+      });
+      ok(anchos[0] === anchos[1], `el globo con una imagen mide lo mismo antes y después de que llegue (${anchos.join(" y ")} px)`);
       await a.foto("despues-412");
       const p = await a.en(() => {
         const r = document.querySelector(".lt-nec-zona .fp-unica").getBoundingClientRect();

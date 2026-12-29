@@ -229,13 +229,14 @@
   .app .hilo:is(:has(> .migas-chat), :where([data-fondo]) *) .conv > .el + .hora > :where(.hora-t) {
     pointer-events: auto;
   }
-  /* Con una tabla, código, una imagen o un diff, el globo no aprieta: toma todo el ancho y casi no deja margen adentro. */
-  .app .hilo:is(:has(> .migas-chat), :where([data-fondo]) *) .conv > .el:has(.codigo, .tabla, img, .minis, .cp-dif, .ll-diff) {
+  /* Con una tabla, código, una imagen o un diff, el globo no aprieta: toma todo el ancho y casi no deja margen adentro.
+     La imagen cuenta desde que se pide (`.img-local`): si esperara a que llegue, el globo cambiaría de ancho en cada lectura. */
+  .app .hilo:is(:has(> .migas-chat), :where([data-fondo]) *) .conv > .el:has(.codigo, .tabla, img, .img-local:not([data-estado="falta"]), .minis, .cp-dif, .ll-diff) {
     max-width: none;
     margin-inline: calc(-1 * var(--esp-1-5));
     padding-inline: var(--esp-2-5);
   }
-  .app .hilo:is(:has(> .migas-chat), :where([data-fondo]) *) .conv > .el:has(.codigo, .tabla, img, .minis, .cp-dif, .ll-diff) + .hora:not([data-der]) {
+  .app .hilo:is(:has(> .migas-chat), :where([data-fondo]) *) .conv > .el:has(.codigo, .tabla, img, .img-local:not([data-estado="falta"]), .minis, .cp-dif, .ll-diff) + .hora:not([data-der]) {
     padding-inline: calc(var(--esp-1) + 1px);
   }
   /* El mensaje propio: el acento elegido al 30 %, sobre un color liso. */

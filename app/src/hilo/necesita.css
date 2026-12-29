@@ -281,7 +281,13 @@
   width: min(100%, calc(12rem * var(--fp-forma)));
 }
 .lt-nec-zona .tp[data-escena] .tp-pie {
+  flex: none; /* en columna, el 100 % de la tarjeta compacta lo estiraba para abajo */
   margin-top: var(--esp-1);
+}
+/* «No contestar» al lado del campo si entra: el renglón que ahorra es para las opciones. */
+.lt-nec-zona .tp[data-escena] .tp-campo-fila {
+  width: auto;
+  flex: 1 1 13rem;
 }
 /* Pregunta suelta que sigue abierta mientras el líder ya trabaja en otro mensaje: renglón propio abajo de la escena. */
 .lt-nec-suelta {

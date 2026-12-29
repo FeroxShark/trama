@@ -32,7 +32,7 @@ function Marco({ foto, nombre, ya = false }: { foto: Foto; nombre: string; ya?: 
     if (!visible) return;
     let vigente = true;
     // La que ya se leyó sigue puesta mientras se vuelve a pedir: si la tarjeta se rearma, el lugar no queda vacío.
-    setImg(imagenYaLeida(foto.ruta, maquina));
+    setImg((antes) => imagenYaLeida(foto.ruta, maquina) ?? antes);
     void pedirImagen(foto.ruta, maquina, sid).then((i) => vigente && setImg(i));
     return () => {
       vigente = false;
