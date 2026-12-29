@@ -4,7 +4,6 @@
 // `tests/lider.test.ts`.
 import { tokensDeUso } from "./uso-contexto.ts";
 import { ausenciaSana, type Ausencia } from "./ausencia.ts";
-import { esIdCuenta } from "./uso-cuentas.ts";
 import { perdidasDe } from "./cache-perdida.ts";
 import type { EstadoPregunta } from "./preguntas-chat.ts";
 import { notaDeOtroChat, textoDeNota } from "./mensajes-otro-chat.ts";
@@ -1152,6 +1151,9 @@ const cambiosDe = (v: unknown): Cambio[] =>
         .filter((c: any) => Number(c?.ts) > 0 && typeof c?.de === "string" && c.de && typeof c?.a === "string" && c.a)
         .map((c: any) => ({ ts: Number(c.ts), de: String(c.de).slice(0, 200), a: String(c.a).slice(0, 200) }))
     : [];
+
+/** ¿Sirve como id de cuenta (`claude`, la de siempre, incluida)? La forma de `uso-cuentas.ts`, que acá no se importa: esto es puro. */
+const esIdCuenta = (v: unknown): v is string => typeof v === "string" && /^[a-z0-9][a-z0-9-]{0,39}$/.test(v);
 
 /** El contenido de `lideres.json` → la lista; lo que no tiene forma se descarta (versión rara: vacío). */
 export function leerGuardados(texto: string): Guardado[] {

@@ -12,9 +12,6 @@ export type CuentaClaude = { id: string; dir: string };
 
 const ID_OK = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
-/** ¿Sirve como id de cuenta (`claude`, la de siempre, incluida)? */
-export const esIdCuenta = (v: unknown): v is string => typeof v === "string" && ID_OK.test(v);
-
 /** `cuentas.json`: `TRAMA_CUENTAS`, o `~/.config/trama/cuentas.json` (también en Windows: es donde lo escribe `cuentas`). */
 export const archivoCuentas = (env: Env = process.env, home = homeDe(env), plat: Plataforma = plataformaActual()): string =>
   env.TRAMA_CUENTAS || caminoDe(plat).join(env.TRAMA_CUENTAS_HOME || home, ".config", "trama", "cuentas.json");
