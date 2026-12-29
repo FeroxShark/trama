@@ -202,7 +202,7 @@ export function valorValido(campo: CampoCelular, v: unknown, hoy: ConfigModelos)
 const SIN_COBRO = ["opencode-go", "nvidia", "ollama", "lmstudio", "llama.cpp", "github-copilot"];
 
 /** ¿Se paga por uso? DeepSeek con tu key, OpenCode Zen que no sea gratis y cualquier otro proveedor conectado a OpenCode (ante la duda, sí). */
-function cobraPorApi(id: string): boolean {
+export function cobraPorApi(id: string): boolean {
   if (id.startsWith("dsh:deepseek/")) return true;
   const m = /^(?:opencode|dsh):([^/]+)\/(.+)$/.exec(id);
   if (!m || id.startsWith("dsh:ollama/")) return false;

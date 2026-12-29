@@ -6,7 +6,28 @@ import { contextBridge, ipcRenderer } from "electron";
 import type { CanalEnvio, CanalEvento, CanalInvoke } from "./canales/contrato.ts";
 
 /** Pedirle algo al main por un canal de la lista. */
-const invocar = (canal: CanalInvoke, ...args: unknown[]): Promise<any> => ipcRenderer.invoke(canal, ...args);
+const invocar = (canal: CanalInvoke, ...args: unknown[]): Promise<any> => (CON_MODELO.includes(canal) ? conPago(canal, args[0] as Pedido) : ipcRenderer.invoke(canal, ...args));
+
+/** Los canales que ponen un modelo (la misma lista que `CANALES_CON_MODELO` de pago-celular.ts, que acá no se puede importar). */
+const CON_MODELO: readonly CanalInvoke[] = ["lider:mandar", "lider:mandarYa", "lider:encolar", "lider:colaSeleccion", "lider:rebobinar", "lider:retomar", "lider:traer", "programados:programar", "lider:nuevo", "lider:ramificar", "lider:seguirCon", "lider:revisarPlan", "debate:iniciar", "workers:seguirCon", "pa:lanzar", "orq:auditar"];
+type Pedido = { sid?: unknown; pagoConfirmado?: string[] };
+/** La pregunta «se paga aparte, ¿usarlo?» la pone la ventana (src/hilo/PreguntaPago.tsx). */
+let preguntarPago: ((x: { modelo: string; canal: string; sid: string | null }) => Promise<boolean>) | null = null;
+/** El motor rechaza con `main.pagoSinConfirmar` lo que pide un modelo de pago sin confirmar: se pregunta y, si sí, va el mismo pedido con la marca. */
+async function conPago(canal: CanalInvoke, x: Pedido): Promise<any> {
+  for (let pedido = x; ; ) {
+    try {
+      return await ipcRenderer.invoke(canal, pedido);
+    } catch (e) {
+      const dato = /main\.pagoSinConfirmar\u0001(\{[^\u0001]*\})/.exec(String((e as Error)?.message ?? e))?.[1];
+      const modelo: unknown = dato ? JSON.parse(dato).id : null;
+      const ya = pedido.pagoConfirmado ?? [];
+      const sid = typeof pedido.sid === "string" ? pedido.sid : null;
+      if (typeof modelo !== "string" || ya.includes(modelo) || !preguntarPago || !(await preguntarPago({ modelo, canal, sid }))) throw e;
+      pedido = { ...pedido, pagoConfirmado: [...ya, modelo] };
+    }
+  }
+}
 
 /** Suscribirse a un canal del main; devuelve cómo desuscribirse. */
 const oir = (canal: CanalEvento) => (fn: (dato: unknown) => void) => {
@@ -18,6 +39,8 @@ const oir = (canal: CanalEvento) => (fn: (dato: unknown) => void) => {
 };
 
 const puente = {
+  /** Quién hace la pregunta de un modelo que se paga aparte. */
+  pago: { alPreguntar: (fn: NonNullable<typeof preguntarPago>): void => void (preguntarPago = fn) },
   bench: {
     modo: (): Promise<boolean> => invocar("bench:modo"),
     listo: (): Promise<number> => invocar("bench:listo"),

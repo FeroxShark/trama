@@ -94,6 +94,7 @@ import { crearCierreChats, MAX_RETOMAS, rechazoDeTurno, rechazoVisto, type Deps 
 import { epochReset } from "./cli/pa/resultado-lanzar.ts";
 import { avisarLideres, carpetaHooksCierre } from "./cierre-cupo-texto.ts";
 import { asesorDeOrquestador, autocompactLiderGuardado, chatLimpioGuardado, compactarQuietoGuardado, cierreGuardado, claseDeModelo, efectivoDePa, excluirGuardado, cambiarModelos, asegurarEvitarEntrenan, avancesVivoGuardado, guardarModelos, leerModelos, modelosConfig, orquestacionGuardada, sondearOllama, topeDeOrquestador, topeEntorno, vistaModelos } from "./modelos-config.ts";
+import { CANALES_CON_MODELO, CLAVE_PAGO, pagoSinConfirmar, pagosDelPedido, sinMarcaDePago } from "./pago-celular.ts";
 import { estadoPresets, guardarPresets } from "./presets.ts";
 import { correrModeloOrquestador, crearOrquestador, MODELO_ORQ_DEFECTO, type PedidoOrquestador } from "./orquestador.ts";
 import { accesos } from "./celular-accesos.js";
@@ -254,8 +255,24 @@ export function manejar(canal: string, fn: Manejador) {
           if (tailnet(e)) throw errorT("main.soloPc");
           return fn(e, ...args);
         }
-      : fn,
+      : canal in CANALES_CON_MODELO
+        ? conPagoConfirmado(canal, fn)
+        : fn,
   );
+}
+/** Desde el celular, un modelo que se paga aparte sólo entra confirmado (pago-celular.ts). Sin modelo de pago no cambia nada, ni los tiempos. */
+function conPagoConfirmado(canal: string, fn: Manejador): Manejador {
+  return (e, ...args) => {
+    const [x, ...resto] = args;
+    if (!tailnet(e) || !pagosDelPedido(x).length) return fn(e, ...args);
+    const sid = (x as { sid?: unknown }).sid;
+    const actual = CANALES_CON_MODELO[canal] === "chat" && typeof sid === "string" && sid ? lider.seleccionGuardadaDe(lider.ultimoDe(sid)) : Promise.resolve(null);
+    return actual.then((s) => {
+      const falta = pagoSinConfirmar(canal, x, s?.modelo ?? null);
+      if (falta) throw errorT(CLAVE_PAGO, { v: falta.slice(falta.lastIndexOf("/") + 1), id: falta });
+      return fn(e, sinMarcaDePago(x), ...resto);
+    });
+  };
 }
 /** Los canales anotados con su manejador, en el orden en que se anotaron (ipc.ts registra cada uno). */
 export const manejadoresAnotados = (): [string, Manejador][] => [...manejadores];
