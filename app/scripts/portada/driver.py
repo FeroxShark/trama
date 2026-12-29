@@ -1,7 +1,9 @@
-"""Corre DENTRO de la caja de sandbox.sh: arma un home de juguete, abre la Trama real y ejecuta una escena (escena-<nombre>.py).
-Las escenas usan: js(expr), P(*args de pantalla), shot(nombre), leader(proyecto, texto), worker(proyecto, tarea, jefe), click_text(t), typ(texto)."""
-import json, os, subprocess, sys, threading, time
-H = "/home/dev"; APP = "/opt/trama/app"
+"""Corre DENTRO de la caja de sandbox.sh: arma un home de juguete, abre la Trama real y ejecuta una escena (escena-<pieza>.py).
+Las escenas usan: js, P (órdenes de `pantalla`), foto, grabar/marca/cortar, lider, abrir, mandar, escribir, esperar, caja, worker,
+TXT (textos en el idioma de la corrida) y anotar (medidas para exportar.py)."""
+import json, os, subprocess, sys, time, http.client
+H = "/home/dev"; APP = "/opt/trama/app"; IDIOMA = os.environ.get("PORTADA_IDIOMA", "en"); PIEZA = sys.argv[1]
+TXT = json.load(open("/opt/portada/textos.json"))[IDIOMA]
 PROYECTOS = ("billing-api", "landing-site", "mobile-app")   # inventados
 def sh(*a): return subprocess.run(a, check=True, capture_output=True, text=True).stdout
 sh("git", "config", "--global", "user.name", "dev"); sh("git", "config", "--global", "user.email", "dev@example.com")
@@ -12,55 +14,110 @@ for p in PROYECTOS:
 for d in (".config/proyectos", ".config/trama", ".claude", ".local/bin", ".local/state/hilos"): os.makedirs(f"{H}/{d}", exist_ok=True)
 json.dump({"projects": [{"name": p, "path": f"{H}/code/{p}"} for p in PROYECTOS]}, open(f"{H}/.config/proyectos/registry.json", "w"))
 json.dump({"autoCompactWindow": 200000}, open(f"{H}/.claude/settings.json", "w"))
-json.dump({"version": 1, "bienvenida": True, "effort": {}, "novedades": "0.3.75"}, open(f"{H}/.local/state/hilos/preferencias.json", "w"))
+# Con la bienvenida, las novedades y «Qué cambió» ya vistas y las guías apagadas: ningún cartel ajeno encima de lo que se graba.
+VERSION = json.load(open(f"{APP}/package.json"))["version"]
+json.dump({"version": 1, "bienvenida": True, "effort": {}, "novedades": "99.0.0", "queCambio": "99.0.0", "guias": {"off": True},
+           "limpieza": {"auto": False, "dias": 7, "comprimir": False, "contestado": True}}, open(f"{H}/.local/state/hilos/preferencias.json", "w"))
 for b in ("claude", "pa"): os.symlink(f"/opt/bin/{b}", f"{H}/.local/bin/{b}")
-env = dict(os.environ, HILOS_PANTALLA="/tmp/pant/demo", TRAMA_PANTALLA_DIR="/tmp/pant", HILOS_FIXTURES="0", HILOS_IDIOMA="en",
-           HILOS_TAM=os.environ["TAM"], HILOS_ESCALA=os.environ.get("ESCALA", "1.4"), HILOS_PERFIL=f"{H}/perfil", HILOS_PA="/opt/bin/pa", HILOS_CLAUDE="/opt/bin/claude",
+
+# Cada pieza pide su ventana: tamaño en px y zoom (el ancho CSS es tamaño/zoom). Las fotos de paneles usan los datos de ejemplo.
+VENTANA = {"hero": ("1920 1200", 1.25), "recorrido": ("1800 1125", 1.5), "equipo": ("1800 1350", 2), "logos": ("1800 1200", 2),
+           "pregunta": ("1800 1200", 2), "ayudante": ("1800 1200", 1.5), "modelos": ("1800 1400", 1.5), "celular": ("412 892", 1)}
+TAM, ESCALA = VENTANA.get(PIEZA, ("1800 1125", 1.5))
+env = dict(os.environ, HILOS_PANTALLA="/tmp/pant/demo", TRAMA_PANTALLA_DIR="/tmp/pant", HILOS_FIXTURES="0", HILOS_IDIOMA=IDIOMA,
+           HILOS_TAM=TAM, HILOS_ESCALA=str(ESCALA), HILOS_PERFIL=f"{H}/perfil", HILOS_PA="/opt/bin/pa", HILOS_CLAUDE="/opt/bin/claude",
            HILOS_TEMA="oscuro")
+if PIEZA == "modelos": env.update(HILOS_FIXTURES="1", HILOS_CAPTURA="ajustes", HILOS_VARIANTE="mdl-curva")
 os.makedirs("/tmp/pant/demo", exist_ok=True)
-log = open("/out/electron.log", "w")
-app = subprocess.Popen([f"{APP}/node_modules/electron/dist/electron", APP, "--no-sandbox", "--disable-gpu", "--ozone-platform=wayland"], env=env, stdout=log, stderr=log)
+log = open(f"/out/electron.log", "w")
+PUERTO_CDP = 9333
+app = subprocess.Popen([f"{APP}/node_modules/electron/dist/electron", APP, "--no-sandbox", "--disable-gpu", "--ozone-platform=wayland",
+                        f"--remote-debugging-port={PUERTO_CDP}"], env=env, stdout=log, stderr=log)
 for _ in range(300):
     if os.path.exists("/tmp/pant/demo/sesion.json"): break
     if app.poll() is not None: sys.exit("electron exited %s" % app.returncode)
     time.sleep(0.1)
-
-def P(*a):
-    r = subprocess.run(["node", f"{APP}/dist-electron/cli/pantalla.js", *a, "--sesion", "demo"], env=env, capture_output=True, text=True)
-    if r.returncode: print("pantalla", a[:1], r.stderr[-400:])
-    return r.stdout.strip()
-def js(x): return P("js", x)
-import http.client
 _ses = json.load(open("/tmp/pant/demo/sesion.json"))
 def pedido(orden, cuerpo=None):
-    """Pedido directo por HTTP a la ventana de `pantalla` (sin lanzar node en cada uno: eso da ~3 cuadros por segundo)."""
+    """Pedido directo por HTTP a la ventana de `pantalla` (sin lanzar node en cada uno)."""
     c = http.client.HTTPConnection("127.0.0.1", _ses["puerto"], timeout=30)
     c.request("POST", "/" + orden, json.dumps(cuerpo or {}), {"x-trama-pantalla": _ses["token"], "content-type": "application/json"})
     r = c.getresponse(); d = r.read(); c.close()
     return r.status, d
-def cap(ruta):
+def js(x):
+    st, d = pedido("js", {"codigo": x})
+    try: j = json.loads(d)
+    except Exception: return d.decode(errors="replace")
+    return j.get("valor", j) if isinstance(j, dict) else j
+def foto(nombre="foto"):
     st, d = pedido("captura")
-    if st == 200: open(ruta, "wb").write(d)
-def shot(name): P("captura", "-o", f"/out/{name}.png")
-workers = []
-def worker(proj, task, jefe):
-    e = dict(os.environ, PA_JEFE_ID=jefe, PA_JEFE="lead")
-    workers.append(subprocess.Popen(["pa", proj, "-m", "sonnet", task], env=e, stdout=open(f"/out/pa-{len(workers)}.log", "w"), stderr=subprocess.STDOUT))
-def leader(proj, text):
-    # modo "default": permisos normales, el ícono no sale rojo ni ámbar (el default de Trama es bypass).
-    return js('window.hilos.lider.nuevo(%s)' % json.dumps({"modelo": "sonnet", "effort": "high", "modo": "default", "texto": text, "carpeta": f"{H}/code/{proj}"})).strip('"')
-def click_text(t):
-    return js("(()=>{const e=[...document.querySelectorAll('button,span,div,a')].reverse().find(e=>e.textContent.trim().includes(%s)&&e.textContent.trim().length<%d); if(!e) return 'no'; e.click(); return 'ok'})()" % (json.dumps(t), len(t) + 30))
-def typ(s, trozo=9, pausa=0.0):
-    P("clic", "--sel", "textarea")
+    if st != 200: raise SystemExit(f"captura {st}")
+    open(f"/out/{nombre}.png", "wb").write(d)
+
+_gr = subprocess.Popen(["node", "/opt/portada/grabadora.mjs", str(PUERTO_CDP)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+def grabadora(o):
+    _gr.stdin.write(o + "\n"); _gr.stdin.flush()
+    r = _gr.stdout.readline().strip()
+    if not r.startswith("ok"): raise SystemExit(f"grabadora {o}: {r}")
+    return r
+def grabar(): grabadora("ini /out/cuadros")
+def marca(n): grabadora("marca " + n)
+def cortar(): print(grabadora("fin"))
+
+def texto(): return str(js("document.body.innerText"))
+def esperar(que, seg=40):
+    """Espera un texto en la página (o una expresión JS con `js:`)."""
+    fin = time.time() + seg
+    while time.time() < fin:
+        if js(que[3:]) is True if que.startswith("js:") else que in texto(): return True
+        time.sleep(0.15)
+    print(texto()[-1500:])
+    raise SystemExit(f"no apareció: {que}")
+def clic(selector):
+    c = caja(selector)
+    if not c: raise SystemExit(f"no está: {selector}")
+    pedido("clic", {"x": c[0] + c[2] / 2, "y": c[1] + c[3] / 2})
+def clic_texto(t, donde="button"):
+    ok = js("(()=>{const e=[...document.querySelectorAll(%s)].find(e=>e.textContent.includes(%s)); if(!e) return false; e.click(); return true})()" % (json.dumps(donde), json.dumps(t)))
+    if ok is not True: print("sin botón:", t, ok)
+    return ok is True
+def caja(selector):
+    """El rectángulo del elemento en px de la captura."""
+    r = js("(()=>{const e=document.querySelector(%s); if(!e) return null; const r=e.getBoundingClientRect(), z=devicePixelRatio; return [r.left*z, r.top*z, r.width*z, r.height*z]})()" % json.dumps(selector))
+    return r if isinstance(r, list) else None
+def escribir(s, trozo=2, pausa=0.045, enviar=True):
+    clic("textarea")
     for i in range(0, len(s), trozo):
         pedido("escribir", {"texto": s[i:i + trozo]}); time.sleep(pausa)
-    pedido("tecla", {"tecla": "Enter"})
+    if enviar:
+        time.sleep(0.25); pedido("tecla", {"tecla": "Enter"})
+def lider(proj, mensaje):
+    # El modo de fábrica de Trama: sin la franja de «Preguntar todo · volver a…» arriba de la caja.
+    r = js('window.hilos.lider.nuevo(%s)' % json.dumps({"modelo": "sonnet", "effort": "high", "modo": "bypassPermissions", "texto": mensaje, "carpeta": f"{H}/code/{proj}"}))
+    return str(r).strip('"')
+def worker(proj, tarea, jefe, modelo="sonnet"):
+    e = dict(os.environ, PA_JEFE_ID=jefe, PA_JEFE="lead")
+    return subprocess.Popen(["pa", proj, "--tipo", "codigo-acotado", "-m", modelo, tarea], env=e, stdout=open(f"/out/pa-{time.time():.3f}.log", "w"), stderr=subprocess.STDOUT)
+def abrir(titulo):
+    """Abre un chat desde la barra: el renglón más chico que dice (parte de) ese título; el clic sube hasta quien lo escucha."""
+    ok = js("(()=>{const q=%s.toLowerCase(); const l=[...document.querySelectorAll('*')].filter(e=>e.getClientRects().length && e.textContent.toLowerCase().includes(q) && e.getBoundingClientRect().left<innerWidth/3 && e.getBoundingClientRect().height<90); if(!l.length) return false; l.at(-1).click(); return true})()" % json.dumps(titulo))
+    if ok is not True: raise SystemExit(f"no está en la barra: {titulo}")
+def anotar(**k):
+    try: m = json.load(open("/out/medidas.json"))
+    except Exception: m = {}
+    m.update(k); json.dump(m, open("/out/medidas.json", "w"))
+
 time.sleep(2)
 try:
-    exec(open(f"/opt/portada/escena-{sys.argv[1]}.py").read())
+    exec(open(f"/opt/portada/escena-{PIEZA}.py").read())
+    anotar(bien=True)
 finally:
-    try: P("cerrar")
+    try: foto("ultima")
+    except BaseException: pass
+    try:
+        _gr.stdin.write("salir\n"); _gr.stdin.flush()
+    except Exception: pass
+    try: pedido("cerrar")
     except Exception: pass
     try: app.wait(5)
     except subprocess.TimeoutExpired: app.kill()
