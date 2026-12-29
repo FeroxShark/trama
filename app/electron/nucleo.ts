@@ -96,7 +96,7 @@ import { crearCierreChats, MAX_RETOMAS, rechazoDeTurno, rechazoVisto, type Deps 
 import { epochReset } from "./cli/pa/resultado-lanzar.ts";
 import { avisarLideres, carpetaHooksCierre } from "./cierre-cupo-texto.ts";
 import { asesorDeOrquestador, autocompactLiderGuardado, chatLimpioGuardado, compactarQuietoGuardado, cierreGuardado, claseDeModelo, efectivoDePa, excluirGuardado, cambiarModelos, asegurarEvitarEntrenan, avancesVivoGuardado, guardarModelos, leerModelos, modelosConfig, orquestacionGuardada, sondearOllama, topeDeOrquestador, topeEntorno, vistaModelos } from "./modelos-config.ts";
-import { CANALES_CON_MODELO, CLAVE_PAGO, pagoSinConfirmar, pagosDelPedido, sinMarcaDePago } from "./pago-celular.ts";
+import { CANALES_CON_MODELO, CLAVE_PAGO, conModelosLimpios, modeloNoTexto, pagoSinConfirmar, pagosDelPedido, sinMarcaDePago } from "./pago-celular.ts";
 import { estadoPresets, guardarPresets } from "./presets.ts";
 import { correrModeloOrquestador, crearOrquestador, MODELO_ORQ_DEFECTO, type PedidoOrquestador } from "./orquestador.ts";
 import { accesos } from "./celular-accesos.js";
@@ -263,13 +263,20 @@ export function manejar(canal: string, fn: Manejador) {
         : fn,
   );
 }
-/** Desde el celular, un modelo que se paga aparte sólo entra confirmado (pago-celular.ts). Sin modelo de pago no cambia nada, ni los tiempos. */
+/**
+ * Desde el celular, un modelo que se paga aparte sólo entra confirmado (pago-celular.ts), y uno que no es texto no entra. Sin modelo de pago
+ * no cambia nada más, ni los tiempos.
+ */
 function conPagoConfirmado(canal: string, fn: Manejador): Manejador {
   return (e, ...args) => {
-    const [x, ...resto] = args;
-    if (!tailnet(e) || !pagosDelPedido(x).length) return fn(e, ...args);
+    if (!tailnet(e)) return fn(e, ...args);
+    const raro = modeloNoTexto(args[0]);
+    if (raro) throw errorT("main.modeloRaro", { v: (JSON.stringify(raro.v) ?? "").slice(0, 80) });
+    const [x, ...resto] = [conModelosLimpios(args[0]), ...args.slice(1)];
+    if (!pagosDelPedido(x).length) return fn(e, x, ...resto);
     const sid = (x as { sid?: unknown }).sid;
-    const actual = CANALES_CON_MODELO[canal] === "chat" && typeof sid === "string" && sid ? lider.seleccionGuardadaDe(lider.ultimoDe(sid)) : Promise.resolve(null);
+    // El de este mismo chat, aunque haya seguido en uno limpio: estos canales le mandan al `sid` pedido, no al que siguió.
+    const actual = CANALES_CON_MODELO[canal] === "chat" && typeof sid === "string" && sid ? lider.seleccionGuardadaDe(sid) : Promise.resolve(null);
     return actual.then((s) => {
       const falta = pagoSinConfirmar(canal, x, s?.modelo ?? null);
       if (falta) throw errorT(CLAVE_PAGO, { v: falta.slice(falta.lastIndexOf("/") + 1), id: falta });

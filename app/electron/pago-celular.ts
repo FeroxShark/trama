@@ -34,11 +34,35 @@ export const CANALES_CON_MODELO: Readonly<Record<string, "chat" | "nuevo">> = {
 type Pedido = { sid?: unknown; modelo?: unknown; participantes?: unknown; pagoConfirmado?: unknown };
 const pedidoDe = (x: unknown): Pedido => (x && typeof x === "object" ? (x as Pedido) : {});
 
-/** Los modelos de pago que nombra el pedido: el suyo y los de quienes participan de un debate. */
-export function pagosDelPedido(x: unknown): string[] {
+/** Los modelos que nombra el pedido, tal como llegaron: el suyo y los de quienes participan de un debate. */
+const modelosDelPedido = (x: unknown): unknown[] => {
   const p = pedidoDe(x);
-  const ids = [p.modelo, ...(Array.isArray(p.participantes) ? p.participantes.map((q) => pedidoDe(q).modelo) : [])];
-  return ids.filter((m): m is string => typeof m === "string" && cobraPorApi(m.trim()));
+  return [p.modelo, ...(Array.isArray(p.participantes) ? p.participantes.map((q) => pedidoDe(q).modelo) : [])];
+};
+
+/**
+ * El primer modelo del pedido que no es texto (ni nulo ni ausente), o `null`. Los manejadores lo pasan a texto después: `["dsh:deepseek/x"]`
+ * terminaba usando uno de pago que el control no había visto.
+ */
+export function modeloNoTexto(x: unknown): { v: unknown } | null {
+  const v = modelosDelPedido(x).find((m) => m !== undefined && m !== null && typeof m !== "string");
+  return v === undefined ? null : { v };
+}
+
+/** El pedido con los modelos sin espacios alrededor: lo que se compara, lo que se pregunta y lo que se usa es el mismo texto. */
+export function conModelosLimpios(x: unknown): unknown {
+  if (!x || typeof x !== "object") return x;
+  const limpio = (q: unknown) => {
+    const m = pedidoDe(q).modelo;
+    return typeof m === "string" && m !== m.trim() ? { ...(q as object), modelo: m.trim() } : q;
+  };
+  const r = limpio(x) as Pedido;
+  return Array.isArray(r.participantes) ? { ...r, participantes: r.participantes.map(limpio) } : r;
+}
+
+/** Los modelos de pago que nombra el pedido. */
+export function pagosDelPedido(x: unknown): string[] {
+  return modelosDelPedido(x).filter((m): m is string => typeof m === "string" && cobraPorApi(m));
 }
 
 /** El primer modelo de pago del pedido que no vino confirmado, o `null`. `actual`: el que ya tiene ese chat. */
