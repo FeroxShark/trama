@@ -217,6 +217,10 @@
 }
 
 /* ---- varios juntos ---- */
+/* La columna no crece con la tarea más larga: el texto lleva «…» y los botones quedan adentro. */
+.sis-aviso {
+  grid-template-columns: minmax(0, 1fr);
+}
 .sis-aviso-h {
   padding: 0 var(--esp-1);
 }
