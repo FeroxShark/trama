@@ -303,6 +303,8 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
                   {Math.round(alerta.peor.pct ?? 0)}%
                 </span>
               ) : null}
+              {/* En el teléfono no entran todos: el saldo va adelante, que el detalle de cupos no lo lleva. */}
+              {angosto && saldo ? <CreditosMini e={saldo} /> : null}
               {/* El motor que ya sale arriba en la pastilla (el más apretado) no se repite en la lista. */}
               {enFila.filter((m) => m !== alerta).map((m) => (
                 <span key={m.proveedor} className="uso-fila" data-tip={m.columnas.map((c) => `${c.nombre}: ${dice(c)}`).join("\n")}>
@@ -319,7 +321,6 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
                   )}
                 </span>
               ))}
-              {angosto && saldo ? <CreditosMini e={saldo} /> : null}
             </button>
           </>
         ) : (

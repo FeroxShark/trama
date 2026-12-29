@@ -4452,6 +4452,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "cr.gastado": "Según Trama, ya se gastaron {v} en los últimos 31 días.",
   "cr.apartado": "Hay {v} apartados para ayudantes que están trabajando.",
   "cr.renueva": "Se renuevan el {fecha}. Lo que no uses hasta ese día se pierde.",
+  "cr.renuevaSolo": "Se renuevan el {fecha}.",
   "cr.sinDia": "Para ver cuándo se renuevan, elegí el día más abajo.",
   "cr.sinDiaCel": "Falta elegir en la computadora qué día se renuevan.",
   "cr.cuando": "¿Cuándo pagar a los ayudantes con créditos?",

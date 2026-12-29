@@ -305,7 +305,7 @@ function Conectado({ e, alCambiar }: { e: EstadoCreditos; alCambiar: (e: EstadoC
             {t("cr.gastado", { v: usdGastado(e.gastado) })}
             {e.reservado ? ` ${t("cr.apartado", { v: usdGastado(e.reservado) })}` : ""}
           </p>
-          <p className="cr-nota">{e.renueva ? t("cr.renueva", { fecha: fechaLarga(e.renueva) }) : t(e.soloPc ? "cr.sinDiaCel" : "cr.sinDia")}</p>
+          <p className="cr-nota">{e.renueva ? t(e.problema === "agotado" ? "cr.renuevaSolo" : "cr.renueva", { fecha: fechaLarga(e.renueva) }) : t(e.soloPc ? "cr.sinDiaCel" : "cr.sinDia")}</p>
         </div>
       ) : null}
       <Problema e={e} alGuardar={alCambiar} />

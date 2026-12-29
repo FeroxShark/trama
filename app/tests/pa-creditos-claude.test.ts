@@ -11,6 +11,7 @@ import { deps as depsReales } from "../electron/cli/pa.ts";
 import {
   archivoLibro, claveCreditos, cuentaDe, datosCreditos, desdeCiclo, errorDeCreditos, leerLibro, liquidar, marcaLibro, modoCreditos, reservar, textoCreditos, type Libro,
 } from "../electron/cli/pa/creditos-claude.ts";
+import { estadoCreditos, proximaRenovacion } from "../electron/creditos-claude-ajustes.ts";
 import type { Env, Pa } from "../electron/cli/pa/entorno.ts";
 import { argsClaude, armarLanzamiento, lanzarClaude, type Corrida } from "../electron/cli/pa/lanzar.ts";
 import type { Llamada } from "../electron/cli/pa/politica.ts";
@@ -372,4 +373,26 @@ test("un día de renovación imposible o posterior al real no hace que se deje d
     const libro: Libro = { cargos: [{ usd: 40, t: ahora - 11 * dia, id: "a" }, { usd: 5, t: ahora - 31 * dia, id: "b" }, { usd: 9, t: ahora - 40 * dia, id: "viejo" }], reservas: {} };
     assert.equal(cuentaDe(x.pa, libro, ahora).gastado, 45, String(creditosClaudeDia));
   }
+});
+
+test("lo que muestra la pantalla: agotado con la fecha desde la que se vuelven a usar, clave rota y sin anotación; nunca la clave", async () => {
+  const dia = 86_400_000;
+  const ahora = Date.parse("2027-01-10T12:00:00Z");
+  const x = caso({ modelos: { creditosClaude: "siempre", creditosClaudeDia: 14 } });
+  const ver = () => estadoCreditos(x.pa, false, ahora);
+  assert.deepEqual([ver().conectado, ver().gastado, ver().quedan, ver().problema], [true, 0, 95, null]);
+  assert.equal(new Date(ver().renueva! * 1000).toISOString().slice(0, 10), "2027-01-14");
+  ponerLibro(x, { cargos: [{ usd: 95, t: ahora - 5 * dia, id: "a" }], reservas: {} });
+  assert.equal(ver().problema, "agotado");
+  assert.equal(ver().vuelve, Math.floor((ahora - 5 * dia + 31 * dia) / 1000), "cuando ese gasto sale de los 31 días");
+  ponerLibro(x, { cargos: [], reservas: {}, corte: { motivo: "saldo", t: ahora - dia, marca: statSync(x.claves).mtimeMs } });
+  assert.equal(ver().problema, "agotado");
+  assert.equal(new Date(ver().vuelve! * 1000).toISOString().slice(0, 10), "2027-01-15", "el día después de la renovación");
+  ponerLibro(x, { cargos: [], reservas: {}, corte: { motivo: "clave", t: ahora, marca: statSync(x.claves).mtimeMs } });
+  assert.equal(ver().problema, "clave");
+  writeFileSync(archivoLibro(x.pa.state), "{ roto");
+  assert.deepEqual([ver().problema, ver().gastado, ver().quedan], ["sin-cuenta", null, null]);
+  assert.ok(!JSON.stringify(ver()).includes(CLAVE));
+  assert.equal(estadoCreditos(caso({ clave: null }).pa, true, ahora).conectado, false);
+  assert.equal(proximaRenovacion(31, Date.parse("2027-02-10T00:00:00Z")), Date.parse("2027-02-28T12:00:00Z"));
 });

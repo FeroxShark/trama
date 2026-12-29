@@ -4466,6 +4466,7 @@ export const en = {
   "cr.gastado": "According to Trama, {v} were spent in the last 31 days.",
   "cr.apartado": "{v} are set aside for helpers that are working.",
   "cr.renueva": "They renew on {fecha}. What you don't use by that day is lost.",
+  "cr.renuevaSolo": "They renew on {fecha}.",
   "cr.sinDia": "To see when they renew, choose the day below.",
   "cr.sinDiaCel": "The renewal day still has to be chosen on the computer.",
   "cr.cuando": "When should credits pay for the helpers?",

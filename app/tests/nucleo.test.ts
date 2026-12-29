@@ -6,7 +6,7 @@ import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { createRequire, registerHooks } from "node:module";
 import os from "node:os";
@@ -427,6 +427,85 @@ test("dsh: instalar, guardar una key y probar no se pueden por la tailnet; la ke
     if (antes === undefined) delete process.env.TRAMA_CLAVES;
     else process.env.TRAMA_CLAVES = antes;
     if (antesLocal !== undefined) process.env.TRAMA_LOCAL = antesLocal;
+  }
+});
+
+// Créditos de API de Claude: la clave entra por un solo canal, sólo desde la PC, y no vuelve por ninguno. Prender el gasto, sólo desde la PC.
+test("créditos de Claude: desde el celular no se pega la clave ni se prende el gasto, y la clave no vuelve por ningún canal", async () => {
+  nucleo.armarNucleo();
+  const fn = (c: string) => new Map(nucleo.manejadoresAnotados()).get(c)!;
+  const dir = path.join(tmp, "creditos");
+  mkdirSync(dir);
+  const claves = path.join(dir, "claves.env");
+  const modelos = path.join(dir, "modelos.json");
+  writeFileSync(claves, "# mía\nNVIDIA_API_KEY=nv-1\n");
+  // alguien lo dejó prendido a mano y sin clave: conectar no puede prender nada
+  writeFileSync(modelos, JSON.stringify({ version: 1, creditosClaude: "siempre", perfil: "ahorro" }));
+  const antes = { TRAMA_CLAVES: process.env.TRAMA_CLAVES, TRAMA_MODELOS: process.env.TRAMA_MODELOS, TRAMA_LOCAL: process.env.TRAMA_LOCAL };
+  process.env.TRAMA_CLAVES = claves;
+  process.env.TRAMA_MODELOS = modelos;
+  delete process.env.TRAMA_LOCAL;
+  const CLAVE = "sk-ant-api03-clave-de-mentira-para-pruebas";
+  const sinClave = (x: unknown) => assert.ok(!JSON.stringify(x ?? null).includes("clave-de-mentira"), JSON.stringify(x));
+  const cel = (canal: string, ...args: unknown[]) => nucleo.llamarRemoto(canal, args, "cel", "100.64.0.9", { tailnet: true });
+  const leerConfigCruda = () => JSON.parse(readFileSync(modelos, "utf8")) as Record<string, unknown>;
+  try {
+    const ventana = { sender: {} };
+    assert.ok(nucleo.SOLO_PC_TAILNET.has("creditos:clave") && nucleo.SOLO_PC_TAILNET.has("creditos:dia"));
+    await assert.rejects(cel("creditos:clave", CLAVE), /main\.soloPc/);
+    await assert.rejects(nucleo.llamarRemoto("creditos:clave", [CLAVE], "cel"), /main\.soloPc/);
+    await assert.rejects(cel("creditos:dia", 5), /main\.soloPc/);
+    assert.equal(readFileSync(claves, "utf8"), "# mía\nNVIDIA_API_KEY=nv-1\n", "el celular no escribió nada");
+    assert.deepEqual(nucleo.redactarArgsRpc("creditos:clave", [CLAVE]), ["[redactado]"]);
+    // sin clave no se prende, ni desde la PC
+    await assert.rejects(async () => fn("creditos:modo")(ventana, "siempre"), /main\.creditosSinClave/);
+    // una mala no se guarda y el error no la repite
+    for (const mala of ["sk-ant-admin01-clave-de-mentira-para-pruebas", "sk-ant-oat01-clave-de-mentira-para-pruebas", `${CLAVE}\nOTRA=1`, "clave-de-mentira", 7, null]) {
+      await assert.rejects(async () => fn("creditos:clave")(ventana, mala), (e: Error) => /main\.creditosClave/.test(e.message) && !e.message.includes("clave-de-mentira"));
+    }
+    const conectado = (await fn("creditos:clave")(ventana, `  ${CLAVE}  `)) as Record<string, unknown>;
+    sinClave(conectado);
+    assert.equal(conectado.conectado, true);
+    assert.equal(conectado.modo, "nunca", "conectar no lo prende");
+    assert.equal(leerConfigCruda().creditosClaude, undefined);
+    assert.equal(leerConfigCruda().perfil, "ahorro", "lo demás de modelos.json queda");
+    assert.ok(!readFileSync(modelos, "utf8").includes("clave-de-mentira"));
+    assert.equal(readFileSync(claves, "utf8"), `# mía\nNVIDIA_API_KEY=nv-1\nTRAMA_CREDITOS_CLAUDE_KEY=${CLAVE}\n`);
+    assert.equal(statSync(claves).mode & 0o777, 0o600);
+    // guardar otra key por el canal de siempre no la pisa ni la devuelve
+    sinClave(await fn("dsh:clave")(ventana, "OPENCODE_API_KEY", "oc-1"));
+    assert.match(readFileSync(claves, "utf8"), /^TRAMA_CREDITOS_CLAUDE_KEY=sk-ant-/m);
+    await assert.rejects(async () => fn("dsh:clave")(ventana, "TRAMA_CREDITOS_CLAUDE_KEY", "x"), /main\.claveNombre/);
+
+    const prendido = (await fn("creditos:modo")(ventana, "cuando-no-alcance")) as Record<string, unknown>;
+    assert.equal(prendido.modo, "cuando-no-alcance");
+    sinClave(prendido);
+    // el celular ve el estado, sin la clave; no puede subirlo y sí bajarlo a «nunca»
+    const visto = (await cel("creditos:leer")) as Record<string, unknown>;
+    sinClave(visto);
+    assert.deepEqual([visto.conectado, visto.soloPc, visto.modo], [true, true, "cuando-no-alcance"]);
+    for (const modo of ["siempre", "cuando-no-alcance", "NUNCA", undefined]) await assert.rejects(cel("creditos:modo", modo), /main\.soloPc/);
+    assert.equal(leerConfigCruda().creditosClaude, "cuando-no-alcance");
+    const bajado = (await cel("creditos:modo", "nunca")) as Record<string, unknown>;
+    sinClave(bajado);
+    assert.equal(bajado.modo, "nunca");
+
+    const conDia = (await fn("creditos:dia")(ventana, 14)) as Record<string, unknown>;
+    sinClave(conDia);
+    assert.equal(conDia.dia, 14);
+    assert.equal(typeof conDia.renueva, "number");
+    for (const d of [0, 32, 1.5, "14"]) await assert.rejects(async () => fn("creditos:dia")(ventana, d), /main\.modelosForma/);
+    // cambiar una clave que ya estaba conserva lo elegido
+    await fn("creditos:modo")(ventana, "siempre");
+    const otra = (await fn("creditos:clave")(ventana, `${CLAVE}-2`)) as Record<string, unknown>;
+    assert.equal(otra.modo, "siempre");
+    sinClave(otra);
+    for (const c of ["dsh:estado", "creditos:leer"]) sinClave(await cel(c));
+  } finally {
+    for (const [k, v] of Object.entries(antes)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
   }
 });
 

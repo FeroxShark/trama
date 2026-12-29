@@ -56,7 +56,7 @@ export function CreditosMini({ e }: { e: EstadoCreditos }) {
         <Coins strokeWidth={2} aria-hidden="true" />
       </span>
       {d.aviso ? <IcAtencion className="uso-marca" data-nivel={d.aviso} strokeWidth={2.5} /> : null}
-      <b className="uso-n">{d.cifra}</b>
+      <b>{d.cifra}</b>
     </span>
   );
 }
