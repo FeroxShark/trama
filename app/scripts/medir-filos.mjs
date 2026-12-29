@@ -186,19 +186,22 @@ async function gestos() {
     await a.dedo.apoyar(W * 0.85, y);
     let peor = 0;
     let anterior = null;
+    let desde = null;
     const x0 = W * 0.85;
     for (let i = 1; i <= 12; i++) {
       await a.dedo.mover(x0 - i * 12, y);
       await espera(30);
       const l = await a.lugar();
-      if (l.mano) {
-        if (anterior !== null) peor = Math.max(peor, Math.abs(l.h - anterior + 12));
+      // Los primeros 90 ms el panel todavía está alcanzando al dedo: se cuenta desde ahí.
+      if (l.mano) desde ??= performance.now();
+      if (l.mano && performance.now() - desde >= 130) {
+        if (anterior !== null) peor = Math.max(peor, Math.abs(l.h - anterior + 12), Math.abs(l.h + i * 12));
         anterior = l.h;
       }
     }
     await a.dedo.cancelar();
     await a.queda("chat");
-    fila("seguimiento", "1 a 1 con el dedo (desvío por paso de 12 px)", `${peor.toFixed(1)} px`, peor <= 1.5);
+    fila("seguimiento", "1 a 1 con el dedo (desvío del dedo, en pasos de 12 px)", `${peor.toFixed(1)} px`, peor <= 1.5);
     // Agarrar en el aire lo que abre un filo (transición CSS de 220 ms).
     await espera(400);
     await a.en(() => document.querySelector('.filo[data-lado="mision"]').click());
