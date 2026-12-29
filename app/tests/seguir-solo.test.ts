@@ -158,7 +158,9 @@ function maquina(conf?: object) {
   // El hijo de --async: anota con qué lo llamaron y hace cola, como el de verdad mientras el puesto sigue tomado.
   const hijo = `const fs=require("fs"),p=require("path");const d=${JSON.stringify(dir)},t=process.env.PA_TS;
     fs.writeFileSync(p.join(d,t+".visto"),JSON.stringify({argv:process.argv.slice(1),jefe:process.env.PA_JEFE_ID,tarea:fs.readFileSync(process.env.PA_TAREA_ARCHIVO,"utf8"),pedidos:fs.readFileSync(process.env.PA_PEDIDOS_ARCHIVO||p.join(d,t+".pedidos-async"),"utf8")}));
-    fs.writeFileSync(p.join(d,t+".cola"),"esperando el puesto 1");setTimeout(()=>{},300);`;
+    fs.writeFileSync(p.join(d,t+".cola"),"esperando el puesto 1");
+    // espera-justificada: es la vida del hijo de mentira, que tiene que seguir vivo mientras pa mira su cola; el test no la espera.
+    setTimeout(()=>{},300);`;
   const correr = async (ts: string, args: string[], texto: string, commitea = true) => {
     const c = { o: "", e: "" };
     const io: Io = { out: (s) => void (c.o += s), err: (s) => void (c.e += s) };
