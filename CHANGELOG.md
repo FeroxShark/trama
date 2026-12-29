@@ -15,6 +15,7 @@
 - **La pantalla de uso que se abre desde Misión ahora baja hasta el final.** Con la ventana baja quedaba cortada. Si falla la lectura, el motivo también se lee entero.
 - **Los chats respetan la cuenta de Claude que elegís como principal.** También los que ya estaban abiertos, desde el próximo mensaje, y no la pierden al reiniciar. Si una cuenta venció, lo dice.
 - **La pantalla de un ayudante es nueva.** Arriba lo que le pediste, en el medio su logo grande con lo que tiene entre manos, y abajo una línea de tiempo: tocás un momento y ves qué hizo.
+- **Ultracode, Fast y el modo plan los muestra el logo del modelo,** con su palabra arriba de la caja: se vuelve equipo, deja estela o arma una lista. ChatGPT ahora también tiene Fast.
 
 ## 0.4.17
 

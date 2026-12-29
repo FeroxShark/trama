@@ -60,7 +60,7 @@ import { IconoModo, MenuModelo } from "./MenuModelo";
 import { anotarUso, leerUsos, masUsadas, type Combinacion } from "./combinaciones";
 import { abrirProgramar } from "./programar-abierto";
 import "./compositor.css";
-import { esClaudeOficial, soportaFast } from "../../electron/esfuerzo-extras";
+import { admiteFast, esClaudeOficial } from "../../electron/esfuerzo-extras";
 import { esfuerzosDeRevisor, type PermitidosAjustes } from "./esfuerzo-revisor";
 import { effortsLeidos, leerEfforts, recordarEffort } from "./efforts";
 import { effortDe, effortsOpciones, INICIO_MODELO, MODELO_DEFAULT, MODELOS, modeloDe, conNoDisponible, modeloVigente, nombreModelo, useModelosVivos } from "./opciones";
@@ -1546,7 +1546,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     // El de la terminal: también si ya hay algo esperando (no se le adelanta a lo que está en la cola).
     if (l && (ocupado || (!app && encolados.length > 0))) return aLaCola(l.id, l.nombre, !!eleccion);
     anotarUso({ modelo, effort });
-    const e: EnvioLider = { texto: t, modelo, effort, ...conPreguntas, ...(imagenes ? { imagenes } : {}), ...(l ? {} : { modo: modoNuevoYa ?? modoNuevo, ...(maquinaDe ? { maquina: maquinaDe } : {}), ...(cuentaNueva && familiaDe(modelo) === "claude" && !esLocal(modelo) ? { cuenta: cuentaNueva } : {}), ...(ultracode && esClaudeOficial(modelo) ? { ultracode: true } : {}), ...(fast && soportaFast(modelo) ? { fast: true } : {}), ...carpetaDeEnvio(carpeta, carpetaAMano) }) };
+    const e: EnvioLider = { texto: t, modelo, effort, ...conPreguntas, ...(imagenes ? { imagenes } : {}), ...(l ? {} : { modo: modoNuevoYa ?? modoNuevo, ...(maquinaDe ? { maquina: maquinaDe } : {}), ...(cuentaNueva && familiaDe(modelo) === "claude" && !esLocal(modelo) ? { cuenta: cuentaNueva } : {}), ...(ultracode && esClaudeOficial(modelo) ? { ultracode: true } : {}), ...(fast && admiteFast(modelo) ? { fast: true } : {}), ...carpetaDeEnvio(carpeta, carpetaAMano) }) };
     setEnviando(true);
     setErrorCaja(null);
     // Al elegir qué hacer con la caché, la caja pudo haber cambiado desde el Enter: eso se queda.
@@ -2593,8 +2593,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                   }
                   ultracode={ultracode && esClaudeOficial(modelo)}
                   alUltracode={esClaudeOficial(modelo) && !esLocal(modelo) ? (v) => elegirExtra("ultracode", v) : undefined}
-                  fast={fast && soportaFast(modelo)}
-                  alFast={soportaFast(modelo) ? (v) => elegirExtra("fast", v) : undefined}
+                  fast={fast && admiteFast(modelo)}
+                  alFast={admiteFast(modelo) ? (v) => elegirExtra("fast", v) : undefined}
                   avisoInicial={MODO.captura === "esfuerzo" && MODO.variante === "rechazo" ? tr("esfuerzo.ultracodeNo") : undefined}
                   modo={modo}
                   modoFijo={modoFijo ? tr(modoFijo) : null}

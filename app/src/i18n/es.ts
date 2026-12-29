@@ -1142,11 +1142,12 @@ export const es: { [K in keyof typeof en]: string } = {
   "esfuerzo.fastNo": "No se pudo cambiar Fast. Queda como estaba.",
 
   // Modos en el logo.
+  "modosLogo.fastCodexTip": "Respuestas más rápidas, gastando más cupo. Vale desde el próximo turno",
   "modosLogo.noPermite": "{modo}: este modelo no lo permite",
 
   "esfuerzo.fastNoMotivo": "Claude Code no cambió Fast: {motivo}. Queda como estaba.",
   "main.extrasDato": "Falta decir qué cambiar: Ultracode o Fast (verdadero o falso)",
-  "main.extrasNoClaude": "Ultracode y Fast son sólo de los modelos de Claude de Anthropic",
+  "main.extrasNoClaude": "Ultracode es sólo de los modelos de Claude; Fast, de Claude y ChatGPT",
   "plan.titulo": "Plan listo",
   "plan.tituloRevisado": "Plan revisado listo",
   "plan.aprobar": "Aprobar",

@@ -66,6 +66,7 @@ const { modelo: modeloCodex, effort } = partirCodex(pedido, arg("effort"));
 const modelo = `codex:${modeloCodex}`;
 const cwd = arg("cwd") || process.cwd();
 let modo = arg("modo") ?? "bypassPermissions";
+let fast = arg("fast") === "1";
 
 function leerArchivo(archivo: string | undefined): string | undefined {
   try {
@@ -289,7 +290,7 @@ type Vuelta = { pasos: number; sinConversacion: boolean; conversacion: boolean }
 
 function correrCodex(prompt: string, thread: string | null, imagenes: string[], tr: Traductor): Promise<Vuelta> {
   return new Promise((ok) => {
-    const args = argsCodex({ modelo: modeloCodex, effort, sandbox: sandboxDe(modo), cwd, imagenes, thread });
+    const args = argsCodex({ modelo: modeloCodex, effort, sandbox: sandboxDe(modo), cwd, imagenes, thread, fast });
     // Windows: un `codex.cmd` de npm va por cmd.exe (`paraLanzar`); un `.exe` o Linux, tal cual. Su grupo (Linux): al parar caen sus comandos.
     const l = paraLanzar(CODEX, args, ENTORNO);
     const p = spawn(l.file, l.args, { cwd, env: ENTORNO, stdio: ["pipe", "pipe", "pipe"], detached: hijoEnGrupo(), windowsHide: true, windowsVerbatimArguments: l.verbatim });
@@ -562,6 +563,13 @@ lector.on("line", (linea) => {
         // Vale desde el próximo turno de codex (el sandbox es de cada proceso).
         if (typeof q.mode === "string" && MODOS.has(q.mode)) modo = q.mode;
         return respuesta(o.request_id, { mode: modo });
+      case "apply_flag_settings": {
+        // De los ajustes de Claude sólo Fast existe acá; como el sandbox, vale desde el próximo turno.
+        const s = q.settings ?? {};
+        if (typeof s.fastMode !== "boolean" || Object.keys(s).length !== 1) return fallo(o.request_id, "codex: sólo Fast aplica a un líder de ChatGPT");
+        fast = s.fastMode;
+        return respuesta(o.request_id, {});
+      }
       default:
         return fallo(o.request_id, `codex: ${String(q.subtype)} no aplica a un líder de ChatGPT`);
     }

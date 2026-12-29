@@ -15,6 +15,7 @@
 - **The usage screen you open from Mission now scrolls all the way down.** In a short window it was cut off. If the reading fails, you can also read the whole reason.
 - **Chats respect the Claude account you choose as the main one.** The ones already open do too, from the next message, and they keep it after a restart. If an account has expired, it says so.
 - **A helper's screen is new.** What you asked for sits at the top, its large logo and whatever it is working on in the middle, and a timeline at the bottom: tap a moment to see what it did.
+- **The model logo now shows Ultracode, Fast and plan mode,** with the word above the box: it turns into a team, leaves a trail or makes a list. ChatGPT now has Fast too.
 
 ## 0.4.17
 

@@ -452,6 +452,33 @@ try {
   const listaDiez = await medir();
   ok(listaDiez.estilo_s <= TECHOS["con foco"].estilo, `lista con 10 filas mezcladas: ${listaDiez.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
   ok(listaDiez.layout_s <= TECHOS["con foco"].layout, `lista con 10 filas mezcladas: ${listaDiez.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
+  // Ultracode y Fast prendidos en un chat quieto: el equipo gira y las estelas laten en el botón del modelo (ModosLogo.tsx).
+  url.searchParams.set("captura", "lider-avisos");
+  url.searchParams.set("variante", "x");
+  await en(() => (window.__vieja = true));
+  await cdp("Page.navigate", { url: url.href });
+  if (!(await hasta(() => !window.__vieja && !!document.querySelector(".caja-zona .cm-boton"), 20))) throw new Error("no apareció la caja");
+  for (const tipo of ["ultracode", "fast"]) {
+    await en(() => document.querySelector(".caja-zona .cm-boton").click());
+    if (!(await hasta(`() => !!document.querySelector('.cm-tog[data-tipo="${tipo}"]')`, 5))) throw new Error(`no apareció el interruptor: ${tipo}`);
+    await en(`() => document.querySelector('.cm-tog[data-tipo="${tipo}"]').click()`);
+    if (!(await hasta(`() => document.querySelector('.cm-tog[data-tipo="${tipo}"]').getAttribute("aria-pressed") === "true"`, 5))) throw new Error(`no quedó prendido: ${tipo}`);
+    await en(() => document.querySelector(".caja-zona .cm-boton").click());
+    if (!(await hasta(() => !document.querySelector(".cm-cuerpo"), 5))) throw new Error("no se cerró el menú");
+  }
+  // espera-justificada: se mide el régimen, no la entrada.
+  await espera(1500);
+  ok(await en(() => document.querySelector(".caja-zona .ml")?.dataset.gestos === "equipo estela" && document.querySelectorAll(".caja-zona .ml-palabra").length === 2), "los dos modos prendidos a la vista");
+  const modos = await medir();
+  ok(modos.estilo_s <= TECHOS["con foco"].estilo, `modos prendidos en quieto: ${modos.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
+  ok(modos.layout_s <= TECHOS["con foco"].layout, `modos prendidos en quieto: ${modos.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
+  console.log(`     modos prendidos en quieto: ${modos.cuadros_s} cuadros/s del hilo principal, ${modos.dibujos_s} dibujos/s, ${modos.script_ms_s} ms/s de script`);
+  await cdp("Emulation.setFocusEmulationEnabled", { enabled: false });
+  await espera(1500);
+  const solos = await medir();
+  ok(solos.estilo_s <= TECHOS["sin foco"].estilo, `modos prendidos sin foco: ${solos.estilo_s} recalcs de estilo/s (techo ${TECHOS["sin foco"].estilo})`);
+  ok(solos.dibujos_s <= TECHOS["sin foco"].dibujos, `modos prendidos sin foco: ${solos.dibujos_s} dibujos/s (techo ${TECHOS["sin foco"].dibujos})`);
+  await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
 } catch (e) {
   console.error(`FALLA: ${e.message}`);
   codigo = 1;
