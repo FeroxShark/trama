@@ -1,5 +1,5 @@
-// Lo que comparten las cuatro escenas: el lienzo que manda la animación y las piezas de Trama redibujadas. Todo es decorativo.
-import { useState, type CSSProperties, type ReactNode } from "react";
+// Lo que comparten las escenas: el lienzo que manda la animación y las piezas de Trama redibujadas. Todo es decorativo.
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowLeft, ArrowUp, Check, Cpu, Ellipsis, Mic, PanelRight, Paperclip, TriangleAlert } from "lucide-react";
 import { t } from "../../i18n";
 import { useIdioma } from "../../i18n/react";
@@ -23,6 +23,27 @@ export function Lienzo({ id, ancho, alto, activa, quieto, children }: DibujoProp
       {children}
     </div>
   );
+}
+
+/** Un dibujo real de Trama (cerebro, consola, modos), pedido recién cuando la escena se dibuja; mientras, no hay nada. */
+export function useCargado<T>(cargar: () => Promise<T>): T | null {
+  const [modulo, setModulo] = useState<T | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    void cargar().then((m) => vivo && setModulo(() => m), () => {});
+    return () => {
+      vivo = false;
+    };
+  }, []);
+  return modulo;
+}
+
+/** El estado del cerebro o la consola: entra cuando la escena se ve, queda puesto al salir de ella y antes de verla es el logo. */
+export function useEntrada<E extends string>(activa: boolean, quieto: boolean, puesto: E): E | "entra" | "logo" {
+  const [vista, setVista] = useState(activa);
+  if (activa && !vista) setVista(true);
+  if (quieto) return puesto;
+  return activa ? "entra" : vista ? puesto : "logo";
 }
 
 /** El toque: un dedo que aparece, aprieta y se va. */

@@ -30,6 +30,7 @@ registerHooks({
 createRequire(import.meta.url)("react").useSyncExternalStore = (_suscribir: unknown, leer: () => unknown) => leer();
 
 const { ESCENAS } = await import("../src/novedades/escenas/index.ts");
+const { queMostrar } = await import("../src/novedades/logica.ts");
 const { en } = await import("../src/i18n/en.ts");
 const { es } = await import("../src/i18n/es.ts");
 const { createElement } = await import("react");
@@ -39,10 +40,14 @@ const carpeta = path.join(path.dirname(fileURLToPath(import.meta.url)), "../src/
 const numeros = (v: string) => v.split(".").map(Number);
 const comparar = (a: string, b: string) => numeros(a).reduce((r, n, i) => r || n - numeros(b)[i], 0);
 
-test("son las cuatro, con ids únicos", () => {
+test("los ids son únicos", () => {
   const ids = ESCENAS.map((e) => e.id);
-  assert.deepEqual(ids, ["texto", "estilos", "usos", "teclado"]);
   assert.equal(new Set(ids).size, ids.length);
+});
+
+test("quien viene de la 0.4.11 o de la 0.4.17 ve las cinco de la 0.4.18, en orden", () => {
+  const cinco = ["logo", "ayudante", "modelos", "rayitas", "modos"];
+  for (const vista of ["0.4.11", "0.4.17"]) assert.deepEqual(queMostrar(ESCENAS, [], vista, "0.4.18").escenas.map((e) => e.id), cinco, vista);
 });
 
 test("las versiones son X.Y.Z y van de la más nueva a la más vieja", () => {
@@ -57,9 +62,9 @@ test("cada clave está en los dos idiomas", () => {
   for (const k of usadas) assert.ok(k in en && k in es, k);
 });
 
-test("las escenas pesan menos de 40 KB en total", () => {
+test("las escenas pesan menos de 60 KB en total", () => {
   const peso = readdirSync(carpeta).reduce((n, f) => n + statSync(path.join(carpeta, f)).size, 0);
-  assert.ok(peso < 40_000, `${peso} bytes`);
+  assert.ok(peso < 60_000, `${peso} bytes`);
 });
 
 test("cada dibujo es decorativo y sólo corre si es el que se ve", () => {
@@ -77,7 +82,7 @@ test("cada dibujo es decorativo y sólo corre si es el que se ve", () => {
 });
 
 test("las animaciones sólo mueven transform y opacity, sin requestAnimationFrame", () => {
-  const css = readFileSync(path.join(carpeta, "comun.css"), "utf8");
+  const css = readdirSync(carpeta).filter((f) => f.endsWith(".css")).map((f) => readFileSync(path.join(carpeta, f), "utf8")).join("\n");
   const bloques = [...css.matchAll(/@keyframes [\w-]+ \{((?:[^{}]*\{[^{}]*\})*)\s*\}/g)];
   assert.equal(bloques.length, css.match(/@keyframes/g)?.length);
   for (const [todo, cuerpo] of bloques)

@@ -64,6 +64,8 @@ async function abrir(tanda: Tanda, version: string | null, desde: Desde) {
 /** Lo que se deja para que las cajas, los diálogos y el dictado recuperados estén a la vista antes de decidir. */
 const ASENTAR_MS = 800;
 let entro = false;
+/** La tapaba la pantalla de actualizar del celular: se vuelve a intentar al salir de ella. */
+let trasActualizar: (() => boolean) | null = null;
 /** Al entrar, con la lista y los chats ya cargados: se abre sola una vez, salvo que estorbe. */
 export async function entrarQueCambio(pide: () => boolean, asentar = ASENTAR_MS) {
   if (entro) return;
@@ -76,9 +78,23 @@ export async function entrarQueCambio(pide: () => boolean, asentar = ASENTAR_MS)
     await new Promise((r) => setTimeout(r, asentar));
     const pagina = mirarPagina(document);
     const estorbos = { ...pagina, escribio, pide: pide(), borrador: pagina.borrador || fotoAdjuntos().length > 0, dictando: pagina.dictando || hayGrabacion() };
-    if (actual.abierta || actual.vista || !seAbreSola(estorbos)) return;
+    if (actual.abierta || actual.vista) return;
+    if (!seAbreSola(estorbos)) {
+      // Después de actualizar desde el celular siempre está el «Listo» encima: sin esto, ahí no se abriría nunca sola.
+      if (document.querySelector(".ac")) trasActualizar = pide;
+      return;
+    }
   }
   await abrir(p.tanda, p.version, "sola").catch(() => {});
+}
+
+/** Se cerró la pantalla de actualizar. Si fue lo que tapó «Qué cambió», se intenta otra vez, con los mismos cuidados. */
+export function despuesDeActualizar(asentar?: number) {
+  const pide = trasActualizar;
+  if (!pide) return;
+  trasActualizar = null;
+  entro = false;
+  void entrarQueCambio(pide, asentar);
 }
 
 /** La pastilla. */
@@ -120,6 +136,7 @@ export function salirQueCambio(salida: Salida) {
   poner({ abierta: null, pendiente: null, vista: true, aviso: a.desde === "ajustes" ? 0 : ++avisos });
   if (salida === "apariencia") abrirAjustes("apariencia");
   else if (salida === "uso") abrirAjustes("cupos");
+  else if (salida === "modelos") abrirAjustes("modelos");
   else if (salida === "historial") abrirAjustes("actualizaciones");
   else if (salida === "chat") alChat?.();
 }
@@ -131,6 +148,7 @@ export function reiniciarQueCambio(escenas?: readonly Escena[]) {
   actual = INICIAL;
   preparo = null;
   entro = false;
+  trasActualizar = null;
   escribio = false;
   if (escenas) cargarEscenas = async () => escenas;
 }

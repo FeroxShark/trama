@@ -1,0 +1,85 @@
+/* Las escenas de la 0.4.18. Como en comun.css: cada regla es el cuadro final y la animación sólo trae el camino desde antes. */
+.qce:not([data-cuadro="final"]) .qce-sube { animation: qce-subir 0.45s var(--qce-resorte) var(--d) both; }
+.qce:not([data-cuadro="final"]) .qce-aparecer { animation: qce-aparece 0.35s ease var(--d) both; }
+@keyframes qce-subir { from { opacity: 0; transform: translateY(14px); } }
+.qce-pieza { border-radius: 20px; background: var(--sup-0); }
+.qce-logazo { display: block; flex: none; width: 96px; height: 96px; }
+.qce-logito { display: block; width: 30px; height: 30px; }
+.qce-logazo > svg, .qce-logito > svg { width: 100%; height: 100%; }
+
+/* --- Logo: cerebro y consola, grandes y en la lista. --- */
+.qce-dos { left: 8px; right: 8px; top: 24px; display: flex; gap: 8px; }
+.qce-dos > div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 18px; min-height: 268px; padding: 52px 10px 18px; text-align: center; }
+.qce-filas { left: 8px; right: 8px; bottom: 24px; display: flex; flex-direction: column; gap: 8px; }
+.qce-filas > div { display: grid; grid-template-columns: 30px 1fr; column-gap: 14px; align-items: center; padding: 14px 16px; }
+.qce-filas .qce-logito { grid-row: span 2; }
+.qce-filas b { font-weight: 550; }
+.qce-filas small { font-size: 13px; }
+
+/* --- Ayudante: el pedido, el logo, lo que tiene entre manos y la línea. --- */
+.qce-e-ayudante .qce-cab b { white-space: nowrap; }
+.qce-pidio { left: 20px; right: 20px; top: 68px; }
+.qce-escenario { left: 8px; right: 8px; top: 96px; height: 254px; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 10px; border-radius: 22px; background: var(--sup-0); }
+.qce-escenario .qce-logazo { width: 84px; height: 84px; }
+.qce-mano { align-self: stretch; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 16px; background: var(--sup-2); }
+.qce-mano p { display: flex; align-items: center; gap: 8px; }
+.qce-mano span[data-que] { font-size: 14px; color: var(--texto-3); }
+.qce-mano span[data-que="mas"] { color: var(--texto); font-weight: 550; }
+.qce-frase-mano { font-size: 17px; }
+.qce-linea-t { left: 8px; right: 8px; bottom: 10px; padding: 12px 8px 10px; border-radius: 22px; background: var(--sup-0); }
+.qce-linea-t > b { display: block; padding: 0 8px 8px; font-size: 14px; }
+.qce-linea-t > div { position: relative; display: flex; }
+.qce-linea-t > div::before { content: ""; position: absolute; left: 16%; right: 16%; top: 18px; height: 2px; background: var(--sup-4); }
+.qce-linea-t > div > span { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.qce-linea-t i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--sup-4); }
+.qce-linea-t [data-ahora] i { background: var(--texto); color: var(--fondo); }
+.qce-linea-t [data-ahora] small { color: var(--texto); font-weight: 600; }
+
+/* --- Modelos: la hoja con la curva. --- */
+.qce-modelos { left: 0; right: 0; top: 48px; bottom: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 20px; border-radius: 28px 28px 0 0; background: var(--sup-0); }
+.qce-tit { align-self: flex-start; font-size: 18px; }
+.qce-grafico { position: relative; width: 320px; height: 224px; }
+.qce-grafico > small { position: absolute; left: 6px; top: 0; }
+.qce-grafico > svg { position: absolute; left: 10px; top: 25px; overflow: visible; }
+.qce-grafico > .qce-eje-x { top: auto; bottom: 0; left: 0; right: 0; text-align: center; }
+.qce-eje { fill: none; stroke: var(--sup-4); stroke-width: 2; }
+.qce-serie, .qce-leyenda > span { color: var(--carpeta); }
+.qce-serie[data-s="1"], .qce-leyenda > span[data-s="1"] { color: var(--texto-2); }
+.qce-serie[data-s="2"], .qce-leyenda > span[data-s="2"] { color: var(--acento); }
+.qce-serie polyline { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linejoin: round; }
+.qce-serie :is(circle, path, rect), .qce-leyenda svg :is(circle, path, rect) { fill: currentColor; }
+.qce-elegido { fill: none; stroke: var(--texto); stroke-width: 2.5; }
+.qce:not([data-cuadro="final"]) .qce-elegido { animation: qce-viaje 0.5s var(--qce-resorte) var(--d) both; }
+@keyframes qce-viaje { from { transform: translate(var(--dx), var(--dy)); } }
+.qce-leyenda { display: flex; gap: 16px; font-size: 13px; }
+.qce-leyenda > span { display: flex; align-items: center; gap: 6px; }
+.qce-leyenda > span > :not(svg:first-child) { width: 15px; height: 15px; }
+.qce-veredicto { align-self: stretch; padding: 10px 14px; border-radius: 14px; background: var(--sup-2); text-align: center; }
+.qce-usar { align-self: stretch; display: grid; place-items: center; height: 46px; border-radius: 999px; background: var(--texto); color: var(--fondo); font-weight: 600; }
+
+/* --- Rayitas: la tira a la derecha, la tarjeta de la decisión y qué es cada marca. --- */
+.qce-app .qce-msjs-rayitas { top: 70px; bottom: 112px; right: 36px; justify-content: flex-start; }
+.qce-tira { inset: 0; }
+.qce-tira > span { position: absolute; right: 10px; display: grid; place-items: center; width: 17px; height: 17px; margin-top: -8px; }
+.qce-tira .ray-mk-yo { background: var(--texto-3); }
+.qce-tarjeta { left: 12px; right: 44px; top: 190px; display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 20px; background: var(--sup-2); box-shadow: inset 0 0 0 1.5px var(--decision-borde), 0 8px 24px var(--sombra); }
+.qce-tarjeta > span { padding: 9px 12px; border-radius: 12px; background: var(--sup-4); }
+.qce-tarjeta p { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--decision-texto); }
+.qce-clave { left: 8px; right: 8px; bottom: 16px; display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border-radius: 20px; background: var(--sup-0); font-size: 13px; }
+.qce-clave > span { display: grid; grid-template-columns: 17px 1fr; gap: 10px; align-items: center; justify-items: center; }
+.qce-clave > span { justify-content: start; grid-template-columns: 17px auto; }
+
+/* --- Modos: Ultracode y Fast. --- */
+.qce-modos { left: 8px; right: 8px; top: 24px; display: flex; gap: 8px; }
+.qce-modos > div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 332px; padding: 36px 12px; text-align: center; }
+.qce-modos b { font-size: 19px; }
+.qce-modos small { font-size: 14px; }
+.qce-logo-modo { display: grid; place-items: center; width: 100%; height: 160px; }
+.qce-logo-modo > * { transform: scale(3.2); }
+.qce-logo-modo .ml-palabras { display: none; }
+.qce-logo-modo > svg, .qce-logo-modo .ml-centro > svg, .qce-logo-modo .ml-orbita svg { width: 24px; height: 24px; }
+.qce-logo-caja { position: static; display: grid; place-items: center; width: 56px; height: 44px; }
+.qce-logo-caja > svg, .qce-logo-caja .ml-centro > svg, .qce-logo-caja .ml-orbita svg { width: 22px; height: 22px; }
+.qce-e-modos .qce-botones { gap: 10px; }
+/* Lo que se repite sólo corre en la escena que se ve. */
+.qce-e-modos:not([data-cuadro="corre"]) .ml * { animation-play-state: paused; }
