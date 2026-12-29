@@ -125,7 +125,7 @@ test("Claude: «resumen» abre un líder nuevo con el relevo (sesión fresca, si
   assert.equal(await lider.mandar({ sid, texto: "normal", modelo: "claude-opus-5-5", effort: "high", empezar: "ruido" }), null);
 });
 
-test("Claude: el líder nuevo del resumen conserva la cuenta del chat de origen (la cuenta es del chat, no de los chats nuevos)", { timeout: 90_000 }, async () => {
+test("Claude: el líder nuevo del resumen conserva la cuenta elegida a mano en el chat de origen", { timeout: 90_000 }, async () => {
   const sid = await lider.nuevo({ modelo: "claude-opus-5-5", effort: "high", texto: "con cuenta" });
   await hasta(() => de(sid, "fin").length === 1);
   escribirTranscriptClaude(sid, [
@@ -133,7 +133,7 @@ test("Claude: el líder nuevo del resumen conserva la cuenta del chat de origen 
     { rol: "assistant", texto: "dosCT" },
   ]);
   // Una cuenta que ya no existe corre con la de siempre (`cuentaDeLider`), pero el dato del chat no se pierde.
-  (await lider.lideresApp()).find((x) => x.sid === sid)!.cuenta = "trabajo";
+  Object.assign((await lider.lideresApp()).find((x) => x.sid === sid)!, { cuenta: "trabajo", cuentaFija: true });
   const nuevo = await lider.mandar({ sid, texto: "seguimos", modelo: "claude-opus-5-5", effort: "high", empezar: "resumen" });
   assert.ok(nuevo && nuevo !== sid);
   await hasta(() => de(nuevo!, "fin").length === 1);

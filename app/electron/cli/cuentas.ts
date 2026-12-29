@@ -7,6 +7,7 @@
 import { spawn } from "node:child_process";
 import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { sesionClaudeVencida } from "../credenciales-claude.ts";
 import { envSinNavegador, fijarAlmacenAgy, hallarAgy, hallarClaude, hallarCodex, hallarGrok, paraLanzar } from "../binario.ts";
 import { homeDe, plataformaActual } from "../rutas.ts";
 import { unirEnlace } from "./base/compartir.ts";
@@ -90,7 +91,7 @@ const esArchivo = (p: string) => {
 };
 const expandir = (p: string, home: string) => (p === "~" ? home : p.startsWith("~/") ? path.join(home, p.slice(2)) : p);
 
-type Cuenta = { id: string; proveedor: string; motor: string; nombre: string; dir: string | null; defecto: boolean; preferida?: boolean; plan?: string; logueado?: boolean | null; plan_detectado?: string | null ; estado?: string; conectar?: string};
+type Cuenta = { id: string; proveedor: string; motor: string; nombre: string; dir: string | null; defecto: boolean; preferida?: boolean; plan?: string; logueado?: boolean | null; plan_detectado?: string | null ; estado?: string; conectar?: string; vencida?: boolean};
 
 const estadoGrok = (estado: string) => ({ estado, ...(CONECTAR_GROK[estado] ? { conectar: CONECTAR_GROK[estado] } : {}) });
 
@@ -377,6 +378,8 @@ export class Cuentas {
   async publico(c: Cuenta, verificar = false): Promise<Cuenta> {
     const d: Cuenta = { ...c };
     d.logueado = await this.logueado(c, verificar);
+    // Vencida: sigue figurando con sesión (`claude auth status` dice lo mismo); sólo la fecha la delata.
+    if (c.proveedor === "claude" && d.logueado && sesionClaudeVencida(c.dir || this.env.CLAUDE_CONFIG_DIR || path.join(this.homeReal(), ".claude"), c.dir ? undefined : this.env)) d.vencida = true;
     if (c.proveedor === "grok") Object.assign(d, estadoGrok(d.logueado === null ? "sesión sin verificar" : d.logueado ? "listo" : "sin sesión"));
     if (verificar && c.proveedor === "opencode") d.plan_detectado = await this.planDetectado(c);
     return d;
@@ -399,7 +402,7 @@ export class Cuentas {
         this.print(`${izq(c.id, 22)} ${izq(c.proveedor, 8)} ${izq(c.nombre, 24)} ${c.estado}${c.conectar ? `  (${c.conectar})` : ""}`);
         continue;
       }
-      const lg = c.logueado === true ? "con sesión" : c.logueado === false ? "sin sesión" : "sesión sin verificar";
+      const lg = c.vencida ? "sesión vencida" : c.logueado === true ? "con sesión" : c.logueado === false ? "sin sesión" : "sesión sin verificar";
       this.print(`${izq(c.id, 22)} ${izq(c.proveedor, 8)} ${izq(c.nombre, 24)} ${lg}${c.defecto ? "" : `  (${c.dir})`}`);
     }
     return 0;

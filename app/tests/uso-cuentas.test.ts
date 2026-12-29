@@ -86,3 +86,23 @@ test("cuentaConConversacion: encuentra la cuenta que tiene el transcript, sin co
     rmSync(raiz, { recursive: true, force: true });
   }
 });
+
+test("sesión vencida: sólo la fecha del token de refresco; sin ella o con otra forma de entrar no se afirma", async () => {
+  const { sesionClaudeVencida } = await import("../electron/credenciales-claude.ts");
+  const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const path = await import("node:path");
+  const dir = mkdtempSync(path.join(tmpdir(), "vencida-"));
+  try {
+    const poner = (claudeAiOauth: object) => writeFileSync(path.join(dir, ".credentials.json"), JSON.stringify({ claudeAiOauth }));
+    assert.equal(sesionClaudeVencida(dir), false, "sin archivo");
+    poner({ expiresAt: 1000 });
+    assert.equal(sesionClaudeVencida(dir, undefined, 5000), false, "el de acceso se renueva solo");
+    poner({ refreshTokenExpiresAt: 1000 });
+    assert.equal(sesionClaudeVencida(dir, undefined, 5000), true);
+    assert.equal(sesionClaudeVencida(dir, {}, 500), false);
+    assert.equal(sesionClaudeVencida(dir, { ANTHROPIC_API_KEY: "x" }, 5000), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

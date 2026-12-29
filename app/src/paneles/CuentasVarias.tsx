@@ -3,7 +3,7 @@
 // (`AgregarCuenta`). Quien tiene una sola cuenta por proveedor sólo ve ese botón; sin el comando `cuentas` no se ve nada.
 // El login lo hace la persona en una terminal de la PC (el motor la abre y espera); después se vuelve a preguntar `--verificar`.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Check } from "lucide-react";
+import { Check, Unplug } from "lucide-react";
 import { Boton, Chip, Interruptor } from "../ui/componentes";
 import { ICONO, IcEditar, IcMas } from "../ui/iconos";
 import { fuente } from "../datos/fuente";
@@ -191,7 +191,12 @@ export function CuentaFila({ perfil, alCambiar, children }: { perfil: PerfilCuen
       <div className="cu-cta-cab">
         <Nombre perfil={perfil} alGuardar={acc.renombrar} />
         {perfil.defecto ? <span className="cu-cta-def">{t("cu.cuentaPrincipal")}</span> : null}
-        {perfil.logueado === null ? null : perfil.logueado ? <Chip tono="ok">{t("cu.conectado")}</Chip> : <Chip tono="aviso">{t("cu.noConectado")}</Chip>}
+        {perfil.vencida ? (
+          <Chip tono="aviso">
+            <Unplug size={12} strokeWidth={2.2} aria-hidden="true" />
+            {t("cu.vencida")}
+          </Chip>
+        ) : perfil.logueado === null ? null : perfil.logueado ? <Chip tono="ok">{t("cu.conectado")}</Chip> : <Chip tono="aviso">{t("cu.noConectado")}</Chip>}
         {perfil.preferida ? (
           <span className="cu-cta-uso" data-tip={t("cu.enUsoQue")}>
             <Check size={12} strokeWidth={2.4} aria-hidden="true" />
@@ -199,12 +204,12 @@ export function CuentaFila({ perfil, alCambiar, children }: { perfil: PerfilCuen
           </span>
         ) : null}
         <span className="cu-cta-acc">
-          {perfil.preferida || perfil.logueado === false ? null : (
+          {perfil.preferida || perfil.logueado === false || perfil.vencida ? null : (
             <Boton disabled={acc.ocupada !== null} data-tip={t("cu.usarPrimeroQue")} onClick={acc.usar}>
               {t("cu.usarPrimero")}
             </Boton>
           )}
-          {perfil.logueado === false ? (
+          {perfil.logueado === false || perfil.vencida ? (
             <Boton disabled={acc.ocupada !== null} onClick={acc.conectar}>
               {t("cu.conectar")}
             </Boton>

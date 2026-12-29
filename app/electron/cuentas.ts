@@ -12,16 +12,19 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { agyParsearModelos } from "./agy-modelos.ts";
+import { sesionClaudeVencida } from "./credenciales-claude.ts";
 import { envSinNavegador, hallarGrok, paraLanzar, pathConLocal, resolverAgy, resolverCodex } from "./binario.ts";
 import { anotarVeredicto, veredictoDeLogin, type VeredictoCodex } from "./cli/codex-sesion.ts";
 import { entornoConsultaGrok, grokListo, parsearModelosGrok, sinSesionGrok, tieneArchivoSesionGrok, veredictoGrok } from "./cli/grok-modelos.ts";
 import { textoT } from "./errores.ts";
 import { resolverClaude } from "./plugins-claude.ts";
-import { type Plataforma } from "./rutas.ts";
+import { caminoDe, type Plataforma } from "./rutas.ts";
 
 export type Cuenta = {
   instalado: boolean;
   logueado: boolean;
+  /** La sesión está pero venció (sólo Claude). */
+  vencida?: true;
   /** Con quién está conectada (el correo), si el CLI lo dice. */
   cuenta: string | null;
   /** Por qué no se pudo saber: lo propio va como clave de i18n (`textoT`, la ventana la pasa por `textoMain`); lo que dijo el CLI, tal cual. */
@@ -72,7 +75,10 @@ export async function sondearClaude(d: Deps): Promise<Cuenta> {
   // `claude auth status` sale con 1 y dice el JSON igual cuando no hay sesión.
   try {
     const j = JSON.parse(r.stdout) as { loggedIn?: unknown; email?: unknown };
-    if (j.loggedIn === true) return { instalado: true, logueado: true, cuenta: typeof j.email === "string" && j.email ? j.email : null, error: null };
+    if (j.loggedIn === true) {
+      const vencida = sesionClaudeVencida(d.env.CLAUDE_CONFIG_DIR || caminoDe(d.plat).join(d.home, ".claude"), d.env);
+      return { instalado: true, logueado: true, cuenta: typeof j.email === "string" && j.email ? j.email : null, error: null, ...(vencida ? { vencida: true as const } : {}) };
+    }
     if (j.loggedIn === false) return sin(true);
   } catch {
     /* un claude viejo sin `auth status` o con otra salida: abajo */

@@ -118,7 +118,7 @@ const COMANDOS = [
 if (process.env.TRAMA_FALSO_LOG)
   appendFileSync(
     process.env.TRAMA_FALSO_LOG,
-    JSON.stringify({ args, cwd: process.cwd(), env: Object.keys(process.env).sort(), path: process.env.PATH }) + "\n",
+    JSON.stringify({ args, cwd: process.cwd(), env: Object.keys(process.env).sort(), path: process.env.PATH, configDir: process.env.CLAUDE_CONFIG_DIR ?? null }) + "\n",
   );
 
 // "Medir exacto" (electron/arranque.ts): `claude -p <mensaje> --output-format json` contesta una vez y sale, con el

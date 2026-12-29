@@ -1382,7 +1382,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
 
   // La cuenta de Claude la elige la persona: en un líder nuevo queda para su primer mensaje; en uno que existe se la manda al main (vale desde el próximo mensaje).
   const elegirCuenta = (id: string) => {
-    if (!l) return setCuentaNueva(id);
+    // Elegir la principal es no elegir: el chat nuevo la sigue.
+    if (!l) return setCuentaNueva(cuentasDeClaude(listaCuentas).some((c) => c.id === id && c.preferida) ? null : id);
     if (id === (l.cuenta ?? "claude")) return;
     setErrorCaja(null);
     // Con mensajes, el aviso de razonamiento de otra cuenta sale ya (una línea, sin frenar el cambio): el próximo mensaje lo usa.

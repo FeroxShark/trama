@@ -21,7 +21,10 @@ const PLANES_CLAUDE: readonly string[] = ["pro", "max"];
  * (sólo en la lista verificada; no distingue Go de Go Plus); ausente = no se preguntó o no se pudo saber. `preferida`: la que usan primero los
  * líderes y workers nuevos de su proveedor (una por proveedor).
  */
-export type PerfilCuenta = { id: string; proveedor: ProveedorCuenta; nombre: string; defecto: boolean; preferida: boolean; logueado: boolean | null; plan?: PlanCuentaOc; planDetectado?: PlanCuentaOc; /** El de una cuenta AGREGADA de Claude (`cuentas plan ID pro|max`); ausente: no eligió (vale el de la de siempre, `pa --plan`). */ planClaude?: PlanCuentaClaude };
+/** La persona cambió la cuenta principal: quien tenga la lista a la vista la vuelve a pedir. */
+export const EVENTO_CUENTAS = "trama:cuentas";
+
+export type PerfilCuenta = { id: string; proveedor: ProveedorCuenta; nombre: string; defecto: boolean; preferida: boolean; logueado: boolean | null; /** La sesión está pero venció (sólo Claude). */ vencida?: true; plan?: PlanCuentaOc; planDetectado?: PlanCuentaOc; /** El de una cuenta AGREGADA de Claude (`cuentas plan ID pro|max`); ausente: no eligió (vale el de la de siempre, `pa --plan`). */ planClaude?: PlanCuentaClaude };
 export type ListaCuentas = { version: 1; cuentas: PerfilCuenta[] };
 export type ResultadoCuenta = { ok: true; id?: string } | { ok: false; error: string };
 
@@ -45,6 +48,7 @@ export function listaValida(x: unknown): ListaCuentas | null {
       defecto: p.defecto === true || p.id === p.proveedor,
       preferida: p.preferida === true,
       logueado: typeof p.logueado === "boolean" ? p.logueado : null,
+      ...(p.vencida === true ? { vencida: true as const } : {}),
       ...(p.proveedor === "opencode" && p.id !== "opencode" ? { plan: PLANES_OC.includes(p.plan as string) ? (p.plan as PlanCuentaOc) : "gratis" } : {}),
       ...(p.proveedor === "opencode" && PLANES_OC.includes(detectado as string) ? { planDetectado: detectado as PlanCuentaOc } : {}),
       ...(p.proveedor === "claude" && p.id !== "claude" && PLANES_CLAUDE.includes(planClaude as string) ? { planClaude: planClaude as PlanCuentaClaude } : {}),
@@ -185,5 +189,5 @@ export function cuentaParaElegir(l: ListaCuentas | null, proveedor: string, cuen
   const delProveedor = (l?.cuentas ?? []).filter((c) => c.proveedor === proveedor);
   if (delProveedor.length < 2) return null;
   const perfil = delProveedor.find((c) => c.id === cuenta);
-  return perfil && (perfil.preferida || perfil.logueado !== false) ? perfil : null;
+  return perfil && (perfil.preferida || (perfil.logueado !== false && !perfil.vencida)) ? perfil : null;
 }

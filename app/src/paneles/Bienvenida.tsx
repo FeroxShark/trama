@@ -307,6 +307,7 @@ function PasoIdioma({ ctx }: { ctx: Ctx }) {
 /** Lo que se dice de una cuenta de la máquina; sin respuesta no se afirma nada. */
 function estadoCuenta(c: CuentaEstado | null | undefined): { chip: ClaveSola; tono?: "ok"; cuenta: string | null; conectable: boolean } {
   if (!c) return { chip: "bv.provSinDato", cuenta: null, conectable: false };
+  if (c.vencida) return { chip: "cu.vencida", cuenta: c.cuenta, conectable: true };
   if (c.logueado) return { chip: "bv.provConectado", tono: "ok", cuenta: c.cuenta, conectable: false };
   if (!c.instalado) return { chip: "bv.provNoInstalado", cuenta: null, conectable: false };
   return { chip: "bv.provSinConectar", cuenta: null, conectable: true };

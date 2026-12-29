@@ -122,7 +122,7 @@ import { enScope, murioPorMemoria, SLICE_CHATS, unidadNueva, unidadPropia } from
 import { ESTADO, escribirAtomico, esperarEscrituras, PA_STATE } from "./pa.js";
 import { asegurarCuenta } from "./cli/cuentas.ts";
 import { argvFast, esClaudeOficial, fastDesfasado } from "./esfuerzo-extras.ts";
-import { archivoUsoCuenta, cuentaConConversacion, cuentasClaude, entornoCuenta, preferidaClaude, usoParaReparto } from "./uso-cuentas.ts";
+import { archivoUsoCuenta, cuentaConConversacion, cuentaQueToca, cuentasClaude, entornoCuenta, preferidaClaude, usoParaReparto, type CuentaTrabada } from "./uso-cuentas.ts";
 import { esElProceso, sesionesVivas, type Sesion } from "./sesiones.js";
 import { leerMedidaImagen } from "./imagen-local.ts";
 import { claveRutaImagen, rutaImagen } from "./imagen-ruta.ts";
@@ -259,6 +259,8 @@ type Proc = {
   asesor?: string | null;
   /** El id de la cuenta agregada de Claude con que corre; sin él, la de siempre (su uso es el de `anotarUso`). */
   cuenta?: string;
+  /** Un `claude` de Anthropic (ni local ni de Ollama): el que corre con una cuenta. */
+  conCuentas?: true;
   /** Ultracode prendido en esta sesión (se vuelve a mandar tras cada cambio de esfuerzo en vivo, que lo apaga) y Fast (con que arrancó o lo último que se le dijo). */
   ultracode?: boolean;
   fast?: boolean;
@@ -754,6 +756,43 @@ function cuentaDeLider(g: Guardado): { id: string; dir: string } | undefined {
   return g.cuenta ? cuentasClaude(process.env, HOME).find((c) => c.id === g.cuenta) : undefined;
 }
 
+/** ¿La persona le eligió la cuenta a mano? (`cuentaFija`; en uno guardado de antes, haberla cambiado desde el chat). */
+const cuentaAMano = (g: Guardado): boolean => g.cuentaFija ?? g.cuentaAnterior !== undefined;
+
+/**
+ * Pasa el chat a la cuenta principal de ahora, salvo que la persona le haya elegido la suya (`cuentaQueToca`). Sólo anota: su proceso se
+ * relanza con el próximo mensaje. `cambio`: hay que guardar; `trabada`: no puede pasar y sigue con la que tenía.
+ */
+function seguirPrincipal(g: Guardado): { cambio: boolean; trabada?: CuentaTrabada } {
+  // Antes de mirar si ve la conversación, su carpeta tiene que compartir lo de siempre (una recién agregada puede no tener el enlace).
+  const principal = preferidaClaude(process.env, HOME);
+  if (principal && principal !== g.cuenta && !cuentaAMano(g)) for (const a of asegurarCuenta(principal)) rastro(g.sid, "sin-motivo", a);
+  const r = cuentaQueToca({ cuenta: g.cuenta, aMano: cuentaAMano(g), sids: [g.sid, ...(g.rama ? [g.rama.de] : [])] }, process.env, HOME);
+  if (r.cuenta === g.cuenta) return { cambio: false, ...(r.trabada ? { trabada: r.trabada } : {}) };
+  // Se anota que no fue a mano: `cuentaAnterior` es para el aviso de razonamiento de otra cuenta («Volver a …»).
+  g.cuentaFija = false;
+  g.cuentaAnterior = g.cuenta ?? "claude";
+  if (r.cuenta) g.cuenta = r.cuenta;
+  else delete g.cuenta;
+  delete g.otraCuenta;
+  return { cambio: true };
+}
+
+/** La persona cambió la cuenta principal: los chats quietos que la siguen lo muestran ya (vale desde su próximo mensaje). */
+export async function seguirCuentaPrincipal(): Promise<void> {
+  let cambio = false;
+  for (const g of await lideresApp()) {
+    if (procs.get(g.sid)?.ocupado || mandando.has(g.sid)) continue;
+    if (seguirPrincipal(g).cambio) cambio = true;
+  }
+  if (!cambio) return;
+  await guardar();
+  alCambio();
+}
+
+/** Lo que ya se avisó de un chat que no puede pasar a la principal: una vez por chat y motivo, no en cada mensaje. */
+const cuentaTrabadaAvisada = new Set<string>();
+
 /** Una cuenta de Claude que se pide a mano: la de siempre (vacío o `claude`) es `undefined`; una que no existe falla. */
 function cuentaPedida(v: unknown): string | undefined {
   if (v === undefined || v === null || v === "" || v === "claude") return undefined;
@@ -825,7 +864,9 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
   const base = { ...base0, env: { ...base0.env, [VARIABLE]: etiqueta } };
   // Su propio grupo (setsid): lo que el líder deja corriendo desde sus herramientas (un `qs`, un watcher) se barre al salir.
   // Un líder de Claude de una cuenta agregada corre con la carpeta de esa cuenta (CLAUDE_CONFIG_DIR); una que ya no existe cae a la de siempre.
-  const cuenta = clase === "claude" && !local && !extra.ollama ? cuentaDeLider(g) : undefined;
+  const conCuentas = clase === "claude" && !local && !extra.ollama;
+  if (conCuentas && seguirPrincipal(g).cambio) void guardar();
+  const cuenta = conCuentas ? cuentaDeLider(g) : undefined;
   // Antes de correrlo, que su carpeta comparta projects/plugins/skills… con ~/.claude (en Windows Claude las crea vacías y propias).
   if (cuenta) for (const a of asegurarCuenta(cuenta.id)) rastro(g.sid, "sin-motivo", a);
   // La nota se pide antes de la compactación que de verdad va a pasar: sin tope de Trama manda el `autoCompactWindow` del settings de
@@ -964,7 +1005,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
           { ...opciones, env: { ...base.env, ...cortesPuente, ELECTRON_RUN_AS_NODE: "1", TRAMA_AGY_PREFACIO: undefined, TRAMA_AGY_PREFACIO_ARCHIVO: prefacioArchivo, TRAMA_AGY_RELEVO: relevo } },
         )
       : spawnClaude(argvLider({ modelo: g.modelo, effort: g.effort, sid: g.sid, nombre: g.nombre, resume, modo: g.modo, local, ollama: extra.ollama, desde: extra.desde, rama: g.rama, relevo, mcpConfig: mcpClaude, cierreCupo, autocompact: tope, advisor: asesor, fast: g.fast, permisoAuto: g.permisoAuto, lineaSistema }), { ...opciones, env: { ...opciones.env, ...envTerminalAgentes(plat, terminal) } }, nacer);
-  const x: Proc = { p, etiqueta, modelo: g.modelo, effort: g.effort, clase, local, tope, topeNota, asesor, ...(cuenta ? { cuenta: cuenta.id } : {}), ...(g.ultracode && oficial ? { ultracode: true } : {}), ...(g.fast && oficial ? { fast: true } : {}), ...(clase === "claude" && !local && !extra.ollama && argvFast(g.modelo, g.fast).length ? { fastArgv: true } : {}), ocupado: false, directos: [], turno: [], pedido: 0, avisado: 0, resto: "", stderr: "", trabajo: new Trabajo({ cwd: base.cwd }), adrede: false, libre: [], pedidos: new Map(), controles: new Map(), estilo: null, usoContexto: null, compactadoMs: 0, autoCompactEncolado: false, geminiNotaPedidaCiclo: false };
+  const x: Proc = { p, etiqueta, modelo: g.modelo, effort: g.effort, clase, local, tope, topeNota, asesor, ...(cuenta ? { cuenta: cuenta.id } : {}), ...(conCuentas ? { conCuentas: true } : {}), ...(g.ultracode && oficial ? { ultracode: true } : {}), ...(g.fast && oficial ? { fast: true } : {}), ...(clase === "claude" && !local && !extra.ollama && argvFast(g.modelo, g.fast).length ? { fastArgv: true } : {}), ocupado: false, directos: [], turno: [], pedido: 0, avisado: 0, resto: "", stderr: "", trabajo: new Trabajo({ cwd: base.cwd }), adrede: false, libre: [], pedidos: new Map(), controles: new Map(), estilo: null, usoContexto: null, compactadoMs: 0, autoCompactEncolado: false, geminiNotaPedidaCiclo: false };
   procs.set(g.sid, x);
   // Ultracode va tras el arranque, por el mismo canal que el cambio en vivo (el argv no lo lleva): si Claude Code no lo acepta, queda apagado.
   if (x.ultracode)
@@ -1635,8 +1676,10 @@ export async function nuevo(x: { modelo: string; effort: string; texto: string; 
   const aMano = await carpetaDe(x.carpeta);
   const cwd = aMano ?? (x.auto === true && !(typeof x.carpeta === "string" && x.carpeta.trim()) ? await carpetaAuto(texto, HOME).catch(() => undefined) : undefined);
   const { modelo, effort } = normalizar(sueltoDe("modelo", x.modelo), sueltoDe("effort", x.effort));
-  // La cuenta: la que se eligió en la caja o, sin elegir, la preferida de ahora (`cuentas preferir`). Nunca se cambia sola después.
-  const cuenta = x.cuenta === undefined ? preferidaClaude(process.env, HOME) : cuentaPedida(x.cuenta);
+  // La cuenta: la que se eligió en la caja o, sin elegir, la principal de ahora (`cuentas preferir`). Elegir otra la deja fija.
+  const principal = preferidaClaude(process.env, HOME);
+  const cuenta = x.cuenta === undefined ? principal : cuentaPedida(x.cuenta);
+  const cuentaFija = cuenta !== principal;
   const extra = await extraDe(modelo, cwd);
   // Uno local, con su modelo ya servido antes de anotarlo: si no entra en la GPU, no queda un líder sin conversación.
   let local = await servirLocal(modelo);
@@ -1654,6 +1697,7 @@ export async function nuevo(x: { modelo: string; effort: string; texto: string; 
     ...(de ? { origen: de.origen, ...(de.ausencia ? { ausencia: de.ausencia } : {}) } : {}),
     ...(cwd ? { cwd } : {}),
     ...(cuenta ? { cuenta } : {}),
+    cuentaFija,
     // Lo que se dejó prendido en la caja antes del primer mensaje (sólo con un modelo oficial de Anthropic).
     ...(x.ultracode === true && esClaudeOficial(modelo) ? { ultracode: true } : {}),
     ...(x.fast === true && esClaudeOficial(modelo) ? { fast: true } : {}),
@@ -1741,7 +1785,7 @@ async function seguirNombre(de: string, a: string): Promise<void> {
 }
 
 /**
- * Cambia la cuenta de Claude de un líder de la app (la elige la persona en el selector junto al modelo; nada la cambia sola). Con el turno
+ * Cambia la cuenta de Claude de un líder de la app (la elige la persona en el selector junto al modelo; una distinta de la principal queda fija). Con el turno
  * en curso no se puede; si tiene proceso se lo cierra y el próximo mensaje lo relanza con `--resume` y la carpeta de la nueva cuenta
  * (las sesiones son las mismas: `projects` es un enlace a `~/.claude`). `""` o `claude`: la de siempre.
  */
@@ -1751,7 +1795,15 @@ export async function cambiarCuenta(sid: string, cuenta: unknown): Promise<void>
   const nueva = cuentaPedida(cuenta);
   const p = procs.get(sid);
   if (p?.ocupado || mandando.has(sid)) throw errorT("main.respondiendo");
-  if (nueva === g.cuenta) return;
+  // Elegir la principal es volver a seguirla; cualquier otra queda fija en este chat.
+  const fija = nueva !== preferidaClaude(process.env, HOME);
+  if (nueva === g.cuenta) {
+    if (cuentaAMano(g) === fija) return;
+    g.cuentaFija = fija;
+    await guardar();
+    return;
+  }
+  g.cuentaFija = fija;
   // La de antes: el aviso de razonamiento de otra cuenta (el próximo mensaje) ofrece volver a ella.
   g.cuentaAnterior = g.cuenta ?? "claude";
   if (nueva) g.cuenta = nueva;
@@ -1894,7 +1946,12 @@ async function mandarYa(x: { sid: string; texto: string; imagenes?: unknown; mod
       p = undefined;
     }
   }
-  if (p && ((p.modelo !== modelo || p.effort !== effort) && !(await cambiarEnVivo(p, modelo, effort)) || (p.clase === "claude" && !p.local && desfasado(p)))) {
+  // Cambió la cuenta principal (y este chat la sigue): este mensaje ya sale con ella, con la misma conversación.
+  const conCuentas = claseDeModelo(modelo) === "claude" && !local && !extraCruce?.ollama;
+  const { cambio, trabada } = conCuentas ? seguirPrincipal(g) : { cambio: false, trabada: undefined };
+  if (cambio) await guardar();
+  const otraCuenta = !!p?.conCuentas && p.cuenta !== cuentaDeLider(g)?.id;
+  if (p && (otraCuenta || (p.modelo !== modelo || p.effort !== effort) && !(await cambiarEnVivo(p, modelo, effort)) || (p.clase === "claude" && !p.local && desfasado(p)))) {
     // Pudo haber salido mientras esperaba: si sigue, se cierra y se relanza con los nuevos.
     if (procs.get(g.sid) === p) {
       p.adrede = true;
@@ -1946,6 +2003,10 @@ async function mandarYa(x: { sid: string; texto: string; imagenes?: unknown; mod
   const aviso = origen ? avisoTraido(workersVivos(g.sid), origen) : "";
   p.p.stdin!.write(lineaUsuario(aviso + lineaDelModo + (x.nota ?? "") + dicho, imagenes));
   alEv(g.sid, { tipo: "estado", ocupado: true, vivo: true });
+  if (trabada && !cuentaTrabadaAvisada.has(`${g.sid}:${trabada}`)) {
+    cuentaTrabadaAvisada.add(`${g.sid}:${trabada}`);
+    alEv(g.sid, { tipo: "aviso", aviso: { clase: "cuentaSigue", motivo: trabada } });
+  }
   alCambio();
 }
 
@@ -2325,6 +2386,7 @@ export async function ramificar(x: { sid: string; uuid: string; modelo: string; 
     modo: origen?.modo ?? MODO_DEFAULT,
     ...(cwd && cwd !== HOME ? { cwd } : {}),
     ...(origen?.cuenta ? { cuenta: origen.cuenta } : {}),
+    ...(origen ? { cuentaFija: cuentaAMano(origen) } : {}),
     rama: { de, hasta: uuid },
     origen: { sid, titulo: tituloOrigen },
   };
@@ -2358,7 +2420,8 @@ export async function seguirCon(x: { sid: string; modelo: string; effort: string
     }
   } else if (t) resumen = await resumenDeTranscript(t, opciones);
   if (!resumen) throw errorT("main.traspasoVacio");
-  const cuenta = origen && familiaDeModelo(origen.modelo) === familiaDeModelo(x.modelo) ? origen.cuenta : undefined;
+  // Sólo se hereda una cuenta elegida a mano: sin eso el nuevo sale con la principal.
+  const cuenta = origen && cuentaAMano(origen) && familiaDeModelo(origen.modelo) === familiaDeModelo(x.modelo) ? (origen.cuenta ?? "claude") : undefined;
   const sigue = await nuevo({ modelo: x.modelo, effort: x.effort, texto: resumen, modo: origen?.modo, carpeta: cwd, cuenta });
   await seguirNombre(sid, sigue);
   return sigue;
@@ -2393,7 +2456,7 @@ export async function seguirLimpio(sid: string, x: { preparar: (d: ParaLimpio) =
     const texto = await x.preparar({ nuevo: nuevoSid, titulo: nombres.viejo, datos: extraerDatosDeMensajes(todo.todos), nota: leerNotaGuardada(ESTADO, sid), preguntas });
     try {
       await nuevo(
-        { modelo: g.modelo, effort: g.effort, texto, modo: g.modo, carpeta: g.cwd, cuenta: g.cuenta ?? "claude", ultracode: g.ultracode, fast: g.fast, permisoAuto: g.permisoAuto === true },
+        { modelo: g.modelo, effort: g.effort, texto, modo: g.modo, carpeta: g.cwd, cuenta: cuentaAMano(g) ? (g.cuenta ?? "claude") : undefined, ultracode: g.ultracode, fast: g.fast, permisoAuto: g.permisoAuto === true },
         { sid: nuevoSid, origen: { sid, titulo: nombres.viejo, limpio: true }, ausencia: g.ausencia },
       );
     } catch (e) {
@@ -2535,8 +2598,9 @@ async function ramificarRelevo(sid: string, uuid: string, modelo: string, effort
     cache_ttl_s: null,
     modo: origen?.modo ?? MODO_DEFAULT,
     ...(cwd && cwd !== HOME ? { cwd } : {}),
-    // La cuenta es del chat (`Guardado.cuenta`): la rama sigue con la que tenía su origen, no con la de los chats nuevos.
+    // La rama sigue como su origen: con su cuenta si la persona se la eligió; si no, con la principal.
     ...(origen?.cuenta && familiaDeModelo(modelo) === "claude" ? { cuenta: origen.cuenta } : {}),
+    ...(origen ? { cuentaFija: cuentaAMano(origen) } : {}),
     heredado: { de: sid, hasta: uuid },
     origen: { sid, titulo: tituloOrigen },
   };

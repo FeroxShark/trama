@@ -79,6 +79,8 @@ export function textoAviso(a: AvisoVisto): { texto: string; tono: "grave" | "ojo
       return { texto: a.texto, tono: a.grave ? "grave" : "ojo" };
     case "cuenta":
       return { texto: t("aviso.cuenta"), tono: "ojo" };
+    case "cuentaSigue":
+      return { texto: t(a.motivo === "sinSesion" ? "aviso.cuentaSinSesion" : "aviso.cuentaSinConversacion"), tono: "ojo" };
     case "modelo":
       return { texto: t("aviso.modelo", { de: nombreModelo(a.de), a: nombreModelo(a.a) }), tono: "ojo" };
     case "salio": {

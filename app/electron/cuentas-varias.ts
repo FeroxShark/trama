@@ -21,9 +21,9 @@ export type PlanCuentaClaude = (typeof PLANES_CLAUDE)[number];
  * Una cuenta tal como la lista `cuentas --json`. `defecto`: la de siempre (su id es el del proveedor). `logueado`: `null` = no se preguntó o no se sabe.
  * `plan`: el de OpenCode de una cuenta agregada de OpenCode (el de la de siempre está en modelos.json, `opencode_plan`).
  * `planDetectado`: el que dijo `opencode models` (`plan_detectado`, sólo con `--verificar`; no distingue Go de Go Plus).
- * `preferida`: la que usan primero los líderes y workers nuevos de su proveedor (`cuentas preferir`; una por proveedor, sin elegir es la de siempre).
+ * `preferida`: la principal de su proveedor (`cuentas preferir`; una por proveedor, sin elegir es la de siempre).
  */
-export type PerfilCuenta = { id: string; proveedor: ProveedorCuenta; nombre: string; defecto: boolean; preferida: boolean; logueado: boolean | null; plan?: PlanCuentaOc; planDetectado?: PlanCuentaOc; planClaude?: PlanCuentaClaude };
+export type PerfilCuenta = { id: string; proveedor: ProveedorCuenta; nombre: string; defecto: boolean; preferida: boolean; logueado: boolean | null; /** La sesión está pero venció (sólo Claude). */ vencida?: true; plan?: PlanCuentaOc; planDetectado?: PlanCuentaOc; planClaude?: PlanCuentaClaude };
 export type ListaCuentas = { version: 1; cuentas: PerfilCuenta[] };
 
 type Env = Record<string, string | undefined>;
@@ -97,6 +97,7 @@ export function parsearCuentas(salida: string): ListaCuentas | null {
       defecto: x.defecto === true || x.id === x.proveedor,
       preferida: x.preferida === true,
       logueado: typeof x.logueado === "boolean" ? x.logueado : null,
+      ...(x.vencida === true ? { vencida: true as const } : {}),
       ...(x.proveedor === "opencode" && x.id !== "opencode" ? { plan: (PLANES_OC as readonly unknown[]).includes(x.plan) ? (x.plan as PlanCuentaOc) : "gratis" } : {}),
       ...(x.proveedor === "opencode" && (PLANES_OC as readonly unknown[]).includes(x.plan_detectado) ? { planDetectado: x.plan_detectado as PlanCuentaOc } : {}),
       ...(x.proveedor === "claude" && x.id !== "claude" && (PLANES_CLAUDE as readonly unknown[]).includes(x.plan) ? { planClaude: x.plan as PlanCuentaClaude } : {}),
@@ -135,7 +136,7 @@ export async function quitarCuenta(d: DepsVarias, id: unknown, borrarCredenciale
   await cli(d, ["quitar", id, ...(borrarCredenciales === true ? ["--borrar-credenciales"] : [])], TOPE_RAPIDO);
 }
 
-/** Deja a esa cuenta como la que se usa primero en su proveedor (`cuentas preferir`): lo nuevo la usa, lo que ya corre no cambia. */
+/** Deja a esa cuenta como la principal de su proveedor (`cuentas preferir`). En Claude la siguen también los chats que ya existen, desde su próximo mensaje (`lider.seguirCuentaPrincipal`). */
 export async function preferirCuenta(d: DepsVarias, id: unknown): Promise<void> {
   if (!idValido(id)) throw new Error(marca("main.cuentasDato"));
   await cli(d, ["preferir", id], TOPE_RAPIDO);

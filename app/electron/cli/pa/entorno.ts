@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { caminoDe, carpetaApp, carpetaBin, configTrama, estadoPa, homeDe, plataformaActual, type Plataforma } from "../../rutas.ts";
 import { campos, listarPares } from "../base/proc.ts";
 import { planPaDeClaude } from "../../credenciales-claude.ts";
+import { cuentasClaude } from "../../uso-cuentas.ts";
 import { Modelos } from "./modelos.ts";
 
 export type Env = Record<string, string | undefined>;
@@ -245,6 +246,15 @@ export function planDeCuentaEnUso(env: Env, home: string): "pro" | "max" | null 
   } catch {
     return null;
   }
+}
+
+/** ¿El `CLAUDE_CONFIG_DIR` que llega es la carpeta de una cuenta agregada? Uno propio de la persona se respeta. */
+export function heredaCuentaClaude(pa: Pa): boolean {
+  if (!pa.env.CLAUDE_CONFIG_DIR) return false;
+  const camino = caminoDe(pa.plat);
+  const igual = (d: string) => (pa.plat === "win32" ? camino.resolve(d).toLowerCase() : camino.resolve(d));
+  const heredada = igual(pa.env.CLAUDE_CONFIG_DIR);
+  return cuentasClaude(pa.env, pa.home, pa.plat).some((c) => igual(c.dir) === heredada);
 }
 
 /** El plan de la suscripción: PA_PLAN, si no el de la cuenta de Claude en uso (si lo tiene), si no `$STATE/plan`, si no el de la sesión de Claude Code, si no `pro`; uno inválido avisa y sigue como pro. */

@@ -34,7 +34,7 @@ export type FilaPanel = {
   /** Reinicios guardados, con la frase de abajo (`null`: no se sabe por qué no se pueden canjear). */
   guardados: { renglon: RenglonPanel; nota: string | null }[];
   otras: RenglonPanel[];
-  /** La cuenta que se está mostrando, para «En uso» / «Usar en nuevos». */
+  /** La cuenta que se está mostrando, para «En uso» / «Usar esta». */
   cuenta: { proveedor: string; id: string };
 };
 

@@ -611,6 +611,8 @@ export type Aviso =
   | { clase: "nota"; texto: string; grave: boolean }
   /** Razonamiento de otra cuenta de Claude en la conversación (`esAvisoOtraCuenta`): `anterior` es la cuenta de antes, que pone lider.ts (id; `null`: no se sabe). */
   | { clase: "cuenta"; anterior: string | null }
+  /** El chat no pudo pasar a la cuenta principal y sigue con la que tenía (lo arma lider.ts). */
+  | { clase: "cuentaSigue"; motivo: "sinSesion" | "sinConversacion" }
   /** `system/model_fallback`: pasó a otro modelo. */
   | { clase: "modelo"; de: string; a: string }
   /** El proceso salió con código ≠ 0 o murió (lo arma lider.ts con el stderr resumido). */
@@ -1075,8 +1077,10 @@ export type Guardado = {
   rol?: "analista";
   /** Dónde corre, si no es el home: uno que nació en una terminal y se retomó desde la app. */
   cwd?: string;
-  /** La cuenta agregada de Claude con que corre (id de `cuentas.json`); sin ella, la de siempre. Se elige al crearlo (la preferida de ese momento) y sólo la cambia la persona. */
+  /** La cuenta agregada de Claude con que corre (id de `cuentas.json`); sin ella, la de siempre. Sigue a la principal (`cuentas preferir`) desde el próximo mensaje, salvo `cuentaFija`. Nunca cambia por el cupo. */
   cuenta?: string;
+  /** `true`: la persona le eligió la cuenta a mano y queda con ésa. `false`: sigue a la principal. Ausente (guardado de antes): a mano si tiene `cuentaAnterior`. */
+  cuentaFija?: boolean;
   /** Ultracode prendido (flujos de varios agentes de Claude Code): se aplica tras cada arranque y en vivo. Sin él, apagado. Sólo modelos oficiales de Anthropic. */
   ultracode?: boolean;
   /** Fast prendido (modo rápido de Claude Code, `--fast-mode on`): sólo Opus y Fable. Sin él, apagado. */
@@ -1148,6 +1152,9 @@ const cambiosDe = (v: unknown): Cambio[] =>
         .map((c: any) => ({ ts: Number(c.ts), de: String(c.de).slice(0, 200), a: String(c.a).slice(0, 200) }))
     : [];
 
+/** ¿Sirve como id de cuenta (`claude`, la de siempre, incluida)? La forma de `uso-cuentas.ts`, que acá no se importa: esto es puro. */
+const esIdCuenta = (v: unknown): v is string => typeof v === "string" && /^[a-z0-9][a-z0-9-]{0,39}$/.test(v);
+
 /** El contenido de `lideres.json` → la lista; lo que no tiene forma se descarta (versión rara: vacío). */
 export function leerGuardados(texto: string): Guardado[] {
   let j: any;
@@ -1179,6 +1186,11 @@ export function leerGuardados(texto: string): Guardado[] {
         ...(l.modo === "plan" && esModo(l.modoPrevio) && l.modoPrevio !== "plan" ? { modoPrevio: l.modoPrevio as Modo } : {}),
         ...(l.rol === "analista" ? { rol: "analista" as const } : {}),
         ...(typeof l.cwd === "string" && path.isAbsolute(l.cwd) ? { cwd: l.cwd } : {}),
+        // La cuenta es del chat: sin estas cuatro, reiniciar Trama lo pasaba a la de siempre. A uno que no la tiene no se le inventa.
+        ...(esIdCuenta(l.cuenta) && l.cuenta !== "claude" ? { cuenta: l.cuenta } : {}),
+        ...(typeof l.cuentaFija === "boolean" ? { cuentaFija: l.cuentaFija } : {}),
+        ...(esIdCuenta(l.cuentaAnterior) ? { cuentaAnterior: l.cuentaAnterior } : {}),
+        ...(esIdCuenta(l.otraCuenta) ? { otraCuenta: l.otraCuenta } : {}),
         ...(l.ultracode === true ? { ultracode: true } : {}),
         ...(l.fast === true ? { fast: true } : {}),
         ...(ausenciaSana(l.ausencia) ? { ausencia: ausenciaSana(l.ausencia)! } : {}),

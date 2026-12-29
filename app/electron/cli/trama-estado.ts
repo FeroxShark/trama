@@ -20,6 +20,7 @@ import http from "node:http";
 import https from "node:https";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { sesionClaudeVencida } from "../credenciales-claude.ts";
 import { carpetasNpm, envSinNavegador, fijarAlmacenAgy, hallarAgy, hallarClaude, paraLanzar } from "../binario.ts";
 import { prefijoDsh } from "../dsh.ts";
 import { hayMotor } from "../motor-socket.ts";
@@ -94,7 +95,8 @@ async function claude(c: Contexto) {
   }
   // claude viejo sin `auth status`: queda el archivo de credenciales.
   if (rc === 0 && !parseado) logueado = existsSync(path.join(c.env.CLAUDE_CONFIG_DIR || path.join(c.home, ".claude"), ".credentials.json"));
-  return { instalado: true, logueado };
+  const vencida = logueado && sesionClaudeVencida(c.env.CLAUDE_CONFIG_DIR || path.join(c.home, ".claude"), c.env);
+  return { instalado: true, logueado, ...(vencida ? { vencida: true } : {}) };
 }
 
 async function agy(c: Contexto) {

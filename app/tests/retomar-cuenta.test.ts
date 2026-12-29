@@ -1,5 +1,5 @@
 /* Retomar o traer un líder de Claude que no era de la app: sale con la cuenta que la persona dejó como principal (`cuentas preferir`),
-   no con la de siempre. Con una de la app que ya tenía cuenta, no se toca. Mismo armado que tests/retomar-lider.test.ts. */
+   no con la de siempre. A uno que ya era de la app no lo toca (eso es de tests/cuenta-principal.test.ts). Mismo armado que tests/retomar-lider.test.ts. */
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
@@ -59,12 +59,12 @@ test("retomar: sin cuenta elegida (o con la de siempre) sigue sin cuenta propia"
   assert.equal(await cuentaDe(sid), undefined);
 });
 
-test("retomar: uno que ya era de la app conserva su cuenta aunque después cambie la principal", async () => {
+test("retomar: uno que ya era de la app no se toca al retomarlo (la principal le llega con su próximo mensaje)", async () => {
   escribirCuentas(null);
   const sid = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
   transcript(sid);
   assert.deepEqual(await lider.retomar({ sid, ...M }), { ok: true });
   escribirCuentas("max-curat");
   assert.deepEqual(await lider.retomar({ sid, ...M }), { ok: true });
-  assert.equal(await cuentaDe(sid), undefined, "nada cambia la cuenta de uno existente");
+  assert.equal(await cuentaDe(sid), undefined, "retomar no le cambia la cuenta");
 });

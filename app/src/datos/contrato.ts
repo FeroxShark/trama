@@ -447,6 +447,7 @@ export type AvisoLider =
   | { clase: "compacto"; auto: boolean; antes: number | null }
   | { clase: "nota"; texto: string; grave: boolean }
   | { clase: "cuenta"; anterior: string | null }
+  | { clase: "cuentaSigue"; motivo: "sinSesion" | "sinConversacion" }
   | { clase: "modelo"; de: string; a: string }
   | { clase: "salio"; codigo: number | null; texto: string | null };
 

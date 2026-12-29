@@ -183,6 +183,7 @@ type EstadoProv = { texto: string; tono?: "ok" | "aviso" };
 /** Qué dice una suscripción de sí misma: conectada, sin conectar, sin instalar, o sin saber. */
 function estadoProv(c: CuentaEstado | undefined): EstadoProv {
   if (!c) return { texto: t("comun.sinDato") };
+  if (c.vencida) return { texto: t("cu.vencida"), tono: "aviso" };
   if (c.logueado) return { texto: t("cu.conectado"), tono: "ok" };
   return { texto: t(c.instalado ? "cu.noConectado" : "cu.noInstalado"), tono: "aviso" };
 }
@@ -257,7 +258,7 @@ export const comoEntrar = (id: "claude" | "google", c: CuentaEstado | undefined)
 /** "Conectar": abre el login donde se puede y en todos lados explica cómo se hace, sin prometer nada que no pasa solo. */
 function Conectar({ id, c, como, alMirar }: { id: Proveedor; c: CuentaEstado | undefined; como: ReactNode; alMirar: () => void }) {
   const [abierto, setAbierto] = useState(false);
-  if (c?.logueado) return null;
+  if (c?.logueado && !c.vencida) return null;
   return (
     <div className="cu-conectar">
       <Boton
@@ -394,7 +395,7 @@ function filasDeProveedor(perfiles: PerfilCuenta[], deCuenta: (p: PerfilCuenta) 
       id: p.id,
       nombre: parteCuenta(p.proveedor, p.nombre, p.defecto, solo ? t("cu.tj.tuCuenta") : t("cu.cuentaPrincipal"), fabrica),
       enUso: esEnUso(p, perfiles),
-      estado: estadoCuenta(ventanas, agotado, p.logueado, ahora),
+      estado: estadoCuenta(ventanas, agotado, p.logueado, ahora, p.vencida),
       ventanas,
     };
   });
@@ -531,7 +532,7 @@ function PlanClaudeCuenta({ perfil, planDeSiempre, alCambiar }: { perfil: Perfil
 }
 
 /** Si alguna cuenta está conectada, la suscripción lo está (cada renglón dice lo suyo); si no, lo que diga el proveedor. */
-const estadoVarias = (perfiles: PerfilCuenta[], c: CuentaEstado | undefined): EstadoProv => (perfiles.length > 1 && perfiles.some((p) => p.logueado) ? { texto: t("cu.conectado"), tono: "ok" } : estadoProv(c));
+const estadoVarias = (perfiles: PerfilCuenta[], c: CuentaEstado | undefined): EstadoProv => (perfiles.length > 1 && perfiles.some((p) => p.logueado && !p.vencida) ? { texto: t("cu.conectado"), tono: "ok" } : estadoProv(c));
 
 /**
  * El cupo de una tarjeta chica sin abrir: sus anillos (por grupo de modelos, en Google y OpenCode). Sin ventanas, el estado en palabras; lo marcado
