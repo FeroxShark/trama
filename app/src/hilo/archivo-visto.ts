@@ -1,7 +1,7 @@
 // Leer un archivo para el visor: por el canal de siempre (`archivo:ver`; las imágenes raster van por `imagen:leer` con
 // el `sid` del chat/worker/subagente, en esta máquina y en otra), con una caché chica. Lo usan el visor (Visor*.tsx) y las miniaturas (VerArchivo.tsx).
 import { useContext, useEffect, useState } from "react";
-import { tipoDeArchivo, type ArchivoVisto } from "../../electron/archivo-ruta";
+import { svgEnImg, tipoDeArchivo, type ArchivoVisto } from "../../electron/archivo-ruta";
 import { rutaImagen } from "../../electron/imagen-ruta";
 import { esEnPc, esFalloImagen } from "../../electron/imagenes";
 import { fuente } from "../datos/fuente";
@@ -45,6 +45,7 @@ export function pedirArchivoVisto(ruta: string, maquina: string | null = null, s
       : fuente
           .archivoVisto(ruta, sid ?? undefined)
           .catch(() => null)
+          .then(svgEnImg)
           .then(async (v) => (imagen && (!v || v.tipo === "enPc") ? ((await porImagen()) ?? v) : v));
   return prom.then((v) => {
     if (v && v.tipo !== "enPc" && v.tipo !== "fallo" && peso(v) <= PESO_CACHE) {

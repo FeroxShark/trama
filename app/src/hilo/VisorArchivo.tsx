@@ -1,7 +1,7 @@
 // Lo que no es imagen (PDF, texto, markdown, audio y video), en el mismo marco que las fotos (Visor.tsx): cambia sólo el contenido.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Download, ExternalLink, FileAudio, FileText, FileVideo, FolderOpen, Link2, SquareArrowOutUpRight } from "lucide-react";
-import { abribleConSistema, extensionDe, type ArchivoDeHerramienta, type ArchivoVisto } from "../../electron/archivo-ruta";
+import { abribleConSistema, extensionDe, mimeDeBlob, type ArchivoDeHerramienta, type ArchivoVisto } from "../../electron/archivo-ruta";
 import { nombreDe } from "../../electron/imagen-ruta";
 import { esTactil } from "../angosto";
 import { copiarConAviso } from "../copiar";
@@ -27,7 +27,7 @@ function useUrlDe(v: ArchivoVisto | null | undefined): string | null {
       for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
       parte = b;
     } else parte = v.texto;
-    const u = URL.createObjectURL(new Blob([parte], { type: "datos" in v ? v.mime : "text/plain;charset=utf-8" }));
+    const u = URL.createObjectURL(new Blob([parte], { type: mimeDeBlob("datos" in v ? v.mime : "text/plain") }));
     setUrl(u);
     return () => URL.revokeObjectURL(u);
   }, [v]);

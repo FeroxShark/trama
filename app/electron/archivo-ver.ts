@@ -79,6 +79,8 @@ export async function leerArchivoVisto(
       const { b } = await leerHasta(ruta, TOPES_ARCHIVO[tipo]);
       if (tipo === "imagen") {
         const real = fuera ? tipoPorBytes(b) : imagenPorDentro(b, mime);
+        // Desde lejos un SVG no sale con su tipo (abierto como página, su script correría en el origen de Trama): va como texto y la vista lo pone en un <img>.
+        if (real === "image/svg+xml" && zona) return { tipo: "texto", texto: b.toString("utf8"), recortado: false, svg: true };
         if (real) return { tipo, mime: real, datos: b.toString("base64") };
         continue;
       }

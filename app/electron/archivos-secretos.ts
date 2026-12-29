@@ -110,8 +110,47 @@ export function clavesDeCuentas(o: { env: Env; home: string }): string[] {
 
 // ---- Lo que no se muestra (los canales que entregan un archivo por su ruta) ----
 
-/** Una ruta en partes, en minúsculas y con cualquiera de las dos barras: en Windows (y en macOS) `CLAVES.ENV` es el mismo archivo. */
-const partesDe = (ruta: string): string[] => ruta.toLowerCase().split(/[\\/]/).filter(Boolean);
+/** Para las reglas: en qué sistema se mira y cómo se saca la ruta real (en las pruebas, inyectados). */
+export type Reglas = { plat?: Plataforma; real?: (ruta: string) => string };
+
+const esDeWindows = (ruta: string, o: Reglas): boolean => (o.plat ? o.plat === "win32" : plataformaActual() === "win32" || /^[A-Za-z]:[\\/]/.test(ruta));
+
+/**
+ * Una ruta en partes, en minúsculas y con cualquiera de las dos barras: en Windows (y en macOS) `CLAVES.ENV` es el mismo archivo. En Windows,
+ * además, `.ssh.`, `claves.env ` y `.netrc::$DATA` abren `.ssh`, `claves.env` y `.netrc`: se sacan los puntos y espacios finales y el flujo.
+ */
+function partesDe(ruta: string, win = false): string[] {
+  const partes = ruta.toLowerCase().split(/[\\/]/).filter(Boolean);
+  if (!win) return partes;
+  return partes.map((x, i) => {
+    if (x === "." || x === "..") return x;
+    const sinFlujo = i > 0 && x.includes(":") ? x.slice(0, x.indexOf(":")) : x;
+    return sinFlujo.replace(/[. ]+$/, "") || x;
+  });
+}
+
+/** Un tramo que puede ser un nombre corto de Windows (`_SSH~1`, `CLAVES~1.ENV`). */
+const CORTO = /~\d/;
+
+/**
+ * La ruta con los nombres largos, para una que trae un tramo con `~N`: la real de lo que está y el resto pegado. `null` si un tramo con `~N`
+ * no se puede resolver (no está, no se puede leer): no hay cómo saber a qué nombre lleva.
+ */
+function rutaLarga(ruta: string, real: (ruta: string) => string): string | null {
+  const p = /^[A-Za-z]:|\\/.test(ruta) ? path.win32 : path.posix;
+  const cola: string[] = [];
+  for (let actual = ruta; ; ) {
+    try {
+      return cola.length ? p.join(real(actual), ...cola) : real(actual);
+    } catch {
+      const padre = p.dirname(actual);
+      const tramo = p.basename(actual);
+      if (padre === actual || CORTO.test(tramo)) return null;
+      cola.unshift(tramo);
+      actual = padre;
+    }
+  }
+}
 
 /**
  * Lo de Trama. De `cuentas` se tapan las claves y no la carpeta entera: ahí adentro cada cuenta agregada guarda también sus planes y sus
@@ -135,7 +174,7 @@ export const LUGARES: string[] = [
   "PSReadLine",
   "psreadline",
 ];
-const NO_SE_MUESTRAN: string[][] = [...CLAVES_DE_CASA, ...FORMATOS, ...LUGARES].map(partesDe);
+const NO_SE_MUESTRAN: string[][] = [...CLAVES_DE_CASA, ...FORMATOS, ...LUGARES].map((x) => partesDe(x));
 
 /** ¿`parte` cumple con `patron`, que puede llevar un `*` al principio o al final? */
 const cumple = (parte: string, patron: string): boolean =>
@@ -180,22 +219,38 @@ export function clavesMovidas(o: { env?: Env; home?: string; plat?: Plataforma }
 }
 
 /** ¿Esa ruta está en un lugar de claves? Vale para una carpeta (`~/.ssh`), que por el nombre solo no se tapa: `src/secrets/` es código. */
-export function enLugarSecreto(ruta: string, movidas: readonly string[] = clavesMovidas()): boolean {
-  const partes = partesDe(ruta);
+export function enLugarSecreto(ruta: string, movidas: readonly string[] = clavesMovidas(), o: Reglas = {}): boolean {
+  return segunRutas(ruta, o, (partes) => lugarDeClaves(partes, movidas, esDeWindows(ruta, o)));
+}
+
+function lugarDeClaves(partes: string[], movidas: readonly string[], win: boolean): boolean {
   return (
     esDeAgy(partes) ||
     NO_SE_MUESTRAN.some((p) => contiene(partes, p)) ||
     movidas.some((m) => {
-      const p = partesDe(m);
+      const p = partesDe(m, win);
       return p.length <= partes.length && p.every((x, i) => cumple(partes[i]!, x));
     })
   );
 }
 
+/** `tapa` sobre la ruta como vino y, en Windows con nombres cortos, también sobre la larga; si no se puede saber cuál es, se tapa. */
+function segunRutas(ruta: string, o: Reglas, tapa: (partes: string[]) => boolean): boolean {
+  const win = esDeWindows(ruta, o);
+  const partes = partesDe(ruta, win);
+  if (tapa(partes)) return true;
+  if (!win || !partes.some((x) => CORTO.test(x))) return false;
+  const larga = rutaLarga(ruta, o.real ?? realpathSync.native);
+  return larga === null || tapa(partesDe(larga, true));
+}
+
 /** ¿Ese archivo es de claves o credenciales? Sólo mira el texto de la ruta: para un enlace está `rutaMostrable`. */
-export function esSecreto(ruta: string, movidas: readonly string[] = clavesMovidas()): boolean {
-  const nombre = partesDe(ruta).pop() ?? "";
-  return seTapa(nombre) || (/^(credential|secret)(\.|$)/.test(nombre) && !EXT_CODIGO.test(nombre)) || enLugarSecreto(ruta, movidas);
+export function esSecreto(ruta: string, movidas: readonly string[] = clavesMovidas(), o: Reglas = {}): boolean {
+  const win = esDeWindows(ruta, o);
+  return segunRutas(ruta, o, (partes) => {
+    const nombre = partes.at(-1) ?? "";
+    return seTapa(nombre) || (/^(credential|secret)(\.|$)/.test(nombre) && !EXT_CODIGO.test(nombre)) || lugarDeClaves(partes, movidas, win);
+  });
 }
 
 /**
@@ -209,15 +264,35 @@ export async function rutaMostrable(ruta: string, movidas: readonly string[] = c
   return es(real, movidas) ? null : real;
 }
 
+export type Apertura = {
+  plat?: NodeJS.Platform;
+  abrir?: (ruta: string) => Promise<FileHandle>;
+  real?: (ruta: string) => Promise<string>;
+};
+
 /**
- * Abre para leer una ruta que dio `rutaMostrable`. En Linux comprueba, con el archivo ya abierto, que sea ése y no otro al que llevó un enlace
- * puesto en el medio; si no, lanza. En Windows y macOS no hay con qué comprobarlo y esa carrera queda. Un enlace duro no se detecta en ninguno.
+ * Abre para leer una ruta que dio `rutaMostrable`. Con el archivo ya abierto comprueba que sea ése y no otro al que llevó un enlace puesto en el
+ * medio; si no, lanza. En Linux, con `/proc`. En Windows, la ruta tiene que seguir siendo la real y abrirla de nuevo tiene que dar el mismo
+ * archivo (se comparan dos abiertos: `stat` por nombre no siempre numera igual que `fstat`). En macOS no hay con qué y esa carrera queda.
+ * Un enlace duro no se detecta en ninguno.
  */
-export async function abrirReal(real: string): Promise<FileHandle> {
-  const f = await open(real, "r");
-  if (process.platform !== "linux") return f;
-  const abierto = await readlink(`/proc/self/fd/${f.fd}`).catch(() => null);
-  if (abierto === real) return f;
+export async function abrirReal(real: string, o: Apertura = {}): Promise<FileHandle> {
+  const plat = o.plat ?? process.platform;
+  const abrir = o.abrir ?? ((r: string) => open(r, "r"));
+  const f = await abrir(real);
+  if (plat !== "linux" && plat !== "win32") return f;
+  const esElMismo = async (): Promise<boolean> => {
+    if (plat === "linux") return (await readlink(`/proc/self/fd/${f.fd}`)) === real;
+    if ((await (o.real ?? realpath)(real)).toLowerCase() !== real.toLowerCase()) return false;
+    const otro = await abrir(real);
+    try {
+      const [a, b] = await Promise.all([f.stat({ bigint: true }), otro.stat({ bigint: true })]);
+      return a.ino === b.ino && a.dev === b.dev;
+    } finally {
+      await otro.close();
+    }
+  };
+  if (await esElMismo().catch(() => false)) return f;
   await f.close();
   throw new Error("el archivo cambió mientras se abría");
 }

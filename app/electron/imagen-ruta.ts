@@ -89,13 +89,34 @@ export function claveRutaImagen(x: unknown, plat?: "linux" | "win32" | "darwin")
 /** Una ruta de Windows como la ve WSL (`C:\a\x.png` → `/mnt/c/a/x.png`). */
 export const rutaWsl = (ruta: string): string => `/mnt/${ruta[0].toLowerCase()}/${ruta.slice(3).replace(/\\/g, "/")}`;
 
+/** Los largos que puede tener la cabecera DIB de un BMP (la que sigue a los 14 bytes del archivo). */
+const DIB = new Set([12, 16, 40, 52, 56, 64, 108, 124]);
+
+/**
+ * «BM» son dos letras que puede llevar cualquier texto: además tienen que cerrar la cabecera del archivo (reservados en cero, los píxeles
+ * después de las cabeceras) y la DIB (un largo conocido, medidas y un solo plano). Hacen falta los primeros 28 bytes.
+ */
+function esBmp(b: Uint8Array): boolean {
+  if (b.length < 28) return false;
+  const u16 = (i: number) => b[i]! | (b[i + 1]! << 8);
+  const u32 = (i: number) => (u16(i) | (u16(i + 2) << 16)) >>> 0;
+  const tam = u32(2);
+  const pixeles = u32(10);
+  const dib = u32(14);
+  // Hay quien deja el tamaño en cero; si lo dice, alcanza hasta los píxeles.
+  if (u32(6) !== 0 || !DIB.has(dib) || pixeles < 14 + dib || (tam !== 0 && tam < pixeles)) return false;
+  // La cabecera de 12 lleva las medidas en 16 bits; las demás, en 32.
+  return dib === 12 ? u16(18) > 0 && u16(20) > 0 && u16(22) === 1 : u32(18) !== 0 && u32(22) !== 0 && u16(26) === 1;
+}
+
 /** El tipo de imagen por los primeros bytes (la extensión sola no alcanza: un enlace simbólico puede apuntar a cualquier cosa). */
 export function tipoPorBytes(b: Uint8Array): string | null {
   const es = (...v: number[]) => v.every((x, i) => b[i] === x);
   if (es(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return "image/png";
   if (es(0xff, 0xd8, 0xff)) return "image/jpeg";
-  if (es(0x47, 0x49, 0x46, 0x38)) return "image/gif";
+  // La firma entera, `GIF87a` o `GIF89a`.
+  if (es(0x47, 0x49, 0x46, 0x38) && (b[4] === 0x37 || b[4] === 0x39) && b[5] === 0x61) return "image/gif";
   if (es(0x52, 0x49, 0x46, 0x46) && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return "image/webp";
-  if (es(0x42, 0x4d)) return "image/bmp";
+  if (es(0x42, 0x4d) && esBmp(b)) return "image/bmp";
   return null;
 }
