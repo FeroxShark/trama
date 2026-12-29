@@ -1,7 +1,7 @@
 /* La tarjeta de pregunta del chat (Preguntas.tsx): una isla arriba de la caja con la pregunta, las opciones y el pie.
    Conserva la clase `pide` (la de los pedidos de permiso) y el selector `.caja-zona .pide` de «Responder en el chat» (Misión). Lo que `.pide`
    trae de index.css (borde ámbar a la izquierda, radio, fondo) se reemplaza acá con más especificidad. */
-:is(.hilo, .flujo-lugar-chat):has(.tp) {
+.hilo:has(.tp) {
   container-type: size;
 }
 .tp-pila {
@@ -523,7 +523,7 @@
 }
 
 /* Limita el borrador cuando hay decisiones pendientes, con scroll dentro de la caja. */
-:is(.hilo, .flujo-lugar-chat):has(.caja-zona[data-preguntas]) {
+.hilo:has(.caja-zona[data-preguntas]) {
   container-type: size;
 }
 .caja-zona[data-preguntas] .caja textarea,

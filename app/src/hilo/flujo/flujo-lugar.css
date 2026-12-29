@@ -18,6 +18,12 @@
   container-type: size;
   overflow: hidden;
 }
+/* En el celular no hay mapa: la caja del chat es la vista entera y su apilado, el de siempre (las hojas suben la caja por encima). */
+@media (max-width: 35rem) {
+  .flujo-lugar-chat {
+    container-type: normal;
+  }
+}
 /* Plegado sigue ahí, con su medida: al volver está como se lo dejó. */
 .flujo-lugar-chat[data-plegado] {
   visibility: hidden;

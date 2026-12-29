@@ -1,5 +1,5 @@
 // Los datos de la captura `lider-estado` (src/hilo/EstadoChat.tsx): 0, 1, 4 o 12 workers del líder de la app, su bitácora y lo que le toca a la
-// persona. La variante dice cuáles: `uno`, `doce`, `largo` (nombres larguísimos), `cupo` (dos esperan que se renueve el cupo), `vacio` (nada de nada); sin ninguna, el caso de todos los días.
+// persona. La variante dice cuáles: `uno`, `nueve`, `doce`, `largo` (nombres larguísimos), `cupo` (dos esperan que se renueve el cupo), `vacio` (nada de nada); sin ninguna, el caso de todos los días.
 import type { Hilo } from "./contrato";
 import type { SesionLider } from "../../electron/sesion-lider-texto";
 
@@ -45,6 +45,9 @@ export function hilosEstado(v: string | null): Hilo[] {
   // Los dos del techo de la caja (`lider-techo`), el segundo en cola.
   if (v === "techo") return [w(1, "Buscador de mapas", { inicio: AHORA - 12 * MIN }), w(2, "Textos en inglés", { inicio: AHORA - 4 * MIN, en_cola: true, cola_motivo: "tope global: 5 workers vivos" })];
   if (con(v, "uno")) return [w(1, "Buscador de mapas", { inicio: AHORA - 12 * MIN })];
+  // El mapa de flujo con todos en marcha (scripts/prueba-lugar-flujo.mjs).
+  if (con(v, "nueve"))
+    return ["Buscador de mapas", "Textos en inglés", "Prueba en Windows", "Exportar a PDF", "Íconos nuevos", "Orden de las capas", "Mapa sin conexión", "Colores del modo claro", "Guía de uso"].map((x, k) => w(1 + k, x, { inicio: AHORA - (12 - k) * MIN }));
   // Dos que cortó el límite de Claude y siguen solos cuando vuelve el cupo, al lado de uno que corre y uno que terminó.
   if (con(v, "cupo")) {
     const cupo = { inicio: AHORA - 50 * MIN, en_cola: true, espera_cupo: new Date().setHours(new Date().getHours() + 2, 0, 0, 0) / 1000 };
