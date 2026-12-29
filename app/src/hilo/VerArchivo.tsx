@@ -2,17 +2,19 @@
 // un mensaje: los botones y miniaturas que abren el visor. El visor es uno solo (Visor.tsx: el marco) con dos contenidos: las fotos
 // (VisorImagen.tsx) y lo demás (VisorArchivo.tsx). Los bytes los lee el main por `archivo:ver` (electron/archivo-ver.ts), nunca `file://`.
 import { useAtrasVisor } from "../angosto";
-import { memo, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useContext, useEffect, useState, type ReactNode } from "react";
 import { Eye, ImageIcon, SquareArrowOutUpRight } from "lucide-react";
 import { abribleConSistema, archivoDeRuta, type ArchivoDeHerramienta } from "../../electron/archivo-ruta";
-import { nombreDe } from "../../electron/imagen-ruta";
+import { nombreDe, rutaImagen } from "../../electron/imagen-ruta";
 import { fuente } from "../datos/fuente";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import { esVentana } from "../puente";
+import { urlDe } from "./adjuntos";
 import { PESO_CACHE, useArchivoVisto } from "./archivo-visto";
-import { MaquinaDelChat } from "./maquina-chat";
+import { anchoIcono, enPantalla, esImagenVista, imagenYaLeida, pedirImagen, TURNO, useCerca, type ImagenLocalResultado } from "./imagenes-pedir";
+import { MaquinaDelChat, SidDelChat } from "./maquina-chat";
 import { VisorArchivo } from "./VisorArchivo";
 import { Galeria } from "./VisorImagen";
 import type { FotoGaleria } from "./visor-zoom";
@@ -80,14 +82,37 @@ export function EnlaceTexto({ ruta, linea = null, className, tip, children }: { 
   );
 }
 
-/* Una imagen chica en la línea: se pide cuando entra en pantalla y sólo si pesa poco. */
+/*
+ * Una imagen chica en la línea: se pide cuando entra en pantalla, del tamaño que se muestra (de un GIF, el primer cuadro) y sólo
+ * si pesa poco. Lo que no es de píxeles (un SVG) va por el canal de archivos.
+ */
 function Miniatura({ ruta, lado }: { ruta: string; lado: "chica" | "grande" }) {
-  const el = useRef<HTMLSpanElement>(null);
-  const visible = useVisible(el);
-  const v = useArchivoVisto(ruta, visible);
-  const src = v?.tipo === "imagen" && v.datos.length <= PESO_CACHE ? `data:${v.mime};base64,${v.datos}` : null;
+  const [el, setEl] = useState<Element | null>(null);
+  const cerca = useCerca(el);
+  const maquina = useContext(MaquinaDelChat);
+  const sid = useContext(SidDelChat);
+  const raster = !!rutaImagen(ruta);
+  const clave = `${maquina ?? ""}\0${ruta}`;
+  const [s, setS] = useState<{ clave: string; img: ImagenLocalResultado | undefined }>(() => ({ clave, img: raster ? imagenYaLeida(ruta, maquina, { ancho: anchoIcono(lado) }) : undefined }));
+  const llego = s.clave === clave && s.img !== undefined;
+  useEffect(() => {
+    if (!raster || !cerca || llego) return;
+    let vigente = true;
+    const corte = new AbortController();
+    const turno = () => (el && !enPantalla(el) ? TURNO.cerca : TURNO.visible);
+    void pedirImagen(ruta, maquina, sid, { ancho: anchoIcono(lado), cuadro: true, turno, señal: corte.signal }).then((img) => vigente && setS({ clave, img }));
+    return () => {
+      vigente = false;
+      corte.abort();
+    };
+  }, [ruta, maquina, sid, clave, lado, raster, cerca, llego]);
+  const v = useArchivoVisto(ruta, !raster && cerca);
+  const img = s.clave === clave ? s.img : undefined;
+  const falta = raster ? img !== undefined : v !== undefined;
+  const bytes = raster ? (esImagenVista(img) ? img : null) : v?.tipo === "imagen" ? { tipo: v.mime, datos: v.datos } : null;
+  const src = bytes && bytes.datos.length <= PESO_CACHE ? urlDe(bytes) : null;
   return (
-    <span ref={el} className="arch-mini" data-lado={lado} data-estado={!visible || v === undefined ? "cargando" : src ? "lista" : "falta"}>
+    <span ref={setEl} className="arch-mini" data-lado={lado} data-estado={src ? "lista" : falta ? "falta" : "cargando"}>
       {src ? <img src={src} alt="" loading="lazy" decoding="async" /> : null}
     </span>
   );
