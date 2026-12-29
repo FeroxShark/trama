@@ -378,6 +378,9 @@ const CAPTURAS = [
   "acople-angosto-cajon",
   // El Recorrido (src/recorrido) con datos inventados: `HILOS_VARIANTE=respuesta` (escribiendo en Otro) | `destino` (los dos caminos abiertos) | `al-dia`.
   "recorrido",
+  // El logo que se hace cerebro (src/hilo/cerebro/CerebroDemo.tsx): todos los logos en los tres tamaños. `HILOS_VARIANTE=piensa` los deja
+  // pensando; `veinte`, veinte mini pensando a la vez (scripts/prueba-cerebro.mjs).
+  "cerebro-demo",
 ] as const;
 
 export type Captura = (typeof CAPTURAS)[number];

@@ -92,6 +92,8 @@ const PIEZAS: Pieza[] = [
     },
   },
   ...GESTOS,
+  // El cerebro que piensa (src/hilo/cerebro): una tira de 48 cuadros que sólo se corre, un cuadro cada 80 ms.
+  { clase: "cb-vida-mueve", vivas: de("cb-vida-mueve"), ms: 3840, pasos: PASOS_GESTO, lineal: true, pose: (p) => ({ transform: `translateX(${n2(-100 * p)}%)` }) },
 ];
 
 const quieto = matchMedia("(prefers-reduced-motion: reduce)");

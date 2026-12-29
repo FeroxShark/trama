@@ -1,0 +1,56 @@
+/* El logo que se hace cerebro. El movimiento es correr una tira de cuadros (`transform`, en escalones de 80 ms): la de logo a
+   cerebro la anima LogoCerebro.tsx una vez y la de la vida va con el reloj común (src/barra/latido-compositor.ts). */
+.cb {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  contain: strict;
+}
+/* El logo de siempre, a toda la caja (le gana a las medidas que `.logo-motor` tiene en cada lugar). */
+.cb.cb > svg.logo-motor {
+  width: 100%;
+  height: 100%;
+}
+.cb > i {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+}
+.cb > .cb-ent {
+  width: 1400%;
+}
+.cb > .cb-vida {
+  width: 4800%;
+  visibility: hidden;
+}
+.cb > .cb-vida-mueve {
+  visibility: visible;
+}
+.cb[data-e="piensa"] > .cb-ent {
+  transform: translateX(-92.857143%);
+}
+.cb > i::before,
+.cb > i::after {
+  position: absolute;
+  inset: 0;
+}
+/* Los colores de la marca. */
+.cb > .cb-color::before {
+  content: "";
+  background: var(--cb-color) 0 0 / 100% 100% no-repeat;
+}
+/* Lo que sigue el color del texto del tema: de la imagen sólo se usa la transparencia. */
+.cb > .cb-tinta::after {
+  content: "";
+  background-color: currentColor;
+  -webkit-mask: var(--cb-tinta) 0 0 / 100% 100% no-repeat;
+  mask: var(--cb-tinta) 0 0 / 100% 100% no-repeat;
+}
+/* La insignia de Antigravity va en el color del texto, como en su logo. */
+.cb[data-marca="agy"] > .cb-tinta::after {
+  background-color: var(--texto);
+}
