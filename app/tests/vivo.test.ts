@@ -665,3 +665,18 @@ test("memoria de trabajo (escribe/salida): se guarda por chat, anota finMs y vue
   assert.equal(enCurso(a).trabajo.salidas.length, 0);
   assert.equal(enCurso(a).finMs, null);
 });
+
+test("compactar: falla sólo si el turno termina con error sin la marca de compactado; bien, con lo que dijo el motor", () => {
+  const compactando = (sid: string) => {
+    empezar(sid);
+    emitir({ sid, e: { tipo: "hace", hace: { que: "compactando", nombre: null, detalle: null } } });
+  };
+  compactando("comp-mal");
+  emitir({ sid: "comp-mal", e: { tipo: "fin", error: "boom", ttl: 3600 } });
+  assert.deepEqual(enCurso("comp-mal").compactado, { n: 1, ok: false, antes: null, despues: null });
+  compactando("comp-bien");
+  emitir({ sid: "comp-bien", e: { tipo: "aviso", aviso: { clase: "compacto", auto: true, antes: 820_000, despues: 40_000 } } });
+  emitir({ sid: "comp-bien", e: { tipo: "fin", error: "se cortó después", ttl: 3600 } });
+  assert.deepEqual(enCurso("comp-bien").compactado, { n: 1, ok: true, antes: 820_000, despues: 40_000 });
+  assert.notEqual(enCurso("comp-bien").ind.hace?.que, "compactando");
+});
