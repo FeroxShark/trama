@@ -604,6 +604,12 @@
   width: 28px;
   touch-action: pan-x;
 }
+/* Con un mouse en una ventana angosta no hace falta, y ahí se comería la rueda. */
+@media (hover: hover) and (pointer: fine) {
+  .ray-tira {
+    pointer-events: none;
+  }
+}
 .ray[data-movil] {
   left: auto;
   right: 4px;

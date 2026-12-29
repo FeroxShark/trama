@@ -761,6 +761,15 @@ function Tira({ sid, clave, zona, datos, desde, cola, alPedirCola, alIr, enHoja 
       if (timer || activo) e.preventDefault();
     };
 
+    /** Un toque corto en la tira que no fue de la barra es de lo que hay debajo (la flecha de un comando de lado a lado). */
+    const pasar = (e: MouseEvent) => {
+      const abajo = document.elementsFromPoint(e.clientX, e.clientY).find((n) => z.contains(n));
+      const boton = abajo?.closest<HTMLElement>("button, a, summary, [role='button']");
+      if (!boton || !z.contains(boton)) return;
+      e.preventDefault();
+      boton.click();
+    };
+    t?.addEventListener("click", pasar);
     const nodos = t ? [z, t] : [z];
     for (const n of nodos) {
       n.addEventListener("pointerdown", bajar);
@@ -775,6 +784,7 @@ function Tira({ sid, clave, zona, datos, desde, cola, alPedirCola, alIr, enHoja 
       limpiar();
       corriendo.current = false;
       setDial(null);
+      t?.removeEventListener("click", pasar);
       for (const n of nodos) {
         n.removeEventListener("pointerdown", bajar);
         n.removeEventListener("pointermove", mover);
