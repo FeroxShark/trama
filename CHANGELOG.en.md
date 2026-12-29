@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- **Chat notices now arrive.** When a background task finishes, a helper comes back or another chat writes to you, the notice comes in with its own logo and its own movement.
+- **Dictating looks different.** While you talk, the logo drops into the box and beats with your voice. Then it writes what you said right there, word by word, without covering anything.
+- **Helpers that finished leave the list on their own after five minutes,** even if others from the same chat are still working.
+
 ## 0.4.16
 
 - **You can now see when it reads, writes and hands out work.** Before, almost everything showed up as “Running a command”. The logo switches to reading or writing and shows you the text, in workers and in the chat list too.
@@ -9,8 +15,6 @@
 
 - **When it needs you, the logo stops working and brings you the question.** It waits next to the options, and the one you tap flies to it.
 - **A helper that asked for something no longer sits there for hours.** Once it gets an answer, its row leaves on its own. If not, its lead is reminded once and after 2 hours it folds away, keeping what it did.
-
-- **When it finishes, you can see how it did it:** a button replays in a few seconds what it read, what it changed, what it tested and how it ended. It never starts on its own, and you can pause it, skip ahead or close it.
 
 ## 0.4.14
 
