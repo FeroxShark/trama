@@ -22,6 +22,7 @@ import { registro } from "./registro.ts";
 import { argvIntegrar, argvSettle, comoSettle } from "./settle.ts";
 import { verMuertes, type Muertes } from "./vigia.ts";
 import { guardadoSeguro, guardadosEnCurso } from "./reintento.ts";
+import { conReintento } from "./cli/base/archivo.ts";
 
 /** Lo que se lanza para correr `pa`: `[<pa>]` (Linux) o `[node, pa.js]` (Windows; nunca un `.cmd`). */
 export const PA_CMD = comandoPropio("pa", process.env, os.homedir());
@@ -102,7 +103,8 @@ export function escribirAtomico(archivo: string, texto: string, o: { firme?: boo
       mkdirSync(path.dirname(archivo), { recursive: true });
       const tmp = `${archivo}.${process.pid}.${++tmps}.tmp`;
       await writeFile(tmp, texto, { flush: o.firme === true });
-      await rename(tmp, archivo);
+      // En Windows el antivirus o el indizador pueden tener el archivo un instante (EPERM): sin reintentar, ese guardado se perdía.
+      await (process.platform === "win32" ? conReintento(() => rename(tmp, archivo), 400) : rename(tmp, archivo));
     });
   escribiendo.set(archivo, esta);
   void esta.finally(() => {
