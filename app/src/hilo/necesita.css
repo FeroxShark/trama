@@ -346,6 +346,7 @@
   }
   .lt-nec-zona .pide.tp[data-escena] {
     --fp-alto: 16rem;
+    --fp-tope: 22rem; /* una casi cuadrada llena el ancho */
     max-height: min(32rem, 56dvh);
     gap: var(--esp-1-5);
   }
