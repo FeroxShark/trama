@@ -24,12 +24,11 @@ registerHooks({
 const tmp = carpetaTemporal("trama-agy-win-");
 process.env.HILOS_STATE = path.join(tmp, "estado");
 mkdirSync(process.env.HILOS_STATE, { recursive: true });
-// Sin pacman (Windows no lo tiene) y el actualizador de Google como única fuente: las URLs son un servidor que no existe.
-process.env.HILOS_PACMAN = "";
+// El actualizador de Google como única fuente: la URL es un servidor que no existe.
 process.env.HILOS_AGY_ACTUALIZADOR = "http://127.0.0.1:9/";
 
 const { crearActualizador, entorno } = await import("../electron/actualizador.ts");
-const { actualizarDe, noSePuedeDe, ultimaAgy } = await import("../electron/actualizacion-agy.ts");
+const { actualizarDe, ultimaAgy } = await import("../electron/actualizacion-agy.ts");
 
 /** Simula `process.platform` mientras corre `f` (la propiedad es configurable en Node). */
 async function comoPlataforma<T>(plat: string, f: () => Promise<T> | T): Promise<T> {
@@ -55,40 +54,30 @@ function traerFalso(actualizador: string | "cae", aur: string | "cae") {
 }
 const AUR = JSON.stringify({ results: [{ Version: "1.4.7-1" }] });
 
-test("agy en Windows: `agy update` sin terminal; en Linux, paru en una terminal", () => {
-  assert.deepEqual(actualizarDe("win32"), { args: ["update"] });
-  assert.deepEqual(actualizarDe("linux"), { terminal: ["paru", "-S", "antigravity-cli"] });
-});
-
-test("agy en Windows: nunca pide el aviso de pacman (no hay pacman, y no hace falta)", () => {
-  assert.equal(noSePuedeDe("win32"), null);
-  assert.match(noSePuedeDe("linux") ?? "", /main\.agySinPacman/);
+test("agy en Windows: siempre `agy update`, aunque el archivo no se vea como propio", () => {
+  assert.deepEqual(actualizarDe("C:\\no\\existe\\agy.exe", "win32"), { args: ["update"] });
 });
 
 test("agy en Windows: la última sale del actualizador; AUR (paquete de Arch) no se consulta", async () => {
   const { traer, pedidos } = traerFalso("Stable Version: 1.4.8. Rolled out to 100%", AUR);
-  assert.equal(await ultimaAgy(traer, false, "win32"), "1.4.8");
+  assert.equal(await ultimaAgy(traer, "win32"), "1.4.8");
   assert.equal(pedidos.length, 1);
   assert.ok(pedidos[0]!.includes("127.0.0.1"));
 });
 
 test("agy en Windows: si el actualizador no contesta, null (no cae a AUR)", async () => {
   const { traer, pedidos } = traerFalso("cae", AUR);
-  assert.equal(await ultimaAgy(traer, true, "win32"), null);
+  assert.equal(await ultimaAgy(traer, "win32"), null);
   assert.ok(!pedidos.some((u) => u.includes("aur.archlinux.org")));
 });
 
 test("process.platform simulado en win32: las decisiones por defecto son de Windows", async () => {
   const { traer, pedidos } = traerFalso("Stable Version: 1.4.8.", AUR);
-  const delSistema = actualizarDe();
   await comoPlataforma("win32", async () => {
-    assert.deepEqual(actualizarDe(), { args: ["update"] });
-    assert.equal(noSePuedeDe(), null);
+    assert.deepEqual(actualizarDe("agy"), { args: ["update"] });
     assert.equal(await ultimaAgy(traer), "1.4.8");
   });
   assert.ok(!pedidos.some((u) => u.includes("aur.archlinux.org")));
-  // Y vuelve a lo del sistema real al terminar.
-  assert.deepEqual(actualizarDe(), delSistema);
 });
 
 test("PATH en Windows: se arma con `;` delante de ~/.local/bin, bajo la clave que ya trae el entorno (`Path`)", async () => {
@@ -118,9 +107,8 @@ testPosix("agy en Windows: Actualizar corre `agy update` (sin terminal) y deja l
     bin,
     nombre: "agy-win",
     ultima: async () => "1.4.3",
-    actualizar: actualizarDe("win32"),
+    actualizar: actualizarDe(bin, "win32"),
     entornoActualizar: entorno,
-    noSePuedeActualizar: () => noSePuedeDe("win32"),
     olvidarSiFalta: true,
   });
   assert.deepEqual(await a.leerAviso(), { instalada: "1.4.2", ultima: "1.4.3" });

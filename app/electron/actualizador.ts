@@ -4,9 +4,9 @@
 // primera vez (al abrir) y después cada 6 h; a la fuente de la última no se le vuelve a preguntar
 // si contestó hace menos de 6 h (el archivo `cfg.archivo` en el estado de la app). Si algo falla
 // (sin red), silencio: queda lo último que se supo. Actualizar es un botón: `<bin> <args>` (execFile, sin
-// shell) o una terminal (`enTerminal`, kitty) que se espera hasta que el comando termina, para lo que pide contraseña
-// (paru). Los usos: electron/actualizacion.ts (claude) y electron/actualizacion-agy.ts (agy, en terminal).
-//   HILOS_TERMINAL  la terminal de Actualizar en terminal (en la prueba, un falso). Si no, $TERMINAL o la primera que haya.
+// shell) o una función propia del que lo usa. Los usos: electron/actualizacion.ts (claude), actualizacion-codex.ts y
+// actualizacion-agy.ts (agy). `enTerminal` abre una terminal y espera el comando (lo usan las cuentas y el líder).
+//   HILOS_TERMINAL  la terminal de `enTerminal` (en la prueba, un falso). Si no, $TERMINAL o la primera que haya.
 import { execFile, spawn, type ExecFileException, type ExecFileOptions } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -107,7 +107,8 @@ export function enTerminal(argv: string[], env: NodeJS.ProcessEnv, cwd?: string)
   });
 }
 
-type Orden = { args: string[]; bin?: string } | { terminal: string[] };
+/** `bin`: dónde quedó, si una función propia lo dejó en otro lado. */
+export type Orden = { args: string[]; bin?: string } | { propia: () => Promise<Corrida & { bin?: string }> };
 type AvisoActualizacion = Aviso & { comando?: string };
 
 export type Config = {
@@ -120,14 +121,12 @@ export type Config = {
   /** La última versión (x.y.z) o null si no se pudo saber. Sólo se llama si toca (cada 6 h). */
   ultima: () => Promise<string | null>;
   /**
-   * Cómo se actualiza: `{ args, bin? }` corre el CLI u otro binario (hasta 5 min); `{ terminal }` abre una terminal
-   * y la espera. Si depende de la instalación, se arma al apretar el botón y puede devolver un error.
+   * Cómo se actualiza: `{ args, bin? }` corre el CLI u otro binario (hasta 5 min); `{ propia }` llama a esa función.
+   * Si depende de la instalación, se arma al apretar el botón y puede devolver un error.
    */
   actualizar: Orden | ((bin: string) => Orden | { error: string });
   /** El entorno de Actualizar. */
   entornoActualizar: () => NodeJS.ProcessEnv;
-  /** Si Actualizar no se puede hacer en esta máquina, el texto que se le muestra a la persona (y no se lanza nada); `null`: se puede. */
-  noSePuedeActualizar?: () => string | null;
   /** Si hay que actualizar a mano, la orden que se muestra junto a las versiones. */
   comandoManual?: (bin: string) => string | undefined;
   /** Sin binario no hay aviso (ni se consulta la última): lo que se supo de antes se olvida. */
@@ -229,9 +228,9 @@ export function crearActualizador(cfg: Config) {
   /** El motivo en una sola línea: la última que dijo el comando. */
   const ultimaLinea = (s: string | null) => s?.split("\n").at(-1) ?? null;
 
-  /** Corre Actualizar: `{ args }` (execFile) o `{ terminal }` (una ventana que se espera). */
-  function correr(a: Orden, bin: string): Promise<Corrida> {
-    if ("terminal" in a) return enTerminal(a.terminal, cfg.entornoActualizar());
+  /** Corre Actualizar: `{ args }` (execFile) o `{ propia }`. */
+  function correr(a: Orden, bin: string): Promise<Corrida & { bin?: string }> {
+    if ("propia" in a) return a.propia();
     return new Promise((listo) =>
       execLanzable(a.bin ?? bin, a.args, { timeout: 5 * 60_000, env: cfg.entornoActualizar(), maxBuffer: 1024 * 1024, windowsHide: true }, (err, stdout, stderr) =>
         listo({
@@ -245,38 +244,35 @@ export function crearActualizador(cfg: Config) {
 
   /**
    * Corre Actualizar y espera. Después relee `--version`: si no subió a la última conocida, es un error (con lo que
-   * dijo el updater, o la terminal). Si subió, el aviso se va.
+   * dijo el updater). Si subió, el aviso se va.
    */
   function actualizar(): Promise<Actualizado> {
-    const no = cfg.noSePuedeActualizar?.();
-    if (no) return Promise.resolve({ ok: false, error: no });
     actualizando ??= (async (): Promise<Actualizado> => {
       const bin = binario();
       const orden = typeof cfg.actualizar === "function" ? cfg.actualizar(bin) : cfg.actualizar;
       if ("error" in orden) return { ok: false, error: orden.error };
       log.escribir("info", cfg.nombre, `actualizar: ${bin}`);
-      const { err, dijo } = await correr(orden, bin);
+      const { err, dijo, bin: quedo = bin } = await correr(orden, bin);
       // Si un chequeo leyó la versión antes de la instalación, se guarda primero.
       await enCurso;
-      const version = await versionDe(bin, ["--version"], 5_000);
+      const version = await versionDe(quedo, ["--version"], 5_000);
       const c = await cargar();
       if (version) {
         estado = { ...c, instalada: version };
         await guardar(estado);
-        publicar(armarAviso(estado, bin), avisoDe(c));
+        publicar(armarAviso(estado, quedo), avisoDe(c));
       }
-      // Lo de una terminal ya viene como texto propio; lo de un comando se resume en su última línea.
-      const motivo = "terminal" in orden ? dijo : ultimaLinea(dijo);
+      const motivo = ultimaLinea(dijo);
       const fallo = (error: string): Actualizado => {
         log.escribir("aviso", cfg.nombre, `actualizar falló (${c.instalada} → ${version ?? "?"}): ${dijo ?? err ?? ""}`);
         return { ok: false, error };
       };
-      if (!version) return fallo(motivo ?? err ?? `${path.basename(bin)} --version`);
-      // Lo que cuenta es lo que quedó: si ya está la última (aunque la terminal o el comando digan otra cosa, o se haya
+      if (!version) return fallo(motivo ?? err ?? `${path.basename(quedo)} --version`);
+      // Lo que cuenta es lo que quedó: si ya está la última (aunque el comando diga otra cosa, o se haya
       // instalado por otro camino), no hubo falla.
       const quedoLaUltima = !!c.ultima && comparar(version, c.ultima) >= 0;
       if (err && !quedoLaUltima) return fallo(motivo ?? err);
-      if (c.ultima && comparar(version, c.ultima) < 0) return fallo("terminal" in orden ? (motivo ?? version) : textoT("main.actSinSubir", { v: version, dijo: motivo ?? "-" }));
+      if (c.ultima && comparar(version, c.ultima) < 0) return fallo(motivo ? textoT("main.actSinSubir", { v: version, dijo: motivo }) : textoT("main.actSigueIgual", { v: version }));
       log.escribir("info", cfg.nombre, `actualizado a ${version}`);
       return { ok: true, version };
     })().finally(() => (actualizando = null));
