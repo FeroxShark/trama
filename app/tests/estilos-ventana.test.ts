@@ -197,3 +197,7 @@ test("texto normal y apagado llegan a 4,5 sobre los tintes, con blanco, negro o 
   const lista = [...fallas].map(([k, n]) => `${k}: ${n.toFixed(2)}`);
   assert.ok(!lista.length, `por debajo de 4,5:\n${lista.join("\n")}`);
 });
+
+test("el elegidor de modelos no usa la clase de los mensajes: sus reglas quedan cargadas y pisaban las del chat", () => {
+  assert.doesNotMatch(leer("paneles/orq/equipo.css"), /\.(?:el|yo|pregunta|sis)(?![\w-])/);
+});

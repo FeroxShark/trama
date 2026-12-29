@@ -328,7 +328,7 @@ export function HojaModelo({
       }
       cerrar={cerrar}
     >
-      <div className="el">
+      <div className="el-raiz">
         {mirar ? null : (
           <button type="button" className="orq-fila el-trama" aria-pressed={!elegido} onClick={alTrama} autoFocus={!elegido}>
             <span className="orq-logo orq-logo-trama" aria-hidden>

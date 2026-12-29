@@ -650,13 +650,13 @@ async function retratos() {
   }
 }
 
-const solo = process.env.SOLO;
-if (!solo || solo === "piezas") await piezas();
-if (!solo || solo === "barra") await barraLarga();
-if (!solo || solo === "pagina") await paginaEnMovimiento();
-if (!solo || solo === "traido") await chatTraido();
-if (!solo || solo === "margenes") await margenesSinTapar();
-if (!solo || solo === "cupo") await cupoDeMision();
+const solo = process.env.SOLO?.split(",").filter(Boolean);
+if (!solo?.length || solo.includes("piezas")) await piezas();
+if (!solo?.length || solo.includes("barra")) await barraLarga();
+if (!solo?.length || solo.includes("pagina")) await paginaEnMovimiento();
+if (!solo?.length || solo.includes("traido")) await chatTraido();
+if (!solo?.length || solo.includes("margenes")) await margenesSinTapar();
+if (!solo?.length || solo.includes("cupo")) await cupoDeMision();
 if (fotos) await retratos();
 console.log(fallas ? `${fallas} fallas` : "todo bien");
 process.exit(fallas ? 1 : 0);

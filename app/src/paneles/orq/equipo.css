@@ -946,35 +946,40 @@
   color: var(--apagado);
   font-size: var(--letra-4);
 }
-.el {
+/* `el-raiz` y no `el`: `.el` son los mensajes del chat (src/index.css), y este archivo se queda cargado después de cerrar Ajustes. */
+.el-raiz {
   container: el / inline-size;
   display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: var(--esp-2-5);
+  color: var(--texto-3);
   font-size: var(--letra-4);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
 }
-.el p,
-.el ul,
-.el figure {
+.el-raiz p,
+.el-raiz ul,
+.el-raiz figure {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.el button {
+.el-raiz button {
   color: var(--texto);
   transition: border-color var(--t-snappy) ease, background-color var(--t-snappy) ease, transform var(--t-snappy) ease;
 }
-.el button:not(:disabled):active {
+.el-raiz button:not(:disabled):active {
   transform: scale(0.97);
 }
-.el .el-trama {
+.el-raiz .el-trama {
   border-color: var(--borde-4);
 }
-.el .el-trama[aria-pressed="true"] {
+.el-raiz .el-trama[aria-pressed="true"] {
   border-color: var(--acento);
 }
-.el .el-varios,
-.el .el-frase {
+.el-raiz .el-varios,
+.el-raiz .el-frase {
   padding: var(--esp-2-5) var(--esp-3);
   border: 1px solid color-mix(in srgb, var(--acento) 40%, transparent);
   border-radius: var(--r-sm);
@@ -1079,7 +1084,7 @@
   gap: 0 var(--esp-2);
   padding: 0 var(--esp-3);
 }
-.el .el-ver {
+.el-raiz .el-ver {
   display: inline-flex;
   min-height: 2.75rem;
   margin-left: auto;
@@ -1220,7 +1225,7 @@
 .el-nivel {
   border-color: var(--borde-3) !important;
 }
-.el [aria-pressed="true"]:is(.el-nivel, .el-chip, .el-sumar, .el-usar, .el-segmentos button),
+.el-raiz [aria-pressed="true"]:is(.el-nivel, .el-chip, .el-sumar, .el-usar, .el-segmentos button),
 .el-segmentos button[aria-pressed="true"] {
   border-color: var(--acento) !important;
   background: var(--acento-tinte);
@@ -1272,7 +1277,7 @@
   border-color: var(--acento);
   background: color-mix(in srgb, var(--acento) 7%, transparent);
 }
-.el .el-fila-txt {
+.el-raiz .el-fila-txt {
   display: flex;
   min-width: 0;
   min-height: 2.75rem;
@@ -1311,7 +1316,7 @@
 .el-usar {
   flex: none;
 }
-.el .el-usar:disabled {
+.el-raiz .el-usar:disabled {
   border-style: dashed;
   color: var(--inactivo);
   cursor: default;

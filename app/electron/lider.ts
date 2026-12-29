@@ -121,7 +121,7 @@ import { textoSinArranque } from "./falta-programa.ts";
 import { enScope, murioPorMemoria, SLICE_CHATS, unidadNueva, unidadPropia } from "./scope.ts";
 import { ESTADO, escribirAtomico, esperarEscrituras, PA_STATE } from "./pa.js";
 import { asegurarCuenta } from "./cli/cuentas.ts";
-import { admiteFast, argvFast, esClaudeOficial, fastDesfasado, soportaFastCodex } from "./esfuerzo-extras.ts";
+import { argvFast, esClaudeOficial, fastDesfasado, soportaFastCodex } from "./esfuerzo-extras.ts";
 import { archivoUsoCuenta, cuentaConConversacion, cuentaQueToca, cuentasClaude, entornoCuenta, preferidaClaude, usoParaReparto, type CuentaTrabada } from "./uso-cuentas.ts";
 import { esElProceso, sesionesVivas, type Sesion } from "./sesiones.js";
 import { leerMedidaImagen } from "./imagen-local.ts";
@@ -1707,7 +1707,7 @@ export async function nuevo(x: { modelo: string; effort: string; texto: string; 
     cuentaFija,
     // Lo que se dejó prendido en la caja antes del primer mensaje (sólo con un modelo oficial de Anthropic).
     ...(x.ultracode === true && esClaudeOficial(modelo) ? { ultracode: true } : {}),
-    ...(x.fast === true && admiteFast(modelo) ? { fast: true } : {}),
+    ...(x.fast === true && (esClaudeOficial(modelo) || soportaFastCodex(modelo)) ? { fast: true } : {}),
     ...(x.permisoAuto === true ? { permisoAuto: true as const } : {}),
     ...(x.rol === "analista" ? { rol: "analista" as const } : {}),
   };

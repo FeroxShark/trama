@@ -102,7 +102,12 @@ for (const nombre of lista) {
   const bien = r.codigo === 0;
   const conocida = CONOCIDAS[nombre];
   const estado = bien ? "ok" : conocida ? "falla conocida" : "falló";
-  if (!bien && !verboso) console.log(r.salida.split("\n").slice(-25).join("\n"));
+  if (!bien && !verboso) {
+    const lineas = r.salida.split("\n");
+    // Las fallas del principio quedarían afuera del final: van primero, con el renglón que las explica.
+    for (const [i, l] of lineas.slice(0, -25).entries()) if (/^FALLA/.test(l)) console.log([l, lineas[i + 1]].filter((x, k) => !k || /^\s/.test(x ?? "")).join("\n"));
+    console.log(lineas.slice(-25).join("\n"));
+  }
   console.log(`--- ${nombre}: ${estado}${bien ? "" : r.codigo === null ? ` (pasó el tope de ${topeDe(nombre) / 1000} s)` : ` (código ${r.codigo})`} en ${r.seg} s`);
   resumen.push({ nombre, estado, seg: r.seg, conocida });
 }

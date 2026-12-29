@@ -816,7 +816,8 @@ test("agy-pa: en un worker aplica privacidad, allowlist, git y las guardias de l
     assert.match(razon(llamada("run_command", { CommandLine: "cargo build --release" }))!, /build de release/);
     const rec = pre(llamada("run_command", { CommandLine: "npm test" }), { PA_RECORTE: "100" });
     assert.equal(rec.decision, "allow");
-    assert.match(rec.overwrite.CommandLine, /^set -o pipefail; \( npm test \)/);
+    // En Windows la consola de agy es PowerShell: recorta `recortar-salida.mjs`.
+    assert.match(rec.overwrite.CommandLine, process.platform === "win32" ? /^& '.*recortar-salida\.mjs' 100 'npm test'$/ : /^set -o pipefail; \( npm test \)/);
     assert.equal(pre(llamada("run_command", { CommandLine: "pa --hilo 20261205-170352-2728055 --json -n 20" }), { PA_AGY_MODO: "leer" }), null);
     assert.equal(pre(llamada("run_command", { CommandLine: "pa --hilos --todo" }), { PA_AGY_MODO: "leer" }), null);
     assert.match(razon(llamada("run_command", { CommandLine: "pa demo --integrar 20261205-170352-2728055" }), { PA_AGY_MODO: "leer" })!, /LECTURA/);

@@ -40,6 +40,11 @@
    "ci": "linux-ventana",
    "mira": ["src/hilo/cerebro/"]
   },
+  "modos-logo": {
+   "s": 90,
+   "ci": "linux-ventana",
+   "mira": ["src/hilo/ModosLogo.tsx", "src/hilo/modos-logo", "src/hilo/MenuModelo.tsx"]
+  },
   "consola-logo": {
    "s": 60,
    "ci": "linux-ventana",
@@ -353,7 +358,11 @@
   "rueda-chat": {
    "s": 270,
    "ci": "linux-ventana",
-   "mira": ["src/hilo/rueda-chat.ts", "src/hilo/barra-chat.css", "src/hilo/Lider.tsx", "src/hilo/Fondo.tsx", "src/hilo/EstadoChat.tsx", "src/hilo/estado-chat.css", "src/hilo/solapa-cola.css"]
+   "mira": ["src/hilo/rueda-chat.ts", "src/hilo/barra-chat.css", "src/hilo/Lider.tsx", "src/hilo/Fondo.tsx", "src/hilo/EstadoChat.tsx", "src/hilo/estado-chat.css", "src/hilo/solapa-cola.css"],
+   "vistas": [
+    { "env": { "SOLO": "piezas,barra,pagina,traido" }, "s": 90 },
+    { "env": { "SOLO": "margenes,cupo" }, "s": 200 }
+   ]
   },
   "salir": {
    "s": 5,
