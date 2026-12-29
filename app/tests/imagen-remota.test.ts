@@ -2,7 +2,7 @@
 // - El host valida con las mismas reglas que el dibujo local (sólo imágenes reales, tope 10 MB, sin `..` ni .txt).
 // - El cliente cachea en memoria por máquina + ruta + mtime para no traer los bytes dos veces si no cambió.
 // - En el renderer (Markdown `![](ruta)` y tarjetas de archivo de imagen), una sesión remota pide al host por `imagen:leer`
-//   y si el host no responde o la imagen no existe muestra «Image not available» / «Imagen no disponible».
+//   y si el host no responde o la imagen no existe muestra que no está más.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
@@ -354,7 +354,7 @@ test("host remoto con otro build (sólo lectura): igual permite leer imágenes",
   assert.deepEqual(await maquinas.enrutar("imagen:leer", [img, "pc"], "vista"), { tipo: "image/png", datos: PNG_1 });
 });
 
-test("renderer: un chat remoto pide la imagen al host (Markdown y tarjeta) y muestra «Image not available» si falta", async (t) => {
+test("renderer: un chat remoto pide la imagen al host (Markdown y tarjeta) y dice que no está más si falta", async (t) => {
   const host = await levantarHost();
   const imgMd = path.join(host.dirHost, "01.png");
   const imgTarjeta = path.join(host.dirHost, "02.png");
@@ -444,13 +444,13 @@ test("renderer: un chat remoto pide la imagen al host (Markdown y tarjeta) y mue
   assert.equal(await pedirArchivoVisto(txt, "pc"), null);
   assert.deepEqual(llamadosArchivoVer, []);
 
-  // 4. Si la imagen no existe en el host (o el host no responde), muestra «Image not available» / «Imagen no disponible».
+  // 4. Si la imagen no existe en el host (o el host no responde), muestra que no está más.
   const faltante = await pedirImagen(falta, "pc");
   assert.equal(faltante, null);
   cambiarIdioma("en");
   const htmlFaltaEn = renderToStaticMarkup(h(Figura, { img: faltante, nombre: "falta.png", ruta: falta }));
-  assert.ok(htmlFaltaEn.includes("Image not available: falta.png"), htmlFaltaEn);
+  assert.ok(htmlFaltaEn.includes("falta.png: no longer there"), htmlFaltaEn);
   cambiarIdioma("es");
   const htmlFaltaEs = renderToStaticMarkup(h(Figura, { img: faltante, nombre: "falta.png", ruta: falta }));
-  assert.ok(htmlFaltaEs.includes("Imagen no disponible: falta.png"), htmlFaltaEs);
+  assert.ok(htmlFaltaEs.includes("falta.png: no está más"), htmlFaltaEs);
 });

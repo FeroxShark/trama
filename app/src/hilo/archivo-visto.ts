@@ -1,8 +1,9 @@
-// Leer un archivo para el visor: por el canal de siempre (`archivo:ver`; en un chat de otra máquina, sólo imágenes, por `imagen:leer`),
-// con una caché chica. Lo usan el visor (Visor*.tsx) y las miniaturas (VerArchivo.tsx).
+// Leer un archivo para el visor: por el canal de siempre (`archivo:ver`; las imágenes raster van por `imagen:leer` con
+// el `sid` del chat/worker/subagente, en esta máquina y en otra), con una caché chica. Lo usan el visor (Visor*.tsx) y las miniaturas (VerArchivo.tsx).
 import { useContext, useEffect, useState } from "react";
 import { tipoDeArchivo, type ArchivoVisto } from "../../electron/archivo-ruta";
-import { esEnPc } from "../../electron/imagenes";
+import { rutaImagen } from "../../electron/imagen-ruta";
+import { esEnPc, esFalloImagen } from "../../electron/imagenes";
 import { fuente } from "../datos/fuente";
 import { MaquinaDelChat, SidDelChat } from "./maquina-chat";
 
@@ -12,7 +13,7 @@ export const PESO_CACHE = 3_000_000;
 const leidos = new Map<string, ArchivoVisto>();
 const claveVisto = (ruta: string, maquina: string | null) => (maquina ? `${maquina}\0${ruta}` : ruta);
 
-const peso = (v: ArchivoVisto) => (v.tipo === "enPc" ? 0 : "datos" in v ? v.datos.length : v.texto.length);
+const peso = (v: ArchivoVisto) => (v.tipo === "enPc" || v.tipo === "fallo" ? 0 : "datos" in v ? v.datos.length : v.texto.length);
 
 export function pedirArchivoVisto(ruta: string, maquina: string | null = null, sid: string | null = null): Promise<ArchivoVisto | null> {
   const clave = claveVisto(ruta, maquina);
@@ -23,21 +24,30 @@ export function pedirArchivoVisto(ruta: string, maquina: string | null = null, s
   // En un chat remoto sólo se piden imágenes al host (`imagen:leer`, validado allá); nunca otros archivos ni el disco de acá.
   const porImagen = (): Promise<ArchivoVisto | null> =>
     fuente.imagenLocal(ruta, maquina ?? undefined, sid ?? undefined).then(
-      (img) => (!img ? null : esEnPc(img) ? { tipo: "enPc" } : { tipo: "imagen", mime: img.tipo, datos: img.datos }),
+      (img) =>
+        !img
+          ? null
+          : esEnPc(img)
+            ? { tipo: "fallo", motivo: "protegida" }
+            : esFalloImagen(img)
+              ? { tipo: "fallo", motivo: img.motivo }
+              : { tipo: "imagen", mime: img.tipo, datos: img.datos },
       () => null,
     );
   const imagen = tipoDeArchivo(ruta).tipo === "imagen";
+  const raster = imagen && !!rutaImagen(ruta);
   const prom: Promise<ArchivoVisto | null> = maquina
     ? imagen
       ? porImagen()
       : Promise.resolve(null)
-    : fuente
-        .archivoVisto(ruta)
-        .catch(() => null)
-        // Una imagen que `archivo:ver` no da: `imagen:leer` sabe si el líder la puso en el chat (y entiende `/c/…` en Windows).
-        .then(async (v) => (imagen && (!v || v.tipo === "enPc") ? ((await porImagen()) ?? v) : v));
+    : raster
+      ? porImagen()
+      : fuente
+          .archivoVisto(ruta, sid ?? undefined)
+          .catch(() => null)
+          .then(async (v) => (imagen && (!v || v.tipo === "enPc") ? ((await porImagen()) ?? v) : v));
   return prom.then((v) => {
-    if (v && v.tipo !== "enPc" && peso(v) <= PESO_CACHE) {
+    if (v && v.tipo !== "enPc" && v.tipo !== "fallo" && peso(v) <= PESO_CACHE) {
       if (leidos.size >= LEIDOS_MAX) leidos.delete(leidos.keys().next().value!);
       leidos.set(clave, v);
     } else if (!v && maquina) {

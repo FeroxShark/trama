@@ -11,5 +11,8 @@ export function candidatasArchivo(x: unknown, plataforma: NodeJS.Platform = proc
   const r = rutaAbsoluta(x);
   if (!r) return [];
   if (r.estilo === "win32") return plataforma === "win32" ? [path.win32.normalize(r.ruta)] : plataforma === "linux" ? [rutaWsl(r.ruta)] : [];
-  return plataforma === "win32" ? [] : [r.ruta];
+  if (plataforma !== "win32") return [r.ruta];
+  // Git Bash en Windows: `/c/Users/x` es `C:\Users\x`.
+  const unidad = /^\/([A-Za-z])\/(.+)$/.exec(r.ruta);
+  return unidad ? [path.win32.normalize(`${unidad[1]!.toUpperCase()}:\\${unidad[2]}`)] : [];
 }

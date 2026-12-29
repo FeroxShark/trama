@@ -3,9 +3,9 @@
 // VerArchivo.tsx, con las otras del chat (las de la caja, sólo entre ellas). Un archivo que no es imagen es un chip con su
 // nombre (en la caja, con ×; en el globo, sacado de la línea con su ruta).
 import { memo, useContext, useEffect, useState, type CSSProperties } from "react";
-import { FileText, ImageIcon, ImageOff, Monitor, X } from "lucide-react";
+import { FileText, ImageIcon, ImageOff, Lock, X } from "lucide-react";
 import type { ArchivoAdjunto } from "../../electron/adjunto";
-import { esEnPc, type EnPc, type Imagen } from "../../electron/imagenes";
+import { esEnPc, esFalloImagen, type EnPc, type FalloImagen, type Imagen, type MotivoImagen } from "../../electron/imagenes";
 import { nombreDe, rutaImagen } from "../../electron/imagen-ruta";
 import { archivoDeRuta } from "../../electron/archivo-ruta";
 import { fuente } from "../datos/fuente";
@@ -111,7 +111,30 @@ export function anchoMiniatura(): number {
 /** Con red de por medio (un chat de otra máquina, o el navegador) el hilo pide la miniatura; la original, el visor. */
 const anchoDelHilo = (maquina: string | null) => (maquina || !esVentana() ? anchoMiniatura() : undefined);
 
-export function pedirImagen(ruta: string, maquina: string | null = null, sid: string | null = null): Promise<Imagen | EnPc | null> {
+/** Lo que puede devolver pedir una imagen local: sus bytes, `enPc` (fuera de zona), un motivo simple o `null`. */
+export type ImagenLocalResultado = Imagen | EnPc | FalloImagen | null;
+
+/** Clave de texto en palabras simples para una imagen que no se pudo mostrar (nunca «se abre en la PC»). */
+export function motivoDeFalloImagen(img: ImagenLocalResultado): MotivoImagen {
+  if (esEnPc(img)) return "protegida";
+  if (esFalloImagen(img)) return img.motivo;
+  return "falta";
+}
+
+export function textoFalloImagen(nombre: string, motivo: MotivoImagen): string {
+  switch (motivo) {
+    case "grande":
+      return t("imagen.grande", { nombre });
+    case "protegida":
+      return t("imagen.protegida", { nombre });
+    case "noEsImagen":
+      return t("imagen.noEsImagen", { nombre });
+    default:
+      return t("imagen.falta", { nombre });
+  }
+}
+
+export function pedirImagen(ruta: string, maquina: string | null = null, sid: string | null = null): Promise<ImagenLocalResultado> {
   const clave = claveImagen(ruta, maquina);
   if (!maquina) {
     const ya = leidas.get(clave);
@@ -119,7 +142,7 @@ export function pedirImagen(ruta: string, maquina: string | null = null, sid: st
   }
   return fuente.imagenLocal(ruta, maquina ?? undefined, sid ?? undefined, anchoDelHilo(maquina)).then(
     (img) => {
-      if (img && !esEnPc(img)) {
+      if (img && !esEnPc(img) && !esFalloImagen(img)) {
         if (leidas.size >= LEIDAS_MAX) leidas.delete(leidas.keys().next().value!);
         leidas.set(clave, img);
       } else if (maquina) {
@@ -131,12 +154,12 @@ export function pedirImagen(ruta: string, maquina: string | null = null, sid: st
   );
 }
 
-/** La imagen de `ruta`: `undefined` mientras se lee, `null` si no está (o la ruta no vale: una relativa no se puede ubicar). */
-function useImagenLocal(ruta: string, maquina: string | null): Imagen | EnPc | null | undefined {
+/** La imagen de `ruta`: `undefined` mientras se lee, `null` / fallo si no está o no se puede ver. */
+function useImagenLocal(ruta: string, maquina: string | null): ImagenLocalResultado | undefined {
   const sid = useContext(SidDelChat);
   const vivo = useContext(TextoVivo);
   const clave = claveImagen(ruta, maquina);
-  const [img, setImg] = useState<Imagen | EnPc | null | undefined>(() => (rutaImagen(ruta) ? leidas.get(clave) : null));
+  const [img, setImg] = useState<ImagenLocalResultado | undefined>(() => (rutaImagen(ruta) ? leidas.get(clave) : null));
   useEffect(() => {
     if (!rutaImagen(ruta)) return void setImg(null);
     setImg((antes) => leidas.get(clave) ?? (antes && esEnPc(antes) ? antes : undefined));
@@ -146,10 +169,11 @@ function useImagenLocal(ruta: string, maquina: string | null): Imagen | EnPc | n
 }
 
 /**
- * Una imagen ya lista, como miniatura grande que abre el visor; `img` en `undefined` es "cargando", en `null`, "no disponible", y `enPc`, "se abre en la PC".
+ * Una imagen ya lista, como miniatura grande que abre el visor; `img` en `undefined` es "cargando", y si no se pudo ver
+ * muestra el motivo en palabras simples (no está más, pesa de más, está protegida, no es una imagen).
  * Con `medida` (ancho y alto del archivo), cargando es el hueco con la forma de la imagen y lista mide lo mismo.
  */
-export function Figura({ img, nombre, ruta, alt, medida }: { img: Imagen | EnPc | null | undefined; nombre: string; ruta?: string; alt?: string; medida?: Medida }) {
+export function Figura({ img, nombre, ruta, alt, medida }: { img: ImagenLocalResultado | undefined; nombre: string; ruta?: string; alt?: string; medida?: Medida }) {
   useIdioma();
   const [abierta, setAbierta] = useState<HTMLElement | null>(null);
   const forma = medida ? ({ "--img-w": medida[0], "--img-h": medida[1] } as CSSProperties) : undefined;
@@ -167,20 +191,16 @@ export function Figura({ img, nombre, ruta, alt, medida }: { img: Imagen | EnPc 
         {t("adjunto.cargando")}
       </span>
     );
-  if (img === null)
+  if (img === null || esEnPc(img) || esFalloImagen(img)) {
+    const motivo = motivoDeFalloImagen(img);
+    const Ico = motivo === "protegida" ? Lock : ImageOff;
     return (
-      <span className="img-local" data-estado="falta" data-tip={ruta}>
-        <ImageOff size={14} strokeWidth={2} aria-hidden="true" />
-        <span>{t("imagen.noDisponible", { nombre })}</span>
+      <span className="img-local" data-estado="falta" data-motivo={motivo} data-tip={ruta}>
+        <Ico size={14} strokeWidth={2} aria-hidden="true" />
+        <span>{textoFalloImagen(nombre, motivo)}</span>
       </span>
     );
-  if (esEnPc(img))
-    return (
-      <span className="img-local" data-estado="falta" data-tip={ruta}>
-        <Monitor size={14} strokeWidth={2} aria-hidden="true" />
-        <span>{t("archivo.enPc", { nombre })}</span>
-      </span>
-    );
+  }
   // Las dos abren el mismo visor; una que llegó sólo con sus bytes (sin ruta) no ofrece carpeta ni copiar la ruta.
   const a = ruta ? archivoDeRuta(ruta, "leer") : null;
   const conRuta = a?.absoluta ? a : null;

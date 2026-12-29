@@ -2,6 +2,7 @@
 
 ## 0.4.17
 
+- **Chat images now show on your phone, whatever folder they are in.** The ones the model shows or looks at, the helpers' images and the ones in questions. If one can't be shown, it now says why.
 - **Chat notices now arrive.** When a background task finishes, a helper comes back or another chat writes to you, the notice comes in with its own logo and its own movement.
 - **Dictating looks different.** While you talk, the logo drops into the box and beats with your voice. Then it writes what you said right there, word by word, without covering anything.
 - **Helpers that finished leave the list on their own after five minutes,** even if others from the same chat are still working.

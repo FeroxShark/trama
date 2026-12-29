@@ -8,6 +8,7 @@ import { leerArchivoVisto } from "./archivo-ver.js";
 import { tiposDeRutas } from "./archivo-existe.js";
 import { leerSalidaTarea } from "./tarea-salida.js";
 import { leerImagenConMtime } from "./imagen-local.js";
+import { crearAutorizadorImagenes } from "./imagen-autorizada.ts";
 import { modelosDictado, transcribir } from "./dictado.ts";
 import { MODELO_TURBO } from "./dictado-modelos.ts";
 import { guardarLocal, leerLocales, probarLocal } from "./locales.ts";
@@ -3084,22 +3085,39 @@ export function armarNucleo() {
   // El usuario abrió la conversación de un líder que lo esperaba (o la tiene a la vista y volvió a la ventana).
   manejar("lider:visto", (_e, sid: string) => verEspera(String(sid)));
   // Un archivo que no es imagen: a `adjuntos/` del estado propio; el mensaje lleva su ruta.
-  // Una imagen que nombra un líder en su texto (imagen-local.ts): ruta absoluta de una imagen, sólo lectura; `null` si no está.
+  const delHistorial = async (s: string) => (await vistasHistorial()).vistas.some((v) => v.sid === s);
+  const autorizarImagen = crearAutorizadorImagenes({
+    proyectos: TRANSCRIPTS,
+    paState: PA_STATE,
+    leerTablero: () => tablero.leerVista(),
+    delLider: (s, r) => lider.imagenDelLider(s, r, delHistorial),
+    esLider: (s) => lider.esChatDeLider(s, delHistorial)(),
+    workerVivoPaso: async (id) => (await workerVivo.leer(id))?.paso ?? null,
+    workersVivosDe: (s) =>
+      ultimosHilos
+        .filter((h) => h.jefe_id === s && (h.estado === "trabajando" || h.estado === "colgado") && typeof h.id === "string")
+        .map((h) => h.id as string),
+  });
+  // Una imagen que nombra un líder, un worker, un subagente o el tablero (imagen-local.ts): ruta absoluta de una imagen, sólo lectura.
   // Si llega un id de máquina sin enrutar (sin maquinas.json), nunca se lee del disco de acá; si llega `{ siMtime }`, valida sin reenviar bytes.
-  // `sid`: el chat que la muestra. Desde lejos, lo de fuera de la zona se ve sólo si su líder puso esa imagen (lo dice la conversación).
+  // `sid`: el chat, worker o subagente que la muestra. Desde lejos, lo de fuera de la zona se ve sólo si `autorizarImagen` la aprueba.
   manejar("imagen:leer", async (e, ruta: unknown, extra?: unknown, sid?: unknown, opts?: unknown) => {
     if (typeof extra === "string" && extra) return null;
-    const objExtra = extra && typeof extra === "object" ? (extra as { siMtime?: unknown; ancho?: unknown; conMeta?: unknown }) : null;
-    const objOpts = opts && typeof opts === "object" ? (opts as { siMtime?: unknown; ancho?: unknown; conMeta?: unknown }) : null;
+    const objExtra = extra && typeof extra === "object" ? (extra as { siMtime?: unknown; ancho?: unknown; conMeta?: unknown; conMotivo?: unknown }) : null;
+    const objOpts = opts && typeof opts === "object" ? (opts as { siMtime?: unknown; ancho?: unknown; conMeta?: unknown; conMotivo?: unknown }) : null;
     const siMtime = typeof objExtra?.siMtime === "number" ? objExtra.siMtime : typeof objOpts?.siMtime === "number" ? objOpts.siMtime : undefined;
     const ancho = typeof objExtra?.ancho === "number" ? objExtra.ancho : typeof objOpts?.ancho === "number" ? objOpts.ancho : undefined;
     const conMeta = objExtra?.conMeta === true || objOpts?.conMeta === true;
-    const delHistorial = async (s: string) => (await vistasHistorial()).vistas.some((v) => v.sid === s);
-    const puesta = typeof sid === "string" && sid ? () => lider.imagenDelLider(sid, ruta, delHistorial).catch(() => false) : undefined;
-    return leerImagenConMtime(ruta, { siMtime, ancho, conMeta, zona: await zonaDe(e), puesta });
+    const conMotivo = objExtra?.conMotivo === true || objOpts?.conMotivo === true;
+    const id = typeof sid === "string" && sid ? sid : null;
+    const puesta = () => autorizarImagen(id, ruta).catch(() => false);
+    return leerImagenConMtime(ruta, { siMtime, ancho, conMeta, conMotivo, zona: await zonaDe(e), puesta });
   });
   // Un archivo que leyó, escribió o editó un worker, un subagente o un líder, para el visor (archivo-ver.ts): ruta absoluta, sólo lectura; `null` si ya no está.
-  manejar("archivo:ver", async (e, ruta: unknown) => leerArchivoVisto(ruta, undefined, undefined, await zonaDe(e)));
+  manejar("archivo:ver", async (e, ruta: unknown, sid?: unknown) => {
+    const id = typeof sid === "string" && sid ? sid : null;
+    return leerArchivoVisto(ruta, undefined, undefined, await zonaDe(e), () => autorizarImagen(id, ruta).catch(() => false));
+  });
   // Cuáles de estas rutas existen y si son archivo o carpeta (archivo-existe.ts): para volver tocable un nombre suelto del chat.
   manejar("archivo:existen", async (e, rutas: unknown) => tiposDeRutas(rutas, undefined, undefined, await zonaDe(e)));
   // El final de la salida de una tarea de fondo (tarea-salida.ts): sólo archivos `tasks/*.output` del harness, con tope de bytes; `null` si no hay.

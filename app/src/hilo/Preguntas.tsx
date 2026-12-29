@@ -27,6 +27,7 @@ import { alternar, armar, completo, conContestadas, contextoDePregunta, dichoPor
 import { borrarRespuesta, leerRespuesta, ponerRespuesta } from "./pregunta-borrador";
 import { FotoDePregunta, grupoConFotos, OpcionConFoto } from "./FotosPregunta";
 import { Marca } from "./Marca";
+import { SidDelChat } from "./maquina-chat";
 import { centro, pulsoLogoEn, volarOpcionAlLogo } from "./manos";
 import { copiaDeRespuesta, tituloPlegadoPregunta } from "./necesita-logica";
 import { EnLinea, Texto } from "./Texto";
@@ -349,20 +350,22 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
       : null;
   return (
     <LugaresPregunta.Provider value={lugares}>
-      {children(
-        enEscena ? (total ? null : aviso) : total && angosto ? null : total ? (
-          <div className="tp-salto">
-            <button type="button" className="capsula tp-chip" data-tip={tr("pregunta.ver")} onClick={verActual}>
-              <ArrowUp size={14} aria-hidden="true" />
-              {tr(total === 1 ? "pregunta.pendiente" : "pregunta.cantidad", { n: total })}
-            </button>
-            {aviso}
-          </div>
-        ) : aviso,
-        enHoja,
-        !enEscena && !!total && !angosto,
-        preguntaPanel,
-      )}
+      <SidDelChat.Provider value={sid}>
+        {children(
+          enEscena ? (total ? null : aviso) : total && angosto ? null : total ? (
+            <div className="tp-salto">
+              <button type="button" className="capsula tp-chip" data-tip={tr("pregunta.ver")} onClick={verActual}>
+                <ArrowUp size={14} aria-hidden="true" />
+                {tr(total === 1 ? "pregunta.pendiente" : "pregunta.cantidad", { n: total })}
+              </button>
+              {aviso}
+            </div>
+          ) : aviso,
+          enHoja,
+          !enEscena && !!total && !angosto,
+          preguntaPanel,
+        )}
+      </SidDelChat.Provider>
     </LugaresPregunta.Provider>
   );
 }

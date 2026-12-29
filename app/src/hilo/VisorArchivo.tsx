@@ -11,6 +11,7 @@ import { useIdioma } from "../i18n/react";
 import { esVentana } from "../puente";
 import { Filas } from "./Diff";
 import { Texto } from "./Texto";
+import { textoFalloImagen } from "./Imagenes";
 import { MarcoVisor, type Accion } from "./Visor";
 import { filasLeidas } from "./worker-datos";
 
@@ -18,7 +19,7 @@ import { filasLeidas } from "./worker-datos";
 function useUrlDe(v: ArchivoVisto | null | undefined): string | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    if (!v || v.tipo === "enPc") return void setUrl(null);
+    if (!v || v.tipo === "enPc" || v.tipo === "fallo") return void setUrl(null);
     let parte: BlobPart;
     if ("datos" in v) {
       const bin = atob(v.datos);
@@ -82,6 +83,12 @@ export function VisorArchivo({ a, v, linea, maquina, desde, alCerrar }: { a: Arc
     cuerpo = (
       <div className="visor-estado" role="status" data-falla={v === null ? "" : undefined}>
         {v === null ? t("archivo.noDisponible", { nombre }) : t("archivo.cargando")}
+      </div>
+    );
+  else if (v.tipo === "fallo")
+    cuerpo = (
+      <div className="visor-estado" role="status" data-falla={v.motivo !== "protegida" ? "" : undefined} data-motivo={v.motivo}>
+        {textoFalloImagen(nombre, v.motivo)}
       </div>
     );
   else if (v.tipo === "enPc")

@@ -7,6 +7,7 @@ import { ArrowDown, ArrowRight, Check, ChevronLeft, ChevronRight, Copy, Download
 import { useReducedMotion } from "motion/react";
 import { abribleConSistema } from "../../electron/archivo-ruta";
 import { nombreDe } from "../../electron/imagen-ruta";
+import type { MotivoImagen } from "../../electron/imagenes";
 import { compartirAnimada, copiarConAviso, copiarImagen } from "../copiar";
 import { esAnimadaDatos } from "../imagen-animada";
 import { fuente } from "../datos/fuente";
@@ -15,6 +16,7 @@ import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import { esVentana } from "../puente";
 import { pedirArchivoVisto } from "./archivo-visto";
+import { textoFalloImagen } from "./Imagenes";
 import { MaquinaDelChat, SidDelChat } from "./maquina-chat";
 import { MarcoVisor, type Accion } from "./Visor";
 import { SEPARACION, useMovimiento } from "./visor-gestos";
@@ -70,18 +72,19 @@ function fotosDe(desde: HTMLElement | null, inicial: FotoGaleria): Juntadas {
 /** La captura `lider-imagenes` con `HILOS_VARIANTE=visor`: el visor abierto y la imagen sin llegar, para ver el "Cargando…". */
 export const VISOR_CARGANDO = MODO.captura === "lider-imagenes" && MODO.variante === "visor";
 
-/** Una foto ya pedida: `src` en `null` si no está (`rota` en falso) o si no se pudo abrir. */
-type Cargada = { src: string | null; rota: boolean; ancho: number; alto: number; enPc?: boolean };
+/** Una foto ya pedida: `src` en `null` si no está (`rota` en falso), no abrió o tiene un `motivo` simple. */
+type Cargada = { src: string | null; rota: boolean; ancho: number; alto: number; motivo?: MotivoImagen };
 
 async function cargar(f: FotoGaleria, maquina: string | null, sid: string | null): Promise<Cargada> {
   let src = f.src ?? null;
   if (f.ruta) {
     const v = await pedirArchivoVisto(f.ruta, maquina, sid);
-    if (v?.tipo === "enPc") return { src: null, rota: false, ancho: 0, alto: 0, enPc: true };
+    if (v?.tipo === "enPc") return { src: null, rota: false, ancho: 0, alto: 0, motivo: "protegida" };
+    if (v?.tipo === "fallo") return { src: null, rota: false, ancho: 0, alto: 0, motivo: v.motivo };
     src = v?.tipo === "imagen" ? `data:${v.mime};base64,${v.datos}` : null;
   }
-  const sin = (rota: boolean): Cargada => ({ src: null, rota, ancho: 0, alto: 0 });
-  if (!src) return sin(false);
+  const sin = (rota: boolean, motivo?: MotivoImagen): Cargada => ({ src: null, rota, ancho: 0, alto: 0, ...(motivo ? { motivo } : {}) });
+  if (!src) return sin(false, "falta");
   return new Promise((r) => {
     const i = new Image();
     // Decodificada antes de avisar: al pasar a la siguiente no parpadea.
@@ -416,8 +419,8 @@ function VisorImagen({ fotos, i, paso, alCerrar, devolver, pie }: { fotos: reado
                   return (
                     <div key={f.clave} className="visor-img-hoja" data-actual={lugar === 0 ? "" : undefined} aria-hidden={lugar === 0 ? undefined : true} style={{ transform: `translate3d(${lugar * separa}px, 0, 0)` }}>
                       {!c?.src ? (
-                        <div className="visor-estado" role="status" data-falla={falta && !c.enPc ? "" : undefined}>
-                          {falta ? t(c.enPc ? "archivo.enPc" : c.rota ? "adjunto.noAbre" : "archivo.noDisponible", { nombre: suNombre }) : t("adjunto.cargando")}
+                        <div className="visor-estado" role="status" data-falla={falta && c.motivo !== "protegida" ? "" : undefined} data-motivo={falta ? c.motivo : undefined}>
+                          {falta ? (c.rota ? t("adjunto.noAbre") : textoFalloImagen(suNombre, c.motivo ?? "falta")) : t("adjunto.cargando")}
                         </div>
                       ) : (
                         <img

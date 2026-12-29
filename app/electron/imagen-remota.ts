@@ -4,7 +4,7 @@
 // cambió el `mtime`, pisa la entrada vieja; si el archivo se borró o el host no responde, devuelve `null`.
 // La miniatura del hilo (`ancho`) y la original del visor son dos entradas distintas.
 import type { DiscoImagenes } from "./imagen-disco.ts";
-import { esEnPc, imagenDe, type EnPc, type Imagen } from "./imagenes.ts";
+import { esEnPc, esFalloImagen, imagenDe, type EnPc, type FalloImagen, type Imagen } from "./imagenes.ts";
 
 /** Cuántas imágenes remotas como máximo se guardan en memoria. */
 export const CACHE_REMOTA_MAX_ENTRADAS = 48;
@@ -57,7 +57,7 @@ export function crearCacheImagenesRemotas(opciones: OpcionesCacheImagenes = {}) 
   /** Último `mtime` conocido para `${maquina}\0${ruta}`. */
   const ultimoMtime = new Map<string, number>();
   /** Pedidos en curso por `${maquina}\0${ruta}` para no duplicar pedidos simultáneos. */
-  const enVuelo = new Map<string, Promise<Imagen | EnPc | null>>();
+  const enVuelo = new Map<string, Promise<Imagen | EnPc | FalloImagen | null>>();
   let bytes = 0;
 
   const idRuta = (maquina: string, ruta: string) => `${maquina}\0${ruta}`;
@@ -111,13 +111,13 @@ export function crearCacheImagenesRemotas(opciones: OpcionesCacheImagenes = {}) 
    * `ancho`: la miniatura del hilo; sin él, la original. Si el host no achicó (GIF, una chica, un motor viejo), lo que
    * mandó es la original y sirve para las dos.
    */
-  function obtener(maquina: string, ruta: string, pedir: (siMtime?: number) => Promise<unknown>, chat = "", ancho = 0): Promise<Imagen | EnPc | null> {
+  function obtener(maquina: string, ruta: string, pedir: (siMtime?: number) => Promise<unknown>, chat = "", ancho = 0): Promise<Imagen | EnPc | FalloImagen | null> {
     const chica = ancho ? `${ruta}\0${ancho}` : null;
     const vuelo = `${idRuta(maquina, chica ?? ruta)}\0${chat}`;
     const pendiente = enVuelo.get(vuelo);
     if (pendiente) return pendiente;
 
-    const tarea = (async (): Promise<Imagen | EnPc | null> => {
+    const tarea = (async (): Promise<Imagen | EnPc | FalloImagen | null> => {
       let variante = chica ?? ruta;
       let prev = chica ? await previa(maquina, chica) : undefined;
       if (!prev) {
@@ -136,12 +136,12 @@ export function crearCacheImagenesRemotas(opciones: OpcionesCacheImagenes = {}) 
         if (porClave.delete(clave)) porClave.set(clave, prev);
         return prev.img;
       }
-      const img = esEnPc(res) ? null : imagenDe(res);
+      const img = esEnPc(res) || esFalloImagen(res) ? null : imagenDe(res);
       if (!img) {
         // Ya no se ve (se borró, o quedó fuera de la zona): no queda copia de ninguna de las dos.
         olvidar(maquina, ruta);
         if (chica) olvidar(maquina, chica);
-        return esEnPc(res) ? { enPc: true } : null;
+        return esEnPc(res) ? { enPc: true } : esFalloImagen(res) ? { motivo: res.motivo } : null;
       }
       const destino = (res as { miniatura?: unknown }).miniatura === true && chica ? chica : ruta;
       const mtime = mtimeDe(res);

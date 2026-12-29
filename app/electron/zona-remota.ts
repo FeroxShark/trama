@@ -79,8 +79,9 @@ async function skillsEnlazadas(carpetas: string[], plat: Plataforma, real: (r: s
 /** De una carpeta de Claude, además de lo de `permitidas`: las salidas guardadas de una sesión y las carpetas de skills de sus plugins. */
 const deClaude = (r: string[]): boolean => (r[0] === "projects" && r[3] === "tool-results") || (r[0] === "plugins" && r.indexOf("skills", 1) > 0);
 
-/** De `estado/gemini`, las imágenes que la persona adjuntó (`<sid>/img-N.ext`): el chat muestra cuando agy las abre (agy-puente.ts). */
-const imagenDeGemini = (r: string[]): boolean => r.length === 3 && r[0] === "gemini" && /^img-\d+\.(png|jpe?g|gif|webp)$/.test(r[2]!);
+/** De `estado/gemini` o `estado/codex`, las imágenes que la persona adjuntó (`<sid>/img-N.ext`): el chat muestra cuando el puente las abre (agy-puente.ts, codex-puente.ts). */
+const imagenDePuente = (r: string[]): boolean =>
+  r.length === 3 && (r[0] === "gemini" || r[0] === "codex") && /^img-\d+\.(png|jpe?g|gif|webp)$/.test(r[2]!);
 
 /** La forma en que se comparan dos rutas. En Windows y macOS no importan las mayúsculas. */
 function comparable(ruta: string, plat: Plataforma): string {
@@ -108,7 +109,7 @@ export function enZona(real: string, z: Zona): boolean {
   const en = (base: string) => dentro(ruta, comparable(base, z.plat), p.sep);
   if (z.libres.some((b) => en(b))) return true;
   if (z.claudes.some((b) => deClaude(en(b) ?? []))) return true;
-  if (imagenDeGemini(en(z.hilos) ?? [])) return true;
+  if (imagenDePuente(en(z.hilos) ?? [])) return true;
   const casa = en(z.home);
   if (casa) {
     // Lo temporal de Windows está adentro de la carpeta personal (en AppData).
@@ -210,11 +211,15 @@ export async function zonaRemota(o: OpcionesZona = {}): Promise<Zona> {
   const claudes = await Promise.all(carpetasClaude(env, home, plat).map(resolver));
   const p = caminoDe(plat);
   const skills = await skillsEnlazadas([...claudes.map((d) => p.join(d, "skills")), ...proyectos.map((d) => p.join(d, ".claude", "skills"))], plat, real);
+  const tmpsPorDefecto =
+    plat === "win32"
+      ? [...new Set([env.TEMP, env.TMP, p.join(home, "AppData", "Local", "Temp"), ...(process.platform === "win32" ? [os.tmpdir()] : [])].filter((x): x is string => !!x && p.isAbsolute(x)))]
+      : [os.tmpdir(), "/tmp"];
   return {
     plat,
     home: casa,
     libres: [...(await raices([...permitidas(env, home, plat), ...skills])), ...proyectos],
-    tmps: await raices(o.tmps ?? [os.tmpdir(), ...(plat === "win32" ? [] : ["/tmp"])]),
+    tmps: await raices(o.tmps ?? tmpsPorDefecto),
     claudes,
     hilos: await resolver(estadoHilos(env, home, plat)),
     real,

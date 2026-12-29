@@ -1,10 +1,11 @@
 // La repetición de un turno terminado: «Ver cómo lo hizo» abre encima del chat (que no se mueve) los momentos que salen de sus pasos
 // (./repeticion-logica.ts). Nunca arranca sola; se pausa, se adelanta y se cierra con el dedo o con el teclado. Avanza con una sola
 // animación (la barra del momento): sin abrirla no hay timers. Con movimiento reducido son cuadros fijos con «Siguiente».
-import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, type Ref, type SyntheticEvent } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, type Ref, type SyntheticEvent } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useReducedMotion } from "motion/react";
 import { Check, ChevronLeft, ChevronRight, Eye, FileText, FlaskConical, Globe, Image, Pause, Pencil, Play, RotateCcw, Search, Square, Terminal, Users, Wrench, X, type LucideIcon } from "lucide-react";
+import { esEnPc, esFalloImagen } from "../../electron/imagenes";
 import type { Herramienta } from "../datos/contrato";
 import { useFoco } from "../foco";
 import { useAngosto } from "../angosto";
@@ -12,6 +13,8 @@ import { t, type Clave } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { decir } from "./actividad-logica";
 import { urlDe } from "./adjuntos";
+import { pedirImagen } from "./Imagenes";
+import { MaquinaDelChat, SidDelChat } from "./maquina-chat";
 import { latir } from "../barra/latido";
 import { arco } from "./manos-logica";
 import { CaraDelLogo, LogoVivo, type Cara, type Mov } from "./LogoTrabaja";
@@ -59,22 +62,40 @@ const Aviso = ({ children }: { children: string }) => (
   </p>
 );
 
-/** La imagen de verdad; si no abre, su nombre. */
-function Vista({ imagen, nombre, alt }: { imagen: Imagen; nombre: string; alt?: string }) {
+/** La imagen de verdad (en base64 o leída del motor por `ruta` con el `sid` del chat); si no abre, su nombre. */
+function Vista({ imagen, ruta, nombre, alt }: { imagen?: Imagen; ruta?: string; nombre: string; alt?: string }) {
+  const maquina = useContext(MaquinaDelChat);
+  const sid = useContext(SidDelChat);
+  const [leida, setLeida] = useState<Imagen | null>(null);
   const [rota, setRota] = useState(false);
-  if (rota)
+  useEffect(() => {
+    if (imagen || !ruta) return;
+    let vigente = true;
+    setLeida(null);
+    setRota(false);
+    void pedirImagen(ruta, maquina, sid).then((r) => {
+      if (!vigente) return;
+      if (r && !esEnPc(r) && !esFalloImagen(r)) setLeida(r);
+      else setRota(true);
+    });
+    return () => {
+      vigente = false;
+    };
+  }, [imagen, ruta, maquina, sid]);
+  const lista = imagen ?? leida;
+  if (rota || !lista)
     return (
       <span className="rep-sin">
         <Image size={28} strokeWidth={1.6} aria-hidden="true" />
         {nombre}
       </span>
     );
-  return <img src={urlDe(imagen)} alt={alt ?? nombre} onError={() => setRota(true)} />;
+  return <img src={urlDe(lista)} alt={alt ?? nombre} onError={() => setRota(true)} />;
 }
 
 /** Los archivos leídos, mirados o cambiados: un papel cada uno, en grilla; con muchos, los que entran y «y N más». */
 function Papeles({ fichas, clase }: { fichas: readonly Ficha[]; clase: Clase }) {
-  const miradas = clase === "miro" && fichas.some((f) => f.imagen);
+  const miradas = clase === "miro" && fichas.some((f) => f.imagen || f.ruta);
   const tope = miradas ? MAX_IMAGENES : MAX_PAPELES;
   const van = fichas.slice(0, fichas.length > tope ? tope - 1 : tope);
   const mas = fichas.length - van.length;
@@ -83,7 +104,7 @@ function Papeles({ fichas, clase }: { fichas: readonly Ficha[]; clase: Clase }) 
     <ul className="rep-papeles" data-forma={miradas ? "imagenes" : "fichas"} data-n={van.length + (mas ? 1 : 0)}>
       {van.map((f, i) => (
         <li key={i} className="rep-papel" data-vuela="">
-          {miradas && f.imagen ? <Vista imagen={f.imagen} nombre={f.nombre} /> : <I size={30} strokeWidth={1.6} aria-hidden="true" />}
+          {miradas && (f.imagen || f.ruta) ? <Vista imagen={f.imagen} ruta={f.ruta} nombre={f.nombre} /> : <I size={30} strokeWidth={1.6} aria-hidden="true" />}
           {f.nombre ? <small>{f.nombre}</small> : null}
           {f.mas !== undefined ? (
             <span className="rep-lineas" aria-label={t("rep.lineas", { mas: f.mas, menos: f.menos ?? 0 })}>
@@ -237,7 +258,7 @@ function Quedo({ m }: { m: Cierre }) {
       </ul>
       {m.imagen ? (
         <div className="rep-final rep-papel" data-vuela="">
-          <Vista imagen={m.imagen.imagen} nombre={m.imagen.nombre} />
+          <Vista imagen={m.imagen.imagen} ruta={m.imagen.ruta} nombre={m.imagen.nombre} />
         </div>
       ) : null}
       {m.texto ? (

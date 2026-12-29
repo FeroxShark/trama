@@ -1,6 +1,7 @@
 // La repetición de un turno (./Repeticion.tsx), sin DOM: de los pasos reales salen a lo sumo ocho momentos (qué leyó, qué cambió,
 // qué probó y cómo quedó). Sólo cuenta lo que pasó: un paso sin resultado, rechazado o fallado no «leyó» ni «cambió» nada, y la
 // cantidad de pruebas sale sólo si está escrita en la salida. Puro: lo prueba `tests/repeticion-logica.test.ts`.
+import { rutaImagen } from "../../electron/imagen-ruta.ts";
 import type { Herramienta } from "../datos/contrato.ts";
 import { dichoDe, delegaPa, nombreArchivo, ocultarSecretos, recortarDetalle } from "./actividad-logica.ts";
 import { esEspera } from "./accion-tipo.ts";
@@ -20,8 +21,8 @@ export type Imagen = { tipo: string; datos: string };
 
 export type Cuentas = { pasaron: number; fallaron: number };
 
-/** Un archivo leído, mirado o cambiado, como se dibuja. `mas`/`menos` sólo si se saben enteros; `imagen`, sólo si la miró. */
-export type Ficha = { nombre: string; mas?: number; menos?: number; imagen?: Imagen };
+/** Un archivo leído, mirado o cambiado, como se dibuja. `mas`/`menos` sólo si se saben enteros; `imagen` o `ruta`, sólo si la miró. */
+export type Ficha = { nombre: string; mas?: number; menos?: number; imagen?: Imagen; ruta?: string };
 
 export type Actividad = {
   tipo: Clase;
@@ -51,8 +52,8 @@ export type Cierre = {
   pruebas: { cuentas: Cuentas | null; fallo: boolean } | null;
   /** Pasos que terminaron con error, de cualquier clase. */
   fallos: number;
-  /** Cómo se veía al final: la última imagen que miró después del último cambio. */
-  imagen?: { nombre: string; imagen: Imagen };
+  /** Cómo se veía al final: la última imagen que miró después del último cambio (`imagen` si trajo bytes, o `ruta` si se lee del disco). */
+  imagen?: { nombre: string; imagen?: Imagen; ruta?: string };
 };
 
 export type Momento = Actividad | Comparacion | Cierre;
@@ -208,7 +209,11 @@ function fichasDe(clase: Clase, de: Suelto[]): Ficha[] {
     const k = ruta || p.id || p.nombre;
     const x = porRuta.get(k) ?? { ficha: { nombre: ruta ? recortarDetalle(ocultarSecretos(nombreArchivo(ruta)), 40) : "" }, sinCifras: false };
     porRuta.set(k, x);
-    if (clase === "miro") x.ficha.imagen = imagenDe(p) ?? x.ficha.imagen;
+    if (clase === "miro") {
+      x.ficha.imagen = imagenDe(p) ?? x.ficha.imagen;
+      // Sin sus datos (llegan diferidos), se lee del disco; si la lectura falló, no hubo imagen.
+      if (!x.ficha.imagen && !p.resultado?.error && ruta && rutaImagen(ruta)) x.ficha.ruta = ruta;
+    }
     if (clase !== "cambio") continue;
     const c = lineasCambiadas(p);
     if (!c) x.sinCifras = true;
@@ -222,8 +227,11 @@ function comoQuedo(xs: Suelto[]): Cierre["imagen"] {
   const cambio = xs.map((s) => s.clase).lastIndexOf("cambio");
   if (cambio < 0) return undefined;
   for (const { clase, p } of xs.slice(cambio + 1).reverse()) {
-    const imagen = clase === "miro" ? imagenDe(p) : null;
-    if (imagen) return { nombre: ocultarSecretos(nombreArchivo(rutaDe(p))), imagen };
+    if (clase !== "miro") continue;
+    const ruta = rutaDe(p);
+    const imagen = imagenDe(p);
+    if (imagen) return { nombre: ocultarSecretos(nombreArchivo(ruta)), imagen };
+    if (!p.resultado?.error && ruta && rutaImagen(ruta)) return { nombre: ocultarSecretos(nombreArchivo(ruta)), ruta };
   }
   return undefined;
 }
