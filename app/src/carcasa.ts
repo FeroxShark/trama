@@ -3,7 +3,7 @@
 // `HILOS_VARIANTE=cuentas` (captura) se finge una, con Claude conectado y Gemini sin conectar.
 import { MODO } from "./modo";
 
-export type Cuenta = { instalado: boolean; logueado: boolean; cuenta?: string | null; error?: string | null };
+export type Cuenta = { instalado: boolean; logueado: boolean; cuenta?: string | null; error?: string | null; vencida?: boolean };
 export type CuentasOk = { claude: Cuenta; agy: Cuenta };
 export type Cuentas = CuentasOk | { error: string };
 export type Proveedor = "claude" | "gemini";

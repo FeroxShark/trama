@@ -16,7 +16,7 @@ export function cuentasDeClaude(l: ListaCuentas | null) {
 /** El nombre de una cuenta de Claude para «Volver a …»; `null` si ya no está o no está conectada (`logueado: false`). */
 export function nombreCuentaClaude(l: ListaCuentas | null, id: string): string | null {
   const c = deProveedor(l, "claude").find((x) => x.id === id);
-  return c && c.logueado !== false ? etiquetaCuenta("claude", c.nombre, c.defecto, tr("cuentas.principal")) : null;
+  return c && c.logueado !== false && !c.vencida ? etiquetaCuenta("claude", c.nombre, c.defecto, tr("cuentas.principal")) : null;
 }
 
 /** La lista liviana (sin preguntar los logins), al montar, al volver a la ventana y al cambiar la principal. */
@@ -49,7 +49,7 @@ export function CuentaLider({ valor, alElegir, disabled, abierto }: { valor: str
       cuentas.map((c) => ({
         id: c.id,
         nombre: etiquetaCuenta("claude", c.nombre, c.defecto, tr("cuentas.principal")),
-        desc: c.logueado === false ? tr("cuenta.lider.sinLogin") : c.preferida ? tr("cuenta.lider.enUso") : tr("cuenta.lider.otra"),
+        desc: c.vencida ? tr("cu.vencida") : c.logueado === false ? tr("cuenta.lider.sinLogin") : c.preferida ? tr("cuenta.lider.enUso") : tr("cuenta.lider.otra"),
       })),
     [cuentas],
   );

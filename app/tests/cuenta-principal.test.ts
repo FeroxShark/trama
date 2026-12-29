@@ -9,7 +9,10 @@ import { registerHooks } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
+import { main as cuentas } from "../electron/cli/cuentas.ts";
 import { heredaCuentaClaude, type Pa } from "../electron/cli/pa/entorno.ts";
+import { parsearCuentas } from "../electron/cuentas-varias.ts";
+import { estadoCuenta } from "../src/paneles/cupos-tejido.ts";
 import { cuentaQueToca, entornoCuenta } from "../electron/uso-cuentas.ts";
 import { esperarHasta } from "./esperar.ts";
 
@@ -27,10 +30,11 @@ for (const [plat, home, c] of [["win32", "C:\\Users\\Ana", path.win32], ["linux"
   const siempre = c.join(home, ".claude");
   const b = c.join(home, ".config", "trama", "cuentas", "b");
   const archivo = (preferida?: string) => () => JSON.stringify({ cuentas: [{ id: "b", proveedor: "claude" }], ...(preferida ? { preferidas: { claude: preferida } } : {}) });
-  const toca = (cuenta: string | undefined, preferida: string | undefined, o: { aMano?: boolean; sinSesion?: boolean; ven?: string[] } = {}) =>
+  const toca = (cuenta: string | undefined, preferida: string | undefined, o: { aMano?: boolean; sinSesion?: boolean; vencida?: string; ven?: string[] } = {}) =>
     cuentaQueToca({ cuenta, aMano: o.aMano ?? false, sids: ["s1"] }, {}, home, plat, {
       leer: archivo(preferida),
       existe: (f) => !o.sinSesion && f === c.join(b, ".credentials.json"),
+      vencida: (dir) => dir === o.vencida,
       ve: (dir) => (o.ven ?? [siempre, b]).includes(dir),
     });
 
@@ -43,6 +47,8 @@ for (const [plat, home, c] of [["win32", "C:\\Users\\Ana", path.win32], ["linux"
 
   test(`${plat}: si la principal no puede seguir la conversación, queda la que tenía y dice por qué`, () => {
     assert.deepEqual(toca(undefined, "b", { sinSesion: true }), { cuenta: undefined, trabada: "sinSesion" });
+    assert.deepEqual(toca(undefined, "b", { vencida: b }), { cuenta: undefined, trabada: "sinSesion" });
+    assert.deepEqual(toca("b", undefined, { vencida: siempre }), { cuenta: "b", trabada: "sinSesion" });
     assert.deepEqual(toca(undefined, "b", { ven: [siempre] }), { cuenta: undefined, trabada: "sinConversacion" });
     // Sin nada hablado no hay qué perder.
     assert.deepEqual(toca(undefined, "b", { ven: [] }), { cuenta: "b" });
@@ -62,6 +68,26 @@ for (const [plat, home, c] of [["win32", "C:\\Users\\Ana", path.win32], ["linux"
 test("win32: la cuenta manda aunque el entorno traiga las variables escritas con otras mayúsculas", () => {
   const env = entornoCuenta({ Claude_Config_Dir: "C:\\otra", Anthropic_Api_Key: "x", Path: "p" }, "C:\\b", "win32");
   assert.deepEqual(env, { Path: "p", CLAUDE_CONFIG_DIR: "C:\\b" });
+});
+
+test("una cuenta con la sesión vencida no figura como «con sesión»: `cuentas` lo dice y la app lo recibe", async () => {
+  const home = carpetaTemporal("hilos-cta-vencida-");
+  const archivo = path.join(home, "cuentas.json");
+  const dir = path.join(home, "cuentas", "vieja");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(archivo, JSON.stringify({ cuentas: [{ id: "vieja", proveedor: "claude", nombre: "Vieja" }] }));
+  writeFileSync(path.join(dir, ".credentials.json"), JSON.stringify({ claudeAiOauth: { refreshTokenExpiresAt: 1000 } }));
+  const env = { HOME: home, USERPROFILE: home, TRAMA_CUENTAS: archivo, PATH: "" };
+  const listar = async (args: string[]) => {
+    let salida = "";
+    await cuentas(args, env, { out: (s) => void (salida += s), err: () => {} });
+    return salida;
+  };
+  const lista = parsearCuentas(await listar(["--json"]))!;
+  const vieja = lista.cuentas.find((c) => c.id === "vieja")!;
+  assert.deepEqual([vieja.logueado, vieja.vencida], [true, true]);
+  assert.equal(estadoCuenta([], undefined, vieja.logueado, 0, vieja.vencida).nivel, "vencida");
+  assert.match(await listar([]), /vieja .*sesión vencida/);
 });
 
 // ------------------------------------------------------------------ lider.ts con el claude falso

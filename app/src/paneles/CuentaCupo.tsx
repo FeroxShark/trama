@@ -97,6 +97,13 @@ function Estado({ e }: { e: EstadoCuenta }) {
           {t("cu.noConectado")}
         </small>
       );
+    case "vencida":
+      return (
+        <small className="cu-est" data-nivel="poco">
+          <Unplug size={12} strokeWidth={2} aria-hidden="true" />
+          {t("cu.vencida")}
+        </small>
+      );
     case "marcada":
       return (
         <small className="cu-est" data-nivel="sin">
@@ -155,9 +162,9 @@ export function FilaCuenta({ perfil, nombre, enUso, solo, estado, ventanas, alCa
           <Estado e={estado} />
         </div>
         <Carriles ventanas={ventanas} />
-        {solo && perfil.logueado !== false ? null : (
+        {solo && perfil.logueado !== false && !perfil.vencida ? null : (
           <div className="cu-accion">
-            {perfil.logueado === false ? (
+            {perfil.logueado === false || perfil.vencida ? (
               <button type="button" className="cu-usar" data-angosto="" disabled={acc.ocupada !== null} onClick={acc.conectar}>
                 {t("cu.conectar")}
               </button>

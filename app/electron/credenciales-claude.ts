@@ -1,5 +1,6 @@
 // Lo que se lee, sin red y de forma síncrona, de las credenciales de Claude Code (`~/.claude/.credentials.json`, o `<dir>/.credentials.json`
-// de una cuenta agregada): SÓLO el tipo de suscripción (`claudeAiOauth.subscriptionType` y `rateLimitTier`) y si hay sesión. Los tokens
+// de una cuenta agregada): SÓLO el tipo de suscripción (`claudeAiOauth.subscriptionType` y `rateLimitTier`), si hay sesión y si venció
+// (la fecha `refreshTokenExpiresAt`). Los tokens
 // nunca se devuelven, ni se guardan ni se loguean. Lo usan `pa` (cupos según el plan) y `reparto` (no ofrecer un Claude sin sesión).
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -38,6 +39,22 @@ export function planPaDeClaude(dirClaude: string): "pro" | "max" | null {
 export function haySesionClaude(dirClaude: string): boolean {
   try {
     return oauthDe(readFileSync(path.join(dirClaude, ".credentials.json"), "utf8")) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * ¿La sesión de esa carpeta venció? Sólo mira la fecha `claudeAiOauth.refreshTokenExpiresAt` (ms): `expiresAt` es la del token de acceso,
+ * que Claude Code renueva solo. Sin esa fecha, o sin archivo, no se afirma nada. `claude auth status` no sirve para esto: con la fecha
+ * pasada sigue diciendo `loggedIn: true` y deja `loginExpiresAt` vacío (probado con 2.1.358). `env`: para la cuenta de siempre, que puede
+ * entrar de otra forma (clave, Bedrock…) y entonces lo que diga el archivo no cuenta.
+ */
+export function sesionClaudeVencida(dirClaude: string, env?: Record<string, string | undefined>, ahora = Date.now()): boolean {
+  if (env && hayEntradaAlternativaClaude(env, dirClaude)) return false;
+  try {
+    const vence = oauthDe(readFileSync(path.join(dirClaude, ".credentials.json"), "utf8"))?.refreshTokenExpiresAt;
+    return typeof vence === "number" && vence > 0 && vence <= ahora;
   } catch {
     return false;
   }

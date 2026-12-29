@@ -4,6 +4,7 @@
 // sesión (Trama nunca ve la contraseña). Se vuelve a mirar al volver a la ventana (cuando se cierra la consola) o con Comprobar;
 // sin reloj. Si Gemini quedó disponible después de abrir la app, la tabla de modelos se pone al día (el selector de líder nuevo).
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Unplug } from "lucide-react";
 import { carcasa, type Cuenta, type Proveedor } from "../carcasa";
 import { fuente, type CuentaEstado, type EstadoCuentas } from "../datos/fuente";
 import { refrescarModelos } from "../datos/modelos-vivos";
@@ -22,9 +23,9 @@ const FILAS: { id: Proveedor; clave: "claude" | "agy"; nombre: ClaveSola; que: C
 ];
 
 const estado = (c: CuentaEstado): ClaveSola =>
-  c.logueado ? "ajustes.ctaConectada" : c.error ? "ajustes.ctaError" : c.instalado ? "ajustes.ctaSinConectar" : "ajustes.ctaNoInstalada";
+  c.vencida ? "cu.vencida" : c.logueado ? "ajustes.ctaConectada" : c.error ? "ajustes.ctaError" : c.instalado ? "ajustes.ctaSinConectar" : "ajustes.ctaNoInstalada";
 
-const deCarcasa = (c: Cuenta): CuentaEstado => ({ instalado: c.instalado, logueado: c.logueado, cuenta: c.cuenta ?? null, error: c.error ?? null });
+const deCarcasa = (c: Cuenta): CuentaEstado => ({ instalado: c.instalado, logueado: c.logueado, cuenta: c.cuenta ?? null, error: c.error ?? null, ...(c.vencida ? { vencida: true as const } : {}) });
 
 export function AjustesCuentas({ Dato }: { Dato: FilaDato }) {
   useIdioma();
@@ -106,8 +107,9 @@ export function AjustesCuentas({ Dato }: { Dato: FilaDato }) {
             return (
               <Dato key={f.id} nombre={f.nombre} que={f.que}>
                 <div className="pn-cuenta">
-                  <span className="pn-estado" data-escucha={cuenta.logueado ? "" : undefined} data-error={cuenta.error ? "" : undefined}>
-                    {cuenta.logueado && cuenta.cuenta ? t("ajustes.ctaConectadaComo", { cuenta: cuenta.cuenta }) : t(estado(cuenta))}
+                  <span className="pn-estado" data-escucha={cuenta.logueado && !cuenta.vencida ? "" : undefined} data-error={cuenta.error ? "" : undefined}>
+                    {cuenta.vencida ? <Unplug size={12} strokeWidth={2.2} aria-hidden="true" /> : null}
+                    {cuenta.logueado && !cuenta.vencida && cuenta.cuenta ? t("ajustes.ctaConectadaComo", { cuenta: cuenta.cuenta }) : t(estado(cuenta))}
                   </span>
                   <button type="button" className="btn2" disabled={!cuenta.instalado} onClick={() => void conectar(f.id)}>
                     {t(cuenta.logueado ? "ajustes.ctaReconectar" : f.id === "claude" ? "ajustes.ctaConectarClaude" : "ajustes.ctaConectarGemini")}

@@ -22,8 +22,10 @@ Nunca se pierde: en disco está todo lo que no entró, con su error e imágenes 
 - **Cuenta de cada chat (Claude):** la principal («Usar esta» en el riel y en Plan y cupos, `cuentas preferir`) vale para los chats nuevos, los workers
 y los que ya existen, desde su próximo mensaje y con la misma conversación (`cuentaQueToca` en `uso-cuentas.ts`, `seguirPrincipal` en `lider.ts`). La
 elegida a mano en un chat (`CuentaLider`, `lider:cuenta`; `Guardado.cuentaFija`) queda; elegir la principal es volver a seguirla. Un turno en curso no
-se corta. Si la principal no puede seguir la conversación (sin sesión, o su carpeta no la ve), el chat queda con la que tenía y lo dice. La principal
-sólo la cambia la persona: nunca por el cupo. Un worker de la cuenta de siempre no hereda el `CLAUDE_CONFIG_DIR` del líder (`heredaCuentaClaude`). Con la cuenta del chat en el tope (≥ 80 %), `OfertaCuenta` (`ofertaDeCambio` en `barra/cupos-riel-logica.ts`) ofrece pasar a otra con lugar: sólo
+se corta. Si la principal no puede seguir la conversación (sin sesión o vencida, o su carpeta no la ve), el chat queda con la que tenía y lo dice. La principal
+sólo la cambia la persona: nunca por el cupo. Un worker de la cuenta de siempre no hereda el `CLAUDE_CONFIG_DIR` del líder (`heredaCuentaClaude`).
+Una sesión vencida se muestra como «Sesión vencida» (`sesionClaudeVencida`: sólo la fecha `refreshTokenExpiresAt`; `claude auth status` sigue
+diciendo `loggedIn: true`). Los campos de cuenta de `lideres.json` se leen en `leerGuardados`; `tests/guardados-cuenta.test.ts` exige que todo campo de `Guardado` vuelva. Con la cuenta del chat en el tope (≥ 80 %), `OfertaCuenta` (`ofertaDeCambio` en `barra/cupos-riel-logica.ts`) ofrece pasar a otra con lugar: sólo
 ofrece, nunca cambia sola. Toda cuenta muestra 5 h y semana juntas, y «sin dato» si falta una (`carrilesCompletos`, `Mini` del riel): nunca el renglón vacío. Lo controla `tests/oferta-cuenta.test.ts`.
 
 ## Reinicio y actividad de los líderes

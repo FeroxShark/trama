@@ -572,11 +572,11 @@ const avisoPathValido = (x: unknown): AvisoPath | null => {
 };
 
 /** Una cuenta de un CLI: `cuenta` es con quién está conectada; `error`, por qué no se pudo saber. */
-export type CuentaEstado = { instalado: boolean; logueado: boolean; cuenta: string | null; error: string | null };
+export type CuentaEstado = { instalado: boolean; logueado: boolean; cuenta: string | null; error: string | null; /** La sesión está pero venció (sólo Claude). */ vencida?: true };
 export type EstadoCuentas = { claude: CuentaEstado; agy: CuentaEstado; codex?: CuentaEstado; grok?: CuentaEstado };
 const cuentaValida = (x: unknown): CuentaEstado => {
   const o = (x ?? {}) as Partial<CuentaEstado>;
-  return { instalado: o.instalado === true, logueado: o.logueado === true, cuenta: typeof o.cuenta === "string" && o.cuenta ? o.cuenta : null, error: typeof o.error === "string" && o.error ? o.error : null };
+  return { instalado: o.instalado === true, logueado: o.logueado === true, cuenta: typeof o.cuenta === "string" && o.cuenta ? o.cuenta : null, error: typeof o.error === "string" && o.error ? o.error : null, ...(o.vencida === true ? { vencida: true as const } : {}) };
 };
 /** Sólo la forma esperada; cualquier otra cosa es «no se pudo preguntar». */
 export const cuentasValidas = (x: unknown): EstadoCuentas | null => {

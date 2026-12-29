@@ -2,6 +2,7 @@
 // persona no abre una sesión interactiva con esa cuenta (en Windows casi nunca), así que la app lo pide por `get_usage` y lo guarda
 // donde `reparto --cupos` lo lee: `<PA_STATE>/cuentas/<id>/uso.json`. Node puro.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { sesionClaudeVencida } from "./credenciales-claude.ts";
 import { caminoDe, homeDe, plataformaActual, type Plataforma } from "./rutas.ts";
 import { hayTranscriptSync } from "./transcript-zst.ts";
 import type { Lectura } from "./uso.ts";
@@ -96,13 +97,13 @@ export function veConversacion(dir: string, sid: string, plat: Plataforma = plat
 /** Por qué un chat no puede pasar a la cuenta principal. */
 export type CuentaTrabada = "sinSesion" | "sinConversacion";
 
-/** Lo que se mira del disco (se inyecta para probar Windows desde Linux). Nunca se lee ninguna credencial: sólo si está. */
-export type DiscoCuentas = { leer: (f: string) => string; existe: (f: string) => boolean; ve: (dir: string, sid: string) => boolean };
+/** Lo que se mira del disco (se inyecta para probar Windows desde Linux). De las credenciales, sólo si están y si la sesión venció. */
+export type DiscoCuentas = { leer: (f: string) => string; existe: (f: string) => boolean; vencida: (dir: string, env?: Env) => boolean; ve: (dir: string, sid: string) => boolean };
 
 /**
  * ¿Con qué cuenta tiene que salir el próximo mensaje de un chat? Uno al que la persona le eligió la cuenta a mano (`aMano`) queda con la
  * suya; el resto sigue a la principal de ahora (`cuentas preferir`, que sólo la escribe la persona: nunca se cambia por el cupo). Si
- * la principal no puede seguir la conversación (sin iniciar sesión, o su carpeta no la ve), se queda con la que tenía y `trabada` dice por qué.
+ * la principal no puede seguir la conversación (sin iniciar sesión o vencida, o su carpeta no la ve), se queda con la que tenía y `trabada` dice por qué.
  * `sids`: las sesiones que el chat retoma. `cuenta` y el resultado: `undefined` es la de siempre.
  */
 export function cuentaQueToca(
@@ -115,6 +116,7 @@ export function cuentaQueToca(
   if (x.aMano) return { cuenta: x.cuenta };
   const leer = disco.leer ?? ((f: string) => readFileSync(f, "utf8"));
   const existe = disco.existe ?? existsSync;
+  const vencida = disco.vencida ?? sesionClaudeVencida;
   const ve = disco.ve ?? ((dir: string, sid: string) => veConversacion(dir, sid, plat));
   const principal = preferidaClaude(env, home, plat, leer);
   if (principal === x.cuenta) return { cuenta: x.cuenta };
@@ -122,7 +124,7 @@ export function cuentaQueToca(
   const agregadas = cuentasClaude(env, home, plat, leer);
   const siempre = env.CLAUDE_CONFIG_DIR || c.join(home, ".claude");
   const nueva = agregadas.find((a) => a.id === principal);
-  if (nueva && !existe(c.join(nueva.dir, ".credentials.json"))) return { cuenta: x.cuenta, trabada: "sinSesion" };
+  if (nueva ? !existe(c.join(nueva.dir, ".credentials.json")) || vencida(nueva.dir) : vencida(siempre, env)) return { cuenta: x.cuenta, trabada: "sinSesion" };
   const antes = agregadas.find((a) => a.id === x.cuenta)?.dir ?? siempre;
   const despues = nueva?.dir ?? siempre;
   if (x.sids.some((sid) => ve(antes, sid) && !ve(despues, sid))) return { cuenta: x.cuenta, trabada: "sinConversacion" };

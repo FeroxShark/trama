@@ -25,12 +25,13 @@ export function hilosPrendidos(pct: number | null, total = HILOS): number {
 }
 
 export type EstadoCuenta =
-  | { nivel: "ok" | "sindato" | "desconectada" | "marcada" }
+  | { nivel: "ok" | "sindato" | "desconectada" | "vencida" | "marcada" }
   | { nivel: "poco" | "sin"; ventana: string };
 
 /** El estado de una cuenta: desconectada, marcada por un 429, sin cupo (manda la semana: con ella llena, la 5 h no cuenta), con poco (la más llena), con lugar. */
-export function estadoCuenta(ventanas: readonly VentanaCupo[], agotado: number | undefined, logueado: boolean | null, ahoraS: number): EstadoCuenta {
+export function estadoCuenta(ventanas: readonly VentanaCupo[], agotado: number | undefined, logueado: boolean | null, ahoraS: number, vencida?: boolean): EstadoCuenta {
   if (logueado === false) return { nivel: "desconectada" };
+  if (vencida) return { nivel: "vencida" };
   if (agotado !== undefined && agotado > ahoraS) return { nivel: "marcada" };
   const rigen = ventanas.filter((v) => nivelCarril(v) !== "off" && nivelCarril(v) !== "nada");
   if (!rigen.length) return { nivel: "sindato" };

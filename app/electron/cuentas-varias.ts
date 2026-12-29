@@ -23,7 +23,7 @@ export type PlanCuentaClaude = (typeof PLANES_CLAUDE)[number];
  * `planDetectado`: el que dijo `opencode models` (`plan_detectado`, sólo con `--verificar`; no distingue Go de Go Plus).
  * `preferida`: la principal de su proveedor (`cuentas preferir`; una por proveedor, sin elegir es la de siempre).
  */
-export type PerfilCuenta = { id: string; proveedor: ProveedorCuenta; nombre: string; defecto: boolean; preferida: boolean; logueado: boolean | null; plan?: PlanCuentaOc; planDetectado?: PlanCuentaOc; planClaude?: PlanCuentaClaude };
+export type PerfilCuenta = { id: string; proveedor: ProveedorCuenta; nombre: string; defecto: boolean; preferida: boolean; logueado: boolean | null; /** La sesión está pero venció (sólo Claude). */ vencida?: true; plan?: PlanCuentaOc; planDetectado?: PlanCuentaOc; planClaude?: PlanCuentaClaude };
 export type ListaCuentas = { version: 1; cuentas: PerfilCuenta[] };
 
 type Env = Record<string, string | undefined>;
@@ -97,6 +97,7 @@ export function parsearCuentas(salida: string): ListaCuentas | null {
       defecto: x.defecto === true || x.id === x.proveedor,
       preferida: x.preferida === true,
       logueado: typeof x.logueado === "boolean" ? x.logueado : null,
+      ...(x.vencida === true ? { vencida: true as const } : {}),
       ...(x.proveedor === "opencode" && x.id !== "opencode" ? { plan: (PLANES_OC as readonly unknown[]).includes(x.plan) ? (x.plan as PlanCuentaOc) : "gratis" } : {}),
       ...(x.proveedor === "opencode" && (PLANES_OC as readonly unknown[]).includes(x.plan_detectado) ? { planDetectado: x.plan_detectado as PlanCuentaOc } : {}),
       ...(x.proveedor === "claude" && x.id !== "claude" && (PLANES_CLAUDE as readonly unknown[]).includes(x.plan) ? { planClaude: x.plan as PlanCuentaClaude } : {}),
