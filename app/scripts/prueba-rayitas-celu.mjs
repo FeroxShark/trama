@@ -191,7 +191,7 @@ const info = () => {
           corta: tar.hasAttribute("data-corta"),
           estado: tar.dataset.estado,
           texto: tar.textContent,
-          elegidasDom: tar.querySelectorAll("[data-elegida]").length,
+          elegidasDom: tar.querySelectorAll(".vd-op[data-elegida]").length,
           fotos: fotosTar,
           ir: ir ? { alto: Math.round(ir.height), x: ir.left + ir.width / 2, y: ir.top + ir.height / 2 } : null,
           cabe: tr.left >= 0 && tr.right <= innerWidth && tr.top >= 0 && tr.bottom <= innerHeight,
@@ -238,16 +238,21 @@ try {
   await espera(250);
   st = await a.en(info);
   ok(!st.dial && st.scrollTop < scrollAntes - 40, `celu 412: scroll vertical inmediato en el borde mueve el chat (${scrollAntes} → ${st.scrollTop}) sin abrir el dial`);
-  // Deslizamiento horizontal inmediato desde el borde derecho: tampoco abre el dial.
+  // Deslizamiento horizontal inmediato desde el borde derecho: tampoco abre el dial (y si trajo Misión, volvemos al chat).
   await a.dedo.apoyar(396, yScroll0);
   for (let i = 1; i <= 8; i++) {
     await a.dedo.mover(396 - i * 18, yScroll0);
     await espera(16);
   }
   await a.dedo.levantar();
-  await espera(200);
+  await espera(350);
   st = await a.en(info);
   ok(!st.dial && !st.tarjeta, "celu 412: deslizar de costado desde el borde no abre el dial ni la tarjeta");
+  if (await a.en(() => document.querySelector(".app")?.hasAttribute("data-mision"))) {
+    await a.en(() => history.back());
+    await a.hasta(() => !document.querySelector(".app")?.hasAttribute("data-mision"), 40);
+    await espera(350);
+  }
   // Volver al fondo para el resto de la prueba.
   await a.en(() => {
     const z = document.querySelector(".conv-zona");
@@ -286,7 +291,7 @@ try {
   await a.dedo.levantar();
   await a.hasta(() => {
     const tar = document.querySelector(".ray-tarjeta:not([data-corta])");
-    if (!tar) return false;
+    if (!tar || tar.getAnimations().length > 0) return false;
     const imgs = [...tar.querySelectorAll("img")];
     return imgs.length === 3 && imgs.every((im) => im.complete && im.naturalWidth > 0);
   }, 80);
@@ -367,12 +372,18 @@ try {
     ok(await a.en(() => !document.querySelector(".ray-tarjeta") && !!document.querySelector(".conv-zona")), "celu 412: Atrás cierra la tarjeta de decisión sin cerrar el chat");
   }
 
-  // Apoyar, mover sobre un mensaje común y soltar -> va directo ahí.
+  // Apoyar, mover sobre un mensaje común (lejos de los rombos de decisión) y soltar -> va directo ahí.
   st = await a.en(info);
-  await a.dedo.apoyar(xDedo, Math.round(st.zona.top + 60));
+  const yLibre = (() => {
+    for (let y = Math.round(st.zona.top + 80); y < st.zona.bottom - 80; y += 16) {
+      if (st.decs.every((d) => Math.abs(d.y - y) > 28)) return y;
+    }
+    return Math.round(st.zona.top + 30);
+  })();
+  await a.dedo.apoyar(xDedo, yLibre);
   await espera(220);
   await a.hasta(() => !!document.querySelector(".ray-dial"), 40);
-  await a.dedo.mover(xDedo, Math.round(st.zona.top + 48));
+  await a.dedo.mover(xDedo, yLibre - 4);
   await espera(100);
   const textoMsg = await a.en(() => document.querySelector(".ray-tarjeta[data-corta]")?.textContent ?? "");
   await a.dedo.levantar();
