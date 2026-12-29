@@ -43,11 +43,13 @@
     height: 3.25rem;
     align-items: center;
     justify-content: center;
+    /* La flecha es más ancha que la pestaña (su trazo no): sin esto ensancha la pantalla. */
+    overflow: hidden;
     background: var(--hoja);
     translate: 0 -50%;
     transition: color 0.12s ease;
   }
-  /* La flecha es más ancha que su caja: centrada, sin que la achique. */
+  /* Centrada, sin que la caja la achique. */
   .filo > i > svg {
     flex: none;
   }
