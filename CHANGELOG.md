@@ -2,8 +2,7 @@
 
 ## Sin publicar
 
-- Mientras una conversación se compacta, el logo de la IA se vuelve una prensa: aprieta los mensajes y saca el resumen. Si el motor lo informa, al terminar dice cuánto pesaba antes y después.
-- **Mientras un chat se compacta, el logo es una prensa.** Aprieta la charla hasta dejarla chiquita y después sigue. También se ve en los ayudantes y en la lista de chats.
+- **Mientras un chat se compacta, el logo es una prensa.** Aprieta los mensajes y saca el resumen, y al terminar dice cuánto pesaba antes y cuánto después. También se ve en los ayudantes.
 - **Podés usar los créditos de Claude que ya trae tu plan.** Vienen apagados. En Ajustes hay una guía paso a paso para conectarlos, y Trama frena antes de pasarse de lo incluido.
 - **Desde el celular podés elegir en un chat un modelo que se paga aparte.** Siempre te pregunta antes, y Trama nunca lo usa sola.
 

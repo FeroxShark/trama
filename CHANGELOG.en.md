@@ -2,8 +2,7 @@
 
 ## Unreleased
 
-- While a conversation is being compacted, the AI logo turns into a press: it squeezes the messages and puts out the summary. When the engine reports it, the chat then says how big it was before and after.
-- **While a chat is compacting, the logo is a press.** It squeezes the conversation until it is small and then carries on. You also see it in helpers and in the chat list.
+- **While a chat is compacting, the logo is a press.** It squeezes the messages and turns out the summary, and at the end it says how much it weighed before and after. You also see it in helpers.
 - **You can use the Claude credits your plan already includes.** They come switched off. Settings has a step-by-step guide to connect them, and Trama stops before going over what is included.
 - **From your phone you can choose a separately billed model in a chat.** It always asks first, and Trama never uses it on its own.
 
