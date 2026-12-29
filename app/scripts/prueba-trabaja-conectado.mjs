@@ -941,6 +941,71 @@ async function correrNecesita(celu) {
   }
 }
 
+// Lo que se hace por la consola se ve como lo que es: leer, escribir y repartir, en PC y celular, con captura de cada gesto y GIF.
+async function correrComandos(celu) {
+  const tag = `comandos-${celu ? "celu" : "pc"}`;
+  const tmp = realpathSync(carpetaTemporal("trama-comandos-"));
+  const hilos = path.join(tmp, "hilos-falsos.json");
+  const pa = path.join(tmp, "pa-comandos.sh");
+  writeFileSync(pa, `#!/usr/bin/env bash\nif [[ " $* " == *" --hilos "* && -f '${hilos}' ]]; then cat '${hilos}'; else exec '${path.join(raiz, "scripts/pa-falso.sh")}' "$@"; fi\n`, { mode: 0o755 });
+  const a = await abrirApp({ tam: celu ? "412 915" : "1514 842", escala: "1", escenaMs: 2400, carpeta: tmp, env: { HILOS_PA: pa, TRAMA_FALSO_HILOS: hilos } });
+  const cuadros = celu ? path.join(tmp, "cuadros") : null;
+  if (cuadros) mkdirSync(cuadros, { recursive: true });
+  try {
+    await a.medida(celu ? [412, 915] : [1514, 842], 1, celu);
+    await a.nuevoChat();
+    await a.mandar("hola");
+    await a.hasta("chat creado", () => document.body.innerText.includes("eco: hola"));
+    await espera(300);
+    await a.mandar("escena comandos");
+    const vistos = [];
+    const sacadas = new Set();
+    let desde = { estado: null, t: 0 };
+    let equipo = false;
+    let n = 0;
+    const t0 = Date.now();
+    while (Date.now() - t0 < 30_000) {
+      const m = await a.en(() => {
+        const lt = document.querySelector(".compo .lt");
+        return { estado: lt?.dataset.estado ?? null, texto: lt?.textContent ?? "", equipo: document.querySelectorAll("[data-equipo] *").length > 0 };
+      });
+      if (m.estado) {
+        if (m.estado !== desde.estado) (desde = { estado: m.estado, t: Date.now() }), vistos.push({ estado: m.estado, texto: m.texto });
+        else vistos.at(-1).texto = m.texto;
+        equipo ||= m.equipo;
+        const nombre = m.equipo ? "equipo" : m.estado;
+        if (!sacadas.has(nombre) && Date.now() - desde.t >= 800) sacadas.add(nombre), await a.foto(`${tag}-${nombre}`);
+      }
+      if (cuadros) writeFileSync(path.join(cuadros, `f-${String(++n).padStart(4, "0")}.png`), Buffer.from((await a.cdp("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+      if (m.estado === "termino" || m.estado === "sigue") break;
+      await espera(110);
+    }
+    const orden = vistos.map((v) => v.estado);
+    const con = (estado, texto) => vistos.some((v) => v.estado === estado && v.texto.includes(texto));
+    ok(con("leyendo", "carrito.ts"), `${tag}: \`sed -n\` se ve leyendo el archivo (${orden.join(" → ")})`);
+    ok(con("escribiendo", "guardado.ts") && con("escribiendo", "leerGuardado"), `${tag}: \`cat > f <<'E'\` se ve escribiendo, con sus renglones`);
+    ok(con("delegando", "demo-tienda"), `${tag}: el heredoc seguido de \`pa\` se ve repartiendo`);
+    ok(equipo, `${tag}: el equipo sale del logo`);
+    // El primer comando puede verse «corriendo» mientras el modelo lo escribe (todavía no hay texto ni nada antes que sostener).
+    ok(orden.includes("leyendo") && !orden.slice(orden.indexOf("leyendo")).includes("corriendo"), `${tag}: desde la primera lectura nada se ve como «corriendo un comando»`);
+  } finally {
+    if (cuadros) {
+      try {
+        execFileSync("ffmpeg", ["-y", "-framerate", "6", "-i", path.join(cuadros, "f-%04d.png"), "-vf", "split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse", path.join(fotos, `${tag}.gif`)], { stdio: "ignore", windowsHide: true });
+      } catch (e) {
+        console.log(`sin GIF: ${e.message}`);
+      }
+    }
+    await a.cerrar();
+  }
+}
+if (process.env.SOLO_COMANDOS) {
+  await correrComandos(false);
+  await correrComandos(true);
+  console.log(fallas ? `${fallas} falla(s)` : "todo ok");
+  process.exit(fallas ? 1 : 0);
+}
+
 // MEDIR_MANDAR=1: cuánto pasa desde tocar «mandar» hasta que el mensaje está pintado, en 10 envíos.
 if (process.env.MEDIR_MANDAR) {
   const a = await abrirApp({ escenaMs: 100 });
@@ -1002,6 +1067,8 @@ if (!process.env.SOLO_CELULAR) {
   await correrManos(false);
   await correrManos(true);
   if (process.env.SOLO_MANOS) process.exit(fallas ? 1 : 0);
+  await correrComandos(false);
+  await correrComandos(true);
   await correrReacciones();
   await correrVista({ idioma: "es", celu: false, grabarGif: true });
   await correrVista({ idioma: "es", celu: true });

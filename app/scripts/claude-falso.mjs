@@ -322,6 +322,37 @@ async function turno(crudo) {
   }
   if (/pensá/.test(texto)) return contestar(mid, `eco: ${texto}`, undefined, ms, RAZONA);
   if (/novela/.test(texto)) return contestar(mid, NOVELA, NOVELA.match(/\s*\S+/g), msToken);
+  // Lo que un líder hace de verdad por la consola: leer con `sed -n`, escribir con `cat > f <<'E'` y lanzar ayudantes con `pa`.
+  if (/escena comandos/.test(texto)) {
+    const paso = Number(process.env.TRAMA_FALSO_ESCENA_MS ?? 650);
+    const uso = { input_tokens: 3, cache_creation_input_tokens: 400, cache_read_input_tokens: 61_000, output_tokens: 1 };
+    const consola = async (k, command, salida, antes) => {
+      const id = `c${k}_${n}`;
+      // Como el CLI real: primero sólo el nombre de la herramienta y, cuando terminó de escribir el comando, el mensaje entero.
+      out({ type: "stream_event", parent_tool_use_id: null, event: { type: "message_start", message: { id: `${mid}c${k}`, usage: uso } } });
+      out({ type: "stream_event", parent_tool_use_id: null, event: { type: "content_block_start", index: 0, content_block: { type: "tool_use", id, name: "Bash", input: {} } } });
+      await espera(Math.round(paso * 0.4));
+      out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}c${k}`, model: modelo, role: "assistant", content: [{ type: "tool_use", id, name: "Bash", input: { command } }] } });
+      antes?.();
+      await espera(Math.round(paso * 0.2));
+      out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: salida }] } });
+      await espera(paso);
+    };
+    out({ type: "stream_event", parent_tool_use_id: null, event: { type: "message_start", message: { id: `${mid}a`, usage: uso } } });
+    out({ type: "stream_event", parent_tool_use_id: null, event: { type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "" } } });
+    await espera(paso);
+    await consola(1, "cd /srv/demo-tienda && sed -n '1,40p' src/carrito.ts", "export function abrirCarrito() {\n  const carrito = []\n  dibujar(carrito)\n  return carrito\n}");
+    await consola(2, "cat > src/guardado.ts <<'E'\nexport function guardar(carrito) {\n  localStorage.setItem(\"carrito\", JSON.stringify(carrito))\n}\n\nexport function leerGuardado() {\n  return JSON.parse(localStorage.getItem(\"carrito\") ?? \"null\")\n}\nE", "");
+    await consola(3, "cat > /tmp/brief.md <<'E'\nObjetivo: probar el carrito en el celular\nE\ncd ~ && pa demo-tienda --async \"Probar el carrito en el celular\"", "pa: 'demo-tienda' lanzado en background en el puesto 1", () => {
+      // El ayudante que «lanzó»: `pa` de prueba lo lista a nombre de este líder.
+      if (!process.env.TRAMA_FALSO_HILOS) return;
+      const ya = Math.floor(Date.now() / 1000);
+      const hilos = ["Probar el carrito en el celular", "Revisar los textos del carrito"].map((tarea, i) => ({ id: `20261228-120000-${i}`, proyecto: "demo-tienda", tarea, modelo: i ? "gemini-4-argon" : "claude-opus-5-5", effort: "medium", origen: "jefe", jefe: "lider", jefe_id: sid, sigue_de: null, estado: "trabajando", en_cola: false, inicio: ya, duracion_s: null, puesto: "1", rama: null, commits: 0, decision: null, decision_nada: null, resultado: null, archivado: null, leer: false }));
+      writeFileSync(process.env.TRAMA_FALSO_HILOS, JSON.stringify({ version: 1, hilos }));
+      if (process.env.PA_STATE) for (const h of hilos) appendFileSync(path.join(process.env.PA_STATE, "eventos.jsonl"), `${JSON.stringify({ version: 1, ts: ya, tipo: "inicio", id: h.id, proyecto: h.proyecto })}\n`);
+    });
+    return contestar(mid, "Quedó guardado el carrito y mandé dos ayudantes a probarlo.");
+  }
   if (/escena completa/.test(texto)) {
     const paso = Number(process.env.TRAMA_FALSO_ESCENA_MS ?? 650);
     // 1. Pensando (con thinking_delta).
