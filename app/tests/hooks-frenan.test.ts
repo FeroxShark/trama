@@ -98,6 +98,7 @@ const APOYO = [
   "reglas-worker.mjs", "reglas-worker.sh", "reglas-worker.json", // la tabla de reglas (reglas-worker.test.ts, y acá en `carga`)
   "recortar-salida.mjs", // corre los tests y acorta su salida (hooks-mjs.test.ts)
   "registrar-guardia-codex.mjs", // instalador (reglas-worker.test.ts)
+  "clave-creditos.mjs", // da la clave de los créditos a una corrida de pa (pa-creditos-claude.test.ts)
 ];
 
 function correr(carpeta: string, archivo: string, g: Pick<Guardia, "args" | "env">, entrada: Entrada) {
