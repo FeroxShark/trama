@@ -55,6 +55,7 @@ import { loginGrokValido, type LoginGrok } from "./grok";
 import { charlaDeLaLista, FRIA, HILOS_CELULAR, historialFrio, historialListaA, LIDERES_CELULAR, LISTA_A, pendientesCelular } from "./fixtures-celular";
 import { ARRANCANDO, EN_COLA, HILOS_DELL, LIDER_CELULAR, LIDER_DELL, PENSANDO_FIJO, charlaCelular, charlaFormato, charlaLarga, charlaRayitasDecisiones, charlaRespuestaLarga, RESPUESTA_LARGA, charlaLimite, charlaCambio, charlaListas, charlaIntermedios, charlaPasos, charlaRegistro, renglonesDeCaptura, charlaLider, charlaNotaCompactar, charlaPensando, charlaDejado, charlaSistema, charlaTabla, conversacion, conversacionSistema, HILOS, HILOS_ACTIVAS, LIDERES_CALIENTES, HILOS_CALIENTES, ESTADOS, LIDERES_ESTADOS, HILOS_ESTADOS, GESTOS, LIDERES_GESTOS, HACE_GESTOS, LIDERES_RENGLONES, HILOS_RENGLONES, HILOS_ATENCION, HILOS_ATENCION_RESUELTO, HILOS_EN_COLA, HILOS_RIEL, HILOS_TERMINADOS, ICONOS, LIDERES, LIDERES_ACTIVAS, LIDERES_ATENCION, LIDERES_ATENCION_RESUELTO, LIDERES_RIEL, LIDER_MUERTO, LIDER_TERMINADOS, FRENADO, TITULOS, USO, USO_CUENTAS, USO_TRES, USO_NIM, USO_FABLE, USO_TODO, USO_TODO_DOS, USO_GOOGLE, USO_REGALO, USO_LISTA, USO_LISTA_JUSTA, usoSeguir, USO_GOOGLE_MARCADO, USO_SIN_CUPO, USO_SIN_HORA, fotoFija, imagenFija, paisajeFijo, localesFalsos, vramFalsa, vramLiberarFalso } from "./fixtures";
 import { anotarMedidas } from "./medidas-imagen";
+import { almacenDelNavegador, crearImagenesDelTelefono } from "./imagenes-telefono";
 import type { ImagenVista } from "../hilo/imagenes-pedir";
 
 /** Lo que vuelve de «Reportar un bug»: la carpeta escrita y la URL del issue, o el error. */
@@ -3367,6 +3368,9 @@ const leerStatusline = () => {
   return statusline;
 };
 
+const almacen = esVentana() ? null : almacenDelNavegador();
+const delTelefono = almacen ? crearImagenesDelTelefono(almacen) : null;
+
 /** Lo que contestó `imagen:leer`, validado. */
 function imagenVista(r: unknown): ImagenVista | EnPc | FalloImagen | null {
   if (esEnPc(r)) return { enPc: true };
@@ -4178,7 +4182,13 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   },
   async imagenLocal(ruta, maquina, sid, ancho, cuadro) {
     const opciones = { ...(ancho ? { ancho } : {}), ...(cuadro ? { cuadro: true } : {}), conMotivo: true };
-    return imagenVista(await m.imagen.leer(ruta, maquina, sid, opciones).catch(() => null));
+    const pedir = (siMtime?: number) => {
+      const o = siMtime === undefined ? opciones : { ...opciones, siMtime };
+      return m.imagen.leer(ruta, maquina, sid, o);
+    };
+    const cual = { maquina: maquina ?? "", ruta, sid: sid ?? "", variante: `${ancho ?? 0}:${cuadro ? 1 : 0}` };
+    // En el teléfono, lo ya visto queda guardado y la PC sólo confirma que sigue igual (datos/imagenes-telefono.ts).
+    return imagenVista(await (delTelefono ? delTelefono.obtener(cual, pedir) : pedir()).catch(() => null));
   },
   async archivoVisto(ruta, sid) {
     return archivoVistoDe(await m.archivoVer(ruta, sid).catch(() => null));
