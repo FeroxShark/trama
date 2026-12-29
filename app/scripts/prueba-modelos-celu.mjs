@@ -322,8 +322,11 @@ try {
   if (hayFilas) {
     await tocar(".wk-fila [role=switch], .wk-fila > button", 0);
     await guardar("apagar un modelo queda guardado", () => (leer().excluir ?? []).length === 1);
-    await tocar(".wk-fila:not([data-off]) .wk-chip", 0);
-    await guardar("sacar un esfuerzo queda guardado", () => Object.keys(leer().efforts_permitidos ?? {}).length === 1);
+    // Los botones de esfuerzo sólo existen con datos de Artificial Analysis, y este motor de prueba puede no tenerlos.
+    if (await en(() => !!document.querySelector(".wk-fila:not([data-off]) .wk-chip"))) {
+      await tocar(".wk-fila:not([data-off]) .wk-chip", 0);
+      await guardar("sacar un esfuerzo queda guardado", () => Object.keys(leer().efforts_permitidos ?? {}).length === 1);
+    } else console.log("salteo sacar un esfuerzo: sin datos de Artificial Analysis no hay botones de esfuerzo");
     await en(() => document.querySelector(".wk-fila").scrollIntoView({ block: "start" }));
     await foto("6-permitidos");
   }
@@ -376,8 +379,14 @@ try {
 
   // --- Lo que sigue siendo sólo de la PC, con su cartel al lado -----------------------------------------------------------
   for (const [cat, nombre] of [["locales", "11-locales"], ["cupos", "12-cupos"]]) {
-    await en(() => [...document.querySelectorAll("button")].find((b) => b.getClientRects().length && /^(Ajustes|Settings)$/.test((b.getAttribute("aria-label") ?? b.textContent).trim()) && !b.classList.contains("aj-it"))?.click());
-    if (!(await en((c) => !!document.querySelector(`.aj-it[data-cat="${c}"]`)?.getClientRects().length, cat))) await en(() => history.back());
+    // Volver a la lista de Ajustes desde donde haya quedado: el botón «Ajustes» si está a la vista; si no, un paso atrás.
+    for (let i = 0; i < 4 && !(await en((c) => !!document.querySelector(`.aj-it[data-cat="${c}"]`)?.getClientRects().length, cat)); i++) {
+      await en(() => {
+        const b = [...document.querySelectorAll("button")].find((b) => b.getClientRects().length && /^(Ajustes|Settings)$/.test((b.getAttribute("aria-label") ?? b.textContent).trim()) && !b.classList.contains("aj-it"));
+        b ? b.click() : history.back();
+      });
+      await espera(500);
+    }
     await tocar(`.aj-it[data-cat="${cat}"]`);
     await espera(800);
     ok(await en(() => [...document.querySelectorAll("[data-modelos] .pn-solo-pc")].some((e) => e.getClientRects().length)), `${cat}: lo de la PC tiene su cartel`);
