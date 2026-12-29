@@ -28,7 +28,7 @@ const DS = "dsh:deepseek/deepseek-v4-flash";
 
 type Cand = { modelo: string; effort: string | null; descartado_por: string | null };
 type Sal = { modelo: string | null; motivo: string; todo_lleno: boolean; candidatos: Cand[] };
-function elegir(tipo: string, o: { u7: number; medicion?: string; args?: string[] }): Sal {
+function elegir(tipo: string, o: { u7: number; medicion?: string; args?: string[]; config?: object }): Sal {
   const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(PA_|REPARTO_|TRAMA_|HILOS_|CODEX_)/.test(k) && k !== "STATE"));
   const raiz = path.join(tmp, `m${n++}`);
   const r = spawnSync(process.execPath, [REPARTO, "--tipo", tipo, "--json", ...(o.args ?? [])], {
@@ -36,7 +36,7 @@ function elegir(tipo: string, o: { u7: number; medicion?: string; args?: string[
     env: {
       ...base, HOME: raiz, TZ: "UTC", REPARTO_AHORA: AHORA, REPARTO_CUPOS_FIJOS: cupos(o.u7), REPARTO_STATE: path.join(raiz, "estado"), PA_STATE: path.join(raiz, "pa"),
       REPARTO_DSH_FIJO: '{"ollama":[],"opencode":false,"deepseek":true}', REPARTO_OPENCODE_FIJO: "[]", REPARTO_AGY: "0", REPARTO_AA: "0", REPARTO_AA_FOTO: "0",
-      REPARTO_CARGA_FIJA: "{}", REPARTO_CUENTAS_BIN: path.join(raiz, "no-hay"), TRAMA_MODELOS: arch('{"version":1}'), REPARTO_MEDICION: o.medicion ?? path.join(raiz, "no-hay.tsv"),
+      REPARTO_CARGA_FIJA: "{}", REPARTO_CUENTAS_BIN: path.join(raiz, "no-hay"), TRAMA_MODELOS: arch(JSON.stringify({ version: 1, ...o.config })), REPARTO_MEDICION: o.medicion ?? path.join(raiz, "no-hay.tsv"),
     },
   });
   assert.equal(r.status, 0, r.stderr + r.stdout);
@@ -53,6 +53,15 @@ for (const tipo of ["mecanico", "codigo-acotado", "lectura"]) {
     assert.match(s.candidatos.find((c) => c.modelo === DS)!.descartado_por!, /-m/);
   });
 }
+
+test("tampoco con los perfiles que se ponen desde el celular (agresivo, rendimiento), con cupo o sin él", () => {
+  for (const perfil of ["agresivo", "rendimiento", "ahorro"])
+    for (const u7 of [0.2, 0.9, 1]) {
+      const s = elegir("lectura", { u7, config: { perfil }, medicion: medicion([[DS, "", "lectura", 12, 12]]) });
+      assert.match(s.modelo!, /^claude-/, `${perfil} ${u7}: ${s.motivo}`);
+      assert.ok(s.candidatos.find((c) => c.modelo === DS)!.descartado_por, `${perfil} ${u7}`);
+    }
+});
 
 test("con Claude con cupo, DeepSeek no le gana por medir igual o mejor", () => {
   const tipo = "codigo-acotado";

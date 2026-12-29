@@ -179,3 +179,29 @@ test("un modelos.json con otro campo inválido no apaga el filtro de pa", () => 
   assert.equal(r.rc, 98, r.err + r.out);
   assert.doesNotMatch(r.out, /llamado:/);
 });
+
+test("uno que se paga aparte no sale porque lo pida el jefe: tiene que haberlo elegido la persona", () => {
+  const pago = "opencode:opencode/gpt-5";
+  const con = (workers: unknown) => {
+    const f = path.join(tmp, "pago.json");
+    writeFileSync(f, JSON.stringify({ version: 1, workers }));
+    return f;
+  };
+  const solo = pa(["demo", "-m", pago, "x"]);
+  assert.equal(solo.rc, 98, solo.err + solo.out);
+  assert.match(solo.err, /se paga aparte.*no lancé nada/);
+  assert.doesNotMatch(solo.out, /llamado:/);
+  // Elegido para otra tarea no alcanza.
+  assert.equal(pa(["demo", "-m", pago, "x"], { TRAMA_MODELOS: con({ lectura: { modelo: pago } }) }).rc, 98);
+  for (const [como, args, env] of [
+    ["elegido en Ajustes para esta tarea", [], { TRAMA_MODELOS: con({ "codigo-acotado": { modelo: pago } }) }],
+    ["elegido en la ventana", [], { PA_PAGO_OK: pago }],
+    ["aprobado por la persona", ["--ok-dueno"], {}],
+  ] as const) {
+    const r = pa(["demo", "-m", pago, ...args, "x"], env);
+    assert.equal(r.rc, 0, `${como}: ${r.err}${r.out}`);
+    assert.match(r.out, /-m opencode\/gpt-5/, como);
+  }
+  // Lo confirmado vale para ese modelo, no para otro.
+  assert.equal(pa(["demo", "-m", pago, "x"], { PA_PAGO_OK: "opencode:opencode/gpt-6" }).rc, 98);
+});

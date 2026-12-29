@@ -9,6 +9,7 @@ import path from "node:path";
 import { decisionDeConversacion, resultadoDeConversacion, type DatosPasar, type RamaBrief } from "./asistente.js";
 import { leerUmbral } from "./contexto.js";
 import { errorT, textoT } from "./errores.ts";
+import { cobraPorApi } from "./modelos-celular.ts";
 import { dichoPorStderr } from "./pa-error.ts";
 import { lanzarCmd } from "./binario.js";
 import { argvIntegrarPa, ENV, ID, nombrePa, PA, PA_CMD, PA_STATE, PROYECTO, proyectoPa } from "./pa.js";
@@ -324,9 +325,12 @@ export async function argvLanzarRama(x: LanzarRama): Promise<string[]> {
  * "Actualizar" una rama con el modelo y el effort que eligió el usuario: `pa <proy> --actualizar <id> --async -m … --effort … --tipo mecanico`.
  * Va por la cola del proyecto (como el `--actualizar` de integrar solo) y vuelve en cuanto `pa` lo deja corriendo.
  */
+/** Lo que la persona eligió a mano en la ventana: si se paga aparte, `pa` sabe que no lo puso un líder solo (cli/pa/politica.ts). */
+const elegidoAMano = (modelo: string, env: NodeJS.ProcessEnv = { ...ENV }): NodeJS.ProcessEnv => (cobraPorApi(modelo) ? { ...env, PA_PAGO_OK: modelo } : env);
+
 export async function lanzarRama(x: LanzarRama) {
   const args = await argvLanzarRama(x);
-  const { rc, dijo } = await enCola(String(x.proyecto), () => ejecutar(args));
+  const { rc, dijo } = await enCola(String(x.proyecto), () => ejecutar(args, elegidoAMano(x.modelo)));
   return { rc, dijo };
 }
 
@@ -369,7 +373,7 @@ export async function argvSeguirCon(h: Relanzable, modelo: string): Promise<{ ar
   const nombre = await nombrePa(h.proyecto);
   const env: NodeJS.ProcessEnv = { ...ENV };
   if (h.jefe_id) (env.PA_JEFE_ID = String(h.jefe_id)), (env.PA_JEFE = String(h.jefe ?? ""));
-  return { args: [nombre, "--seguir-con", modelo, "--id", h.id, "--async"], env };
+  return { args: [nombre, "--seguir-con", modelo, "--id", h.id, "--async"], env: elegidoAMano(modelo, env) };
 }
 
 export async function seguirConWorker(h: Relanzable, modelo: string) {
