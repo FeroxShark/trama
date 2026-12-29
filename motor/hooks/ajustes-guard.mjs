@@ -92,7 +92,7 @@ const SACA = /^(?:rm|unlink|shred|rmdir|del|erase|remove-item|ri|rd)$/;
 const MUEVE = /^(?:mv|move|move-item|mi|rename-item|rni|ren)$/;
 /** Escriben sólo en el destino: copiar un ajuste para afuera es un respaldo. */
 const COPIA = /^(?:cp|install|ln|rsync|scp|copy|copy-item|cpi|xcopy|robocopy)$/;
-const SHELL = /^(?:bash|sh|zsh|dash|fish|eval|pwsh|powershell)$/;
+const SHELL = /^(?:bash|sh|zsh|dash|ksh|fish|eval|pwsh|powershell)$/;
 const ES_POWERSHELL = /^(?:pwsh|powershell)$/;
 const INTERPRETE = /^(?:python[0-9.]*|py|node|bun|deno|ruby|perl)$/;
 /** Los comandos de cada CLI que cambian su lista de MCP, sus permisos o sus plugins (que traen hooks). */
@@ -348,10 +348,10 @@ export function sinHeredocs(comando, marcado = false) {
   };
   for (let i = 0; i < renglones.length; i++) {
     quedan.push(renglones[i]);
-    const m = /^((?:[^<]|<(?!<))*)<<-?[ \t]*(["']?)([\w.-]+)\2/.exec(renglones[i]);
-    if (!m || !(ultimo.get(m[3]) > i) || entreComillas(m[1])) continue;
+    const m = /^((?:[^<]|<(?!<))*)<<-?[ \t]*(\\|(["']?))([\w.-]+)\3/.exec(renglones[i]);
+    if (!m || !(ultimo.get(m[4]) > i) || entreComillas(m[1])) continue;
     const desde = i + 1;
-    while (renglones[++i].trim() !== m[3]);
+    while (renglones[++i].trim() !== m[4]);
     const cuerpo = renglones.slice(desde, i).join("\n");
     let sigue = renglones[desde - 1].slice(m[0].length);
     let antes = `${m[1]} `;
