@@ -63,7 +63,7 @@ if (args.includes("-p") && val("--output-format") === "json") {
     writeFileSync(`notes-${sid.slice(0, 8)}.md`, tarea.split("\n")[0] + "\n"); execSync("git add -- notes-*.md && git commit -qm update");
     console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result, session_id: sid, num_turns: 9, duration_ms: 64000, total_cost_usd: 0, usage: usageOf(41) })); process.exit(0);
   };
-  const informe = (decision = "nada") => `RESULTADO: ${T.resultadoWorker}\nARCHIVOS: src/index.ts\nVERIFICACION: npm test\n14 passing\nDECISION: ${decision}\nSIGUE: nada`;
+  const informe = (decision = "nada") => `RESULTADO: ${decision === "nada" ? T.listoWorker : T.resultadoWorker}\nARCHIVOS: src/index.ts\nVERIFICACION: npm test\n14 passing\nDECISION: ${decision}\nSIGUE: nada`;
   const es = (lista) => lista.findIndex((x) => tarea.includes(x));
   const leer = (f) => ["Read", { file_path: path.join(process.cwd(), f) }];
   const editar = (f) => ["Edit", { file_path: path.join(process.cwd(), f), old_string: ANTES, new_string: DESPUES }];
@@ -171,24 +171,15 @@ async function turn(text) {
   out({ type: "system", subtype: "status", status: "requesting" });
   const now = Math.floor(Date.now() / 1000);
   out({ type: "rate_limit_event", rate_limit_info: { status: "allowed", resetsAt: now + 9000, rateLimitType: "five_hour", unifiedWindows: { five_hour: { utilization: 0.18, resetsAt: now + 9000 }, seven_day: { utilization: 0.31, resetsAt: now + 300000 } } } });
-  if (/^\/compact/.test(text)) {
-    out({ type: "system", subtype: "status", status: "compacting" });
-    await sleep(3600);
-    out({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "manual", pre_tokens: ctx * 1000, post_tokens: 23000 } });
-    write({ type: "system", subtype: "compact_boundary", compactMetadata: { trigger: "manual", preTokens: ctx * 1000, postTokens: 23000 } });
-    ctx = 23;
-    out({ type: "result", subtype: "success", is_error: false, result: "", usage: {} });
-    return;
-  }
   if (text === T.previo) { await decir(T.previoResp, 1); return fin(T.previoResp); }
   // El recorrido entero: pensar, leer, escribir, correr, repartir, preguntar, terminar.
   if (text === T.titulo) {
     ctx = 38;
     await sleep(500);
-    await pensar(T.pensar, 2600);
+    await pensar(T.pensar, 2300);
     await leer("src/routes/invoices.ts", { corre: 1700 });
-    await editar("src/routes/invoices.ts", { escribe: 2600, corre: 700 });
-    await probar({ corre: 1900 });
+    await editar("src/routes/invoices.ts", { escribe: 2300, corre: 600 });
+    await probar({ corre: 1700 });
     for (const [i, t] of T.tareas.entries()) await repartir(t, i < T.tareas.length - 1 ? 450 : 2600);
     await preguntar(T.pregunta, T.cabecera, T.opciones);
     await sleep(500);
@@ -198,11 +189,16 @@ async function turn(text) {
   // Los estados del logo, uno tras otro (después se compacta con /compact).
   if (text === T.logosPedido) {
     ctx = 146;
-    await pensar(T.piensaLargo, 3200);
-    await leer("src/routes/invoices.ts", { corre: 2200 });
-    await editar("src/routes/invoices.ts", { escribe: 3000, corre: 500 });
-    await probar({ corre: 2400 });
-    await sleep(600);
+    await pensar(T.piensaLargo, 1900);
+    await leer("src/routes/invoices.ts", { corre: 1400 });
+    await editar("src/routes/invoices.ts", { escribe: 1700, corre: 300 });
+    await probar({ corre: 1500 });
+    out({ type: "system", subtype: "status", status: "compacting" });
+    await sleep(2600);
+    out({ type: "system", subtype: "compact_boundary", compact_metadata: { trigger: "auto", pre_tokens: ctx * 1000, post_tokens: 23000 } });
+    write({ type: "system", subtype: "compact_boundary", compactMetadata: { trigger: "auto", preTokens: ctx * 1000, postTokens: 23000 } });
+    ctx = 23;
+    await sleep(2500);
     await decir(T.falta, 20);
     return fin(T.falta);
   }

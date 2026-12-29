@@ -1,0 +1,11 @@
+# La foto de tapa: tres proyectos, cada uno con su líder, y ayudantes trabajando; abierto el de billing-api con su equipo a la vista.
+ls = lider("landing-site", TXT["otroTitulo"]); time.sleep(2)
+mo = lider("mobile-app", TXT["tercerTitulo"]); time.sleep(2)
+worker("landing-site", TXT["footer"], ls); time.sleep(0.8)
+worker("mobile-app", TXT["e2e"], mo); time.sleep(0.8)
+bi = lider("billing-api", TXT["previo"]); time.sleep(3)
+abrir(TXT["abrePrevio"]); time.sleep(2)
+escribir(TXT["equipoPedido"], trozo=20, pausa=0)
+esperar(TXT["equipoTareas"][2], 30); time.sleep(6.5)
+foto()
+anotar(foto=True, ancho=1920)

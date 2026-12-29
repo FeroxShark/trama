@@ -21,8 +21,8 @@ json.dump({"version": 1, "bienvenida": True, "effort": {}, "novedades": "99.0.0"
 for b in ("claude", "pa"): os.symlink(f"/opt/bin/{b}", f"{H}/.local/bin/{b}")
 
 # Cada pieza pide su ventana: tamaño en px y zoom (el ancho CSS es tamaño/zoom). Las fotos de paneles usan los datos de ejemplo.
-VENTANA = {"hero": ("1920 1200", 1.25), "recorrido": ("1800 1125", 1.5), "equipo": ("1800 1350", 2), "logos": ("1800 1200", 2),
-           "pregunta": ("1800 1200", 2), "ayudante": ("1800 1200", 1.5), "modelos": ("1800 1400", 1.5), "celular": ("412 892", 1)}
+VENTANA = {"hero": ("1920 1200", 1.25), "recorrido": ("1800 1125", 1.5), "equipo": ("1040 1300", 2), "logos": ("1040 1300", 2),
+           "pregunta": ("1040 1300", 2), "ayudante": ("1800 1200", 1.5), "modelos": ("1800 1400", 1.5), "celular": ("412 892", 1)}
 TAM, ESCALA = VENTANA.get(PIEZA, ("1800 1125", 1.5))
 env = dict(os.environ, HILOS_PANTALLA="/tmp/pant/demo", TRAMA_PANTALLA_DIR="/tmp/pant", HILOS_FIXTURES="0", HILOS_IDIOMA=IDIOMA,
            HILOS_TAM=TAM, HILOS_ESCALA=str(ESCALA), HILOS_PERFIL=f"{H}/perfil", HILOS_PA="/opt/bin/pa", HILOS_CLAUDE="/opt/bin/claude",
@@ -102,6 +102,13 @@ def abrir(titulo):
     """Abre un chat desde la barra: el renglón más chico que dice (parte de) ese título; el clic sube hasta quien lo escucha."""
     ok = js("(()=>{const q=%s.toLowerCase(); const l=[...document.querySelectorAll('*')].filter(e=>e.getClientRects().length && e.textContent.toLowerCase().includes(q) && e.getBoundingClientRect().left<innerWidth/3 && e.getBoundingClientRect().height<90); if(!l.length) return false; l.at(-1).click(); return true})()" % json.dumps(titulo))
     if ok is not True: raise SystemExit(f"no está en la barra: {titulo}")
+def recorte(arriba, abajo, margen=0):
+    """El recorte en px: el ancho de `arriba` y desde su borde hasta el de abajo de `abajo` (o hasta donde empieza, si es la caja)."""
+    a, b = caja(arriba), caja(abajo)
+    if not a or not b: raise SystemExit(f"no está: {arriba} / {abajo}")
+    fondo = b[1] + b[3] if arriba == abajo else b[1]
+    z = margen * float(js("devicePixelRatio"))
+    return [max(0, a[0] - z), max(0, a[1] - z), a[2] + 2 * z, fondo - a[1] + (2 * z if arriba == abajo else z)]
 def anotar(**k):
     try: m = json.load(open("/out/medidas.json"))
     except Exception: m = {}

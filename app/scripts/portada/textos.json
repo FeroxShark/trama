@@ -17,7 +17,6 @@
     "falta": "Invoices are now limited to **100 requests per minute** per API key. Tests pass.",
     "piensaLargo": "The limiter has to run before auth, or bad keys would still reach the database. I'll keep the counters in memory and add a test for the reset.",
     "logosPedido": "Harden the invoices API",
-    "compactarPedido": "/compact",
     "equipoPedido": "Split the launch checklist between three workers",
     "equipoTareas": ["Load test the checkout flow", "Write the API reference", "Audit the webhook signatures"],
     "equipoFin": "All three are on it. I'll put the results together when they come back.",
@@ -33,6 +32,7 @@
     "e2e": "Write end-to-end tests for offline sync",
     "workerFin": "Load test the invoices endpoint",
     "resultadoWorker": "Both layouts are ready.",
+    "listoWorker": "Done and verified.",
     "decisionWorker": "Choose whether annual pricing is shown first."
   },
   "es": {
@@ -53,7 +53,6 @@
     "falta": "Las facturas quedaron en **100 pedidos por minuto** por clave. Las pruebas pasan.",
     "piensaLargo": "El límite tiene que ir antes de la autenticación, si no las claves malas igual llegan a la base. Guardo los contadores en memoria y pruebo el reinicio.",
     "logosPedido": "Reforzá la API de facturas",
-    "compactarPedido": "/compact",
     "equipoPedido": "Repartí la lista de lanzamiento entre tres ayudantes",
     "equipoTareas": ["Prueba de carga del cobro", "Escribir la guía de la API", "Revisar las firmas de los webhooks"],
     "equipoFin": "Los tres ya están en eso. Junto los resultados cuando vuelvan.",
@@ -69,6 +68,7 @@
     "e2e": "Pruebas de punta a punta sin conexión",
     "workerFin": "Prueba de carga de las facturas",
     "resultadoWorker": "Los dos diseños están listos.",
+    "listoWorker": "Hecho y verificado.",
     "decisionWorker": "Decidir si el precio anual va primero."
   }
 }
