@@ -71,8 +71,15 @@ async function abrir(captura, variante, ancho, alto, extra = {}) {
       pend.delete(m.id);
     }
   });
+  let cerrado = false;
+  ws.addEventListener("close", () => {
+    cerrado = true;
+    for (const r of pend.values()) r({ result: { exceptionDetails: { exception: { description: "la ventana de prueba se cerró antes de contestar" } } } });
+    pend.clear();
+  });
   const cdp = (method, params = {}) =>
     new Promise((r) => {
+      if (cerrado) return r({ result: { exceptionDetails: { exception: { description: "la ventana de prueba ya estaba cerrada" } } } });
       const id = ++n;
       pend.set(id, r);
       ws.send(JSON.stringify({ id, method, params }));
@@ -529,6 +536,15 @@ async function chatTraido() {
 async function margenesSinTapar() {
   const mirar = () => {
     const caja = () => [...document.querySelectorAll(".caja-zona")].filter((c) => c.offsetWidth > 0);
+    // Una charla larga tiene 80 mil elementos y cada punto tarda 20 ms: lo que está fuera de la pantalla se saltea, con su mismo alto.
+    for (const m of [...document.querySelectorAll(".conv-zona *")].filter((x) => x.childElementCount && x.getBoundingClientRect().height < innerHeight * 3)) {
+      if (m.closest("[data-salteado]") || m.closest(".caja-zona")) continue;
+      const r = m.getBoundingClientRect();
+      if (r.height < 8 || (r.bottom > -50 && r.top < innerHeight + 50)) continue;
+      m.dataset.salteado = "";
+      m.style.containIntrinsicSize = `${r.width}px ${r.height}px`;
+      m.style.contentVisibility = "hidden";
+    }
     const puntos = [];
     for (let y = 2; y < innerHeight; y += 14) for (let x = 2; x < innerWidth; x += 14) puntos.push([x, y, document.elementFromPoint(x, y)]);
     const sin = document.createElement("style");
@@ -537,6 +553,8 @@ async function margenesSinTapar() {
     let margen = 0;
     const tapados = new Set();
     for (const [x, y, con] of puntos) {
+      // Lo que tapa un margen es la caja misma (un ::before o ::after se cuenta como su dueño): en los demás puntos nada cambia.
+      if (!caja().includes(con)) continue;
       const b = document.elementFromPoint(x, y);
       if (b === con) continue;
       // Lo que queda debajo de un margen sólo puede ser un antepasado de la caja: el fondo del panel.
