@@ -160,7 +160,7 @@ fila("plan para aprobar, ya en la conversación", LIDER, (r) => ({ lider: mensaj
 fila("plan pendiente de aprobar", LIDER, (r) => ({ pendientes: [{ plan: md(r) }] }));
 fila("pregunta abierta del chat", LIDER, (r) => ({ pendientes: [{ preguntas: [{ question: `¿Va así? \`${r}\`` }] }] }));
 fila("pregunta del chat ya contestada", LIDER, (r) => ({ lider: mensajesDe(usa("AskUserQuestion", { questions: [{ question: md(r) }] })) }));
-fila("pregunta con foto (tablero)", null, (r) => ({ tablero: { columnas: { ferox: [{ imagen: { ruta: r } }] } } }));
+fila("pregunta con foto (tablero)", null, (r) => ({ tablero: { columnas: { "espera-dueno": [{ imagen: { ruta: r } }] } } }));
 fila("foto de una opción en el tablero y el recorrido", null, (r) => ({ tablero: { columnas: { hecho: [{ opciones: [{ imagen: { ruta: r } }] }] } } }));
 fila("mensaje de otro agente (aviso de un worker o de otro líder)", LIDER, (r) => ({
   lider: marcarDeAgente(mensajesDe(deLaPersona(sobre({ worker: {} }, md(r), "0123456789abcdef"))), (id) => id === "0123456789abcdef"),
@@ -246,7 +246,7 @@ test("seguridad: nunca una ruta de red, ni pedida ni a donde lleva un enlace", a
 test("seguridad: lo que el chat no nombró no se ve, y el tablero no abre carpetas", async () => {
   const otra = "D:\\Fotos\\y.png";
   const d = disco({ [otra]: PNG });
-  const m: Mundo = { ...nombrada("D:\\Fotos\\x.png"), tablero: { columnas: { ferox: [{ imagen: { ruta: "D:\\Fotos\\z.png" } }] } } };
+  const m: Mundo = { ...nombrada("D:\\Fotos\\x.png"), tablero: { columnas: { "espera-dueno": [{ imagen: { ruta: "D:\\Fotos\\z.png" } }] } } };
   for (const sid of [LIDER, WORKER, `sub:${LIDER}:ag1`, UUID(9), null]) assert.deepEqual(await celu(m, sid, otra, d), { enPc: true }, String(sid));
 });
 
