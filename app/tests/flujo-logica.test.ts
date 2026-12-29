@@ -19,6 +19,9 @@ import {
   type ParamsGrafo,
   workersDelFlujo,
 } from "../src/hilo/flujo/flujo-logica.ts";
+import type { AristaFlujo, EstadoNodo, NodoFlujo } from "../src/hilo/flujo/flujo-logica.ts";
+import { anchoJusto, camaraEntera, camaraJusta, cuadrosDeViaje, enArbol, puntosDe, sujetar, ubicarMapa, type Caja } from "../src/hilo/flujo/flujo-mapa.ts";
+import { activosDe, CHAT_COMODO, DIVISOR, lugarTras, repartir, seVe, type LugarFlujo } from "../src/hilo/flujo/flujo-lugar.ts";
 
 const TEXTOS: ParamsGrafo["textos"] = {
   liderNuevo: "Nuevo líder",
@@ -460,4 +463,95 @@ test("el flujo de un líder también dibuja los workers lanzados sin jefe en su 
       assert.equal(rotulado.nodos.find((n) => n.id === nodo.id)?.subtitulo, esperado, `${idioma}: ${nodo.id}`);
     }
   }
+});
+
+// ---------- el mapa al costado: orden, flechas, ancho y cuándo se guarda solo ----------
+
+const nodoMapa = (id: string, estado: EstadoNodo = "run"): NodoFlujo => ({ id, tipo: id === "L" ? "lider" : "worker", estado, titulo: id, subtitulo: "", modelo: "", contexto: "", tiempo: "", x: 0, y: 0, w: 0 });
+const cable = (de: string, a: string, tipo: EstadoNodo = "run"): AristaFlujo => ({ id: `${de}->${a}`, de, a, tipo, etiquetaClave: "enCurso", particula: false, inversa: tipo === "decision" });
+const mapaDe = (n: number, ancho = 460, alto = 900, pasos?: ReadonlyMap<string, number>) => {
+  const ids = Array.from({ length: n }, (_, i) => `w${i}`);
+  return ubicarMapa([nodoMapa("L", "lider"), ...ids.map((id) => nodoMapa(id))], ids.map((id) => cable("L", id)), { ancho, alto, pasos });
+};
+const sePisan = (a: Caja, b: Caja) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+test("mapa: con uno solo va uno arriba del otro y la flecha baja derecha", () => {
+  const m = mapaDe(1, 284);
+  assert.equal(m.forma, "recta");
+  const c = m.flechas[0]!.camino;
+  assert.equal(c.x0, c.x1);
+  assert.ok(c.y1 > c.y0);
+  assert.equal(puntosDe(c).length, 2);
+});
+
+test("mapa: con nueve el líder queda a la izquierda, nadie se pisa y todo entra en el ancho justo", () => {
+  const m = mapaDe(9, anchoJusto(9));
+  assert.equal(m.forma, "peine");
+  assert.ok(m.w <= anchoJusto(9));
+  const cajas = [...m.cajas.values()];
+  cajas.forEach((a, i) => cajas.slice(i + 1).forEach((b) => assert.equal(sePisan(a, b), false)));
+  for (const f of m.flechas) assert.equal(f.camino.xt, m.flechas[0]!.camino.xt);
+});
+
+test("mapa: con poco ancho el líder pasa arriba y las tarjetas no se salen", () => {
+  const m = mapaDe(4, 284);
+  assert.equal(m.forma, "baja");
+  for (const c of m.cajas.values()) assert.ok(c.x >= 0 && c.x + c.w <= 285);
+  assert.ok([...m.cajas.values()].slice(1).every((c) => c.y > m.cajas.get("L")!.y + m.cajas.get("L")!.h));
+});
+
+test("mapa: los pasos hechos van con tres o menos y sólo si no obligan a deslizar", () => {
+  const pasos = new Map([["w0", 3], ["w1", 2]]);
+  const rica = mapaDe(3, 460, 900, pasos);
+  assert.equal(rica.conPasos, true);
+  assert.ok(rica.cajas.get("w0")!.h > rica.cajas.get("w1")!.h);
+  assert.equal(mapaDe(3, 460, 260, pasos).conPasos, false);
+  assert.equal(mapaDe(4, 460, 900, pasos).conPasos, false);
+});
+
+test("mapa: el que sigue de otro va debajo de él, corrido, y el suelto queda sin flecha", () => {
+  const nodos = [nodoMapa("L", "lider"), nodoMapa("a"), nodoMapa("b"), nodoMapa("hijo"), nodoMapa("suelto")];
+  const aristas = [cable("L", "a"), cable("L", "b", "decision"), cable("a", "hijo")];
+  assert.deepEqual(enArbol(nodos, aristas).map((x) => [x.nodo.id, x.nivel]), [["a", 1], ["hijo", 2], ["b", 1], ["suelto", 1]]);
+  const m = ubicarMapa(nodos, aristas, { ancho: 460, alto: 900 });
+  assert.ok(m.cajas.get("hijo")!.x > m.cajas.get("a")!.x);
+  assert.equal(m.flechas.some((f) => f.a === "suelto"), false);
+  assert.equal(m.flechas.at(-1)!.a, "b", "la que pide algo se dibuja encima");
+});
+
+test("mapa: el resultado vuelve por el mismo camino que el encargo", () => {
+  const c = mapaDe(3).flechas[0]!.camino;
+  const ida = cuadrosDeViaje(c, false);
+  const vuelta = cuadrosDeViaje(c, true);
+  assert.deepEqual([ida[0]!.offset, ida.at(-1)!.offset], [0, 1]);
+  assert.deepEqual(vuelta.map((p) => [p.x, p.y]), ida.map((p) => [p.x, p.y]).reverse());
+  assert.ok(ida.every((p, i) => i === 0 || p.offset > ida[i - 1]!.offset));
+});
+
+test("cámara: al 100 % aunque no entre, y deslizar no pierde el mapa", () => {
+  assert.deepEqual(camaraJusta({ w: 460, h: 1200 }, 460, 700), { x: 0, y: 0, z: 1 });
+  assert.equal(sujetar({ x: 0, y: -5000, z: 1 }, { w: 460, h: 1200 }, 460, 700).y, -500);
+  assert.ok(camaraEntera([{ x: 0, y: 0, w: 460, h: 1200 }], 460, 700).z < 1);
+});
+
+test("ancho: el mapa toma lo justo, respeta lo elegido y el chat nunca baja de lo cómodo", () => {
+  assert.equal(repartir(1400, anchoJusto(1), null).mapa, anchoJusto(1));
+  assert.ok(anchoJusto(9) > anchoJusto(1));
+  assert.equal(repartir(1400, 468, 600).mapa, 600);
+  for (const total of [760, 900, 1400]) assert.ok(total - DIVISOR - repartir(total, 468, 5000).mapa >= CHAT_COMODO);
+  assert.equal(repartir(600, 468, null).mapa, 0, "si no entra, no aprieta al chat");
+});
+
+test("lugar: se guarda solo sin nadie trabajando y vuelve con uno, salvo que la persona lo haya cerrado", () => {
+  let l: LugarFlujo = { abierto: true, guardado: false };
+  l = lugarTras(l, { que: "vencio" });
+  assert.equal(seVe(l), false);
+  l = lugarTras(l, { que: "activos", hay: true });
+  assert.equal(seVe(l), true);
+  l = lugarTras(l, { que: "tocar" });
+  assert.equal(seVe(lugarTras(l, { que: "activos", hay: true })), false, "cerrado a mano no vuelve solo");
+  const vacio = lugarTras({ abierto: true, guardado: false }, { que: "chat", hay: false });
+  assert.equal(seVe(vacio), false);
+  assert.equal(seVe(lugarTras(vacio, { que: "tocar" })), true, "tocar el botón lo trae aunque no haya nadie");
+  assert.equal(activosDe({ corriendo: 0, decision: 1, error: 3, listo: 2, cola: 0 }), 1);
 });
