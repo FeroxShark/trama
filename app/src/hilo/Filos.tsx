@@ -35,13 +35,13 @@ export function Filos({ alLista, alMision }: { alLista: () => void; /** Sin func
     <>
       <button ref={uno} type="button" className="filo" data-lado="lista" aria-label={t("filo.lista")} onClick={alLista}>
         <i>
-          <ChevronRight size={12} strokeWidth={2.4} aria-hidden="true" />
+          <ChevronRight size={10} strokeWidth={2.6} aria-hidden="true" />
         </i>
       </button>
       {alMision ? (
         <button type="button" className="filo" data-lado="mision" aria-label={t("filo.mision")} onClick={alMision}>
           <i>
-            <ChevronLeft size={12} strokeWidth={2.4} aria-hidden="true" />
+            <ChevronLeft size={10} strokeWidth={2.6} aria-hidden="true" />
           </i>
         </button>
       ) : null}

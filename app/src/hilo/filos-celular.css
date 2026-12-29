@@ -12,9 +12,10 @@
   /* La caja mide lo que se toca (44 px) y no se queda con el dedo. Se dibujan el canto de la hoja de al lado, de punta a punta de la pantalla
      (cortado a la altura de la conversación parecía una barra de desplazamiento), y una pestaña que entra justo en el margen del chat. */
   .filo {
-    --canto: 0.3125rem;
-    --pestana: 0.8125rem;
-    --hoja: var(--sup-2);
+    --canto: 0.15625rem;
+    --pestana: 0.4375rem;
+    /* Más fino, se sigue notando porque lleva algo del color del texto: en claro, oscuro y sobre un fondo elegido. */
+    --hoja: color-mix(in srgb, var(--texto-2) 24%, var(--sup-2));
     position: absolute;
     z-index: 5;
     inset-block: 0;
@@ -37,13 +38,18 @@
   .filo > i {
     position: absolute;
     top: calc((anchor(--zona-chat top, 3.25rem) + (100% - anchor(--zona-chat bottom, 8rem))) / 2);
-    display: grid;
+    display: flex;
     width: var(--pestana);
     height: 3.25rem;
-    place-items: center;
+    align-items: center;
+    justify-content: center;
     background: var(--hoja);
     translate: 0 -50%;
     transition: color 0.12s ease;
+  }
+  /* La flecha es más ancha que su caja: centrada, sin que la achique. */
+  .filo > i > svg {
+    flex: none;
   }
   .filo[data-lado="lista"],
   .filo[data-lado="lista"]::before,
