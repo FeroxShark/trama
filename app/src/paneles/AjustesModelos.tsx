@@ -2,8 +2,8 @@
 // los modelos locales y los límites de Gemini. Es el archivo `~/.config/trama/modelos.json` que también lee `pa`. Trabaja
 // sobre un borrador (modelos-borrador.ts): nada se escribe hasta Guardar, y sin archivo se muestra lo que corre hoy y no se
 // crea nada hasta que se guarda un cambio. Los modelos locales se detectan preguntándole a Ollama (`/api/tags`); acá no se
-// carga ninguno. Desde el celular (`soloPc`) se cambian sólo el consejero y el
-// contexto (`cambiarModelos`, electron/modelos-celular.ts); lo demás se ve apagado, porque el main lo rechaza.
+// carga ninguno. Desde el celular (`soloPc`) se cambia todo el dibujo del equipo, las reglas, qué modelos se permiten, el consejero
+// y el contexto (`cambiarModelos`, electron/modelos-celular.ts); lo demás se ve apagado con su cartel, porque el main lo rechaza.
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Check, FileClock, Plus, X } from "lucide-react";
 import { Interruptor } from "../ui/componentes";
@@ -725,21 +725,27 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
       <Cat id="locales">
         <section className="pn-sec pn-edita">
           {avisoChoque}
+          {/* Acá todo instala, baja o apunta a algo en la PC: desde el celular cada bloque se ve apagado, con su cartel. */}
           <Cerrado si={soloPc}>
-          <LocalesDetectados b={b} cambiar={cambiar} />
+            <LocalesDetectados b={b} cambiar={cambiar} />
+          </Cerrado>
 
-          <GuiaOllama estado={ollama} entorno={entorno} alMirar={() => void mirarOllama()} />
+          <Cerrado si={soloPc}>
+            <GuiaOllama estado={ollama} entorno={entorno} alMirar={() => void mirarOllama()} />
+          </Cerrado>
 
           {instaladosOl ? (
             <>
-              <SugeridosOllama
-                vramMiB={entorno?.gpu?.vramMiB ?? null}
-                instalados={instaladosOl.map((m) => m.nombre)}
-                bajando={bajando}
-                alBajar={(m) => void bajarModelo(m)}
-                alCancelar={(x) => void fuentePaneles.cancelarBajada(x.url, x.modelo)}
-              />
-              <Dato nombre="ajustes.mdlInstalados" que="ajustes.mdlInstaladosQue">
+              <Cerrado si={soloPc}>
+                <SugeridosOllama
+                  vramMiB={entorno?.gpu?.vramMiB ?? null}
+                  instalados={instaladosOl.map((m) => m.nombre)}
+                  bajando={bajando}
+                  alBajar={(m) => void bajarModelo(m)}
+                  alCancelar={(x) => void fuentePaneles.cancelarBajada(x.url, x.modelo)}
+                />
+              </Cerrado>
+              <Dato cerrado={soloPc} nombre="ajustes.mdlInstalados" que="ajustes.mdlInstaladosQue">
                 {instaladosOl.length ? (
                   <ul className="pn-disp mdl-instalados" aria-label={t("ajustes.mdlInstalados")}>
                     {instaladosOl.map((m) => {
@@ -766,7 +772,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
                 )}
               </Dato>
 
-              <Dato nombre="ajustes.mdlBajar" que="ajustes.mdlBajarQue">
+              <Dato cerrado={soloPc} nombre="ajustes.mdlBajar" que="ajustes.mdlBajarQue">
                 <form className="pn-nuevo" onSubmit={(ev) => void empezarBajada(ev)}>
                   <input
                     className="pn-campo"
@@ -811,7 +817,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
             </>
           ) : null}
 
-          <Dato nombre="ajustes.mdlLocalesAgregados" que="ajustes.mdlLocalesQue">
+          <Dato cerrado={soloPc} nombre="ajustes.mdlLocalesAgregados" que="ajustes.mdlLocalesQue">
             <ul className="pn-disp mdl-locales" aria-label={t("ajustes.mdlLocales")}>
               {locales.length ? (
                 locales.map((l) => {
@@ -845,7 +851,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
             </Boton>
           </Dato>
 
-          {ag ? (
+          {ag && !soloPc ? (
             <div className="mdl-panel" role="group" aria-label={t("ajustes.mdlAgregarLocal")}>
               <form className="pn-nuevo" onSubmit={enviarUrl}>
                 <input
@@ -891,7 +897,6 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
               ) : null}
             </div>
           ) : null}
-          </Cerrado>
         </section>
       </Cat>
 
@@ -911,6 +916,8 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
         {avisoChoque}
         <Cerrado si={soloPc}>
           <PlanesSuscripcion b={b} cambiar={cambiar} planes={planes} />
+        </Cerrado>
+        <Cerrado si={soloPc}>
           <AjustesCupos Dato={Dato} b={b} cambiar={cambiar} uso={uso} />
         </Cerrado>
       </Cat>

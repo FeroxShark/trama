@@ -337,6 +337,7 @@ export function ModelosParaWorkers({ b, cambiar, planes = null, soloPc = false }
         <Info>{t("ajustes.mdlWkQue")}</Info>
       </div>
       <ClaveArtificialAnalysis alActualizar={recargar} medida={hayAA} soloPc={soloPc} />
+      {soloPc ? <p className="pn-solo-pc">{t("ajustes.mdlWkNumeroSoloPc")}</p> : null}
       {tabla === "cargando" ? <PanelCargando enLinea /> : null}
       {tabla === null ? <Fijo k="ajustes.mdlWkSin" bloque className="pn-nota" /> : null}
       {filas.length > 0 ? (
