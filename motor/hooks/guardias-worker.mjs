@@ -766,6 +766,9 @@ export function cobraAparte(programa, modelo) {
   return /^[^/]+\/./.test(id) && !new RegExp(patron("pago", "incluido")).test(id);
 }
 
+/** Pasa sólo un modelo que se lee entero y está incluido: de `-m $m`, `-m {}` o `-m $(…)` no se sabe cuál es, y puede ser de los que se pagan. */
+const noIncluido = (programa, modelo) => cobraAparte(programa, modelo) || !new RegExp(patron("pago", "incluido")).test(modelo.trim().toLowerCase().replace(/^(?:opencode|dsh):/, ""));
+
 /**
  * ¿El comando lanza otro worker (`pa`, salvo `--hilo` y `--hilos`), le pide trabajo a `codex` (que con clave de API cobra por uso) o corre
  * `opencode` o `dsh` sin decir el modelo o con uno que se paga aparte? Mira el programa que corre cada pedazo, no lo que nombra: `grep pa`
@@ -814,6 +817,12 @@ function grupoLanza(grupo, fijo) {
       continue;
     }
     if (!a.length) return false;
+    // `if ($x) {codex exec hola}`: en PowerShell la llave puede ir pegada al programa. `function f { pa demo x; }`: se frena al definirla.
+    if (powershell && /^\{./.test(a[0])) a = [a[0].slice(1), ...a.slice(1)];
+    if (/^function$/i.test(a[0])) {
+      a = a.slice(2);
+      continue;
+    }
     const envuelve = CORRE_A_OTRO.get(binario(a[0]));
     if (!envuelve) {
       if (!PREVIAS.test(a[0]) && !ASIGNACION.test(a[0])) break;
@@ -874,13 +883,13 @@ function grupoLanza(grupo, fijo) {
     if (SOLO_INFORMA(args)) return false;
     const pedidos = pedidoModelo("opencode", args, env);
     // Sin un modelo a la vista usa el de su configuración, que puede ser de los que se pagan.
-    return pedidos.length ? pedidos.some(([m]) => cobraAparte("opencode", m)) : args.some((x) => /^(?:run|--prompt(?:=[^]*)?)$/.test(x));
+    return pedidos.length ? pedidos.some(([m]) => noIncluido("opencode", m)) : args.some((x) => /^(?:run|--prompt(?:=[^]*)?)$/.test(x));
   }
   if (bin === "dsh") {
     // Sin un modelo a la vista corre el suyo, que es de DeepSeek y se paga.
     if (!resto.length || resto[0] === "plugin" || resto.some((x) => /^(?:-h|--help|-V|--version|--dump-[\w-]+)$/.test(x))) return false;
     const pedidos = pedidoModelo("dsh", resto.map(valor), env);
-    return !pedidos.length || pedidos.some(([m]) => cobraAparte("dsh", m));
+    return !pedidos.length || pedidos.some(([m]) => noIncluido("dsh", m));
   }
   // Con otro nombre ya no se lo reconoce al usarlo: se frena cuando se lo ponen.
   const apodo = (v) => ES_OTRO.test(binario(v.trim())) || otro(v);

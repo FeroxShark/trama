@@ -59,6 +59,22 @@ test("`codex` no se corre para pedirle trabajo; su versión, su ayuda y con qué
   ]) for (const m of ["claude", "codex"]) assert.equal(ver(c, "Bash", m), null, c);
 });
 
+test("con un modelo que no se puede leer entero tampoco: puede ser de los que se pagan", () => {
+  for (const c of [
+    "for m in deepseek/x opencode/big-pickle; do opencode run -m $m hola; done", "export M=deepseek/x; opencode run -m $M hola", "opencode run -m $(head -1 lista) hola", "opencode run -m `head -1 lista` hola",
+    "xargs -I{} opencode run -m {} hola", "cat lista | xargs -I% opencode run --model=% hola", "opencode run -m \"$1\" hola", "opencode run -m ${M:-x} hola", "read m; opencode run -m $m hola", "for m in a b; do dsh headless -m $m x; done", "M=deepseek/x; opencode run -m $M hola",
+  ]) assert.match(ver(c) ?? "pasó", FRENO, c);
+  for (const c of ["M=opencode/big-pickle; opencode run -m $M hola", "for m in a b; do opencode run -m opencode/big-pickle $m; done", "for m in a b; do echo opencode run -m $m; done"]) assert.equal(ver(c), null, c);
+  for (const c of ["foreach ($m in 'a','b') { opencode run -m $m hola }", "opencode run -m $env:M hola"]) assert.match(ver(c, "PowerShell") ?? "pasó", FRENO, c);
+});
+
+test("ni adentro de una función, ni con la llave pegada en PowerShell", () => {
+  for (const c of ["function f { codex exec hola; }; f", "function f { pa demo x; }", "function f() { pa demo x; }", "f() { pa demo x; }; f", "function f {\n  opencode run hola\n}\nf"]) assert.match(ver(c) ?? "pasó", FRENO, c);
+  for (const c of ["function f { grep pa a; }; f", "function pa_ruta { echo pa; }"]) assert.equal(ver(c), null, c);
+  for (const c of ["if ($x) {codex exec hola}", "& {pa demo x}", "function f {codex exec hola}; f", "function f { pa demo x }", "if ($x) { ls } else {pa demo x}"]) assert.match(ver(c, "PowerShell") ?? "pasó", FRENO, c);
+  for (const c of ["if ($x) {Get-Content motor/bin/pa}", "$h = @{pa=1}", "& {git status}"]) assert.equal(ver(c, "PowerShell"), null, c);
+});
+
 test("`opencode run` sin modelo tampoco: usaría el de su configuración", () => {
   for (const c of ["opencode run hola", "opencode run", "opencode --print-logs run hola", "opencode run -c sigo", "opencode run -m '' hola", "npx opencode-ai run hola", "opencode --prompt hola"]) assert.match(ver(c) ?? "pasó", FRENO, c);
   for (const c of ["opencode run --model opencode/big-pickle hola", "opencode run hola -m opencode-go/x", "opencode run --help", "opencode session list", "opencode auth list"]) assert.equal(ver(c), null, c);
