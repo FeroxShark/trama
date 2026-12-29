@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.20
 
 - **En el celular, la barra de la derecha se agarra a la primera.** Se ve igual que antes, pero ya no se suelta si el chat todavía se viene moviendo o si el dedo entra un poco torcido. Un toque corto en ese borde ya no abre Misión sin querer: sigue estando su pestaña, y también deslizar de costado.
 - **Los ayudantes tampoco pueden leer tus claves con un programa armado al vuelo.** El candado ahora mira también lo que un comando le pasa a otro.

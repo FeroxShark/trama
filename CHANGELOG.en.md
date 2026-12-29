@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.20
 
 - **On your phone, the bar on the right grabs on the first try.** It looks the same as before, but it no longer lets go if the chat is still moving or your finger comes in a little slanted. A short tap on that edge no longer opens Mission by accident: its tab is still there, and so is swiping sideways.
 - **Helpers can't read your keys with a program put together on the fly either.** The lock now also looks at what one command hands to another.
