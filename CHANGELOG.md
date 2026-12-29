@@ -17,6 +17,8 @@
 - **Lo que escribís mientras un chat compacta llega una sola vez.** Antes el modelo lo recibía repetido al terminar.
 - **En Windows los ayudantes andan mejor.** Encuentran sus programas, los de Gemini pueden correr pruebas y leer los límites ya no se corta por tardar.
 - **Los errores se entienden.** Dicen qué pasó y cómo se arregla, y si falta un archivo de Trama lo avisan. El panel Flujo ahora muestra también los agentes que lanza un flujo de trabajo.
+- **La pantalla de un ayudante es nueva.** Arriba lo que le pediste, en el medio su logo grande con lo que tiene entre manos, y abajo una línea de tiempo: tocás un momento y ves qué hizo.
+- **Ultracode, Fast y el modo plan los muestra el logo del modelo,** con su palabra arriba de la caja: se vuelve equipo, deja estela o arma una lista. ChatGPT ahora también tiene Fast.
 
 ## 0.4.17
 

@@ -3014,7 +3014,8 @@ const fija: Fuente = {
   async liderLimpioNo() {},
   async liderAusencia() {},
   async liderExtras() {
-    return { ok: true };
+    // `rechazo-motor`: el motor no lo acepta (scripts/prueba-modos-logo.mjs).
+    return MODO.variante === "rechazo-motor" ? { ok: false, motivo: "Ultracode is not available" } : { ok: true };
   },
   async liderPermiso(sid, id, ok) {
     emitir(sid, { tipo: "permisoFuera", id });

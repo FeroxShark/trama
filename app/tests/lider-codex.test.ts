@@ -195,3 +195,21 @@ testComun("el entorno del líder Codex identifica su corrida y permite cobrar s�
   assert.equal(jefeId(pa), sid, "el aviso de fin tiene el id de Trama del líder");
   assert.equal(jefeNombre(pa), "líder");
 });
+
+test("Fast en un líder de ChatGPT: entra desde el turno siguiente, queda guardado y se apaga; Ultracode no", { timeout: 60_000 }, async () => {
+  const conFast = () => (llamadas().at(-1)!.args as string[]).some((a) => a.startsWith("service_tier="));
+  const sid = await lider.nuevo({ modelo: M, effort: "low", texto: "uno" });
+  const turno = async (n: number, texto?: string) => {
+    if (texto) await lider.mandar({ sid, texto, modelo: M, effort: "low" });
+    await esperarHasta(() => de(sid, "fin").length === n, { tope: 30_000 });
+  };
+  await turno(1);
+  assert.equal(conFast(), false);
+  assert.deepEqual(await lider.cambiarExtras(sid, { fast: true }), { ok: true });
+  await assert.rejects(lider.cambiarExtras(sid, { ultracode: true }));
+  await turno(2, "dos");
+  assert.equal(conFast(), true);
+  assert.deepEqual(await lider.cambiarExtras(sid, { fast: false }), { ok: true });
+  await turno(3, "tres");
+  assert.equal(conFast(), false);
+});

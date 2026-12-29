@@ -18,7 +18,7 @@ import type { EstadoCupo } from "./cupo-modelos.ts";
 import { DialogoCambio, type DatosCambio } from "./DialogoCambio";
 import { HojaCelular } from "./HojaCelular";
 import { ModosLogo } from "./ModosLogo";
-import { MODOS_LOGO } from "./modos-logo";
+import { MODOS_LOGO, proveedorDe } from "./modos-logo";
 import { ASPECTO, MODOS, type Modo } from "./modos";
 import { nombreModelo } from "./opciones";
 import { conectarEmpresa } from "./conectar";
@@ -310,13 +310,13 @@ export function MenuModelo(p: Props) {
           ) : null}
           {p.alUltracode || p.alFast ? (
             <div className="cm-dos">
-              {MODOS_LOGO.filter((d) => d.interruptor).map((d) => {
+              {MODOS_LOGO.filter((d) => d.interruptor && d.proveedor === proveedorDe(modelo)).map((d) => {
                 const x = d.id as "ultracode" | "fast";
                 const puede = !!(x === "ultracode" ? p.alUltracode : p.alFast);
                 const no = puede ? null : t("modosLogo.noPermite", { modo: t(d.palabra) });
                 const Icono = puede ? (p[x] ? Check : d.icono) : Ban;
                 return (
-                  <Tooltip key={x} texto={no ?? t(x === "ultracode" ? "esfuerzo.ultracodeTip" : "esfuerzo.fastTip")}>
+                  <Tooltip key={x} texto={no ?? t(d.ayuda!)}>
                     <button type="button" className="cm-tog" data-tipo={x} aria-pressed={puede && p[x]} aria-disabled={puede ? undefined : true} aria-busy={ocupado || undefined} onClick={() => (no ? setAviso(no) : void extra(x))}>
                       <Icono size={16} strokeWidth={p[x] ? 2.2 : 1.9} aria-hidden="true" />
                       {t(d.palabra)}
@@ -473,7 +473,7 @@ export function MenuModelo(p: Props) {
       >
         <span className="cm-casa">
           <span className="cm-hueco" aria-hidden="true" />
-          <ModosLogo chat={p.chat ?? ""} tapado={abierto && angosto} estado={{ ultracode: p.ultracode, fast: p.fast, plan: modo === "plan" && !modoFijo }}>
+          <ModosLogo chat={p.chat ?? ""} modelo={modelo} tapado={abierto && angosto} estado={{ ultracode: p.ultracode, fast: p.fast, plan: modo === "plan" && !modoFijo }}>
             <MarcaModelo modelo={modelo} tam="normal" parte="logo" />
           </ModosLogo>
         </span>

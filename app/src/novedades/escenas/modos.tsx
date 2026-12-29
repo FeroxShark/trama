@@ -14,7 +14,7 @@ function Contenido({ activa, quieto }: DibujoProps) {
   const logo = <Logo empresa="anthropic" />;
   const poner = (estado: { ultracode?: boolean; fast?: boolean }) =>
     modos ? (
-      <modos.ModosLogo chat="novedades" tapado={false} estado={activa || quieto ? estado : {}}>
+      <modos.ModosLogo chat="novedades" modelo="claude-opus-5-5" tapado={false} estado={activa || quieto ? estado : {}}>
         {logo}
       </modos.ModosLogo>
     ) : (

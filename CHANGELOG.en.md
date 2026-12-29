@@ -17,6 +17,8 @@
 - **What you write while a chat is compacting arrives only once.** Before, the model got it again when it finished.
 - **Helpers work better on Windows.** They find their programs, the Gemini ones can run tests, and reading your limits no longer gives up for taking too long.
 - **Errors make sense.** They say what happened and how to fix it, and if a Trama file is missing they tell you. The Flow panel now also shows the agents a workflow launches.
+- **A helper's screen is new.** What you asked for sits at the top, its large logo and whatever it is working on in the middle, and a timeline at the bottom: tap a moment to see what it did.
+- **The model logo now shows Ultracode, Fast and plan mode,** with the word above the box: it turns into a team, leaves a trail or makes a list. ChatGPT now has Fast too.
 
 ## 0.4.17
 
