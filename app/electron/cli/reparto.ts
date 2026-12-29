@@ -44,7 +44,7 @@ import { fuentesUso, leerUsoClaude, volvioAntes } from "../cupo-volvio.ts";
 import { mejor, type Vista } from "../uso.ts";
 import { guardadosDe, regaloDe } from "../reinicios-cupo.ts";
 import { configTrama, estadoHilos, estadoPa, plataformaActual, type Plataforma } from "../rutas.ts";
-import { lanzarSuelto, pidDeCorrida, pidDeRunning } from "./base/proc.ts";
+import { lanzarSuelto, pidsDeCorridas } from "./base/proc.ts";
 import { piezaMotor, type PiezaMotor } from "./pa/entorno.ts";
 import { datoDeFila } from "./pa/dato-medicion.ts";
 import { sinVentanasAbiertas } from "./pa/ventana.ts";
@@ -2443,32 +2443,12 @@ function cargaPorGrupo(now: Date): Obj {
   } catch {
     subdirs = [];
   }
+  const porCorrida: [string, string][] = [];
   for (const sd of subdirs) {
-    let pids: string[];
     try {
-      pids = readdirSync(path.join(base, sd)).filter((n) => n.endsWith(".pid") && !n.startsWith("."));
+      for (const n of readdirSync(path.join(base, sd))) if (n.endsWith(".pid") && !n.startsWith(".")) porCorrida.push([sd, n]);
     } catch {
       continue;
-    }
-    for (const n of pids) {
-      const pidf = path.join(base, sd, n);
-      let m: string | null = null;
-      let cu: string | null = null;
-      let tipo = "";
-      let inicio = "";
-      try {
-        if (pidDeCorrida(pidf) === null) continue; // muerto, un hilo o un pid reciclado
-        for (const ln of lineasTexto(readFileSync(pidf.slice(0, -4) + ".hilo", "latin1"))) {
-          if (ln.startsWith("modelo=")) m = ln.slice(7).trim();
-          else if (ln.startsWith("cuenta=")) cu = ln.slice(7).trim();
-          else if (ln.startsWith("tipo=")) tipo = ln.slice(5).trim();
-          else if (ln.startsWith("inicio=")) inicio = ln.slice(7).trim();
-        }
-      } catch {
-        continue;
-      }
-      vistos.add(`${sd}\0${n.slice(0, -4)}`);
-      sumar(m, cu, tipo, inicio);
     }
   }
   let runs: string[] = [];
@@ -2476,6 +2456,28 @@ function cargaPorGrupo(now: Date): Obj {
     runs = readdirSync(base).filter((n) => n.endsWith(".running") && !n.startsWith("."));
   } catch {
     runs = [];
+  }
+  // Todos juntos: en Windows preguntar de a uno es un PowerShell por cada corrida, y `pa` corta a reparto a los 15 s.
+  const vivos = pidsDeCorridas([...porCorrida.map(([sd, n]) => path.join(base, sd, n)), ...runs.map((n) => path.join(base, n))]);
+  for (const [sd, n] of porCorrida) {
+    const pidf = path.join(base, sd, n);
+    let m: string | null = null;
+    let cu: string | null = null;
+    let tipo = "";
+    let inicio = "";
+    try {
+      if (vivos.get(pidf) === null) continue; // terminada, muerta, un hilo o un pid reciclado
+      for (const ln of lineasTexto(readFileSync(pidf.slice(0, -4) + ".hilo", "latin1"))) {
+        if (ln.startsWith("modelo=")) m = ln.slice(7).trim();
+        else if (ln.startsWith("cuenta=")) cu = ln.slice(7).trim();
+        else if (ln.startsWith("tipo=")) tipo = ln.slice(5).trim();
+        else if (ln.startsWith("inicio=")) inicio = ln.slice(7).trim();
+      }
+    } catch {
+      continue;
+    }
+    vistos.add(`${sd}\0${n.slice(0, -4)}`);
+    sumar(m, cu, tipo, inicio);
   }
   for (const n of runs) {
     const c: Obj = {};
@@ -2485,7 +2487,7 @@ function cargaPorGrupo(now: Date): Obj {
         const [k, v] = i < 0 ? [ln, ""] : [ln.slice(0, i), ln.slice(i + 1)];
         if (!(k in c)) c[k] = v;
       }
-      if (pidDeRunning(path.join(base, n)) === null) continue; // pa matado, un hilo ajeno o un pid reciclado: no es un worker
+      if (vivos.get(path.join(base, n)) === null) continue; // pa matado, un hilo ajeno o un pid reciclado: no es un worker
     } catch {
       continue;
     }

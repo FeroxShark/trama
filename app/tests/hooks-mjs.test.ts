@@ -391,6 +391,26 @@ test("CTX-48 latido: PA_RECORTE en PowerShell reescribe a recortar-salida.mjs (s
   });
 });
 
+test("latido: PA_RECORTE con agy en Windows sale para PowerShell (llega como Bash); en lo demás sigue el awk", () => {
+  conTemporal((dir) => {
+    const hb = path.join(dir, "w1.heartbeat");
+    const env = entorno(dir, { PA_RECORTE: "150" });
+    // Se hace pasar por Windows antes de cargar el hook: es lo único que mira para elegir la shell.
+    const comoWindows = 'data:text/javascript,Object.defineProperty(process,"platform",{value:"win32"})';
+    const comando = (motor: string, previos: string[]) => {
+      const r = spawnSync(process.execPath, [...previos, hook("latido"), hb, "pre", "", motor], { input: JSON.stringify(bash("npm test", { timeout: 1 })), encoding: "utf8", env });
+      assert.equal(r.status, 0, r.stderr);
+      return JSON.parse(r.stdout).hookSpecificOutput.updatedInput.command as string;
+    };
+    const enWindows = comando("agy", ["--import", comoWindows]);
+    assert.match(enWindows, /^& '.*recortar-salida\.mjs' 150 'npm test'$/);
+    assert.doesNotMatch(enWindows, /awk|pipefail/);
+    // El Bash de Claude en Windows (Git Bash) no cambia.
+    assert.match(comando("claude", ["--import", comoWindows]), /^set -o pipefail; /);
+    if (process.platform !== "win32") assert.match(comando("agy", []), /^set -o pipefail; /);
+  });
+});
+
 test("CTX-48 recortar-salida: deja las últimas N líneas con el aviso y devuelve el código del comando", { skip: soloPosix("usa /bin/sh como shell") }, () => {
   const run = (n: string, cmd: string) => spawnSync(process.execPath, [hook("recortar-salida"), n, cmd], { encoding: "utf8", env: { ...process.env, PA_RECORTE_SHELL: "/bin/sh" } });
   const r = run("3", "for i in 1 2 3 4 5; do echo l$i; done; echo e1 >&2; exit 7");

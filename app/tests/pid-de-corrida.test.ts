@@ -7,7 +7,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { esperarHasta } from "./esperar.ts";
 import { testPosix } from "./plataforma.ts";
-import { MARGEN_PID_MS, inicioMsDe, pidDeCorrida } from "../electron/cli/base/proc.ts";
+import { MARGEN_PID_MS, inicioMsDe, pidDeCorrida, pidsDeCorridas } from "../electron/cli/base/proc.ts";
 import { main } from "../electron/cli/pa/cli.ts";
 import { corridaEnCola } from "../electron/cli/pa/corridas.ts";
 import type { Env, Io } from "../electron/cli/pa/entorno.ts";
@@ -85,7 +85,7 @@ testPosix("pidDeCorrida: un pid reciclado (proceso propio que arrancó después 
   assert.equal(pidDeCorrida(pid("r")), null);
   // y con los datos inyectados: dentro del margen sí, fuera no
   const mtime = 1_000_000;
-  const o = (ini: number) => ({ mtimeMs: () => mtime, inicioMs: () => ini });
+  const o = (ini: number) => ({ mtimeMs: () => mtime, inicioMs: () => ini, arranqueMs: 0 });
   assert.equal(pidDeCorrida(pid("r"), o(mtime + MARGEN_PID_MS)), h.pid);
   assert.equal(pidDeCorrida(pid("r"), o(mtime + MARGEN_PID_MS + 1)), null);
 });
@@ -114,6 +114,45 @@ test("pidDeCorrida en Windows: la hora de arranque sale de inicioDe (FILETIME) y
   const muerto = { ...base, kill: () => { throw Object.assign(new Error("x"), { code: "ESRCH" }); }, inicioDe: () => (llamadas++, filetime) };
   assert.equal(pidDeCorrida("x.pid", muerto), null);
   assert.equal(llamadas, 0, "no consulta la hora de arranque de un pid muerto");
+});
+
+test("con cientos de corridas viejas, en Windows se consulta UNA sola vez: ni las de antes del arranque ni las terminadas", () => {
+  const { dir, pid } = carpeta();
+  const ahora = Date.now();
+  const arranqueMs = ahora - 3_600_000;
+  const archivos: string[] = [];
+  const nueva = (id: string, numero: number, haceMs = 0) => {
+    escribirPid(pid(id), numero, haceMs);
+    archivos.push(pid(id));
+  };
+  for (let i = 0; i < 300; i++) nueva(`vieja-${i}`, 10_000 + i, 7_200_000); // anotada antes de que arrancara la máquina
+  for (let i = 0; i < 200; i++) {
+    nueva(`fin-${i}`, 20_000 + i);
+    writeFileSync(path.join(dir, `fin-${i}.${i % 2 ? "listo" : "entregado"}`), "");
+  }
+  for (const n of [31, 32, 33, 34]) nueva(`viva-${n}`, n);
+  const running = path.join(dir, "demo.running");
+  writeFileSync(running, "id=x\npid=35\n");
+  archivos.push(running);
+  const filetime = (ms: number) => String((ms + 11_644_473_600_000) * 10_000);
+  const consultas: string[] = [];
+  const ejecutar = (_c: string, args: string[]) => {
+    const guion = args.at(-1)!;
+    consultas.push(guion);
+    const pedidos = /-Id ([\d,]+)/.exec(guion)![1]!.split(",").map(Number);
+    // 33 es un número reciclado (arrancó después de anotarse) y de 34 Windows no da la hora
+    return pedidos.filter((p) => p !== 34).map((p) => `${p} ${filetime(p === 33 ? ahora + 3_600_000 : ahora - 60_000)}`).join("\r\n");
+  };
+  const r = pidsDeCorridas(archivos, { plat: "win32", kill: () => undefined, arranqueMs, ejecutar });
+  assert.equal(consultas.length, 1);
+  assert.match(consultas[0]!, /-Id 31,32,33,34,35 /);
+  assert.deepEqual([31, 32, 33, 34].map((n) => r.get(pid(`viva-${n}`))), [31, 32, null, 34]);
+  assert.equal(r.get(running), 35);
+  assert.equal([...r.values()].filter((v) => v !== null).length, 4);
+  // de a uno tampoco se pregunta por una de antes del arranque
+  assert.equal(pidDeCorrida(pid("vieja-0"), { plat: "win32", kill: () => undefined, arranqueMs, ejecutar }), null);
+  assert.equal(consultas.length, 1);
+  rmSync(dir, { recursive: true, force: true });
 });
 
 testPosix("corridaEnCola: .listo o .entregado la dan por terminada aunque el número lo ocupe un proceso", async () => {

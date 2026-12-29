@@ -16,7 +16,7 @@ import { conReintentoSync } from "./base/archivo.ts";
 import { esPrincipal } from "./base/principal.ts";
 import { git } from "./base/git.ts";
 import { tomar } from "./base/lock.ts";
-import { pidDeCorrida, pidDeRunning } from "./base/proc.ts";
+import { pidDeRunning, pidsDeCorridas } from "./base/proc.ts";
 import { jsonPy } from "./trama-estado.ts";
 import { rutaReal } from "./proyecto-ruta.ts";
 import { MARCA_DUENO } from "./tablero-ayuda.ts";
@@ -776,7 +776,7 @@ export class Tablero {
   }
 
   private pidVivoArchivo(ruta: string): boolean {
-    return pidDeCorrida(ruta) !== null;
+    return pidsDeCorridas([ruta]).get(ruta) !== null;
   }
 
   /** La corrida `cid` de `slug` sigue viva: su `<id>.pid` (sólo --async lo escribe) o un `.running` con ese id y un pid vivo. */
