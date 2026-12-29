@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.21
 
 - **En Windows, los chats y los ayudantes respetan mejor la cuenta de Claude que elegiste.** La elección ya no se pierde si el antivirus tiene tomado el archivo, y un ayudante ya no sigue con la cuenta anterior.
 - **Más imágenes se ven desde el celular.** También las de las preguntas que ya contestaste o pospusiste, y las de un ayudante que tocó varios archivos juntos.

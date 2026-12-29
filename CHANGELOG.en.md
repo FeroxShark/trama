@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.21
 
 - **On Windows, chats and helpers respect the Claude account you chose better.** The choice is no longer lost if the antivirus is holding the file, and a helper no longer carries on with the previous account.
 - **More images show up on your phone.** Also those in questions you already answered or postponed, and those from a helper that touched several files at once.
