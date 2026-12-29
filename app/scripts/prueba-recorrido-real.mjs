@@ -143,13 +143,20 @@ try {
     await cdp("Page.navigate", { url: `http://127.0.0.1:${puerto}/` });
     return hasta(() => document.readyState === "complete" && document.querySelectorAll(".gl-cab[data-carpeta], .nueva").length > 0, 20);
   };
+  /** Qué hay en la ventana, para saber en qué paso quedó un chat que no salió. */
+  const mira = () => en(() => ({ boton: document.querySelector("[data-ac=loQuePaso]")?.textContent, titulo: document.querySelector(".ruta-tit")?.textContent, caja: document.querySelector(".caja textarea")?.value, foco: document.activeElement?.tagName, hilo: document.querySelector(".hilo")?.textContent.slice(0, 200) }));
+  // Con la máquina cargada la pantalla nueva tarda: cada paso espera al anterior. Si un mensaje no sale, falla acá y no se manda de nuevo.
   const nuevoChat = async (texto) => {
     await clic(".nueva");
-    await hasta(() => !!document.querySelector(".caja textarea") && !document.querySelector(".caja textarea").value, 10);
+    await hasta(() => !document.querySelector(".hilo .yo") && document.querySelector(".caja textarea")?.value === "", 20);
     await clic(".caja textarea");
+    await hasta(() => document.activeElement?.matches(".caja textarea"), 10);
     await cdp("Input.insertText", { text: texto });
+    const escrito = await hasta((t) => document.querySelector(".caja textarea")?.value === t && !document.querySelector(".caja .prim")?.disabled, 10, texto);
     await clic(".caja .prim");
-    await hasta((t) => document.querySelector(".ruta-tit") && document.body.textContent.includes(t) && !document.querySelector(".caja textarea")?.value, 10, texto.slice(0, 12));
+    const salio = await hasta((t) => document.querySelector(".ruta-tit") && document.querySelector(".hilo")?.textContent.includes(t) && !document.querySelector(".caja textarea")?.value, 30, texto.slice(0, 12));
+    ok(escrito && salio, `sale el mensaje «${texto.slice(0, 20)}…»`);
+    if (!escrito || !salio) console.log("      ", JSON.stringify(await mira()));
   };
 
   await cdp("Page.enable");
@@ -163,7 +170,8 @@ try {
   await clic(".nueva");
   await nuevoChat("una pregunta sola en un rato");
   await clic(".nueva");
-  ok(await hasta(() => /Lo que pasó · 2/.test(document.querySelector("[data-ac=loQuePaso]")?.textContent ?? ""), 20), "el botón de la barra dice «Lo que pasó · 2»");
+  ok(await hasta(() => /Lo que pasó · 2/.test(document.querySelector("[data-ac=loQuePaso]")?.textContent ?? ""), 40), "el botón de la barra dice «Lo que pasó · 2»");
+  if (fallas) console.log("      ", JSON.stringify(await mira()));
 
   // --- computadora: se abre sola al entrar ---
   ok(await cargar(), "recarga");
