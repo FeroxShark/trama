@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- **En el celular se ven las imágenes del chat, estén en la carpeta que estén.** Las que el modelo muestra o mira, las de los ayudantes y las de las preguntas. Si una no se puede ver, ahora dice por qué.
 - **Los avisos del chat ahora llegan.** Cuando termina una tarea de fondo, vuelve un ayudante o te escribe otro chat, el aviso entra con su propio logo y su movimiento.
 - **Dictar se ve distinto.** Mientras hablás, el logo baja a la caja y late con tu voz. Después escribe ahí mismo lo que dijiste, palabra por palabra, sin tapar nada.
 - **Los ayudantes que terminaron se van solos de la lista a los cinco minutos,** aunque otros del mismo chat sigan trabajando.

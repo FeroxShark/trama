@@ -238,3 +238,10 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
   lo cambiado: el texto o apagado de `cache`, el texto de `avances` (su prendido es `avances_vivo` de `modelos.json`) y las reglas propias. Con todo de fábrica la
   línea sale byte por byte igual (si no, se rompe la caché). Se lee al abrir el líder, no en cada turno. Con `orquestacion.modo` «propia» o «ninguna», líderes y
   workers sin preset pedido no cargan la skill `trama-orquestar` (el archivo queda instalado: `lineaCache` lo nombra). Lo cubre `tests/reglas-lider.test.ts`.
+
+## Imágenes desde el celular (2026-12-29)
+
+- **Un solo lugar decide:** `electron/imagen-autorizada.ts`. Fuera de la zona remota se ve sólo lo que nombró el tablero, el texto del modelo (respuesta, plan, pregunta) o una herramienta de archivos: en el chat, el worker o el subagente que la muestra. Nunca lo que escribió la persona ni lo que devolvió una herramienta.
+- **Un lugar nuevo que muestre una imagen** pide por `imagen:leer` con el `sid` de `SidDelChat` y suma su fila en `tests/imagen-celu.test.ts`.
+- **Si no se puede ver,** el cartel dice por qué (`imagen.falta`, `grande`, `protegida`, `noEsImagen`), nunca «se abre en la PC».
+
