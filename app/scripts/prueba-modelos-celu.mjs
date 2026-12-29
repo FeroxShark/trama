@@ -385,7 +385,8 @@ try {
     const aLaVista = (c) => !!document.querySelector(`.aj-it[data-cat="${c}"]`)?.getClientRects().length;
     await hasta(() => {
       const b = [...document.querySelectorAll("button")].find((b) => b.getClientRects().length && /^(Ajustes|Settings)$/.test((b.getAttribute("aria-label") ?? b.textContent).trim()));
-      b?.click();
+      // Al recargar, el celular reabre lo que estaba abierto: con Ajustes ya abierto, tocar el botón lo cerraría.
+      if (b && b.getAttribute("aria-pressed") !== "true") b.click();
       return !!b;
     }, "el botón de Ajustes");
     // Ajustes se baja al abrirlo: ir atrás antes de que esté saca de Ajustes en vez de volver a la lista de categorías.
