@@ -569,6 +569,15 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+/* En claro el velo oscurece y el renglón parecía hundido: van claros, sobre la bandeja, sin la línea de luz. */
+@media (width > 35rem) {
+  :root[data-tema="claro"] .lt-nec-zona .tp[data-escena] :is(.tp-ops > .tp-op, .fp-op, .tp-pie[data-campo]:not([data-enviar]), .tp-pie[data-enviar] > .tp-campo-fila) {
+    box-shadow: none;
+  }
+  :root[data-tema="claro"] .lt-nec-zona .tp[data-escena] :is(.tp-ops > .tp-op, .fp-op, .tp-pie[data-campo]:not([data-enviar]), .tp-pie[data-enviar] > .tp-campo-fila):not(:hover, [aria-pressed="true"]) {
+    background: var(--capa-card);
+  }
+}
 @media (width > 35rem) and (hover: hover) and (pointer: fine) {
   .lt-nec-zona .tp[data-escena] .tp-op:not(:disabled):hover,
   .lt-nec-zona .tp[data-escena] .fp-op:hover,

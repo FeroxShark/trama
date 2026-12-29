@@ -15,6 +15,7 @@
 - **Un ayudante que se queda a medias sigue solo.** Si se le llena la memoria de trabajo o se queda sin turnos, otro continúa en el mismo lugar, hasta dos veces, y el resultado te llega una sola vez con todo junto. Si no puede seguir, el aviso dice «quedó a medias».
 - **Los ayudantes se revisan entre sí.** Cuando uno termina un cambio grande o delicado, como plata, permisos o borrado, otro modelo lo mira solo y le cuenta al chat lo que encontró. No cambia nada por su cuenta.
 - **Una pregunta con fotos se puede leer y contestar en el celular.** Las fotos se ven enteras, y las verticales van una al lado de la otra. Tocando la foto o el texto elegís, y para agrandar hay un botón aparte. El campo y la caja quedan siempre a la vista, y si contestás escribiendo en el chat la pregunta se pliega.
+- **Las preguntas con opciones se ven mucho mejor en la PC.** Cada opción es un renglón numerado que se nota que se toca, y escribir tu respuesta es uno más de la lista. Si sólo alguna trae foto, se ve en grande al costado y ya no quedan cajas vacías, tampoco en el celular.
 
 ## 0.4.18
 
