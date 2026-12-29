@@ -2,6 +2,7 @@
 // por nombre y abrir uno. Puro (lo de afuera llega por parámetro): lo prueba tests/lideres-mcp.test.ts.
 // Privado: los chats de la bóveda no están en `lideres.json`; además se descarta todo líder cuya carpeta caiga dentro de ella.
 // No importa nada de `privado/`.
+import { cobraPorApi } from "./modelos-celular.ts";
 import path from "node:path";
 import type { Remitente } from "./mensaje-lider.ts";
 import { reglaDeExcluir } from "./reparto-claude.ts";
@@ -190,6 +191,8 @@ export function crearAbridor(d: DepsAbrir) {
       const prendidos = (await d.modelos()).filter((m) => !reglaDeExcluir(reglas, m.id, m.familia));
       const modelo = prendidos.find((m) => m.id === t(x.modelo));
       if (!modelo) throw new Error(`modelo desconocido o apagado en Ajustes: «${t(x.modelo).slice(0, 60)}». Sirven: ${prendidos.map((m) => m.id).join(", ")}`);
+      // Abrir un chat es automático: uno que se paga aparte lo elige sólo la persona.
+      if (cobraPorApi(modelo.id)) throw new Error(`«${modelo.id}» se paga aparte del plan: un líder no abre un chat con él. Avisale al dueño, que lo elija él en un chat.`);
       const effort = t(x.effort) || modelo.effort;
       if (!EFFORTS.includes(effort)) throw new Error(`effort inválido: «${effort.slice(0, 20)}». Sirven: ${EFFORTS.join(", ")}`);
 

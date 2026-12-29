@@ -38,6 +38,7 @@ export function EquipoDibujo({
   abrirInicial = null,
   curva,
   perfilGuardado,
+  soloPc = false,
 }: {
   b: Borrador;
   cambiar: (b: Borrador | ((actual: Borrador) => Borrador)) => void;
@@ -56,6 +57,8 @@ export function EquipoDibujo({
   curva: VistaCurva | null | "cargando";
   /** El perfil de reparto que está en el archivo: con ése `pa` dijo qué corre hoy. */
   perfilGuardado: string;
+  /** Se entró desde el celular (HojaModelo.tsx). */
+  soloPc?: boolean;
 }) {
   const [abierta, setAbierta] = useState<Abierta>(abrirInicial);
   const [agregadas, setAgregadas] = useState<Tipo[]>([]);
@@ -278,6 +281,7 @@ export function EquipoDibujo({
 
       {abierta === "chat" ? (
         <HojaModelo
+          soloPc={soloPc}
           titulo={t("orq.tuChat")}
           origen={<Origen origen={chat.origen} />}
           modelos={modelos}
@@ -303,6 +307,7 @@ export function EquipoDibujo({
 
       {abierta !== null && typeof abierta === "object" ? (
         <HojaModelo
+          soloPc={soloPc}
           titulo={nombreTarea(abierta.tipo)}
           origen={<Origen origen={modeloDeTarea(b, abierta.tipo, hoy).origen} />}
           modelos={modelosWorker}
@@ -336,6 +341,7 @@ export function EquipoDibujo({
 
       {abierta === "comparar" ? (
         <HojaModelo
+          soloPc={soloPc}
           mirar
           titulo={t("elegir.comparar")}
           modelos={modelosWorker}

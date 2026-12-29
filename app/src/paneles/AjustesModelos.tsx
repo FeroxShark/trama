@@ -621,7 +621,8 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
             detectada={orq?.detectada ?? null}
             curva={curva}
             perfilGuardado={perfilDe(e.config)}
-            abrirInicial={VARIANTE === "mdl-lider" ? "chat" : VARIANTE === "mdl-auto-elegir" ? { tipo: "diseno" } : /^mdl-comparar-(hoja|varios|tabla|sindato)$/.test(VARIANTE) ? { tipo: "codigo-acotado" } : null}
+            soloPc={soloPc}
+            abrirInicial={VARIANTE === "mdl-lider" ? "chat" : VARIANTE === "mdl-auto-elegir" || VARIANTE === "mdl-pago-cel" ? { tipo: "diseno" } : /^mdl-comparar-(hoja|varios|tabla|sindato)$/.test(VARIANTE) ? { tipo: "codigo-acotado" } : null}
           />
 
           <div className="orq-plegables">

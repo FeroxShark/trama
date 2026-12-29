@@ -3,7 +3,7 @@
 // tarea además se suman varios modelos para que Trama elija entre ellos. Sin datos del plan se dice y no se dibuja el punto.
 // Con `mirar` es sólo para comparar: no elige nada.
 import { useMemo, useState, type ReactNode } from "react";
-import { Check, Plus, Sparkle, Star, Table2, ChartSpline, X } from "lucide-react";
+import { Ban, Check, Plus, Sparkle, Star, Table2, ChartSpline, X } from "lucide-react";
 import { conectarEmpresa } from "../../hilo/conectar";
 import { defDe } from "../../hilo/modelos";
 import { effortsDeMenu } from "../../hilo/opciones";
@@ -11,6 +11,7 @@ import { t, type ClaveSola } from "../../i18n";
 import { MODO } from "../../modo";
 import { esClaude } from "../../../electron/modelos-tipos";
 import { reglaDeExcluir } from "../../../electron/reparto-claude";
+import { motivoVedadoCelular } from "../../../electron/modelos-celular";
 import { contextoPlanes } from "../../../electron/costo-planes-texto";
 import { puntosDe, type VistaCurva } from "../../../electron/curva-modelos";
 import { dibujable, gastoDe, lineaDe, medidaDe, veredicto, type Comparable, type Linea, type Medida, type PuntoLinea } from "../../../electron/comparar-modelos";
@@ -100,6 +101,7 @@ export function HojaModelo({
   alAlternar,
   cerrar,
   mirar = false,
+  soloPc = false,
 }: {
   titulo: string;
   origen?: ReactNode;
@@ -127,6 +129,8 @@ export function HojaModelo({
   alAlternar: (e: Eleccion) => void;
   cerrar: () => void;
   mirar?: boolean;
+  /** Se entró desde el celular: lo que se paga aparte no se elige por tarea (lo usarían los ayudantes solos). */
+  soloPc?: boolean;
 }) {
   const { familias, lineas, medida } = useLineas(modelos, curva, planes);
   const porBase = new Map(familias.map((f) => [f.base, f]));
@@ -147,6 +151,7 @@ export function HojaModelo({
   const apagado = (base: string) => reglaDeExcluir(excluidos, base, /^claude-([a-z]+)/.exec(base)?.[1] ?? base) !== null;
   const enOpciones = (base: string) => opciones.find((o) => baseDe(o) === base);
   const enUso = (base: string) => base === (elegido ? baseDe(elegido) : null) || !!enOpciones(base);
+  const pagaAparte = (base: string) => !mirar && soloPc && motivoVedadoCelular(base) === "api";
   const vieja = (f: Familia) => defDe(f.base)?.anterior === true && !enUso(f.base) && f.base !== baseInicial;
   const visibles = familias.filter((f) => (todos || enUso(f.base) || (hay(f) && !apagado(f.base))) && (anteriores || !vieja(f)));
   const hayViejas = familias.some((f) => (todos || (hay(f) && !apagado(f.base))) && vieja(f));
@@ -257,7 +262,7 @@ export function HojaModelo({
       }
     };
     return (
-      <li key={base} className="el-fila" data-base={base} data-activo={base === activo?.base ? "" : undefined}>
+      <li key={base} ref={MODO.variante === "mdl-pago-cel" && pagaAparte(base) ? (n) => n?.scrollIntoView({ block: "center" }) : undefined} className="el-fila" data-base={base} data-activo={base === activo?.base ? "" : undefined}>
         <div className="el-fila-cab">
           <span className="orq-logo" aria-hidden>
             <LogoDe id={f.base} proveedor={f.modelo.proveedor} />
@@ -274,7 +279,12 @@ export function HojaModelo({
               <span>{f.modelo.proveedor === "ollama" ? "" : suscripcion(f.modelo.proveedor)}</span>
             </span>
           </button>
-          {mirar ? null : apagado(base) && !usado ? (
+          {mirar ? null : pagaAparte(base) && !enUso(base) ? (
+            <button type="button" className="el-usar" disabled aria-describedby={`el-pago-${base}`}>
+              <Ban size={15} aria-hidden />
+              {t("elegir.usar")}
+            </button>
+          ) : apagado(base) && !usado ? (
             <button type="button" className="el-usar" disabled>
               {t("elegir.apagado")}
             </button>
@@ -299,7 +309,12 @@ export function HojaModelo({
             ))}
           </div>
         ) : null}
-        {!mirar && varios && (opcion || !apagado(base)) ? (
+        {pagaAparte(base) && !enUso(base) ? (
+          <p className="el-pago" id={`el-pago-${base}`}>
+            {t("elegir.pagaAparte")}
+          </p>
+        ) : null}
+        {!mirar && varios && (opcion || (!apagado(base) && !pagaAparte(base))) ? (
           <button
             type="button"
             className="el-sumar"
@@ -443,7 +458,7 @@ export function HojaModelo({
                   <button type="button" className="el-chip" data-base={f.base} aria-pressed={fijos.includes(f.base)} data-sin-conectar={hay(f) ? undefined : ""} onClick={() => tocarChip(f)}>
                     <MarcaSuelta d={d} />
                     <span>{d.nombre}</span>
-                    {!hay(f) ? <span className="el-chip-nota">{t("elegir.sinConectar")}</span> : apagado(f.base) ? <span className="el-chip-nota">{t("elegir.apagado")}</span> : null}
+                    {!hay(f) ? <span className="el-chip-nota">{t("elegir.sinConectar")}</span> : apagado(f.base) ? <span className="el-chip-nota">{t("elegir.apagado")}</span> : pagaAparte(f.base) ? <span className="el-chip-nota">{t("elegir.pagaAparteCorto")}</span> : null}
                   </button>
                 </li>
               );
@@ -465,7 +480,8 @@ export function HojaModelo({
           </p>
         ) : null}
 
-        <ul className="el-filas">{[...fijos].sort((a, b) => Number(b === activo?.base) - Number(a === activo?.base)).map(fila)}</ul>
+        {/* Lo que desde acá no se puede elegir por tarea se ve siempre, apagado y con el motivo. */}
+        <ul className="el-filas">{[...new Set([...[...fijos].sort((a, b) => Number(b === activo?.base) - Number(a === activo?.base)), ...visibles.filter((f) => pagaAparte(f.base)).map((f) => f.base)])].map(fila)}</ul>
 
         <p className="el-pie">
           <span>{t("elegir.nota")}</span>

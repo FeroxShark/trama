@@ -3161,6 +3161,32 @@ ol[data-cifras][data-cifras] {
   background: var(--acento);
   color: var(--acento-texto);
 }
+/* La pregunta de un modelo que se paga aparte (PreguntaPago.tsx): la misma caja, en un <dialog> para quedar encima de todo. */
+.pago {
+  margin: auto;
+  max-width: none;
+  max-height: none;
+  padding: var(--esp-4);
+  border: 0;
+  background: transparent;
+}
+.pago::backdrop {
+  background: var(--fondo-modal);
+}
+.pago .cambio {
+  width: min(26rem, calc(100vw - 2 * var(--esp-4)));
+}
+.pago .cambio-t {
+  align-items: flex-start;
+  line-height: 1.4;
+}
+.pago .cambio-t svg {
+  margin-top: 0.15em;
+}
+.pago .btn2 {
+  min-height: 2.75rem;
+  padding: 0 var(--esp-4);
+}
 /* La caché venció: elegir entre seguir la misma sesión o empezar con resumen (DialogoCache.tsx, sobre el estilo de .cambio). */
 .cache-opciones {
   display: flex;

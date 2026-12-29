@@ -9,6 +9,7 @@ import { Salir } from "./paneles/Salir";
 import { Bienvenida } from "./paneles/Bienvenida";
 import { MaquinasDialogo } from "./paneles/Maquinas";
 import { Guia } from "./guia/Guia";
+import { PreguntaPago } from "./hilo/PreguntaPago";
 import { ApoyoDemo } from "./ui/ApoyoDemo";
 import { BarraCupoDemo } from "./ui/BarraCupoDemo";
 import { MODO } from "./modo";
@@ -66,6 +67,7 @@ export function App() {
       <Guia />
       <PasoLanzar />
       <ActualizarCelu />
+      <PreguntaPago />
       <PorteroQueCambio />
     </>
   );

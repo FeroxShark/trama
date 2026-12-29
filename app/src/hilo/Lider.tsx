@@ -83,6 +83,7 @@ import { CupoDelChat } from "./TarjetaCierre";
 import { cuentasClaude, ofertaDeCambio } from "../barra/cupos-riel-logica";
 import { elegidoAca, estadoInicialCaja, llegaServidor, opcionesEnTurno, pendienteDe, sincronizarCajaGuardada, type Seguimiento, type Seleccion } from "./pendiente";
 import { DialogoCambio, type DatosCambio } from "./DialogoCambio";
+import { confirmarEnChat, pideAntes, soltarPago } from "../datos/pago";
 import { DialogoCache } from "./DialogoCache";
 import type { PerdidaCache } from "../../electron/cache-perdida";
 import { opcionCompactarCache } from "./cache-compactar";
@@ -1781,8 +1782,18 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     } else if (es("salirCaja", e)) e.currentTarget.blur();
   };
 
+  /** Desde el celular, uno que se paga aparte se pregunta antes de ponerlo: sin aceptar no cambia nada (datos/pago.ts). */
+  const trasPago = (m: string, poner: () => void) => {
+    const de = l?.id ?? null;
+    if (!pideAntes(m, modelo)) {
+      soltarPago(de, m);
+      return poner();
+    }
+    void confirmarEnChat(de, m).then((si) => si && (sidActual.current ?? null) === (sid ?? null) && poner());
+  };
   /** Del selector (que ya confirmó lo que había que confirmar) o de un cambio dentro del mismo motor. */
-  const elegirModelo = (m: string) => {
+  const elegirModelo = (m: string) => trasPago(m, () => ponerElegido(m));
+  const ponerElegido = (m: string) => {
     dispatchCambio({ tipo: "reiniciar" });
     const d = datosCambio(m);
     aplicarModelo(m);
@@ -1790,7 +1801,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     if (d) setNota(tr("lider.cruceHecho", { modelo: d.modelo, motor: d.motor }));
   };
   /** Una de «Los que más usás»: modelo y esfuerzo juntos (el menú ya confirmó si cambia de motor). */
-  const elegirCombinacion = (c: Combinacion) => {
+  const elegirCombinacion = (c: Combinacion) => trasPago(c.modelo, () => ponerCombinacion(c));
+  const ponerCombinacion = (c: Combinacion) => {
     dispatchCambio({ tipo: "reiniciar" });
     const d = datosCambio(c.modelo);
     aplicarModelo(c.modelo, c.effort);
@@ -1825,8 +1837,10 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       setCruce(m);
       return;
     }
-    dispatchCambio({ tipo: "reiniciar" });
-    aplicarModelo(m);
+    trasPago(m, () => {
+      dispatchCambio({ tipo: "reiniciar" });
+      aplicarModelo(m);
+    });
   };
   /** `mandar: false`: la selección va en el mismo mensaje (el `/compact` de compactar), no aparte por la cola. */
   const aplicarModelo = (m: string, ef?: string, mandar = true) => {

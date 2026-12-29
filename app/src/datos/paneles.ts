@@ -433,7 +433,10 @@ const fija: FuentePaneles = {
       modelosFijos.grok = { listo, modelos: listo ? ["4.6", "4.5"].map((v) => ({ slug: `grok-${v}`, nombre: `Grok ${v}`, efforts: ["low", "medium", "high", "xhigh"] })) : [] };
       if (listo) modelosFijos.config = { ...modelosFijos.config, reparto: "fijo", workers: { ...modelosFijos.config.workers, lectura: { modelo: "grok:grok-4.6-high" } } };
     }
-    return { ...structuredClone(modelosFijos), efectivo: null, soloPc: MODO.variante?.startsWith("mdl") === true && MODO.variante.endsWith("-cel") };
+    const fijos = structuredClone(modelosFijos);
+    // `mdl-pago-cel`: la computadora dejó en una tarea un modelo que se paga aparte; desde el celular se ve apagado en las demás.
+    if (MODO.variante === "mdl-pago-cel") fijos.config.workers = { ...fijos.config.workers, lectura: { modelo: "dsh:deepseek/deepseek-v4-flash", fijo: true } };
+    return { ...fijos, efectivo: null, soloPc: MODO.variante?.startsWith("mdl") === true && MODO.variante.endsWith("-cel") };
   },
   async efectivoModelos() {
     // `mdl-efectivo-tarda`: `pa --modelos` no contesta nunca (se ve «Hoy elegiría» en espera con el resto ya a la vista).

@@ -250,3 +250,8 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Un lugar nuevo que muestre una imagen** pide por `imagen:leer` con el `sid` de `SidDelChat` y suma su fila en `tests/imagen-celu.test.ts`.
 - **Si no se puede ver,** el cartel dice por qué (`imagen.falta`, `grande`, `protegida`, `noEsImagen`), nunca «se abre en la PC».
 
+## Modelos que se pagan aparte (2026-12-29)
+
+- **Desde el celular se pregunta siempre** (dueño: «sí pero no automático, te tiene que preguntar»). Manda el motor (`electron/pago-celular.ts`): todo canal que pone un modelo lo rechaza sin `pagoConfirmado` (`main.pagoSinConfirmar`) y la ventana pregunta (`src/datos/pago.ts`, `hilo/PreguntaPago.tsx`). Un canal nuevo con modelo va en `CANALES_CON_MODELO` y en la lista del preload.
+- **Nunca automático:** `pa` no lanza uno que la persona no eligió (Ajustes para esa tarea, la ventana o `--ok-dueno`) y `abrir_lider` lo rechaza. `reparto` tampoco lo elige solo. Por tarea, desde el celular se ve apagado.
+

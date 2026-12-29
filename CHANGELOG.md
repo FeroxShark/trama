@@ -3,6 +3,7 @@
 ## Sin publicar
 
 - Mientras una conversación se compacta, el logo de la IA se vuelve una prensa: aprieta los mensajes y saca el resumen. Si el motor lo informa, al terminar dice cuánto pesaba antes y después.
+- Desde el celular ya se puede elegir en un chat un modelo que se paga aparte, siempre con una pregunta antes. Trama nunca lo usa sola.
 
 ## 0.4.18
 

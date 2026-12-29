@@ -31,6 +31,7 @@ import { familiaDeLimite } from "../../cierre-cupo.ts";
 import { resolverRubrica, type Rubrica } from "./rubrica.ts";
 import { esperaVentana, frenoDeVentanas, textoLlena } from "../cupo-ventana.ts";
 import { slugDeNombre } from "../../slug.ts";
+import { cobraPorApi } from "../../modelos-celular.ts";
 import type { Pedido } from "./ritmo.ts";
 
 export type Motor = "claude" | "agy" | "codex" | "grok" | "dsh" | "ollama";
@@ -516,6 +517,9 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
   delete env.PA_ESPERA_TIPO;
   if (env.PA_CREDITOS_CLAUDE === "1") l.sinPlan = true;
   delete env.PA_CREDITOS_CLAUDE;
+  // El modelo de pago que la persona eligió a mano en la ventana para este lanzamiento (paneles.ts). Los workers no lo heredan.
+  const pagoElegido = env.PA_PAGO_OK ?? "";
+  delete env.PA_PAGO_OK;
   const conCreditos = (modelo: string) => pagarConCreditos({ env, home: pa.home, plat: pa.plat, state: pa.state, io }, l, modelo);
   /**
    * La ventana que frena vuelve pronto (cupo-ventana.ts): con --async la corrida queda en cola hasta entonces con el mismo modelo y effort
@@ -1021,6 +1025,18 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
   const ef = l.esfuerzo.toLowerCase();
   if (l.lanza) politica();
   if (l.lanza && modelos.entrena(l.modelo)) corta(pa, 98, `pa: '${l.modelo}' usa tus datos para entrenar y «No usar modelos que entrenan con tus datos» está prendido (Ajustes > OpenCode). Elegí otro con -m.`);
+  // Uno que se paga aparte no sale porque lo nombre el jefe, una regla o la tabla: lo tiene que haber elegido la persona (en Ajustes para
+  // esta tarea, en la ventana, o aprobándolo: --ok-dueno). El hijo de --async ya lo revisó el padre.
+  if (l.lanza && !l.okDueno && !env.PA_ASYNC && cobraPorApi(l.modelo)) {
+    const t = l.tipo || (l.leer ? "lectura" : "");
+    const elegidos = [pagoElegido, modelos.worker(t)?.modelo, ...(modelos.lista(t)?.opciones.map((o) => o.modelo) ?? [])];
+    if (!elegidos.some((x) => x?.toLowerCase() === l.modelo.toLowerCase()))
+      corta(
+        pa,
+        98,
+        conDueno(`pa: '${l.modelo}' se paga aparte del plan y @DUENO@ no lo eligió: no lancé nada. Que una regla o un pedido lo nombren no alcanza. Avisale; si te dice que sí para esta corrida, repetila con --ok-dueno. Si no, sacá -m y elige reparto.`, env, pa.home),
+      );
+  }
   if (l.lanza && !l.okDueno) {
     const m = l.modelo.toLowerCase();
     const conOk = conDueno("Si @DUENO@ aprobó esta corrida, repetila con --ok-dueno", env, pa.home);

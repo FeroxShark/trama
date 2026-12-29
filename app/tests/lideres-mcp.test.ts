@@ -129,3 +129,9 @@ test("abrir: 5 por hora en todo el motor, también si se piden juntas; después 
   await a.abrir(PEDIDO);
   assert.equal(a.abiertos.length, 6);
 });
+
+test("abrir: un líder no abre un chat con un modelo que se paga aparte", async () => {
+  const a = abridor({ modelos: async () => [{ id: "dsh:deepseek/deepseek-v4-pro", familia: "dsh", effort: "" }] });
+  await assert.rejects(a.abrir({ ...PEDIDO, modelo: "dsh:deepseek/deepseek-v4-pro" }), /se paga aparte/);
+  assert.equal(a.abiertos.length, 0);
+});
