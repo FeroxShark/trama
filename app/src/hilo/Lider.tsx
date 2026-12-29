@@ -83,7 +83,7 @@ import { CupoDelChat } from "./TarjetaCierre";
 import { cuentasClaude, ofertaDeCambio } from "../barra/cupos-riel-logica";
 import { elegidoAca, estadoInicialCaja, llegaServidor, opcionesEnTurno, pendienteDe, sincronizarCajaGuardada, type Seguimiento, type Seleccion } from "./pendiente";
 import { DialogoCambio, type DatosCambio } from "./DialogoCambio";
-import { confirmarEnChat, pideAntes, soltarPago } from "../datos/pago";
+import { confirmarEnChat, mandandoNuevo, pideAntes, soltarNuevo, soltarPago } from "../datos/pago";
 import { DialogoCache } from "./DialogoCache";
 import type { PerdidaCache } from "../../electron/cache-perdida";
 import { opcionCompactarCache } from "./cache-compactar";
@@ -627,6 +627,14 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   } | null>(null);
   const compactoCacheActivo = !!compactoCache && !compactoCache.restaurado;
   const cajaSoloLectura = enviando || compactoCacheActivo;
+  // Lo aceptado de pago vale mientras siga puesto en la caja, la cambie quien la cambie. Compactar pone otro un rato y vuelve al elegido.
+  const modeloPrestado = cambioCompacto.fase === "compactando" || compactoCacheActivo;
+  useEffect(() => {
+    if (!modeloPrestado) soltarPago(l?.id ?? null, modelo);
+  }, [l?.id, modelo, modeloPrestado]);
+  // Irse de un chat nuevo sin mandarlo olvida lo que se aceptó en él.
+  const esNuevo = !l;
+  useEffect(() => (esNuevo ? soltarNuevo : undefined), [esNuevo]);
   const compactoBase = useRef<{ fines: number; compactos: number }>({ fines: 0, compactos: 0 });
   const sidActual = useRef(sid);
   sidActual.current = sid;
@@ -1587,7 +1595,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         bajo.current = ok;
         setTimeout(ok, quieto ? 0 : BAJAR_MS);
       });
-      fuente.liderNuevo(e).then(
+      mandandoNuevo(() => fuente.liderNuevo(e)).then(
         (nuevo) => {
           // El turno se anota ya (el stream puede terminar antes de que la caja baje); sólo la vista espera.
           enviado(nuevo, t, 0, imagenes);
@@ -1801,10 +1809,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   /** Desde el celular, uno que se paga aparte se pregunta antes de ponerlo: sin aceptar no cambia nada (datos/pago.ts). */
   const trasPago = (m: string, poner: () => void) => {
     const de = l?.id ?? null;
-    if (!pideAntes(m, modelo)) {
-      soltarPago(de, m);
-      return poner();
-    }
+    if (!pideAntes(m, modelo)) return poner();
     void confirmarEnChat(de, m).then((si) => si && (sidActual.current ?? null) === (sid ?? null) && poner());
   };
   /** Del selector (que ya confirmó lo que había que confirmar) o de un cambio dentro del mismo motor. */

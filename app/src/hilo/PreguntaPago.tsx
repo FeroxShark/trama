@@ -3,11 +3,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Coins } from "lucide-react";
 import { main } from "../puente";
+import type { RespuestaLideres } from "../datos/contrato";
+import { fuente } from "../datos/fuente";
 import { fuentePaneles } from "../datos/paneles";
-import { ponerDesdeElCelular, ponerPreguntaPago, responderPago, type DondePago } from "../datos/pago";
+import { modelosDelMotor, ponerDesdeElCelular, ponerPreguntaPago, responderPago, type DondePago } from "../datos/pago";
 import { t } from "../i18n";
 import { MODO } from "../modo";
-import { nombreModelo } from "./opciones";
+import { modeloDe, nombreModelo } from "./opciones";
 
 type Pregunta = { modelo: string; donde: DondePago; contestar: (si: boolean) => void };
 
@@ -17,7 +19,14 @@ export function PreguntaPago() {
     ponerPreguntaPago((modelo, donde) => new Promise((contestar) => setCola((c) => [...c, { modelo, donde, contestar }])));
     main?.pago?.alPreguntar(responderPago);
     fuentePaneles.modelos().then((m) => ponerDesdeElCelular(m.soloPc === true), () => {});
-    return () => ponerPreguntaPago(null);
+    // Un chat que cambia de modelo desde cualquier lado (también la computadora) pierde lo que se aceptó para él.
+    const ver = (r: RespuestaLideres) => modelosDelMotor(r.lideres.map((l) => ({ id: l.id, modelo: modeloDe(l.modelo) ?? l.modelo ?? "" })));
+    const soltar = fuente.alCambiarLideres(ver);
+    fuente.lideres().then(ver, () => {});
+    return () => {
+      soltar();
+      ponerPreguntaPago(null);
+    };
   }, []);
   const p = cola[0];
   if (!p) return null;
