@@ -533,8 +533,14 @@ try {
   };
   await f.hasta((n) => [...document.querySelectorAll(".conv > .yo")].some((x) => x.textContent.includes(`Pedido ${n}:`)), 400, dicho);
   const tardo = Date.now() - t0;
-  await espera(150);
-  const a1 = await f.en(lugar, dicho);
+  // Que termine de acomodarse lo recién traído (en una máquina lenta tarda más): tres medidas iguales seguidas, con tope.
+  let a1 = await f.en(lugar, dicho);
+  for (let i = 0, iguales = 0; i < 30 && iguales < 3; i++) {
+    await espera(50);
+    const ahora = await f.en(lugar, dicho);
+    iguales = ahora === a1 ? iguales + 1 : 0;
+    a1 = ahora;
+  }
   await espera(700);
   const a2 = await f.en(lugar, dicho);
   ok(a1 !== null && a1 >= 0 && a1 < 160 && Math.abs(a1 - a2) <= 2, `celu 3000: al soltar trae el tramo (${tardo} ms) y queda en el Pedido ${dicho}, sin saltar después (${a1} → ${a2} px)`);

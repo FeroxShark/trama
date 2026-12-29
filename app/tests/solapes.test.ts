@@ -76,6 +76,8 @@ function sandbox(tarea = GRABADOR) {
   const wt = path.join(base, "wt1");
   for (const d of [home, dir, ruta]) mkdirSync(d, { recursive: true });
   git(ruta, "init", "-q", "-b", "main");
+  // En el repo: con la HOME de mentira, en Windows un git trae CRLF y el otro no, y `a.ts` parecería cambiado.
+  git(ruta, "config", "core.autocrlf", "false");
   writeFileSync(path.join(ruta, "a.ts"), "a\n");
   git(ruta, "add", "a.ts");
   git(ruta, "commit", "-q", "-m", "init");
