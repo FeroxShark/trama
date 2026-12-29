@@ -555,7 +555,7 @@
     padding-inline: var(--esp-2-5);
   }
   .lt-nec-zona .tp[data-escena] [data-forma="paradas"] {
-    --fp-alto: clamp(11rem, 30vh, 18rem);
+    --fp-alto: clamp(11rem, 30vh, 16.5rem); /* con más, a 1080 de alto aparecía el deslizador por unos píxeles */
     --tp-num: 1.25rem;
   }
   .lt-nec-zona .tp[data-escena] [data-forma="paradas"] > .fp-op > .tp-op {
