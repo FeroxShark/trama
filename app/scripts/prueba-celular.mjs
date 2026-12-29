@@ -405,8 +405,8 @@ const chicos = (dedo, selector = null) => {
 const filaCaja = () => {
   const fila = document.querySelector(".caja .barra-c");
   if (!fila) return { ok: false, que: "sin fila" };
-  // Con más de un renglón escrito el texto va arriba, solo.
-  const cs = [...fila.children].flatMap((e) => (e.matches(".barra-der") ? [...e.children] : e.matches("textarea") && fila.hasAttribute("data-alta") ? [] : [e])).filter((e) => e.getClientRects().length);
+  // Con más de un renglón escrito el texto va arriba, solo. Lo que es sólo para el lector de pantalla no ocupa lugar.
+  const cs = [...fila.children].flatMap((e) => (e.matches(".barra-der") ? [...e.children] : e.matches("textarea") && fila.hasAttribute("data-alta") ? [] : [e])).filter((e) => e.getClientRects().length && !e.matches(".oculto"));
   const r = cs.map((e) => e.getBoundingClientRect());
   const f = fila.getBoundingClientRect();
   const medio = (x) => x.top + x.height / 2;
