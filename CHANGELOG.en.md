@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.16
 
 - **You can now see when it reads, writes and hands out work.** Before, almost everything showed up as “Running a command”. The logo switches to reading or writing and shows you the text, in workers and in the chat list too.
 - **When it finishes, you can see how it did it.** A button replays in a few seconds what it read, what it changed, what it tested and how it ended. It never starts on its own, and you can pause it, skip ahead or close it.
@@ -9,7 +9,6 @@
 
 - **When it needs you, the logo stops working and brings you the question.** It waits next to the options, and the one you tap flies to it.
 - **A helper that asked for something no longer sits there for hours.** Once it gets an answer, its row leaves on its own. If not, its lead is reminded once and after 2 hours it folds away, keeping what it did.
-## Unreleased
 
 - **When it finishes, you can see how it did it:** a button replays in a few seconds what it read, what it changed, what it tested and how it ended. It never starts on its own, and you can pause it, skip ahead or close it.
 

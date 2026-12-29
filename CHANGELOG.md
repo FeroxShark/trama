@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.16
 
 - **Ahora se ve cuándo lee, cuándo escribe y cuándo reparte.** Antes casi todo salía como «Corriendo un comando». El logo pasa a leer o escribir y te muestra el texto, también en los workers y en la lista de chats.
 - **Cuando termina, podés ver cómo lo hizo.** Un botón repite en pocos segundos qué leyó, qué cambió, qué probó y cómo quedó. No arranca solo, y se puede pausar, adelantar o cerrar.
@@ -9,7 +9,6 @@
 
 - **Cuando te necesita, el logo deja de trabajar y te trae la pregunta.** Espera al lado con las opciones, y la que tocás vuela hacia él.
 - **Un ayudante que pidió un dato ya no queda horas pidiéndolo.** Si le contestaron, su fila sale sola. Si no, se lo recuerda una vez a su líder y a las 2 horas se pliega, sin perder lo que hizo.
-## Sin publicar
 
 - **Cuando termina, podés ver cómo lo hizo:** un botón repite en pocos segundos qué leyó, qué cambió, qué probó y cómo quedó. No arranca solo, y se puede pausar, adelantar o cerrar.
 
