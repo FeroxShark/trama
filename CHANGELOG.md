@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.19
 
 - **El mapa de Flujo es otro.** Cada ayudante muestra su logo, qué está haciendo y sus últimos pasos, y sólo se mueve cuando pasa algo. Ocupa el ancho justo al costado, se guarda solo cuando terminan todos, y abrirlo o cerrarlo ya no recarga el chat.
 - **El mapa de Flujo va donde vos quieras.** Al costado del chat, arriba o flotando: se elige en su cabecera y queda guardado.

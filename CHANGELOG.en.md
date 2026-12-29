@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.19
 
 - **The Flow map is a new one.** Each helper shows its logo, what it is doing and its latest steps, and it only moves when something happens. It takes just the width it needs on the side, puts itself away when everyone finishes, and opening or closing it no longer reloads the chat.
 - **The Flow map goes wherever you want.** Beside the chat, on top or floating: you choose in its header and it is remembered.
