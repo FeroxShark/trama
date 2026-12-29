@@ -303,7 +303,8 @@ async function hacer(pa: Pa, dir: string, id: string, e: Encargo, d: DepsRevisio
   if (typeof quien === "string") return quien;
   const tarea = tareaRevision(id, e);
   const motor = /^(agy|codex|grok|dsh|opencode):/.exec(quien.modelo)?.[1] ?? (quien.modelo.startsWith("gemini-") ? "agy" : "claude");
-  if (secretoDelResumen(motor === "opencode" ? "dsh" : motor, quien.modelo, tarea)) return "el pedido parece traer una contraseña y no se manda a otra empresa";
+  // sólo lo que escribió la persona: el texto fijo y los ids de los commits se parecen a una clave
+  if (secretoDelResumen(motor === "opencode" ? "dsh" : motor, quien.modelo, `${e.titulo}\n${e.pedido}`)) return "el pedido parece traer una contraseña y no se manda a otra empresa";
   const suya = idCorrida(randomBytes(3).readUIntBE(0, 3));
   conId(suya);
   const args = [e.proyecto, "-m", quien.modelo, "--leer", "--tipo", TIPO_REVISION, "--titulo", `Revisión: ${e.titulo || id}`.slice(0, 80), ...(quien.effort ? ["--effort", quien.effort] : []), "--", tarea];

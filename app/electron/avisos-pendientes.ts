@@ -16,7 +16,7 @@
 // Sin Electron, sin disco propio ni reloj: lo de afuera se inyecta. Lo prueba tests/avisos-pendientes.test.ts.
 
 import { anotar as anotarSalud } from "./salud-eventos.ts";
-import { avisoDeRemoto, esperaCupo, jefeLocal, motivoDe, resultadoEnAviso, tareaCorta, textoParaLider, vivo, type AvisoWorker, type FilaWorker } from "./avisos-worker.ts";
+import { avisoDeRemoto, esperaCupo, jefeLocal, motivoDe, resultadoEnAviso, revisionEnAviso, tareaCorta, textoParaLider, vivo, type AvisoWorker, type FilaWorker } from "./avisos-worker.ts";
 import { workersRemotosActivos } from "./cli/pa/async.ts";
 import { FALTA_RECUERDA_S, FALTA_VENCE_S } from "./cli/pa/falta.ts";
 import type { Env } from "./cli/pa/entorno.ts";
@@ -190,6 +190,8 @@ export function crearAvisosPendientes(d: Deps) {
     const f = lista.find((h) => h.id === e.worker);
     // Si no está en la lista no se sabe (puede ser una lectura parcial): se queda hasta que venza.
     if (!f) return false;
+    // Aunque ya la hayan integrado, que tenía problemas (o que nadie la miró) se dice igual.
+    if (e.aviso.esRevision && e.aviso.revision !== "bien") return f.estado === "descartado";
     if (f.archivado || CERRADOS.has(f.estado)) return true;
     if (e.aviso.faltaInfo && f.falta_contestada) return true;
     if (e.aviso.sigueEsperando !== undefined) return f.estado !== "falta-info" || f.falta_vencida === true;
@@ -457,6 +459,30 @@ export function crearAvisosPendientes(d: Deps) {
       guardar();
     },
 
+    /**
+     * Lo que dio la revisión de los que se avisaron «en revisión» (cli/pa/revisor.ts): si ese aviso todavía no salió, va en él; si ya
+     * salió, uno solo y corto. Sale de lo anotado en disco, así que un reinicio de Trama en el medio no lo pierde.
+     */
+    async mirarRevisiones(lista: readonly FilaHilo[]): Promise<void> {
+      for (const h of lista) {
+        if (!h.revision || h.revision === "pendiente") continue;
+        const deFin = (e: Entrada) => e.worker === h.id && e.aviso.tipo === "fin" && !e.aviso.esRevision && e.aviso.revision === "pendiente";
+        if (!entradas.some(deFin)) continue;
+        const r = await revisionEnAviso(h, d.leerResultado);
+        const e = entradas.find(deFin); // de nuevo: mientras se leía pudo salir
+        if (!e) continue;
+        const salio = e.estado === "encolado" || e.estado === "entregado";
+        const { resumen: _r, recortado: _c, decision: _d, faltaInfo: _f, sinResumen: _s, decisionLider: _l, decisionTexto: _t, ...corto } = e.aviso;
+        e.aviso = { ...e.aviso, revision: undefined, ...(salio ? {} : r) };
+        if (salio) {
+          const a: AvisoWorker = { ...corto, ...r, clave: `${h.id}:revision`, esRevision: true, ts: ahora() };
+          registrar(a);
+          liberar(a);
+        }
+        guardar();
+      }
+    },
+
     /** El cuerpo de `descubrir`, sin dar por mirada la lista en el disco. */
     async mirarTerminados(lista: readonly FilaHilo[]): Promise<void> {
       const t = Math.floor(ahora() / 1000);
@@ -499,6 +525,7 @@ export function crearAvisosPendientes(d: Deps) {
           ...(h.estado === "falta-info" ? { faltaInfo: true } : {}),
           ...(h.sin_arrancar ? { sinArrancar: true } : {}),
           ...resultadoEnAviso(raw),
+          ...(h.estado === "murio" ? {} : await revisionEnAviso(h, d.leerResultado)),
           ts: ahora(),
         };
         registrar(a);

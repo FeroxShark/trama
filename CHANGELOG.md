@@ -7,6 +7,7 @@
 - **Podés usar los créditos de Claude que ya trae tu plan.** Vienen apagados. En Ajustes hay una guía paso a paso para conectarlos, y Trama frena antes de pasarse de lo incluido.
 - **Desde el celular podés elegir en un chat un modelo que se paga aparte.** Siempre te pregunta antes, y Trama nunca lo usa sola.
 - **Una pregunta con fotos se puede leer y contestar en el celular.** Las opciones se deslizan adentro de su lugar, con las fotos parejas, y el campo y la caja quedan siempre a la vista.
+- **Los ayudantes se revisan entre sí.** Cuando uno termina un cambio grande o delicado, como plata, permisos o borrado, otro modelo lo mira solo y le cuenta al chat lo que encontró. No cambia nada por su cuenta.
 
 ## 0.4.18
 

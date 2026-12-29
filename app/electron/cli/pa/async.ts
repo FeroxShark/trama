@@ -681,6 +681,7 @@ export async function cmdEsperar(pa: Pa, args: string[], oe: OpcionesEsperar = {
     }
     // el id va visible: si este resultado ya había llegado por mensaje, acá se nota
     io.out(`— corrida ${path.basename(f).replace(/\.listo$/, "")} · rc=${rc || "0"}\n`);
+    if (leerCampo(f.replace(/\.listo$/, ".hilo"), "revision") === "pendiente") io.out("en revisión: otro modelo está mirando el cambio; lo que dé queda en `pa --hilos` (revision)\n");
     const autopsia = f.replace(/\.listo$/, ".autopsia.md");
     if (esArchivo(autopsia)) pa.io.out(`autopsia: ${autopsia}\n`);
     return (Number(rc) || 0) & 255;

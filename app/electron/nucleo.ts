@@ -121,6 +121,7 @@ import { clasificarFin, crearEspera, type Clasificacion } from "./espera.js";
 import { crearSinContestar, enviarAlPanel, fondoAbierto, mirarLider, pideRespuesta, origenDe, type Fuentes } from "./sin-contestar.ts";
 import { crearAvisosWorker, REVISAR_MS, tareaCorta, vivo } from "./avisos-worker.js";
 import { crearAvisosPendientes, type FilaHilo } from "./avisos-pendientes.js";
+import { esTareaDeRevision } from "./revision-dicha.js";
 import { guardarResultadoRemoto, procesoVivoDe, rastroDeWorker, resultadoDeWorker } from "./avisos-worker-disco.js";
 import { errorT, textoT } from "./errores.ts";
 import { destinos, real, registro, rutasDeBarra, slugsPorNombre, vivosDe as proyectosVivos } from "./registro.js";
@@ -762,7 +763,7 @@ const avisosL = crearAvisosPendientes({
   alTablero: (a) => tablero.agregarDecisionPa(a).catch(silencio("tablero-fallback")),
   puedeEnTurno: (sid) => lider.puedeEnTurno(sid),
   encolar: (sid, x) => void leerCola().then(() => cola.encolar(sid, x), silencio("cola")),
-  filas: () => ultimosHilos as readonly FilaHilo[],
+  filas: () => (ultimosHilos as readonly FilaHilo[]).filter((h) => !esTareaDeRevision(h.tarea)),
   procesoVivo: (h) => procesoVivoDe(PA_STATE, h),
   leerResultado: (h) => resultadoDeWorker(PA_STATE, h),
   leerRastro: (h) => rastroDeWorker(PA_STATE, h),
@@ -835,6 +836,7 @@ const retomarW = crearRetomarWorkers<FilaEspera & SeguibleTrasCupo>({
 async function revisarAvisosLideres(lista: readonly FilaHilo[]) {
   await leerAvisos();
   await avisosL.descubrir(lista);
+  await avisosL.mirarRevisiones(lista);
   avisosL.recordar(lista);
   avisosL.soltarHuerfanos();
   avisosL.entregar();
@@ -2379,7 +2381,8 @@ export function armarNucleo() {
       if (!sinHistorial) retomarW.mirar(d.hilos as (FilaEspera & SeguibleTrasCupo)[]);
     }
     if (d?.version === 1 && Array.isArray(d.hilos)) {
-      const lista = d.hilos as Parameters<typeof avisosW.hilos>[0] & readonly FilaHilo[];
+      // La que revisa a otro no avisa por su cuenta ni cuenta en la tanda: lo que dio va en el aviso del que revisó.
+      const lista = (d.hilos as Parameters<typeof avisosW.hilos>[0] & readonly FilaHilo[]).filter((h) => !esTareaDeRevision(h.tarea));
       void avisosW
         .hilos(lista)
         .then(vigilarAvisosW, silencio("ipc"))

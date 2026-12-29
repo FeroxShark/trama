@@ -7,6 +7,7 @@
 - **You can use the Claude credits your plan already includes.** They come switched off. Settings has a step-by-step guide to connect them, and Trama stops before going over what is included.
 - **From your phone you can choose a separately billed model in a chat.** It always asks first, and Trama never uses it on its own.
 - **You can read and answer a question with photos on your phone.** The options scroll inside their own area, with even photos, and the answer field and the message box always stay in view.
+- **Helpers review each other.** When one finishes a large or delicate change, such as money, permissions or deletion, another model looks at it on its own and tells the chat what it found. It changes nothing by itself.
 
 ## 0.4.18
 
