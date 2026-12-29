@@ -121,7 +121,7 @@ import { textoSinArranque } from "./falta-programa.ts";
 import { enScope, murioPorMemoria, SLICE_CHATS, unidadNueva, unidadPropia } from "./scope.ts";
 import { ESTADO, escribirAtomico, esperarEscrituras, PA_STATE } from "./pa.js";
 import { asegurarCuenta } from "./cli/cuentas.ts";
-import { argvFast, esClaudeOficial, fastDesfasado } from "./esfuerzo-extras.ts";
+import { admiteFast, argvFast, esClaudeOficial, fastDesfasado, soportaFastCodex } from "./esfuerzo-extras.ts";
 import { archivoUsoCuenta, cuentaConConversacion, cuentasClaude, entornoCuenta, preferidaClaude, usoParaReparto } from "./uso-cuentas.ts";
 import { esElProceso, sesionesVivas, type Sesion } from "./sesiones.js";
 import { leerMedidaImagen } from "./imagen-local.ts";
@@ -930,7 +930,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
     clase === "codex"
       ? nacer(
           process.execPath,
-          [PUENTE_CODEX, "--sid", g.sid, "--nombre", g.nombre, "--modelo", g.modelo, "--effort", g.effort, "--cwd", base.cwd, "--modo", g.modo ?? MODO_DEFAULT],
+          [PUENTE_CODEX, "--sid", g.sid, "--nombre", g.nombre, "--modelo", g.modelo, "--effort", g.effort, "--cwd", base.cwd, "--modo", g.modo ?? MODO_DEFAULT, ...(g.fast ? ["--fast", "1"] : [])],
           // Como el de Gemini: el Electron del motor como Node pelado. Codex usa su login de ChatGPT (el puente saca OPENAI_API_KEY).
           { ...opciones, env: { ...base.env, ...cortesPuente, ELECTRON_RUN_AS_NODE: "1", TRAMA_CODEX_PREFACIO: undefined, TRAMA_CODEX_PREFACIO_ARCHIVO: prefacioArchivo, TRAMA_CODEX_RELEVO: relevo } },
         )
@@ -964,7 +964,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
           { ...opciones, env: { ...base.env, ...cortesPuente, ELECTRON_RUN_AS_NODE: "1", TRAMA_AGY_PREFACIO: undefined, TRAMA_AGY_PREFACIO_ARCHIVO: prefacioArchivo, TRAMA_AGY_RELEVO: relevo } },
         )
       : spawnClaude(argvLider({ modelo: g.modelo, effort: g.effort, sid: g.sid, nombre: g.nombre, resume, modo: g.modo, local, ollama: extra.ollama, desde: extra.desde, rama: g.rama, relevo, mcpConfig: mcpClaude, cierreCupo, autocompact: tope, advisor: asesor, fast: g.fast, permisoAuto: g.permisoAuto, lineaSistema }), { ...opciones, env: { ...opciones.env, ...envTerminalAgentes(plat, terminal) } }, nacer);
-  const x: Proc = { p, etiqueta, modelo: g.modelo, effort: g.effort, clase, local, tope, topeNota, asesor, ...(cuenta ? { cuenta: cuenta.id } : {}), ...(g.ultracode && oficial ? { ultracode: true } : {}), ...(g.fast && oficial ? { fast: true } : {}), ...(clase === "claude" && !local && !extra.ollama && argvFast(g.modelo, g.fast).length ? { fastArgv: true } : {}), ocupado: false, directos: [], turno: [], pedido: 0, avisado: 0, resto: "", stderr: "", trabajo: new Trabajo({ cwd: base.cwd }), adrede: false, libre: [], pedidos: new Map(), controles: new Map(), estilo: null, usoContexto: null, compactadoMs: 0, autoCompactEncolado: false, geminiNotaPedidaCiclo: false };
+  const x: Proc = { p, etiqueta, modelo: g.modelo, effort: g.effort, clase, local, tope, topeNota, asesor, ...(cuenta ? { cuenta: cuenta.id } : {}), ...(g.ultracode && oficial ? { ultracode: true } : {}), ...(g.fast && (oficial || clase === "codex") ? { fast: true } : {}), ...(clase === "claude" && !local && !extra.ollama && argvFast(g.modelo, g.fast).length ? { fastArgv: true } : {}), ocupado: false, directos: [], turno: [], pedido: 0, avisado: 0, resto: "", stderr: "", trabajo: new Trabajo({ cwd: base.cwd }), adrede: false, libre: [], pedidos: new Map(), controles: new Map(), estilo: null, usoContexto: null, compactadoMs: 0, autoCompactEncolado: false, geminiNotaPedidaCiclo: false };
   procs.set(g.sid, x);
   // Ultracode va tras el arranque, por el mismo canal que el cambio en vivo (el argv no lo lleva): si Claude Code no lo acepta, queda apagado.
   if (x.ultracode)
@@ -1441,7 +1441,7 @@ async function ajustarUltracode(x: Proc, valor: boolean): Promise<ResultadoAjust
 }
 
 /**
- * Ultracode y Fast de un líder de la app (modelos oficiales de Anthropic). Con proceso, se aplican en vivo (`apply_flag_settings`) y, si `claude` no los
+ * Ultracode y Fast de un líder de la app (modelos oficiales de Anthropic; Fast también en uno de ChatGPT, desde su próximo turno). Con proceso, se aplican en vivo (`apply_flag_settings`) y, si `claude` no los
  * acepta, no se guarda nada y se devuelve el motivo; sin proceso (dormido), sólo se guardan y valen desde el próximo arranque. Se pueden cambiar a mitad
  * de un turno: valen desde su próximo pedido a la API.
  */
@@ -1452,9 +1452,10 @@ export async function cambiarExtras(sid: string, x: unknown): Promise<{ ok: bool
   if (ultracode === undefined && fast === undefined) throw errorT("main.extrasDato");
   const g = (await lideresApp()).find((l) => l.sid === sid);
   if (!g) throw errorT("main.noEsDeLaApp");
-  if (!esClaudeOficial(g.modelo) || claseDeModelo(g.modelo) !== "claude") throw errorT("main.extrasNoClaude");
+  const codex = soportaFastCodex(g.modelo) && ultracode === undefined;
+  if (!codex && (!esClaudeOficial(g.modelo) || claseDeModelo(g.modelo) !== "claude")) throw errorT("main.extrasNoClaude");
   const p = procs.get(sid);
-  const vivo = !!p && p.clase === "claude" && !p.local && p.p.exitCode === null && p.p.signalCode === null;
+  const vivo = !!p && (p.clase === "codex" || (p.clase === "claude" && !p.local)) && p.p.exitCode === null && p.p.signalCode === null;
   if (ultracode !== undefined && vivo) {
     const r = await ajustarUltracode(p!, ultracode);
     if (!r.ok) return { ok: false, motivo: r.sinRespuesta ? "" : (r.motivo ?? "") };
@@ -1656,7 +1657,7 @@ export async function nuevo(x: { modelo: string; effort: string; texto: string; 
     ...(cuenta ? { cuenta } : {}),
     // Lo que se dejó prendido en la caja antes del primer mensaje (sólo con un modelo oficial de Anthropic).
     ...(x.ultracode === true && esClaudeOficial(modelo) ? { ultracode: true } : {}),
-    ...(x.fast === true && esClaudeOficial(modelo) ? { fast: true } : {}),
+    ...(x.fast === true && admiteFast(modelo) ? { fast: true } : {}),
     ...(x.permisoAuto === true ? { permisoAuto: true as const } : {}),
     ...(x.rol === "analista" ? { rol: "analista" as const } : {}),
   };

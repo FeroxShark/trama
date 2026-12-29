@@ -7,6 +7,12 @@ export const esClaudeOficial = (modelo: string | null | undefined): boolean => /
 /** Fast (`--fast-mode`, `fastMode`): sólo lo sirven Opus y Fable (el `initialize` de Claude Code dice `supportsFastMode` por modelo). */
 export const soportaFast = (modelo: string | null | undefined): boolean => /^claude-(?:opus|fable)-/.test(modelo ?? "");
 
+/** Fast de ChatGPT (`service_tier="fast"`): lo tienen los modelos del catálogo de Codex. Con codex-cli 0.180.0 sale como `service_tier: "priority"`. */
+export const soportaFastCodex = (modelo: string | null | undefined): boolean => /^codex:/.test(modelo ?? "");
+
+/** ¿El modelo tiene Fast, sea de quien sea? */
+export const admiteFast = (modelo: string | null | undefined): boolean => soportaFast(modelo) || soportaFastCodex(modelo);
+
 // --- El deslizador: nivel ↔ posición -------------------------------------------------------------------------------
 
 /** El lugar de un nivel en la lista de su modelo (0 si no está: cada modelo tiene sus niveles y los de antes se reajustan arriba). */

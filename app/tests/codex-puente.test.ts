@@ -156,3 +156,21 @@ test("el primer mensaje de una conversación, si es de otro líder, no lleva «M
   assert.ok(prompts.at(-1)!.includes(paraRelevo(ajeno)), prompts.at(-1));
   assert.doesNotMatch(prompts.at(-1)!, /Ana: \[\[mensaje/);
 });
+
+test("Fast: el ajuste en vivo vale desde el turno siguiente (`service_tier`) y se apaga igual", { timeout: 60_000 }, async () => {
+  const log = path.join(tmp, "fast.log");
+  const p = new Puente("aaaaaaaa-0000-4000-8000-0000000000fa", { TRAMA_FALSO_LOG: log });
+  const ajuste = (id: string, fastMode: boolean) => p.enviar({ type: "control_request", request_id: id, request: { subtype: "apply_flag_settings", settings: { fastMode } } });
+  const turno = async (n: number) => {
+    p.mandar(`normal ${n}`);
+    await esperarHasta(() => p.resultados.length === n, { tope: 30_000 });
+  };
+  await turno(1);
+  ajuste("f1", true);
+  await turno(2);
+  ajuste("f2", false);
+  await turno(3);
+  assert.deepEqual(p.lineas.filter((l) => l.type === "control_response").map((l) => l.response.subtype), ["success", "success"]);
+  const con = readFileSync(log, "utf8").trim().split("\n").map((l) => (JSON.parse(l).args as string[]).some((a) => a.startsWith("service_tier=")));
+  assert.deepEqual(con, [false, true, false]);
+});

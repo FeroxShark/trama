@@ -1136,11 +1136,12 @@ export const en = {
   "esfuerzo.fastNo": "Fast could not be changed. It stays as it was.",
 
   // Modos en el logo.
+  "modosLogo.fastCodexTip": "Faster answers, using more quota. Applies from the next turn",
   "modosLogo.noPermite": "{modo}: not available with this model",
 
   "esfuerzo.fastNoMotivo": "Claude Code did not change Fast: {motivo}. It stays as it was.",
   "main.extrasDato": "Say what to change: Ultracode or Fast (true or false)",
-  "main.extrasNoClaude": "Ultracode and Fast only work with Anthropic Claude models",
+  "main.extrasNoClaude": "Ultracode only works with Claude models; Fast, with Claude and ChatGPT",
   "plan.titulo": "Plan ready",
   "plan.tituloRevisado": "Reviewed plan ready",
   "plan.aprobar": "Approve",

@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- **The model logo now shows Ultracode, Fast and plan mode,** with the word above the box: it turns into a team, leaves a trail or makes a list. ChatGPT now has Fast too.
+
 ## 0.4.17
 
 - **Chat notices now arrive.** When a background task finishes, a helper comes back or another chat writes to you, the notice comes in with its own logo and its own movement.

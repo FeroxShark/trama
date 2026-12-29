@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- **Ultracode, Fast y el modo plan los muestra el logo del modelo,** con su palabra arriba de la caja: se vuelve equipo, deja estela o arma una lista. ChatGPT ahora también tiene Fast.
+
 ## 0.4.17
 
 - **Los avisos del chat ahora llegan.** Cuando termina una tarea de fondo, vuelve un ayudante o te escribe otro chat, el aviso entra con su propio logo y su movimiento.
