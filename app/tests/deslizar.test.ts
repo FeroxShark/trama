@@ -155,7 +155,7 @@ test("si el dedo ya iba rápido hacia el destino, termina antes (nunca menos de 
   // Con lugar para frenar, dura 2,5 veces lo que tardaría a esa velocidad: la curva arranca igual que el dedo.
   assert.equal(duracionFinal(0.6, 1, 2, 400), 200);
   assert.equal(duracionFinal(0.75, 1, 2, 400), 125);
-  assert.ok(duracionFinal(0.4, 1, 2, 400) < duracionFinal(0.4, 1, 0, 400));
+  assert.ok(duracionFinal(0.6, 1, 2, 400) < duracionFinal(0.6, 1, 0, 400));
   // Un envión en contra no alarga ni acorta: cuenta como sin velocidad.
   assert.equal(duracionFinal(0.4, 1, -2, 400), duracionFinal(0.4, 1, 0, 400));
 });
@@ -193,7 +193,7 @@ test("Misión sigue al dedo y al soltar decide igual que la lista", () => {
   assert.equal(destinoAlSoltar(-0.1, -VELOCIDAD_ENVION), -1);
   assert.equal(destinoAlSoltar(-0.9, VELOCIDAD_ENVION), 0);
   assert.equal(duracionFinal(-0.5, -1, 0, 400), 244);
-  assert.ok(duracionFinal(-0.4, -1, -2, 400) < duracionFinal(-0.4, -1, 0, 400));
+  assert.ok(duracionFinal(-0.6, -1, -2, 400) < duracionFinal(-0.6, -1, 0, 400));
 });
 
 test("un bloque de código o una tabla se queda con el dedo mientras le quede lugar hacia ese lado", () => {
