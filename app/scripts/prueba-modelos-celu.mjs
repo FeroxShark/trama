@@ -382,6 +382,8 @@ try {
     // Desde cero, como al principio: así no depende de cuántos pasos atrás haya hasta la lista de Ajustes.
     await cdp("Page.navigate", { url });
     await espera(2000);
+    // Viene de un corte de red a propósito: la primera carga puede seguir reconectando, y sin la PC no hay Ajustes que tocar.
+    await hasta(() => !/Reconectando|Reconnecting/.test(document.body.innerText), "la página vuelve a conectarse", 30);
     await en(() => [...document.querySelectorAll("button")].find((b) => b.getClientRects().length && /^(Ajustes|Settings)$/.test((b.getAttribute("aria-label") ?? b.textContent).trim()))?.click());
     await espera(600);
     if (!(await en((c) => !!document.querySelector(`.aj-it[data-cat="${c}"]`)?.getClientRects().length, cat))) await en(() => history.back());

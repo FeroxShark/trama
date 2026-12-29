@@ -14,7 +14,9 @@
 - **La barra para saltar por el chat ya está en el celular, y en las dos marca las decisiones.** Apoyás el dedo en el borde derecho, corrés y soltás donde querés ir. Tocás un rombo y ves la pregunta, las opciones que había y cuál elegiste; si una te espera, queda avisada arriba.
 - **La pantalla de uso que se abre desde Misión ahora baja hasta el final.** Con la ventana baja quedaba cortada. Si falla la lectura, el motivo también se lee entero.
 - **Los chats respetan la cuenta de Claude que elegís como principal.** También los que ya estaban abiertos, desde el próximo mensaje, y no la pierden al reiniciar. Si una cuenta venció, lo dice.
-- **La pantalla de un ayudante es nueva.** Arriba lo que le pediste, en el medio su logo grande con lo que tiene entre manos, y abajo una línea de tiempo: tocás un momento y ves qué hizo.
+- **Lo que escribís mientras un chat compacta llega una sola vez.** Antes el modelo lo recibía repetido al terminar.
+- **En Windows los ayudantes andan mejor.** Encuentran sus programas, los de Gemini pueden correr pruebas y leer los límites ya no se corta por tardar.
+- **Los errores se entienden.** Dicen qué pasó y cómo se arregla, y si falta un archivo de Trama lo avisan. El panel Flujo ahora muestra también los agentes que lanza un flujo de trabajo.
 
 ## 0.4.17
 
