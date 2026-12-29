@@ -166,7 +166,7 @@
   flex: 0 1 auto;
   flex-direction: column;
 }
-.compo:has(> .lt-panel > .lt-necesita[data-necesita]) > :not(.lt-panel) {
+.compo:has(> .lt-panel > .lt-necesita[data-necesita]) > :is(.techo, .band-marco, .caja) {
   flex: none;
 }
 .compo > .lt-panel:has(> .lt-necesita[data-necesita]),

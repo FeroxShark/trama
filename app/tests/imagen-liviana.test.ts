@@ -1,10 +1,11 @@
 // Las miniaturas de cualquier formato (imagen-jpeg.ts, imagen-gif.ts, imagen-miniatura.ts) y su guardado en disco.
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 import { comprimirBase64 } from "../electron/comprimir.ts";
 import { crearDiscoImagenes } from "../electron/imagen-disco.ts";
 import { cuadroDeGif } from "../electron/imagen-gif.ts";
@@ -68,7 +69,7 @@ test("GIF: el primer cuadro sólo si se pide, avisa que se mueve; sin pedirlo va
 });
 
 test("guardado en disco: sirve tras reiniciar, respeta el tope, una que cambió se hace de nuevo y sin permiso no sale", async (t) => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "trama-minis-"));
+  const dir = carpetaTemporal("trama-minis-");
   t.after(async () => {
     ponerDiscoMiniaturas(null);
     await rm(dir, { recursive: true, force: true });
