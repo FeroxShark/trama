@@ -6,7 +6,7 @@
 - **While a chat is compacting, the logo is a press.** It squeezes the messages and turns out the summary, and at the end it says how much it weighed before and after. You also see it in helpers.
 - **You can use the Claude credits your plan already includes.** They come switched off. Settings has a step-by-step guide to connect them, and Trama stops before going over what is included.
 - **From your phone you can choose a separately billed model in a chat.** It always asks first, and Trama never uses it on its own.
-- **You can read and answer a question with photos on your phone.** The options scroll inside their own area, with even photos, and the answer field and the message box always stay in view.
+- **You can read and answer a question with photos on your phone.** Photos show in full, and tall ones sit side by side. Tap the photo or its text to choose, and there is a separate button to enlarge it. The answer field and the message box always stay in view, and if you answer by typing in the chat the question folds away.
 
 ## 0.4.18
 
