@@ -1411,8 +1411,15 @@ export async function borrarRamaVacia(x: Proyecto, rama: string, o: OpcionesRama
       const rBase = await g(x, x.ruta, ["rev-list", "--count", `${base}..${rama}`]);
       if (rBase.codigo !== 0 || rBase.salida.trim() !== "0") return false;
     }
-    const rHead = await g(x, x.ruta, ["rev-list", "--count", `HEAD..${rama}`, ...(await sinBase(x.ruta, rama, x.pa.env))]);
+    const deLaBase = await sinBase(x.ruta, rama, x.pa.env);
+    const rHead = await g(x, x.ruta, ["rev-list", "--count", `HEAD..${rama}`, ...deLaBase]);
     if (rHead.codigo !== 0 || rHead.salida.trim() !== "0") return false;
+    // la vacía de un --base no está en HEAD y `-d` se negaría: se fuerza sólo si otra rama local se queda con esos commits
+    let borrar = "-d";
+    if (deLaBase.length) {
+      const otras = await g(x, x.ruta, ["for-each-ref", "--format=%(refname:short)", "--contains", `refs/heads/${rama}`, "refs/heads"]);
+      if (otras.codigo === 0 && otras.salida.split(/\r?\n/).some((r) => r && r !== rama)) borrar = "-D";
+    }
 
     const wr = await wtDeRama(x, rama);
     if (wr) {
@@ -1441,7 +1448,7 @@ export async function borrarRamaVacia(x: Proyecto, rama: string, o: OpcionesRama
           enlazarCaches(x, x.ruta, wr);
           return false;
         }
-        const del = await g(x, x.ruta, ["branch", "-q", "-d", rama]);
+        const del = await g(x, x.ruta, ["branch", "-q", borrar, rama]);
         if (del.codigo !== 0) {
           await g(x, wr, ["checkout", "-q", rama]);
           enlazarCaches(x, x.ruta, wr);
@@ -1451,7 +1458,7 @@ export async function borrarRamaVacia(x: Proyecto, rama: string, o: OpcionesRama
         await lPuesto?.liberar();
       }
     } else {
-      const del = await g(x, x.ruta, ["branch", "-q", "-d", rama]);
+      const del = await g(x, x.ruta, ["branch", "-q", borrar, rama]);
       if (del.codigo !== 0) return false;
     }
     marcarRamaVaciaEnCorridas(x.dir, rama, o.ids);
