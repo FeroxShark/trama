@@ -119,3 +119,98 @@
 .flujo-lugar[data-tirando] .flujo-lugar-plegar {
   opacity: 0;
 }
+
+/* Arriba: una franja a lo ancho, con la barrita al pie para estirarla. */
+.flujo-lugar[data-lugar="arriba"] > .flujo-lugar-mapa {
+  inset: 0 0 auto;
+  flex-direction: column;
+}
+.flujo-lugar[data-lugar="arriba"] .flujo-lugar-divisor {
+  order: 1;
+  width: auto;
+  height: var(--esp-2);
+  border-left: 0;
+  border-top: 1px solid var(--borde-1);
+  background: var(--sup-0);
+  cursor: row-resize;
+}
+.flujo-lugar[data-lugar="arriba"] .flujo-lugar-divisor::after {
+  inset: 0.125rem auto auto 50%;
+  width: 2.875rem;
+  height: 0.1875rem;
+  translate: -50%;
+  background: var(--borde-4);
+  opacity: 1;
+}
+.flujo-lugar[data-lugar="arriba"] .flujo-lugar-divisor:is(:hover, :focus-visible, [data-activo])::after {
+  background: var(--acento);
+}
+/* Mientras baja o sube con la franja, la conversación no se recorta contra el borde nuevo. */
+.flujo-lugar[data-lugar="arriba"] > .flujo-lugar-chat {
+  overflow: visible;
+}
+.flujo-lugar[data-lugar="arriba"] > .flujo-lugar-chat > .caja-zona {
+  z-index: 1;
+}
+
+/* Flotando: un recuadro sobre el chat. Se corre con `translate`; `transform` queda para entrar y salir. */
+.flujo-lugar[data-lugar="flotando"] > .flujo-lugar-mapa {
+  inset: 0 auto auto 0;
+  overflow: hidden;
+  border: 1px solid var(--borde-4);
+  border-radius: var(--r-md);
+  box-shadow: var(--sombra-panel);
+}
+.flujo-lugar[data-lugar="flotando"] .flujo-cab {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.flujo-lugar[data-lugar="flotando"][data-tirando] .flujo-cab {
+  cursor: grabbing;
+}
+.flujo-cab-mover {
+  display: inline-grid;
+  width: 1.25rem;
+  height: 2rem;
+  flex: none;
+  place-items: center;
+  margin-left: calc(-1 * var(--esp-2));
+  border-radius: var(--r-xs);
+  color: var(--inactivo);
+  cursor: inherit;
+}
+.flujo-cab-mover:hover {
+  color: var(--texto-1);
+}
+.flujo-panel[data-achicado] > :not(.flujo-cab) {
+  display: none;
+}
+.flujo-panel[data-achicado] > .flujo-cab {
+  border-bottom-color: transparent;
+}
+
+/* En los dos, el detalle de un ayudante va al lado del mapa: a lo alto no hay de dónde sacarle. */
+.flujo-panel:is([data-lugar="arriba"], [data-lugar="flotando"]):not([data-achicado]) {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto;
+}
+.flujo-panel:is([data-lugar="arriba"], [data-lugar="flotando"]) > .flujo-cab {
+  grid-column: 1 / -1;
+}
+.flujo-panel:is([data-lugar="arriba"], [data-lugar="flotando"]) > .flujo-cajon {
+  width: var(--flujo-detalle);
+  max-height: none;
+  border-top: 0;
+  border-left: 1px solid var(--luz);
+}
+/* Los controles, en la cabecera de la franja. */
+.flujo-cab > .flujo-hud {
+  position: static;
+  flex: none;
+  border-color: transparent;
+  background: none;
+}
+.flujo-ico-ordenar {
+  rotate: -90deg;
+}

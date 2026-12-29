@@ -66,6 +66,7 @@ import { activo as subActivo } from "../barra/subagentes-logica";
 import type { GrafoFlujo } from "./flujo/flujo-logica";
 import { justoDe } from "./flujo/flujo-lugar-estado";
 import { LugarFlujo } from "./flujo/LugarFlujo";
+import { useLugarMapa } from "./flujo/useLugarFlujo";
 import type { AccionesCajon } from "./flujo/InspectorNodo";
 import { ResumenLiderCab } from "./flujo/ResumenLiderCab";
 import { traer } from "../perezoso";
@@ -180,6 +181,7 @@ export function Vista({
   const vive = sub && !h ? (sub.u ? subActivo(sub.u) : false) : estado === "trabajando" || estado === "colgado";
   const [chatPlegado, setChatPlegado] = useState(false);
   const [flujoEntra, setFlujoEntra] = useState(true);
+  const [lugarMapa, elegirLugarMapa] = useLugarMapa();
   useEffect(() => {
     if (t?.tipo === "nec") latir();
   }, [t]);
@@ -380,6 +382,9 @@ export function Vista({
           clave={lider?.id ?? "nuevo"}
           ve={flujoAbierto}
           justo={justoFlujo}
+          lugar={lugarMapa}
+          grafo={grafoFlujo ?? null}
+          detalle={Boolean(flujo?.seleccionado)}
           agrandado={flujo?.maximizado ?? false}
           plegado={chatPlegado}
           alPlegar={setChatPlegado}
@@ -406,10 +411,13 @@ export function Vista({
               }
             />
           }
-          mapa={
+          mapa={(ventanita) =>
             flujo ? (
               <Suspense fallback={null}>
                 <FlujoCanvas
+                  lugar={lugarMapa}
+                  alElegirLugar={elegirLugarMapa}
+                  {...ventanita}
                   grafo={flujo.grafo}
                   seleccionado={flujo.seleccionado}
                   alSeleccionar={flujo.alSeleccionar}
