@@ -161,6 +161,27 @@ jobs:
           ELECTRON_DISABLE_SANDBOX: "1"
         run: xvfb-run -a node scripts/prueba-cambio.mjs --ci=linux-ventana --parte=${{ matrix.parte }}/6
 
+  # En Windows la batería entera ya no entra en 15 min: también en tres partes a la vez.
+  windows-pruebas:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: app - dependencias
+        working-directory: app
+        run: npm ci
+      - name: app - tests (parte ${{ matrix.parte }} de 3)
+        working-directory: app
+        timeout-minutes: 15
+        run: npm test -- --parte=${{ matrix.parte }}/3
+
   windows:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -172,10 +193,6 @@ jobs:
       - name: app - dependencias
         working-directory: app
         run: npm ci
-      - name: app - tests
-        working-directory: app
-        timeout-minutes: 15
-        run: npm test
       - name: app - build de electron (dist-electron)
         working-directory: app
         run: npx tsc -p tsconfig.electron.json

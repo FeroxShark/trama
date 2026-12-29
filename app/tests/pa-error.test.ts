@@ -2,7 +2,8 @@
 // dicho en palabras simples.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, rmSync, writeFileSync } from "node:fs";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -61,7 +62,7 @@ test("si Node se cae se muestra el renglón del error; lo que dice pa sigue sien
 });
 
 test("pa, los paneles y el tablero usan la misma cuenta", { skip: soloPosix("pa falso por shebang") }, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "pa-error-"));
+  const dir = carpetaTemporal("pa-error-");
   const falso = path.join(dir, "falso.mjs");
   writeFileSync(falso, `#!/usr/bin/env node\nthrow new Error("se rompió algo");\n`);
   chmodSync(falso, 0o755);
