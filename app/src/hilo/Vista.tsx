@@ -320,7 +320,7 @@ export function Vista({
         ) : sub && !lider ? (
           <>
             <div className="ruta" data-desliza>
-              <b className="ruta-tit">{sub.u?.descripcion ?? tr("subv.marca")}</b>
+              <b className="ruta-tit" title={sub.u?.descripcion}>{sub.u?.descripcion ?? tr("subv.marca")}</b>
               {sub.lider || (angosto && sub.u) ? (
                 <span className="ruta-sub">
                   {angosto ? <EstadoSub u={sub.u} vive={vive} /> : null}
