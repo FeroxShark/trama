@@ -149,6 +149,8 @@
 /* Flotando: un recuadro sobre el chat. Se corre con `translate`; `transform` queda para entrar y salir. */
 .flujo-lugar[data-lugar="flotando"] > .flujo-lugar-mapa {
   inset: 0 auto auto 0;
+  /* Encima de las rayitas del chat (2) y debajo de los menús que abre la caja de escribir. */
+  z-index: 3;
   overflow: hidden;
   border: 1px solid var(--borde-4);
   border-radius: var(--r-md);

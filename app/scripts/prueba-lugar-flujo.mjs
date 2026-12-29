@@ -406,6 +406,15 @@ async function mover(a, top) {
   ok(v2.x === v1.x && v2.y === v1.y, "al cerrarlo y abrirlo está donde quedó");
   await tirar(-1500, -900);
   ok(!(await a.en(problemas)).length, "tirando para afuera se queda adentro");
+  ok(await a.en(() => { const r = document.querySelector(".flujo-lugar-mapa").getBoundingClientRect(); return [0.02, 0.5, 0.98].every((x) => [0.02, 0.3, 0.6, 0.98].every((y) => document.elementFromPoint(r.left + 8 + (r.width - 16) * x, r.top + 8 + (r.height - 16) * y)?.closest(".flujo-lugar-mapa"))); }), "nada del chat se pinta encima del mapa");
+  // El menú de comandos sale de la caja hacia arriba: queda sobre el mapa.
+  await tirar(700, 1000);
+  await a.en(() => { const t = document.querySelector(".flujo-lugar-chat .caja textarea"); t.focus(); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(t, "/"); t.dispatchEvent(new Event("input", { bubbles: true })); });
+  await a.hasta(() => !!document.querySelector(".menu-cmd"));
+  await espera(300);
+  await a.foto("flotando-comandos");
+  ok(await a.en(() => { const r = document.querySelector(".menu-cmd").getBoundingClientRect(); return [0.1, 0.5, 0.9].every((x) => [0.1, 0.5, 0.9].every((y) => document.elementFromPoint(r.left + r.width * x, r.top + r.height * y)?.closest(".menu-cmd"))); }), "el menú de comandos queda encima del mapa");
+  await a.en(() => { const t = document.querySelector(".flujo-lugar-chat .caja textarea"); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(t, "a medio escribir"); t.dispatchEvent(new Event("input", { bubbles: true })); });
   await tirar(1700, 1000);
   ok(!(await a.en(problemas)).length, "y no llega a tapar la caja de escribir");
   await a.en(() => document.querySelector("[data-achicar]").click());
