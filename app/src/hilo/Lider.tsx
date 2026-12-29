@@ -822,7 +822,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     return () => guardarCursor(clave, c.selectionEnd);
   }, [clave, puede]);
   const zona = useRef<HTMLDivElement>(null);
-  const scroll = useRef<{ tipo: "fondo" } | { tipo: "mantener"; alFondo: number; ancla: Ancla | null } | { tipo: "ancla"; ancla: Ancla } | { tipo: "ir"; k: string } | null>({ tipo: "fondo" });
+  const scroll = useRef<{ tipo: "fondo" } | { tipo: "mantener"; alFondo: number; ancla: Ancla | null } | { tipo: "ancla"; ancla: Ancla } | { tipo: "ir"; k: string; respaldo?: string } | null>({ tipo: "fondo" });
   const pidiendo = useRef(false);
   /** Pide la página anterior si lo cargado no llena la zona (lo rearma cada página). */
   const rellenar = useRef<() => void>(() => {});
@@ -1059,11 +1059,11 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     }
     return posiciones;
   }, [items, tableroChat, preguntas, tandas]);
-  // Las rayitas para saltar entre mensajes (Rayitas.tsx). El texto que va llegando (`vivo.parcial`) no las rearma.
+  // Las rayitas para saltar entre mensajes y decisiones (Rayitas.tsx). El texto que va llegando (`vivo.parcial`) no las rearma.
   const datosRayitas = useMemo(
-    () => ({ items, lugares: preguntas.flatMap((p) => posicionesPreguntas.get(p.clave) ?? []), ocupado }),
+    () => ({ items, lugares: preguntas.flatMap((p) => posicionesPreguntas.get(p.clave) ?? []), ocupado, preguntas, tandas, tablero: tableroChat }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pag, vivo.tanda, vivo.base, volver, items.length, ocupado, preguntas],
+    [pag, vivo.tanda, vivo.base, volver, items.length, ocupado, preguntas, tandas, tableroChat],
   );
   const pagVista = useRef(pag);
   pagVista.current = pag;
@@ -1072,12 +1072,13 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     async (r: Rayita) => {
       const mio = ++saltoPedido.current;
       const desde = pagVista.current?.desde ?? 0;
-      if (r.i >= desde) return !!zona.current && saltarA(zona.current, seg, clave, r.key);
+      const irA = (z: HTMLDivElement) => saltarA(z, seg, clave, r.key) || (!!r.irA && saltarA(z, seg, clave, r.irA)) || saltarA(z, seg, clave, `m${r.i}`);
+      if (r.i >= desde) return !!zona.current && irA(zona.current);
       const vigente = () => mio === saltoPedido.current && sidActual.current === sid && !!zona.current;
       const x = await traerHasta(sid, desde, r.i, vigente).catch((e) => (vigente() && setError(mensaje(e)), null));
       if (!x || !vigente()) return false;
       soltarScroll(clave);
-      scroll.current = { tipo: "ir", k: r.key };
+      scroll.current = { tipo: "ir", k: r.key, respaldo: r.irA ?? `m${r.i}` };
       flushSync(() => setPag((p) => p && { ...p, mensajes: juntar(x.mensajes, p.mensajes), desde: Math.min(p.desde, x.desde) }));
       return true;
     },
@@ -1174,7 +1175,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     if (pag && sid && restaurarScroll(z, seg, clave, pag.desde > 0)) {
       // ya está
     } else if (s?.tipo === "ir") {
-      saltarA(z, seg, clave, s.k);
+      if (!saltarA(z, seg, clave, s.k) && s.respaldo) saltarA(z, seg, clave, s.respaldo);
     } else if (s?.tipo === "mantener") {
       medirArriba(z, s.ancla);
       z.scrollTop = z.scrollHeight - s.alFondo;
@@ -2253,7 +2254,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         <AvisosNuevos sid={sid} />
       </div>
 
-      {conCabecera && sid ? <Rayitas key={sid} sid={sid} clave={clave} zona={zona} datos={datosRayitas} desde={pag ? pag.desde : null} parcial={pag?.parcial} alIr={irAMensaje} /> : null}
+      {conCabecera && sid ? <Rayitas key={sid} sid={sid} clave={clave} zona={zona} datos={datosRayitas} desde={pag ? pag.desde : null} parcial={pag?.parcial} alIr={irAMensaje} enHoja={enHoja} /> : null}
       <motion.div
         className="caja-zona"
         data-preguntas={preguntas.length > 0 || undefined}

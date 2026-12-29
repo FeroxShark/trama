@@ -11,7 +11,7 @@
 // palabras de la persona (electron/preguntas-chat.ts). Recién ahí la tarjeta se va y queda «Contestaste: …». Si no, sigue abierta, con lo marcado.
 import { createContext, Fragment, useContext, memo, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleHelp, CircleSlash, Send } from "lucide-react";
-import type { Pregunta } from "../datos/contrato";
+import type { DecisionMarca, Pregunta } from "../datos/contrato";
 import { armarAviso } from "../datos/avisar";
 import { fuente } from "../datos/fuente";
 import { fuenteTablero } from "../datos/fuenteTablero";
@@ -26,6 +26,7 @@ import { BORRADOR_LIDER, leerBorrador, llenarBorrador } from "./borradores";
 import { alternar, armar, completo, conContestadas, contextoDePregunta, dichoPor, escribirEnPregunta, indicePregunta, mandaSola, moverPregunta, pasoPorTeclaPregunta, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tocadaDe, type Eleccion, type OpcionTarjeta, type TandaHilo, type Tarjeta } from "./preguntas-logica";
 import { borrarRespuesta, leerRespuesta, ponerRespuesta } from "./pregunta-borrador";
 import { FotoDePregunta, grupoConFotos, OpcionConFoto } from "./FotosPregunta";
+import { Marca } from "./Marca";
 import { centro, pulsoLogoEn, volarOpcionAlLogo } from "./manos";
 import { copiaDeRespuesta, tituloPlegadoPregunta } from "./necesita-logica";
 import { EnLinea, Texto } from "./Texto";
@@ -680,6 +681,7 @@ export const PreguntaEnHilo = memo(function PreguntaEnHilo({ tanda }: { tanda: T
     <>
       {tanda.preguntas.map((p, k) => (
         <Fragment key={`${tanda.id}#${k}`}>
+          <Marca k={`dec:${tanda.id}#${k}`} />
           <section className="pq-hilo isla" data-pregunta-hilo="" aria-label={tr("pregunta.titulo")}>
             <div className="pq-hilo-cab">
               <CircleHelp className="tp-icono ico-renglon" size={17} strokeWidth={2} aria-hidden="true" />
@@ -717,5 +719,58 @@ export const PreguntaEnHilo = memo(function PreguntaEnHilo({ tanda }: { tanda: T
         </Fragment>
       ))}
     </>
+  );
+});
+
+/**
+ * La vista de una decisión (pregunta, opciones con fotos si las traía, y cuál se eligió o si sigue esperando) para reusar desde las
+ * rayitas sin copiar el dibujo de las opciones ni de las fotos.
+ */
+export const VistaDecision = memo(function VistaDecision({ d }: { d: DecisionMarca }) {
+  useIdioma();
+  const conFotos = d.opciones.some((o) => !!o.foto);
+  const libre = d.estado === "elegida" && d.elegida && !d.elegidas.length;
+  return (
+    <div className="vd-dec" data-estado={d.estado}>
+      <p className="pq-hilo-q vd-q">
+        <EnLinea texto={d.pregunta} />
+      </p>
+      <FotoDePregunta foto={d.foto} />
+      {d.opciones.length ? (
+        <div className={conFotos ? "tp-opciones fp-grupo vd-ops-caja" : "tp-opciones vd-ops-caja"}>
+          <ul className={conFotos ? "tp-ops vd-ops" : "pq-hilo-ops vd-ops"} {...grupoConFotos(d.opciones)} aria-label={tr("pregunta.opciones")}>
+            {d.opciones.map((o) => {
+              const si = d.elegidas.includes(o.id);
+              const cuerpo = (
+                <div className="pq-hilo-op vd-op" data-elegida={si ? "" : undefined} data-atenuada={d.estado === "elegida" && !si ? "" : undefined}>
+                  {si ? <Check className="pq-hilo-ok" size={13} strokeWidth={2.8} aria-hidden="true" /> : null}
+                  <span className="pq-hilo-et">{o.etiqueta}</span>
+                  {si ? <span className="pq-hilo-marca">{tr("pregunta.elegida")}</span> : null}
+                </div>
+              );
+              return (
+                <li key={o.id} className="vd-li" data-elegida={si ? "" : undefined} data-atenuada={d.estado === "elegida" && !si ? "" : undefined}>
+                  <OpcionConFoto grupo={conFotos} foto={o.foto} nombre={o.etiqueta}>
+                    {cuerpo}
+                  </OpcionConFoto>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+      {libre && d.elegida ? (
+        <p className="vd-libre">
+          <Check className="pq-hilo-ok" size={13} strokeWidth={2.6} aria-hidden="true" />
+          <span>{tr("pregunta.elegiste", { respuesta: d.elegida })}</span>
+        </p>
+      ) : null}
+      {d.estado === "descartada" ? (
+        <p className="vd-descartada">
+          <CircleSlash size={13} strokeWidth={2} aria-hidden="true" />
+          <span>{tr("pregunta.noContestada")}</span>
+        </p>
+      ) : null}
+    </div>
   );
 });

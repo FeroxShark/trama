@@ -1,0 +1,504 @@
+#!/usr/bin/env node
+// Las rayitas en el celular (412 px, forma A con dial y renglón fijado arriba) y en la PC, con un chat de 300 mensajes y
+// 6 decisiones (una sin contestar, con fotos en las opciones), en español e inglés, oscuro y claro, manejado con toques
+// de verdad por CDP (sin ventana ni datos reales).
+//   npm run build && python3 "$PA_GUARDIA" -- node scripts/prueba-rayitas-celu.mjs
+//   FOTOS=<carpeta>   deja capturas a ESCALA=1 y cuadros del celular (si también se pasa GIF=<ruta>, arma el GIF).
+import { execFileSync } from "node:child_process";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
+import { carpetaTemporal } from "./temporales.mjs";
+
+const raiz = path.resolve(import.meta.dirname, "..");
+const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
+const gif = process.env.GIF ? path.resolve(process.env.GIF) : null;
+if (fotos) mkdirSync(fotos, { recursive: true });
+if (gif) mkdirSync(path.dirname(gif), { recursive: true });
+
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+let fallas = 0;
+const ok = (cond, que) => {
+  console.log(`${cond ? "ok   " : "FALLA"} ${que}`);
+  if (!cond) fallas++;
+};
+
+let puertos = 9350 + Math.floor(Math.random() * 500);
+
+async function abrir({ ancho, alto, mobile, idioma = "es", tema = "oscuro", variante = "rayitas-decisiones", captura = "lider-formato" }) {
+  const tmp = carpetaTemporal("hilos-rayitas-celu-");
+  const puerto = puertos++;
+  const base = { ...process.env };
+  for (const k of ["ELECTRON_RUN_AS_NODE", "HILOS_MOTOR", "TRAMA_UNIDAD"]) delete base[k];
+  const proc = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
+    env: {
+      ...base,
+      HILOS_PRUEBA: "240",
+      HILOS_CAPTURA: captura,
+      HILOS_CAPTURA_MS: "240000",
+      HILOS_VARIANTE: variante,
+      HILOS_IDIOMA: idioma,
+      HILOS_TEMA: tema,
+      HILOS_ESCALA: "1",
+      HILOS_TAM: `${ancho} ${alto}`,
+      HILOS_STATE: path.join(tmp, "hilos"),
+      HILOS_PRUEBA_PERFIL: path.join(tmp, "perfil"),
+      HILOS_PA: path.join(raiz, "scripts/pa-falso.sh"),
+      PA_STATE: path.join(tmp, "pa"),
+      HILOS_CLAUDE: path.join(raiz, "scripts/claude-falso.mjs"),
+      HILOS_NPM: path.join(raiz, "scripts/npm-falso.sh"),
+      HILOS_AGY: "/nonexistent/agy",
+      HILOS_TABLERO: "/bin/false",
+    },
+    stdio: "ignore",
+  });
+  let url = null;
+  for (let i = 0; i < 150 && !url; i++) {
+    try {
+      const ts = await (await fetch(`http://127.0.0.1:${puerto}/json/list`)).json();
+      url = ts.find((t) => t.type === "page" && /^(file|https?):/.test(t.url))?.webSocketDebuggerUrl ?? null;
+    } catch {}
+    if (!url) await espera(100);
+  }
+  if (!url) {
+    proc.kill();
+    throw new Error("la app no abrió el puerto de CDP");
+  }
+  const ws = new WebSocket(url);
+  await new Promise((r) => ws.addEventListener("open", r, { once: true }));
+  let n = 0;
+  const pend = new Map();
+  ws.addEventListener("message", (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && pend.has(m.id)) {
+      pend.get(m.id)(m);
+      pend.delete(m.id);
+    }
+  });
+  const cdp = (method, params = {}) =>
+    new Promise((r) => {
+      const id = ++n;
+      pend.set(id, r);
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+  const en = async (fn, ...args) => {
+    const r = await cdp("Runtime.evaluate", { expression: `(${fn})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true });
+    if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? "error en la página");
+    return r.result?.result?.value;
+  };
+  const hasta = async (fn, tope = 80, ...args) => {
+    for (let i = 0; i < tope; i++) {
+      const v = await en(fn, ...args).catch(() => null);
+      if (v) return v;
+      await espera(50);
+    }
+    return null;
+  };
+  await cdp("Page.enable");
+  await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("trama.guias", JSON.stringify({ off: true, vistas: {} }))` });
+  await cdp("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: 1, mobile });
+  if (mobile) await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await cdp("Page.reload");
+  await hasta(() => !!document.querySelector(".conv > .yo"), 120);
+  await espera(900);
+  await en(() => document.querySelector(".app")?.classList.remove("pointer-events-none"));
+
+  const t = (type, x, y) =>
+    cdp("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: x === undefined ? [] : [{ x: Math.round(x), y: Math.round(y) }],
+      timestamp: (performance.timeOrigin + performance.now()) / 1000,
+    });
+  const dedo = {
+    apoyar: (x, y) => t("touchStart", x, y),
+    mover: (x, y) => t("touchMove", x, y),
+    levantar: () => t("touchEnd"),
+  };
+  const tocar = async (x, y, ms = 0) => {
+    await dedo.apoyar(x, y);
+    if (ms) await espera(ms);
+    await dedo.levantar();
+  };
+  const raton = (type, x, y, mas = {}) => cdp("Input.dispatchMouseEvent", { type, x, y, button: "none", ...mas });
+  const clic = async (x, y) => {
+    await raton("mouseMoved", x, y);
+    await raton("mousePressed", x, y, { button: "left", clickCount: 1 });
+    await raton("mouseReleased", x, y, { button: "left", clickCount: 1 });
+  };
+  const capturaPng = async (archivo) => {
+    const r = await cdp("Page.captureScreenshot", { format: "png" });
+    writeFileSync(archivo, Buffer.from(r.result.data, "base64"));
+  };
+  const foto = async (nombre) => {
+    if (!fotos) return;
+    await espera(280);
+    await capturaPng(path.join(fotos, `${nombre}.png`));
+  };
+  const cerrar = () => {
+    ws.close();
+    proc.kill();
+    rmSync(tmp, { recursive: true, force: true });
+  };
+  return { cdp, en, hasta, dedo, tocar, raton, clic, foto, capturaPng, cerrar };
+}
+
+/** Estado de las rayitas y decisiones en pantalla. */
+const info = () => {
+  const ray = document.querySelector(".ray");
+  const z = document.querySelector(".conv-zona");
+  const zr = z?.getBoundingClientRect();
+  const rr = ray?.getBoundingClientRect();
+  const decs = [...document.querySelectorAll(".ray-d")].map((e) => {
+    const r = e.getBoundingClientRect();
+    return { n: Number(e.dataset.n), estado: e.dataset.estado, label: e.getAttribute("aria-label"), x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  const tar = document.querySelector(".ray-tarjeta");
+  const tr = tar?.getBoundingClientRect();
+  const fij = document.querySelector(".ray-fijada");
+  const fr = fij?.getBoundingClientRect();
+  const vta = document.querySelector(".ray-vuelta");
+  const vr = vta?.getBoundingClientRect();
+  const dial = document.querySelector(".ray-dial");
+  const fotosTar = tar ? [...tar.querySelectorAll("img")].map((im) => ({ ok: im.complete && im.naturalWidth > 0, w: im.naturalWidth })) : [];
+  const ir = tar?.querySelector(".ray-ir")?.getBoundingClientRect();
+  const cargados = document.querySelectorAll(".conv > .yo").length;
+  const pisaTexto = rr && ray.hasAttribute("data-movil")
+    ? [...document.querySelectorAll(".conv > .yo, .conv > .el")].some((c) => {
+        const cr = c.getBoundingClientRect();
+        if (!cr.width || cr.bottom < zr.top || cr.top > zr.bottom) return false;
+        const cs = getComputedStyle(c);
+        const derTexto = cr.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
+        return derTexto > rr.left + 1;
+      })
+    : false;
+  return {
+    hay: !!ray,
+    movil: !!ray?.hasAttribute("data-movil"),
+    pointerEvents: ray ? getComputedStyle(ray).pointerEvents : null,
+    decs,
+    espera: decs.filter((d) => d.estado === "espera").length,
+    elegidas: decs.filter((d) => d.estado === "elegida").length,
+    cuenta: document.querySelector(".ray-pie span")?.textContent ?? null,
+    cargados,
+    scrollTop: Math.round(z?.scrollTop ?? 0),
+    alFondo: z ? z.scrollHeight - z.scrollTop - z.clientHeight < 6 : false,
+    pisaTexto,
+    desborde: document.documentElement.scrollWidth > innerWidth,
+    fijada: fij ? { texto: fij.textContent, alto: Math.round(fr.height), x: fr.left + fr.width / 2, y: fr.top + fr.height / 2, cabe: fr.left >= 0 && fr.right <= innerWidth } : null,
+    dial: dial ? { paradas: dial.querySelectorAll(".ray-g").length } : null,
+    tarjeta: tar
+      ? {
+          corta: tar.hasAttribute("data-corta"),
+          estado: tar.dataset.estado,
+          texto: tar.textContent,
+          elegidasDom: tar.querySelectorAll(".vd-op[data-elegida]").length,
+          fotos: fotosTar,
+          ir: ir ? { alto: Math.round(ir.height), x: ir.left + ir.width / 2, y: ir.top + ir.height / 2 } : null,
+          cabe: tr.left >= 0 && tr.right <= innerWidth && tr.top >= 0 && tr.bottom <= innerHeight,
+        }
+      : null,
+    vuelta: vta ? { texto: vta.textContent, alto: Math.round(vr.height), x: vr.left + vr.width / 2, y: vr.top + vr.height / 2 } : null,
+    zona: zr ? { left: zr.left, right: zr.right, top: zr.top, bottom: zr.bottom, height: zr.height } : null,
+  };
+};
+
+// --- 1. Celular 412×915, oscuro, español (con GIF opcional) ---
+const cuadrosDir = gif ? carpetaTemporal("trama-rayitas-gif-") : null;
+let cuadroN = 0;
+const grabarCuadro = async (a, repetir = 1) => {
+  if (!cuadrosDir) return;
+  const f0 = path.join(cuadrosDir, `f-${String(cuadroN++).padStart(3, "0")}.png`);
+  await a.capturaPng(f0);
+  for (let i = 1; i < repetir; i++) {
+    const fi = path.join(cuadrosDir, `f-${String(cuadroN++).padStart(3, "0")}.png`);
+    execFileSync("cp", [f0, fi]);
+  }
+};
+
+const a = await abrir({ ancho: 412, alto: 915, mobile: true, idioma: "es", tema: "oscuro" });
+try {
+  const listo = await a.hasta(() => document.querySelectorAll(".ray-d").length === 6 && !!document.querySelector(".ray-fijada"), 100);
+  ok(!!listo, "celu 412: aparecen las 6 decisiones en la barra derecha y el renglón fijado arriba");
+  let st = await a.en(info);
+  ok(st.movil && st.pointerEvents === "none" && !st.pisaTexto && !st.desborde, `celu 412: barra derecha no tapa texto ni desborda (pisa=${st.pisaTexto}, desborde=${st.desborde})`);
+  ok(st.espera === 1 && st.elegidas === 5 && st.cargados < 60, `celu 412: 1 rombo que espera y 5 ya elegidas con sólo ${st.cargados} mensajes cargados`);
+  ok(st.fijada && st.fijada.alto >= 44 && st.fijada.cabe && /Te espera una decisión/.test(st.fijada.texto), `celu 412: renglón fijado arriba mide ${st.fijada?.alto} px y cabe`);
+  await a.foto("celu-reposo-oscuro");
+  await grabarCuadro(a, 6);
+
+  // Scroll vertical inmediato al costado derecho: NO abre el dial y sí mueve el chat.
+  const scrollAntes = st.scrollTop;
+  const yScroll0 = Math.round(st.zona.top + st.zona.height * 0.4);
+  await a.dedo.apoyar(398, yScroll0);
+  for (let i = 1; i <= 10; i++) {
+    await a.dedo.mover(398, yScroll0 + i * 20);
+    await espera(16);
+  }
+  await a.dedo.levantar();
+  await espera(250);
+  st = await a.en(info);
+  ok(!st.dial && st.scrollTop < scrollAntes - 40, `celu 412: scroll vertical inmediato en el borde mueve el chat (${scrollAntes} → ${st.scrollTop}) sin abrir el dial`);
+  // Deslizamiento horizontal inmediato desde el borde derecho: tampoco abre el dial (y si trajo Misión, volvemos al chat).
+  await a.dedo.apoyar(396, yScroll0);
+  for (let i = 1; i <= 8; i++) {
+    await a.dedo.mover(396 - i * 18, yScroll0);
+    await espera(16);
+  }
+  await a.dedo.levantar();
+  await espera(350);
+  st = await a.en(info);
+  ok(!st.dial && !st.tarjeta, "celu 412: deslizar de costado desde el borde no abre el dial ni la tarjeta");
+  if (await a.en(() => document.querySelector(".app")?.hasAttribute("data-mision"))) {
+    await a.en(() => history.back());
+    await a.hasta(() => !document.querySelector(".app")?.hasAttribute("data-mision"), 40);
+    await espera(350);
+  }
+  // Volver al fondo para el resto de la prueba.
+  await a.en(() => {
+    const z = document.querySelector(".conv-zona");
+    z.scrollTop = z.scrollHeight;
+  });
+  await espera(200);
+
+  // Apoyar el dedo un instante -> se abre el dial; correr en vertical -> muestra cada parada; soltar sobre la portada (con fotos, sin cargar) -> tarjeta entera.
+  st = await a.en(info);
+  const decPortada = st.decs.find((d) => /portada/i.test(d.label));
+  ok(!!decPortada, "celu 412: está la marca de la decisión de portada (no cargada)");
+  const xDedo = 398;
+  const yInicio = Math.round(st.zona.bottom - 50);
+  await a.dedo.apoyar(xDedo, yInicio);
+  await espera(220);
+  const dialAbrio = await a.hasta(() => !!document.querySelector(".ray-dial") && !!document.querySelector(".ray-tarjeta[data-corta]"), 40);
+  st = await a.en(info);
+  ok(!!dialAbrio && st.dial.paradas > 3 && st.tarjeta?.corta && st.tarjeta.cabe, `celu 412: al apoyar se abre el dial (${st.dial?.paradas} paradas) con la vista previa`);
+  await grabarCuadro(a, 4);
+  const scrollDial0 = st.scrollTop;
+
+  // Correr el dedo en vertical hasta la decisión de portada (no cargada) pasando por la que espera.
+  for (let i = 1; i <= 12; i++) {
+    const yy = yInicio + ((decPortada.y - yInicio) * i) / 12;
+    await a.dedo.mover(xDedo, yy);
+    await espera(45);
+    if (i === 3 || i === 7 || i === 11) await grabarCuadro(a, 2);
+  }
+  await a.foto("celu-dial-oscuro");
+  await grabarCuadro(a, 4);
+  st = await a.en(info);
+  ok(Math.abs(st.scrollTop - scrollDial0) <= 2, `celu 412: correr el dial no mueve el scroll del chat (${scrollDial0} → ${st.scrollTop})`);
+  ok(/portada/i.test(st.tarjeta?.texto ?? ""), `celu 412: en la parada de portada la vista previa muestra la pregunta`);
+
+  // Soltar sobre la decisión -> queda la tarjeta entera con las 3 opciones con fotos y la elegida marcada.
+  await a.dedo.levantar();
+  await a.hasta(() => {
+    const tar = document.querySelector(".ray-tarjeta:not([data-corta])");
+    if (!tar || tar.getAnimations().length > 0) return false;
+    const imgs = [...tar.querySelectorAll("img")];
+    return imgs.length === 3 && imgs.every((im) => im.complete && im.naturalWidth > 0);
+  }, 80);
+  st = await a.en(info);
+  ok(
+    !st.dial &&
+      st.tarjeta &&
+      !st.tarjeta.corta &&
+      st.tarjeta.cabe &&
+      st.tarjeta.fotos.length === 3 &&
+      st.tarjeta.fotos.every((f) => f.ok) &&
+      st.tarjeta.elegidasDom === 1 &&
+      /Elegiste La azul/.test(st.tarjeta.texto) &&
+      st.tarjeta.ir?.alto >= 44,
+    `celu 412: al soltar en la decisión se ven las 3 fotos, la elegida y «Ir al mensaje» (${st.tarjeta?.fotos.length} fotos, botón ${st.tarjeta?.ir?.alto} px)`,
+  );
+  await a.foto("celu-decision-elegida-oscuro");
+  await grabarCuadro(a, 8);
+
+  // Tocar «Ir al mensaje» -> carga lo anterior sin saltos y llega a esa decisión.
+  await a.tocar(st.tarjeta.ir.x, st.tarjeta.ir.y);
+  const llegoPortada = await a.hasta(() => {
+    const z = document.querySelector(".conv-zona");
+    const zr = z.getBoundingClientRect();
+    return [...document.querySelectorAll(".pq-hilo")].some((el) => {
+      if (!/portada/i.test(el.textContent)) return false;
+      const r = el.getBoundingClientRect();
+      return r.top >= zr.top - 10 && r.top <= zr.top + 140;
+    });
+  }, 100);
+  ok(!!llegoPortada, "celu 412: «Ir al mensaje» en una decisión sin cargar la trae y cae justo en ella");
+  await espera(400);
+  const sigueAhi = await a.en(() => {
+    const z = document.querySelector(".conv-zona");
+    const zr = z.getBoundingClientRect();
+    const fij = document.querySelector(".ray-fijada")?.getBoundingClientRect();
+    return [...document.querySelectorAll(".pq-hilo")].some((el) => {
+      const r = el.getBoundingClientRect();
+      return /portada/i.test(el.textContent) && r.top >= (fij ? fij.bottom : zr.top) && r.top - zr.top < 110;
+    });
+  });
+  ok(sigueAhi, "celu 412: a los 400 ms sigue quieta en esa decisión, sin saltos y sin que la tape el renglón fijado");
+  await grabarCuadro(a, 6);
+
+  // Botón «Volver donde estabas» vuelve al fondo.
+  st = await a.en(info);
+  ok(!!st.vuelta && st.vuelta.alto >= 44, `celu 412: aparece «Volver donde estabas» (${st.vuelta?.alto} px)`);
+  if (st.vuelta) {
+    await a.tocar(st.vuelta.x, st.vuelta.y);
+    await espera(250);
+    st = await a.en(info);
+    ok(st.alFondo && !st.vuelta, "celu 412: tocar «Volver donde estabas» devuelve al fondo");
+    await grabarCuadro(a, 5);
+  }
+
+  // Tocar el renglón fijado arriba -> lleva a la decisión pendiente y muestra sus 3 fotos y opciones.
+  await a.hasta(() => !!document.querySelector(".ray-fijada"), 40);
+  st = await a.en(info);
+  ok(!!st.fijada, "celu 412: al volver al fondo vuelve el renglón fijado de la decisión que espera");
+  if (st.fijada) {
+    await a.tocar(st.fijada.x, st.fijada.y);
+    await a.hasta(() => {
+      const tar = document.querySelector('.ray-tarjeta[data-estado="espera"]:not([data-corta])');
+      if (!tar) return false;
+      const imgs = [...tar.querySelectorAll("img")];
+      return imgs.length === 3 && imgs.every((im) => im.complete && im.naturalWidth > 0);
+    }, 80);
+    st = await a.en(info);
+    ok(
+      st.tarjeta?.estado === "espera" &&
+        st.tarjeta.fotos.length === 3 &&
+        st.tarjeta.fotos.every((f) => f.ok) &&
+        /avisos/i.test(st.tarjeta.texto) &&
+        !st.fijada,
+      "celu 412: tocar el renglón fijado lleva a la decisión que espera con sus 3 fotos y esconde el renglón",
+    );
+    await a.foto("celu-decision-espera-oscuro");
+    await grabarCuadro(a, 8);
+    // Atrás cierra la tarjeta sin salir del chat.
+    await a.en(() => history.back());
+    await a.hasta(() => !document.querySelector(".ray-tarjeta"), 40);
+    ok(await a.en(() => !document.querySelector(".ray-tarjeta") && !!document.querySelector(".conv-zona")), "celu 412: Atrás cierra la tarjeta de decisión sin cerrar el chat");
+  }
+
+  // Apoyar, mover sobre un mensaje común (lejos de los rombos de decisión) y soltar -> va directo ahí.
+  st = await a.en(info);
+  const yLibre = (() => {
+    for (let y = Math.round(st.zona.top + 80); y < st.zona.bottom - 80; y += 16) {
+      if (st.decs.every((d) => Math.abs(d.y - y) > 28)) return y;
+    }
+    return Math.round(st.zona.top + 30);
+  })();
+  await a.dedo.apoyar(xDedo, yLibre);
+  await espera(220);
+  await a.hasta(() => !!document.querySelector(".ray-dial"), 40);
+  await a.dedo.mover(xDedo, yLibre - 4);
+  await espera(100);
+  const textoMsg = await a.en(() => document.querySelector(".ray-tarjeta[data-corta]")?.textContent ?? "");
+  await a.dedo.levantar();
+  await a.hasta(() => !document.querySelector(".ray-dial"), 40);
+  await espera(400);
+  st = await a.en(info);
+  ok(!st.tarjeta && !st.alFondo && /Pedido \d+/.test(textoMsg), `celu 412: soltar en un mensaje va directo ahí («${textoMsg.slice(0, 32)}»)`);
+} finally {
+  a.cerrar();
+}
+
+// Armar el GIF del celular con Pillow si se pidió.
+if (gif && cuadrosDir) {
+  execFileSync(
+    "python3",
+    [
+      "-c",
+      `
+import glob, sys
+from PIL import Image
+files = sorted(glob.glob(sys.argv[1] + "/*.png"))
+imgs = [Image.open(f).convert("P", palette=Image.ADAPTIVE, colors=128) for f in files]
+imgs[0].save(sys.argv[2], save_all=True, append_images=imgs[1:], duration=180, loop=0, optimize=True)
+print(f"GIF {sys.argv[2]}: {len(imgs)} cuadros")
+`,
+      cuadrosDir,
+      gif,
+    ],
+    { stdio: "inherit" },
+  );
+  rmSync(cuadrosDir, { recursive: true, force: true });
+}
+
+// --- 2. Celular 412×915, claro, inglés ---
+const b = await abrir({ ancho: 412, alto: 915, mobile: true, idioma: "en", tema: "claro" });
+try {
+  await b.hasta(() => document.querySelectorAll(".ray-d").length === 6 && !!document.querySelector(".ray-fijada"), 100);
+  let st = await b.en(info);
+  ok(st.fijada && /A decision is waiting for you/.test(st.fijada.texto) && !st.desborde, "celu claro en: renglón fijado en inglés y sin desborde");
+  const decPortada = st.decs.find((d) => /portada/i.test(d.label));
+  await b.tocar(398, decPortada.y);
+  await b.hasta(() => !!document.querySelector(".ray-tarjeta:not([data-corta]) img"), 80);
+  await espera(250);
+  st = await b.en(info);
+  ok(st.tarjeta && /You chose La azul/.test(st.tarjeta.texto) && /Go to message/.test(st.tarjeta.texto) && st.tarjeta.cabe, "celu claro en: tarjeta en inglés con «You chose» y «Go to message»");
+  await b.foto("celu-claro-en");
+} finally {
+  b.cerrar();
+}
+
+// --- 3. PC 1600×950, oscuro, español ---
+const c = await abrir({ ancho: 1600, alto: 950, mobile: false, idioma: "es", tema: "oscuro" });
+try {
+  await c.hasta(() => document.querySelectorAll(".ray-d").length === 6 && !!document.querySelector(".ray-fijada"), 100);
+  let st = await c.en(info);
+  ok(!st.movil && st.cuenta === "306 / 306" && st.espera === 1 && st.elegidas === 5 && st.cargados < 60, `PC oscuro es: 306 paradas (6 decisiones, ${st.cargados} cargados)`);
+  const decPortada = st.decs.find((d) => /portada/i.test(d.label));
+  await c.clic(decPortada.x, decPortada.y);
+  await c.hasta(() => {
+    const tar = document.querySelector(".ray-tarjeta:not([data-corta])");
+    if (!tar) return false;
+    const imgs = [...tar.querySelectorAll("img")];
+    return imgs.length === 3 && imgs.every((im) => im.complete && im.naturalWidth > 0);
+  }, 80);
+  st = await c.en(info);
+  ok(st.tarjeta && st.tarjeta.fotos.length === 3 && st.tarjeta.elegidasDom === 1 && /Elegiste La azul/.test(st.tarjeta.texto) && st.tarjeta.cabe, "PC oscuro es: clic en decisión abre la tarjeta con las 3 fotos y la elegida");
+  await c.foto("pc-oscuro-es");
+  await c.clic(st.tarjeta.ir.x, st.tarjeta.ir.y);
+  const llego = await c.hasta(() => [...document.querySelectorAll(".pq-hilo")].some((el) => /portada/i.test(el.textContent) && el.getBoundingClientRect().top < 240), 100);
+  ok(!!llego, "PC oscuro es: «Ir al mensaje» trae lo no cargado y cae en la decisión");
+} finally {
+  c.cerrar();
+}
+
+// --- 4. PC 1600×950, claro, inglés ---
+const d = await abrir({ ancho: 1600, alto: 950, mobile: false, idioma: "en", tema: "claro" });
+try {
+  await d.hasta(() => document.querySelectorAll(".ray-d").length === 6 && !!document.querySelector(".ray-fijada"), 100);
+  let st = await d.en(info);
+  ok(st.fijada && /A decision is waiting for you/.test(st.fijada.texto), "PC claro en: renglón fijado en inglés");
+  const decEspera = st.decs.find((x) => x.estado === "espera");
+  await d.clic(decEspera.x, decEspera.y);
+  await d.hasta(() => {
+    const tar = document.querySelector(".ray-tarjeta:not([data-corta])");
+    if (!tar) return false;
+    const imgs = [...tar.querySelectorAll("img")];
+    return imgs.length === 3 && imgs.every((im) => im.complete && im.naturalWidth > 0);
+  }, 80);
+  st = await d.en(info);
+  ok(st.tarjeta && /Waiting for you/.test(st.tarjeta.texto) && /Go to message/.test(st.tarjeta.texto) && st.tarjeta.fotos.length === 3, "PC claro en: tarjeta de decisión pendiente en inglés con sus 3 fotos");
+  await d.foto("pc-claro-en");
+} finally {
+  d.cerrar();
+}
+
+// --- 5. Celular, pregunta abierta en vivo (preguntada abajo, en la caja) ---
+const e = await abrir({ ancho: 412, alto: 915, mobile: true, captura: "lider-preguntas", variante: "" });
+try {
+  await e.hasta(() => !!document.querySelector(".ray-d") && !!document.querySelector(".caja-zona .tp[data-escena]"), 100);
+  let st = await e.en(info);
+  ok(!st.fijada, "celu 412 en vivo: con la pregunta a la vista en la caja no se repite el renglón fijado");
+  // La marca cae sobre un renglón de comando y a la altura de la manija del panel: igual abre la decisión.
+  const marca = st.decs.find((x) => x.estado === "espera");
+  if (marca) await e.tocar(marca.x, marca.y);
+  await e.hasta(() => !!document.querySelector(".ray-tarjeta:not([data-corta]) .tp"), 40);
+  st = await e.en(info);
+  const mision = await e.en(() => !!document.querySelector(".app")?.hasAttribute("data-mision"));
+  ok(st.tarjeta && /Enviar/.test(st.tarjeta.texto) && st.tarjeta.cabe && !mision, "celu 412 en vivo: tocar la marca abre la pregunta para contestarla ahí, sin abrir Misión");
+} finally {
+  e.cerrar();
+}
+
+console.log(fallas ? `${fallas} fallas` : "todo bien");
+process.exit(fallas ? 1 : 0);

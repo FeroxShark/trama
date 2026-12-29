@@ -6,6 +6,7 @@
 - **Dictating looks different.** While you talk, the logo drops into the box and beats with your voice. Then it writes what you said right there, word by word, without covering anything.
 - **Helpers that finished leave the list on their own after five minutes,** even if others from the same chat are still working.
 - **On the phone, moving between the sides follows your finger all the way.** If you change your mind and go back, it goes back. The edges are now half as thick.
+- **The bar for jumping around a chat is now on the phone too, and on both it marks the decisions.** Rest your finger on the right edge, slide and let go where you want to be. Tap a diamond to see the question, the options there were and which one you chose; if one is waiting for you, it stays flagged at the top.
 
 ## 0.4.16
 

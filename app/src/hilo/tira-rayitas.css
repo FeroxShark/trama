@@ -1,5 +1,6 @@
-/* Las rayitas del chat (src/hilo/Rayitas.tsx). Las medidas de cada rayita van en px, como las que calcula rayitas-logica.ts: son un
-   dibujo, no letra. `--o` (0 a 1) es cuánto la estira la onda del mouse. */
+/* Las rayitas del chat (src/hilo/Rayitas.tsx): en PC a la izquierda del texto, en el celular a la derecha con dial (forma A) y renglón
+   fijo arriba cuando te espera una decisión fuera de la vista. Sólo tokens de tokens.css, sin degradados; movimiento sólo transform y
+   opacity. */
 :where(.hilo[data-chat-lider]) {
   position: relative;
 }
@@ -20,12 +21,16 @@
   from {
     opacity: 0;
   }
+  to {
+    opacity: 1;
+  }
 }
 .ray:focus-visible {
   outline: 2px solid var(--acento);
   outline-offset: -2px;
 }
 .ray-i,
+.ray-d,
 .ray-m {
   position: absolute;
   left: 6px;
@@ -51,6 +56,66 @@
 .ray-i[data-mira] {
   background: var(--texto-1);
 }
+
+/* ---------- Las tres marcas por forma (visibles también en blanco y negro) ---------- */
+.ray-mk {
+  position: relative;
+  display: inline-block;
+  flex: none;
+}
+.ray-mk-yo {
+  width: 12px;
+  height: 2px;
+  border-radius: var(--radio-1);
+  background: currentColor;
+  color: var(--texto-5);
+}
+.ray-mk-lista {
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--texto-2);
+  border-radius: 1.5px;
+  background: var(--sup-0);
+  transform: rotate(45deg);
+}
+.ray-mk-espera {
+  display: grid;
+  width: 17px;
+  height: 17px;
+  place-items: center;
+}
+.ray-mk-espera::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: 2.5px;
+  background: var(--decision-relleno);
+  transform: rotate(45deg);
+}
+.ray-mk-espera b {
+  position: relative;
+  color: var(--decision-sobre);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Paradas de decisión sobre el riel (rombo lleno con «?» o rombo hueco). */
+.ray-d {
+  z-index: 2;
+  display: flex;
+  width: 22px;
+  height: 0;
+  align-items: center;
+  justify-content: center;
+  transform: translateX(calc(var(--o, 0) * 8px)) scale(calc(1 + var(--o, 0) * 0.25));
+  transition: transform 0.12s ease-out;
+}
+.ray-d[aria-selected="true"] .ray-mk-lista,
+.ray-d[data-mira] .ray-mk-lista {
+  border-color: var(--texto-1);
+}
+
 .ray-m {
   transform: translateX(calc(18px + 22px * var(--o, 0)));
   transition: transform 0.12s ease-out;
@@ -111,6 +176,8 @@
 .ray-pie button:disabled {
   opacity: 0.4;
 }
+
+/* Globo liviano del hover en PC. */
 .ray-globo {
   position: absolute;
   left: 68px;
@@ -125,6 +192,9 @@
   color: var(--texto-1);
   font-size: var(--letra-5);
   pointer-events: none;
+}
+.ray-globo[data-estado="espera"] {
+  border-color: var(--decision-borde);
 }
 .ray-globo p {
   margin: 0;
@@ -154,6 +224,459 @@
   font-size: var(--letra-4);
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- Renglón fijo arriba cuando te espera una decisión fuera de la vista ---------- */
+.ray-fijada {
+  position: absolute;
+  left: 72px;
+  right: var(--esp-4);
+  z-index: 12;
+  display: flex;
+  min-height: 2.75rem;
+  max-width: 38rem;
+  margin: 0 auto;
+  padding: var(--esp-1-5) var(--esp-3-5);
+  align-items: center;
+  gap: var(--esp-2-5);
+  border: 1px solid var(--decision-borde);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--aviso) 14%, var(--sup-1));
+  color: var(--texto-1);
+  text-align: left;
+  cursor: pointer;
+  animation: ray-fijada-entra 0.2s ease-out;
+}
+.ray-fijada:hover {
+  border-color: var(--decision-luz);
+}
+.ray-fijada:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+.ray-fijada-tx {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+.ray-fijada-tx b {
+  color: var(--decision-texto);
+  font-size: var(--letra-5);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.ray-fijada-tx small {
+  overflow: hidden;
+  color: var(--texto-3);
+  font-size: var(--letra-4);
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ray-fijada[data-movil] {
+  left: var(--esp-2-5);
+  right: var(--esp-6);
+  min-height: max(44px, var(--blanco-dedo, 2.75rem));
+  border-radius: var(--r-lg);
+}
+@keyframes ray-fijada-entra {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- Velo y tarjeta de vista previa / decisión (PC y celular) ---------- */
+.ray-velo {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 14;
+  background: transparent;
+}
+.ray-velo[data-movil] {
+  background: var(--velo-suave);
+}
+.ray-tarjeta {
+  position: absolute;
+  left: 68px;
+  z-index: 22;
+  width: min(24rem, calc(100% - 84px));
+  max-height: calc(100% - 32px);
+  overflow-y: auto;
+  padding: var(--esp-3);
+  border: 1px solid var(--borde-5);
+  border-radius: var(--r-lg);
+  background: var(--sup-2);
+  box-shadow: 0 0.625rem 2rem var(--sombra);
+  color: var(--texto-1);
+  animation: ray-tar-entra 0.18s ease-out;
+}
+.ray-tarjeta[data-estado="espera"] {
+  border-color: var(--decision-borde);
+}
+.ray-tarjeta[data-corta] {
+  pointer-events: none;
+  animation: none;
+}
+.ray-tarjeta[data-movil] {
+  left: var(--esp-2-5);
+  right: auto;
+  width: min(20.5rem, calc(100% - 5.25rem));
+}
+.ray-tarjeta[data-movil]:not([data-corta]) {
+  left: var(--esp-2-5);
+  right: var(--esp-6);
+  width: auto;
+  max-width: calc(100% - 2.25rem);
+}
+@keyframes ray-tar-entra {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.ray-cerrar {
+  position: absolute;
+  top: var(--esp-1-5);
+  right: var(--esp-1-5);
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--texto-4);
+  cursor: pointer;
+}
+.ray-cerrar:hover {
+  background: var(--sup-3);
+  color: var(--texto-1);
+}
+.ray-cerrar:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+.ray-tarjeta[data-movil] .ray-cerrar {
+  width: max(44px, var(--blanco-dedo, 2.75rem));
+  height: max(44px, var(--blanco-dedo, 2.75rem));
+  top: var(--esp-0-5);
+  right: var(--esp-0-5);
+}
+.ray-tar-q {
+  margin: 0 0 var(--esp-2);
+  color: var(--texto-1);
+  font-size: var(--letra-6);
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.ray-tar-dicho {
+  margin: var(--esp-2) 0 0;
+  color: var(--texto-1);
+  font-size: var(--letra-6);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.ray-tar-fotos {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  margin-top: var(--esp-1-5);
+  color: var(--texto-4);
+  font-size: var(--letra-4);
+}
+.ray-tar-est {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--esp-2);
+  color: var(--texto-4);
+  font-size: var(--letra-4);
+  line-height: 1.3;
+}
+.ray-tar-est > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ray-tar-est[data-estado="espera"] {
+  color: var(--decision-texto);
+  font-weight: 600;
+}
+.ray-tar-pie {
+  display: flex;
+  margin-top: var(--esp-3);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-2-5);
+}
+.ray-tar-pie-solo {
+  justify-content: flex-end;
+}
+.ray-ir {
+  flex: none;
+  min-height: 2.25rem;
+  padding: 0 var(--esp-4);
+  border: 0;
+  border-radius: var(--r-cap);
+  background: var(--texto-1);
+  color: var(--sup-0);
+  font-size: var(--letra-5);
+  font-weight: 600;
+  cursor: pointer;
+}
+.ray-ir:hover {
+  opacity: 0.9;
+}
+.ray-ir:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+.ray-tarjeta[data-movil] .ray-ir {
+  min-height: max(44px, var(--blanco-dedo, 2.75rem));
+}
+
+/* Reuso de VistaDecision y TarjetaPregunta (Preguntas.tsx) adentro de la tarjeta: las fotos van lado a lado y compactas. */
+.vd-dec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2-5);
+  padding-right: var(--esp-6);
+}
+.ray-tarjeta[data-movil] .vd-dec {
+  padding-right: var(--esp-8);
+}
+.vd-q {
+  margin: 0;
+}
+.vd-ops-caja {
+  margin: 0;
+}
+.vd-ops {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vd-li {
+  min-width: 0;
+}
+.vd-li[data-elegida] .fp-op {
+  border-color: var(--isla-borde-activo);
+}
+.vd-li[data-atenuada] .fp-op {
+  opacity: 0.6;
+}
+.vd-op {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--esp-1-5) var(--esp-2-5);
+  border-radius: var(--r-sm);
+}
+.vd-op[data-atenuada] {
+  opacity: 0.6;
+}
+.ray-tarjeta [data-fotos="2"]:is(.tp-ops, .vd-ops),
+.ray-tarjeta [data-fotos="4"]:is(.tp-ops, .vd-ops) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--esp-1-5);
+}
+.ray-tarjeta [data-fotos="3"]:is(.tp-ops, .vd-ops) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--esp-1-5);
+}
+.ray-tarjeta .fp-marco {
+  max-height: 4.75rem;
+  aspect-ratio: 16 / 10;
+}
+.ray-tarjeta .fp-lupa {
+  width: 1.375rem;
+  height: 1.375rem;
+  top: var(--esp-1);
+  right: var(--esp-1);
+}
+.ray-tarjeta .fp-op > .vd-op {
+  border: 0;
+  border-radius: 0;
+  justify-content: center;
+  padding: var(--esp-1-5) var(--esp-1);
+  font-size: var(--letra-3);
+  gap: var(--esp-1);
+  flex-wrap: wrap;
+}
+.ray-tarjeta .fp-op > .tp-op {
+  min-height: 2.25rem;
+  padding: var(--esp-1-5) var(--esp-1);
+  justify-content: center;
+  text-align: center;
+  font-size: var(--letra-4);
+}
+.ray-tarjeta .fp-op > .tp-op .tp-op-detalle {
+  display: none;
+}
+.vd-libre,
+.vd-descartada {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  margin: 0;
+  color: var(--texto-3);
+  font-size: var(--letra-4);
+}
+.ray-tar-viva .pide.tp {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* ---------- Botón «Volver donde estabas» tras saltar ---------- */
+.ray-vuelta {
+  position: absolute;
+  left: 50%;
+  z-index: 13;
+  display: inline-flex;
+  min-height: max(44px, var(--blanco-dedo, 2.75rem));
+  padding: 0 var(--esp-4);
+  align-items: center;
+  gap: var(--esp-1-5);
+  border: 1px solid var(--borde-5);
+  border-radius: var(--r-cap);
+  background: var(--texto-1);
+  color: var(--sup-0);
+  font-size: var(--letra-5);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translateX(-50%);
+  animation: ray-vuelta-entra 0.18s ease-out;
+}
+.ray-vuelta:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+@keyframes ray-vuelta-entra {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
+}
+
+/* ---------- Celular (Forma A): riel finito a la derecha + dial que sale al apoyar ---------- */
+.ray[data-movil] {
+  left: auto;
+  right: 4px;
+  z-index: 4;
+  width: 18px;
+  cursor: default;
+  pointer-events: none;
+}
+.ray[data-movil][data-abierto] {
+  opacity: 0;
+}
+.ray[data-movil] .ray-i {
+  left: auto;
+  right: 3px;
+  width: 9px;
+  height: 2px;
+  background: var(--texto-5);
+  opacity: 0.55;
+  transform: none;
+  transition: none;
+}
+.ray[data-movil] .ray-i[aria-selected="true"] {
+  width: 12px;
+  height: 2.5px;
+  background: var(--texto-1);
+  opacity: 1;
+  transform: none;
+}
+.ray[data-movil] .ray-d {
+  left: auto;
+  right: 0;
+  width: 18px;
+  transform: none;
+  transition: none;
+}
+/* Un poco más de margen derecho sólo cuando la barra vive en el celular: las marcas nunca pisan texto. */
+@media (max-width: 35rem) {
+  .hilo[data-rayitas-movil] .conv {
+    padding-right: 1.75rem;
+  }
+}
+
+.ray-dial {
+  position: absolute;
+  right: 0;
+  z-index: 21;
+  width: 60px;
+  pointer-events: none;
+  animation: ray-dial-entra 0.16s ease-out;
+}
+@keyframes ray-dial-entra {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.ray-pista {
+  position: absolute;
+  top: 0;
+  right: 6px;
+  width: 50px;
+  height: 320px;
+  border: 1px solid var(--borde-5);
+  border-radius: 25px;
+  background: var(--sup-2);
+  box-shadow: 0 0.5rem 1.5rem var(--sombra);
+  transition: transform 0.12s ease-out;
+}
+.ray-g {
+  position: absolute;
+  top: 0;
+  right: 20px;
+  display: flex;
+  width: 22px;
+  height: 0;
+  align-items: center;
+  justify-content: center;
+  transition:
+    transform 0.12s ease-out,
+    opacity 0.12s ease-out;
+}
+.ray-g .ray-mk-yo {
+  width: 16px;
+  height: 3px;
+  color: var(--texto-3);
+}
+.ray-g[data-sel] .ray-mk-yo {
+  width: 20px;
+  height: 3.5px;
+  color: var(--texto-1);
+}
+.ray-dial[data-nace] .ray-pista,
+.ray-dial[data-nace] .ray-g {
+  transition: none;
+}
+
 .ray-dicho {
   position: absolute;
   width: 1px;
@@ -177,11 +700,18 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .ray,
-  .ray-pie {
+  .ray-pie,
+  .ray-fijada,
+  .ray-tarjeta,
+  .ray-vuelta,
+  .ray-dial {
     animation: none;
   }
   .ray-i,
-  .ray-m {
+  .ray-d,
+  .ray-m,
+  .ray-pista,
+  .ray-g {
     transition: none;
   }
 }

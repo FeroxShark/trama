@@ -1,10 +1,28 @@
-// Las rayitas para saltar entre mensajes: qué mensajes cuentan (src/hilo/rayitas-logica.ts), dónde va cada una y el índice de lo que
-// el chat no cargó (electron/marcas-chat.ts).
+// Las rayitas para saltar entre mensajes y decisiones: qué mensajes y decisiones cuentan (src/hilo/rayitas-logica.ts),
+// dónde va cada una, el dial del celular y el índice de lo que el chat no cargó (electron/marcas-chat.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Mensaje } from "../src/datos/contrato.ts";
-import { marcasDeMensajes, TOPE_MARCA } from "../electron/marcas-chat.ts";
-import { cercana, conPregunta, deItems, deMensajes, dibujadas, distribuir, iguales, marcasQueEntran, PASO, ultimaArriba, unir } from "../src/hilo/rayitas-logica.ts";
+import type { Tablero } from "../src/datos/tablero.ts";
+import { decisionesDeMensajes, marcasDeChat, marcasDeMensajes, tableroRefsDeMensajes, TOPE_MARCA } from "../electron/marcas-chat.ts";
+import {
+  bajoDedo,
+  cercana,
+  conPregunta,
+  deItems,
+  deMarcasChat,
+  deMensajes,
+  dialParadas,
+  dibujadas,
+  distribuir,
+  esDecision,
+  iguales,
+  marcasQueEntran,
+  PASO,
+  pendienteDeChat,
+  ultimaArriba,
+  unir,
+} from "../src/hilo/rayitas-logica.ts";
 import { turnos } from "../src/hilo/turnos.ts";
 
 const TS = "2026-12-20T12:00:00.000Z";
@@ -43,14 +61,197 @@ test("el índice: recorta, cuenta imágenes sin mandarlas, respeta el corte y ma
   assert.deepEqual(marcasDeMensajes(lista, { antes: 4, limpiar: (m) => m, abierta: () => false }).map((x) => x.i), [0, 2]);
 });
 
-test("unir no repite lo que ya está cargado", () => {
+test("decisiones del índice: elegida (única, múltiple, libre, con fotos), esperando y descartada; prosa no se inventa", () => {
+  const fotoAzul = { ruta: "/muestra/fotos/960x600-210.png", ancho: 960, alto: 600 };
+  const lista = [
+    yo(0, "Armame la portada"),
+    el(1, "Listo", {
+      det: [
+        {
+          nombre: "AskUserQuestion",
+          id: "t1",
+          entrada: {
+            questions: [
+              {
+                question: "¿Qué portada va?",
+                header: "Portada",
+                multiSelect: false,
+                options: [
+                  { label: "La naranja", description: "Costado", foto: { ruta: "/muestra/fotos/960x600-30.png", ancho: 960, alto: 600 } },
+                  { label: "La azul (Recommended)", description: "Arriba", foto: fotoAzul },
+                ],
+              },
+            ],
+          },
+          resultado: { texto: 'The user answered: "¿Qué portada va?"="La azul (Recommended)". Read the answers carefully.', error: false, ts: TS },
+        },
+      ],
+    }),
+    yo(2, "Y qué secciones?"),
+    el(3, "Pregunto", {
+      det: [
+        {
+          nombre: "AskUserQuestion",
+          id: "t2",
+          entrada: {
+            questions: [
+              {
+                question: "¿Qué secciones?",
+                header: "Menú",
+                multiSelect: true,
+                options: [{ label: "Inicio", description: "" }, { label: "Galería", description: "" }, { label: "Contacto", description: "" }],
+              },
+              {
+                question: "¿Con música?",
+                header: "Audio",
+                multiSelect: false,
+                options: [{ label: "Sí", description: "" }, { label: "No", description: "" }],
+              },
+            ],
+          },
+          resultado: { texto: 'The user answered: "¿Qué secciones?"="Inicio, Galería". Read the answers carefully.', error: false, ts: TS },
+        },
+      ],
+    }),
+    // Pregunta escrita sólo en prosa: no genera decisión inventada.
+    el(4, "¿Preferís verde o azul?"),
+    yo(5, "Verde está bien"),
+    // Pregunta suelta contestada por chat (preguntas-chat.ts) y otra que sigue esperando.
+    el(6, "Esperando", {
+      det: [
+        {
+          nombre: "AskUserQuestion",
+          id: "t3",
+          entrada: {
+            questions: [
+              { question: "¿Cuándo publicamos?", header: "Fecha", multiSelect: false, options: [{ label: "Hoy", description: "" }, { label: "Mañana", description: "" }] },
+              { question: "¿Cómo avisamos?", header: "Avisos", multiSelect: false, options: [{ label: "Línea", description: "" }, { label: "Tarjeta", description: "" }] },
+            ],
+          },
+          resultado: { texto: "The user did not answer this question yet", error: true, ts: TS },
+        },
+      ],
+    }),
+  ];
+  const estadoChat = {
+    respuestas: { "¿Cuándo publicamos?": { texto: "El lunes a la mañana" } },
+    abiertas: ["¿Cómo avisamos?"],
+    descartadas: [],
+    ts: TS,
+  };
+  const ds = decisionesDeMensajes(lista, {
+    abierta: (id) => id === "t3",
+    estadoDe: (id) => (id === "t3" ? estadoChat : null),
+  });
+  assert.equal(ds.length, 5, "sólo las preguntas con botones, nunca la prosa");
+  assert.deepEqual(
+    ds.map((d) => [d.id, d.estado, d.elegida, d.elegidas]),
+    [
+      ["t1#0", "elegida", "La azul", ["La azul (Recommended)"]],
+      ["t2#0", "elegida", "Inicio, Galería", ["Inicio", "Galería"]],
+      ["t2#1", "descartada", null, []],
+      ["t3#0", "elegida", "El lunes a la mañana", []],
+      ["t3#1", "espera", null, []],
+    ],
+  );
+  // La sugerida queda primera y conserva su foto.
+  assert.equal(ds[0]!.opciones[0]!.etiqueta, "La azul");
+  assert.deepEqual(ds[0]!.opciones[0]!.foto, fotoAzul);
+  assert.equal(ds[3]!.porChat, true);
+
+  // marcasDeChat + deMarcasChat las junta en orden con los mensajes y mantiene compatibilidad con listas viejas.
+  const chat = marcasDeChat(lista, { limpiar: (m) => m, abierta: (id) => id === "t3", estadoDe: (id) => (id === "t3" ? estadoChat : null) });
+  const unidas = deMarcasChat(chat);
+  assert.equal(unidas.filter(esDecision).length, 5);
+  assert.equal(pendienteDeChat(unidas)?.r.decision?.id, "t3#1");
+  assert.deepEqual(deMarcasChat(chat.mensajes).filter(esDecision), [], "una Trama vieja que manda sólo mensajes sigue andando");
+});
+
+test("tableroRefsDeMensajes y deItems: incluye preguntas del tablero con sus fotos y su elección", () => {
+  const fotoOp = { ruta: "/muestra/fotos/960x600-210.png", ancho: 960, alto: 600 };
+  const cmd = 'tablero agregar "¿Qué diseño va?" --tipo pregunta --proyecto atlas';
+  const ms: Mensaje[] = [
+    yo(0, "Dejame eso en el tablero"),
+    el(1, "Listo", {
+      herramientas: [`Bash: ${cmd}`],
+      det: [{ nombre: "Bash", entrada: { command: cmd }, resultado: { texto: "9001\n", error: false } }],
+    }),
+  ];
+  assert.deepEqual(tableroRefsDeMensajes(ms).map((r) => [r.i, r.id]), [[1, 9001]]);
+  const tablero: Tablero = {
+    columnas: {
+      bandeja: [],
+      sigue: [],
+      "en-curso": [],
+      "espera-dueno": [
+        {
+          id: 9001,
+          columna: "espera-dueno",
+          proyecto: "atlas",
+          titulo: "¿Qué diseño va?",
+          tituloSimple: "¿Qué diseño va?",
+          contexto: "",
+          detalle: "",
+          prueba: "",
+          origen: "jefe",
+          clave: "",
+          head: null,
+          creado: TS,
+          tocado: TS,
+          cerrado: null,
+          hasta: null,
+          tipo: "pregunta",
+          opciones: [
+            { id: "a", texto: "Opción A", foto: fotoOp },
+            { id: "b", texto: "Opción B" },
+          ],
+          porDefecto: "a",
+          respuesta: { texto: "Opción A", opcion: "a", opcionTexto: "Opción A", anda: null, fecha: TS },
+          renglones: [],
+        },
+      ],
+      "espera-externo": [],
+      ideas: [],
+    },
+    hecho: [],
+    tirado: [],
+    proyectos: [],
+    pospuestos: 0,
+    pospuestosLista: [],
+    aviso: null,
+    caidas: [],
+    sinVista: false,
+  };
+  const r = deItems(turnos(ms), new Set(), { tablero });
+  const dec = r.find(esDecision);
+  assert.ok(dec);
+  assert.equal(dec.decision?.estado, "elegida");
+  assert.equal(dec.decision?.elegida, "Opción A");
+  assert.deepEqual(dec.decision?.opciones[0]?.foto, fotoOp);
+});
+
+test("unir no repite lo que ya está cargado ni duplica una decisión", () => {
   const r = deMensajes([yo(0, "a"), yo(2, "b"), yo(4, "c")]);
   assert.deepEqual(unir(r, r.slice(1), 2).map((x) => x.i), [0, 2, 4]);
   assert.ok(iguales(r, deMensajes([yo(0, "a"), yo(2, "b"), yo(4, "c")])));
   assert.ok(!iguales(r, r.slice(1)));
+  const d = {
+    i: 1,
+    id: "t1#0",
+    key: "dec:t1#0",
+    ts: TS,
+    pregunta: "¿Cuál?",
+    opciones: [{ id: "A", etiqueta: "A" }],
+    elegida: null,
+    elegidas: [],
+    estado: "espera" as const,
+  };
+  const antes = [{ i: 1, key: "dec:t1#0", texto: "¿Cuál?", ts: 1, fotos: 0, pregunta: true, decision: d }];
+  const cargadas = [{ i: 50, key: "dec:t1#0", texto: "¿Cuál?", ts: 1, fotos: 0, pregunta: true, decision: { ...d, i: 50 } }];
+  assert.equal(unir(antes, cargadas, 40).length, 1);
 });
 
-test("entran todas entre los bordes y arriba de las flechas, de 2 a 1000", () => {
+test("entran todas entre los bordes y arriba de las flechas, de 2 a 1000; las decisiones nunca se recortan", () => {
   for (const n of [2, 40, 150, 1000]) {
     const rs = Array.from({ length: n }, (_, k) => ({ ts: 1_766_000_000 + Math.floor(k / 9) * 86_400 }));
     const { ys, paso } = distribuir(rs, 900);
@@ -62,6 +263,37 @@ test("entran todas entre los bordes y arriba de las flechas, de 2 a 1000", () =>
     for (const k of [0, n >> 1, n - 1]) assert.equal(cercana(ys, ys[k]!), k);
     assert.equal(cercana(ys, ys[0]! - 40), -1);
   }
+  // 300 mensajes + 6 decisiones en un celular de 700 px: las 6 decisiones quedan dibujadas siempre.
+  const fijas = new Set([10, 60, 120, 180, 240, 290]);
+  const rs = Array.from({ length: 306 }, (_, k) => ({ ts: 1_766_000_000 + Math.floor(k / 75) * 86_400 }));
+  const { ys, paso } = distribuir(rs, 700, { pie: 16, aire: 24, pasoMax: 14 });
+  const vis = dibujadas(ys, paso, (k) => fijas.has(k));
+  for (const fk of fijas) assert.ok(vis.includes(fk), `la decisión ${fk} queda visible`);
+});
+
+test("bajoDedo: las decisiones tienen imán y la que espera gana si empata; dialParadas limita a una ventana chica", () => {
+  const dec = (estado: "espera" | "elegida") => ({
+    i: 0,
+    id: estado,
+    key: `dec:${estado}`,
+    ts: TS,
+    pregunta: "?",
+    opciones: [],
+    elegida: null,
+    elegidas: [],
+    estado,
+  });
+  const rs = [{}, { decision: dec("elegida") }, {}, {}, { decision: dec("espera") }, {}];
+  const ys = [10, 20, 30, 40, 50, 60];
+  // A 8 px de la decisión (más cerca de la rayita 2 en y=30), el imán de 13 px agarra la decisión en y=20.
+  assert.equal(bajoDedo(rs, ys, 28, 13), 1);
+  // En el medio entre una tomada y una que espera, gana la que espera.
+  assert.equal(bajoDedo([{ decision: dec("elegida") }, { decision: dec("espera") }], [20, 36], 28, 13), 1);
+  // El dial sólo arma unas pocas paradas alrededor del centro, incluso en un chat de 306 paradas.
+  const ps = dialParadas(306, 150, 350, 700, false);
+  assert.equal(ps.length, 15);
+  assert.equal(ps.find((p) => p.sel)?.k, 150);
+  assert.ok(ps.find((p) => p.sel)!.dx < 0 && ps.find((p) => p.sel)!.escala > 1.4);
 });
 
 test("las marcas no se pisan y la pregunta gana", () => {

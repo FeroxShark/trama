@@ -4,6 +4,7 @@
 export const VERSION = 1;
 
 export type { AvisoWorker } from "../../electron/avisos-worker.ts";
+export type { DecisionMarca, EstadoDecision, FotoDecision, MarcaMensaje, MarcasChat, OpcionDecision, TableroRefMarca } from "../../electron/marcas-chat.ts";
 import type { Remitente } from "../../electron/mensaje-lider.ts";
 import type { Ausencia } from "../../electron/ausencia.ts";
 import type { PerdidaCache } from "../../electron/cache-perdida.ts";
@@ -458,7 +459,7 @@ export type Estilos = { actual: string | null; lista: string[] };
 export type EstadoPregunta = import("../../electron/preguntas-chat.ts").EstadoPregunta;
 
 /** Una pregunta de AskUserQuestion (espejo de `Pregunta` en electron/preguntas.ts). */
-export type Pregunta = { question: string; header: string; options: { label: string; description: string }[]; multiSelect: boolean };
+export type Pregunta = { question: string; header: string; options: { label: string; description: string; foto?: import("../../electron/marcas-chat.ts").FotoDecision }[]; multiSelect: boolean; foto?: import("../../electron/marcas-chat.ts").FotoDecision };
 
 /** Lo que llega del stream de un líder de la app (electron/lider.ts). */
 export type EventoLider =

@@ -1383,6 +1383,199 @@ export function charlaLarga(sid: string, n = 3000): Mensaje[] {
   return out;
 }
 
+/**
+ * La pregunta abierta (suelta) de `charlaRayitasDecisiones` (300 mensajes y 6 decisiones, una sin contestar con fotos).
+ */
+export const DECISION_PENDIENTE_RAYITAS = {
+  id: "f-rayitas-pend",
+  tool_use_id: "toolu_ray_6",
+  preguntas: [
+    {
+      question: "¿Cómo querés que lleguen los avisos al chat?",
+      header: "Avisos",
+      multiSelect: false,
+      options: [
+        { label: "Una línea", description: "Un renglón chico arriba de la caja.", foto: { ruta: "/muestra/fotos/960x600-265.png", ancho: 960, alto: 600 } },
+        { label: "Tarjeta (Recommended)", description: "Una tarjeta con detalle.", foto: { ruta: "/muestra/fotos/960x600-193.png", ancho: 960, alto: 600 } },
+        { label: "En la caja", description: "Adentro de la barra inferior.", foto: { ruta: "/muestra/fotos/960x600-331.png", ancho: 960, alto: 600 } },
+      ],
+    },
+  ],
+};
+
+/**
+ * Un chat paginado de 300 mensajes de la persona repartidos en varios días y 6 decisiones reales (5 ya contestadas —dos con fotos, una
+ * de varias opciones y una con respuesta libre— y 1 sin contestar con fotos, arriba del último tramo para que el renglón fijo aparezca).
+ */
+export function charlaRayitasDecisiones(sid: string): Mensaje[] {
+  const l = LIDERES.lideres.find((x) => x.id === sid);
+  if (!l) return [];
+  const m = l.modelo;
+  const totalCiclos = 300;
+  // Repartidos en 4 días para que las rayitas muestren los cortes de día.
+  const ts = (ciclo: number, paso: number) => {
+    const dia = Math.floor((ciclo * 4) / totalCiclos);
+    const dentro = (ciclo - Math.floor((dia * totalCiclos) / 4)) * 180 + paso * 20;
+    return new Date((l.actividad - (3 - dia) * 86_400 - 18_000 + dentro) * 1000).toISOString();
+  };
+  const decisiones = new Map<
+    number,
+    {
+      id: string;
+      questions: { question: string; header: string; multiSelect: boolean; options: { label: string; description: string; foto?: { ruta: string; ancho: number; alto: number } }[] }[];
+      resultado: { texto: string; error: boolean; ts: string; chat?: { respuestas: Record<string, { texto: string; opciones?: string[] }>; abiertas: string[]; descartadas: string[]; ts: string | null } };
+      respuestaTexto: string;
+    }
+  >([
+    [
+      20,
+      {
+        id: "toolu_ray_1",
+        questions: [
+          {
+            question: "¿Cuántas fotos van por renglón en la galería?",
+            header: "Galería",
+            multiSelect: false,
+            options: [
+              { label: "Dos (Recommended)", description: "Se ven más grandes en el celular." },
+              { label: "Tres", description: "Entran más a la vez." },
+            ],
+          },
+        ],
+        resultado: { texto: 'The user answered: "¿Cuántas fotos van por renglón en la galería?"="Dos (Recommended)". Read the answers carefully.', error: false, ts: ts(20, 2) },
+        respuestaTexto: "Quedó en dos fotos por renglón.",
+      },
+    ],
+    [
+      85,
+      {
+        id: "toolu_ray_2",
+        questions: [
+          {
+            question: "¿Qué portada va para la página?",
+            header: "Portada",
+            multiSelect: false,
+            options: [
+              { label: "La azul (Recommended)", description: "Cabecera arriba y texto abajo.", foto: { ruta: "/muestra/fotos/960x600-210.png", ancho: 960, alto: 600 } },
+              { label: "La naranja", description: "Columna fija al costado.", foto: { ruta: "/muestra/fotos/960x600-30.png", ancho: 960, alto: 600 } },
+              { label: "La verde", description: "Foto grande centrada.", foto: { ruta: "/muestra/fotos/960x600-140.png", ancho: 960, alto: 600 } },
+            ],
+          },
+        ],
+        resultado: { texto: 'The user answered: "¿Qué portada va para la página?"="La azul (Recommended)". Read the answers carefully.', error: false, ts: ts(85, 2) },
+        respuestaTexto: "Va la azul. Ya la pasé a la portada.",
+      },
+    ],
+    [
+      140,
+      {
+        id: "toolu_ray_3",
+        questions: [
+          {
+            question: "¿Qué secciones van arriba de todo?",
+            header: "Navegación",
+            multiSelect: true,
+            options: [
+              { label: "Inicio", description: "Portada principal." },
+              { label: "Galería", description: "Fotos del catálogo." },
+              { label: "Contacto", description: "Mapa y horarios." },
+            ],
+          },
+        ],
+        resultado: { texto: 'The user answered: "¿Qué secciones van arriba de todo?"="Inicio, Galería". Read the answers carefully.', error: false, ts: ts(140, 2) },
+        respuestaTexto: "Dejé Inicio y Galería arriba.",
+      },
+    ],
+    [
+      210,
+      {
+        id: "toolu_ray_4",
+        questions: [
+          {
+            question: "¿Con qué nombre la publicamos?",
+            header: "Nombre",
+            multiSelect: false,
+            options: [
+              { label: "La casa", description: "El título corto." },
+              { label: "Casa Atlas (Recommended)", description: "El nombre entero del estudio." },
+            ],
+          },
+        ],
+        resultado: { texto: 'The user answered: "¿Con qué nombre la publicamos?"="Casa Atlas (Recommended)". Read the answers carefully.', error: false, ts: ts(210, 2) },
+        respuestaTexto: "Quedó «Casa Atlas» en la cabecera.",
+      },
+    ],
+    [
+      260,
+      {
+        id: "toolu_ray_5",
+        questions: [
+          {
+            question: "¿Cada cuánto guardamos copia de las fotos?",
+            header: "Copias",
+            multiSelect: false,
+            options: [
+              { label: "Cada hora", description: "Más seguido." },
+              { label: "Una vez por semana", description: "Menos tráfico." },
+            ],
+          },
+        ],
+        resultado: { texto: 'The user answered: "¿Cada cuánto guardamos copia de las fotos?"="Cada noche a las 2". Read the answers carefully.', error: false, ts: ts(260, 2) },
+        respuestaTexto: "Anotado: copia diaria a las 2.",
+      },
+    ],
+    [
+      280,
+      {
+        id: DECISION_PENDIENTE_RAYITAS.tool_use_id,
+        questions: DECISION_PENDIENTE_RAYITAS.preguntas,
+        resultado: {
+          texto: "The user did not answer this question yet: they wrote a message in the chat instead, and it follows. No option was chosen.",
+          error: true,
+          ts: ts(280, 2),
+          chat: { respuestas: {}, abiertas: [DECISION_PENDIENTE_RAYITAS.preguntas[0].question], descartadas: [], ts: null },
+        },
+        respuestaTexto: "Queda abierta la pregunta de los avisos para cuando puedas elegir.",
+      },
+    ],
+  ]);
+
+  const out: Mensaje[] = [];
+  let i = 0;
+  for (let c = 0; c < totalCiclos; c++) {
+    out.push({
+      i: i++,
+      rol: "user",
+      texto: `Pedido ${c + 1}: revisá el módulo ${c % 17} y dejame listo el paso ${c + 1}.`,
+      herramientas: [],
+      ts: ts(c, 0),
+      modelo: null,
+    });
+    const dec = decisiones.get(c + 1);
+    if (dec) {
+      out.push({
+        i: i++,
+        rol: "assistant",
+        texto: dec.respuestaTexto,
+        herramientas: ["AskUserQuestion"],
+        det: [{ nombre: "AskUserQuestion", id: dec.id, entrada: { questions: dec.questions }, resultado: dec.resultado }],
+        ts: ts(c, 2),
+        modelo: m,
+      });
+    } else {
+      out.push({
+        i: i++,
+        rol: "assistant",
+        texto: `Paso ${c + 1} listo en \`modulo${c % 17}\`. Seguimos con lo que falta.`,
+        herramientas: [],
+        ts: ts(c, 2),
+        modelo: m,
+      });
+    }
+  }
+  return out;
+}
+
 // Lo de sistema en una conversación (B18, src/hilo/sistema-logica.ts): lo que inyecta Claude Code
 // como si fuera del usuario y lo que dice él mismo. Inventado, con la forma de los reales.
 const SKILL = "Base directory for this skill: /Users/ana/.claude/skills/orquestar\n\n# Orquestar\n\nCómo lanzar un worker con `pa`, esperar su resultado y pasárselo a Ana.\n\n1. Elegí el modelo por la tabla de routing.\n2. Lanzalo con `pa <proyecto> --async`.\n3. Esperá la notificación y leé su RESULTADO.";

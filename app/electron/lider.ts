@@ -20,7 +20,7 @@ import { inputRespondido, respuestasValidas, type Pregunta } from "./preguntas.t
 import { crearPreguntasChat, SUELTA, textoDeEstado, type EstadoPregunta, type PedidoPregunta } from "./preguntas-chat.ts";
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { marcasDeMensajes, type MarcaMensaje } from "./marcas-chat.ts";
+import { marcasDeChat, type MarcasChat } from "./marcas-chat.ts";
 import { conRemitente, crearRegistroRemitentes, cuerpoDe, dePersona, paraRelevo, sobre, type Remitente } from "./mensaje-lider.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { access, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -3413,13 +3413,15 @@ export async function carpetasDeChats(): Promise<string[]> {
   return [...new Set(cwds.filter((c): c is string => !!c))];
 }
 
-/** Dónde está cada mensaje de la persona en todo el chat, también en lo que la vista no cargó (`lider:marcas`, marcas-chat.ts). */
-export async function marcasLider(x: { sid: string; antes?: number | null }): Promise<MarcaMensaje[]> {
+/** Dónde está cada mensaje de la persona y cada decisión en todo el chat, también en lo que la vista no cargó (`lider:marcas`, marcas-chat.ts). */
+export async function marcasLider(x: { sid: string; antes?: number | null }): Promise<MarcasChat> {
   const { conv } = await convLider(String(x.sid));
-  return marcasDeMensajes(visibles(conv.todos), {
+  const abiertas = new Set(pendientes(x.sid).map((p) => p.tool_use_id).filter((id): id is string => !!id));
+  return marcasDeChat(visibles(conv.todos), {
     antes: x.antes ?? null,
     limpiar: (m) => conRemitente(m, remitentes.de, remitentes.desde()),
-    abierta: (id) => !!preguntasChat.estadoDe(x.sid, id)?.abiertas.length,
+    abierta: (id) => abiertas.has(id) || !!preguntasChat.estadoDe(x.sid, id)?.abiertas.length,
+    estadoDe: (id) => preguntasChat.estadoDe(x.sid, id),
   });
 }
 
