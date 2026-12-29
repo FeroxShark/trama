@@ -1,5 +1,6 @@
 // Ultracode y Fast en el logo del botón del modelo: los dos modos grandes, y abajo donde de verdad se ven. El dibujo es el de la app.
 import { ArrowUp, Mic, Paperclip } from "lucide-react";
+import type { ReactNode } from "react";
 import { t } from "../../i18n";
 import { Logo } from "../../hilo/Logos";
 import type { DibujoProps, Escena } from "../tipos";
@@ -12,9 +13,9 @@ const ALTO = 480;
 function Contenido({ activa, quieto }: DibujoProps) {
   const modos = useCargado(() => import("../../hilo/ModosLogo"));
   const logo = <Logo empresa="anthropic" />;
-  const poner = (estado: { ultracode?: boolean; fast?: boolean }) =>
+  const poner = (estado: { ultracode?: boolean; fast?: boolean }, linea?: ReactNode) =>
     modos ? (
-      <modos.ModosLogo chat="novedades" modelo="claude-opus-5-5" tapado={false} estado={activa || quieto ? estado : {}}>
+      <modos.ModosLogo chat="novedades" modelo="claude-opus-5-5" tapado={false} estado={activa || quieto ? estado : {}} linea={linea}>
         {logo}
       </modos.ModosLogo>
     ) : (
@@ -43,7 +44,7 @@ function Contenido({ activa, quieto }: DibujoProps) {
           <span className="qce-bt">
             <Paperclip size={21} />
           </span>
-          <span className="qce-logo-caja">{poner({ ultracode: true, fast: true })}</span>
+          <span className="qce-logo-caja">{poner({ ultracode: true, fast: true }, <b>Opus 5.5</b>)}</span>
           <span className="qce-estira" />
           <span className="qce-bt">
             <Mic size={21} />

@@ -128,6 +128,13 @@ async function abrir(idioma) {
           iconos: chips.every((c) => !!c.querySelector("svg")),
           adentro: chips.every((c) => r(c).left >= 0 && r(c).right <= innerWidth && r(c).width > 0),
           sinPisarse: chips.every((c, i) => !i || r(c).left >= r(chips[i - 1]).right),
+          // Las palabras, enteras adentro del botón del modelo (no pisan el borde de la caja ni lo de al lado).
+          enElBoton: chips.every((c) => {
+            const b = r(c.closest(".cm-boton"));
+            return r(c).top >= b.top && r(c).bottom <= b.bottom && r(c).left >= b.left && r(c).right <= b.right;
+          }),
+          // El ancho del logo del modelo: entero es el que se reconoce.
+          anchoLogo: Math.round(caja.querySelector(".ml-centro .mm-logo")?.getBoundingClientRect().width ?? 0),
           alto: Math.round(r(caja).height),
           campo: Math.round(r(caja.querySelector("textarea")).width),
           // Logos y piezas del gesto que de verdad se ven en el botón.
@@ -201,7 +208,7 @@ for (const idioma of ["es", "en"]) {
 
       await a.tocar(ULTRA);
       v = await a.ver();
-      ok(v.gestos === "equipo estela" && v.palabras.join() === "Ultracode,Fast" && v.adentro && v.sinPisarse && v.alto === antes.alto, `${que}: los dos juntos, sin pisarse (${v.gestos}; ${v.palabras})`);
+      ok(v.gestos === "equipo estela" && v.palabras.join() === "Ultracode,Fast" && v.adentro && v.sinPisarse && v.enElBoton && v.anchoLogo >= 11 && v.alto === antes.alto && v.campo >= antes.campo - 2, `${que}: los dos juntos, sin pisarse (${v.gestos}; ${v.palabras})`);
       await espera(600);
       await a.foto(`${idioma}-${donde}-3-los-dos`);
       await a.tema("claro");
