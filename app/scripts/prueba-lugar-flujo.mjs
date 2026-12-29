@@ -148,7 +148,7 @@ async function sigueIgual(a, top, que) {
 }
 
 async function ancha() {
-  const a = await abrir("nueve", 1920, 1080);
+  const a = await abrir("nueve-flujo", 1920, 1080);
   try {
     ok(await a.en(sinMapa), "arranca sin mapa");
     await a.en(preparar);
@@ -203,19 +203,28 @@ async function ancha() {
     await sigueIgual(a, top, "tres toques");
 
     // Otro chat sin nadie trabajando: guardado; al volver al que tiene trabajo, ahí está.
-    const fila = await a.en(() => {
-      const aca = document.querySelector(".migas .ruta-tit").textContent;
-      for (const n of document.querySelectorAll("[data-lider]")) if (n.offsetWidth) return [aca, n.dataset.lider];
-      return [aca, null];
+    const ir = (id) => document.querySelector(`[data-lider="${id}"]`).click();
+    const en = (id) => document.querySelector(`[data-lider="${id}"][aria-current="true"]`) && !!document.querySelector(".flujo-lugar-chat .caja textarea");
+    const boton = () => [...document.querySelectorAll(".migas .flujo-toggle")].find((b) => b.querySelector(".lucide-cpu"))?.getAttribute("data-tip");
+    const [aca, quietoId] = await a.en(() => {
+      const ids = [...new Set([...document.querySelectorAll("[data-lider]")].filter((n) => n.offsetWidth).map((n) => n.dataset.lider))];
+      const aca = document.querySelector('[data-lider][aria-current="true"]').dataset.lider;
+      return [aca, ids.find((x) => x !== aca)];
     });
-    console.log(`      chats: ${JSON.stringify(fila)}`);
+    await a.en(ir, quietoId);
+    ok(await a.hasta(en, quietoId), `pasa a otro chat (${quietoId})`);
+    ok(await a.hasta(sinMapa), "en un chat sin nadie trabajando está guardado");
+    ok((await a.en(boton))?.includes("Se guardó solo"), "y el botón dice por qué");
+    await a.en(ir, aca);
+    await a.hasta(en, aca);
+    ok(await a.hasta(mapaPuesto), "al volver al que tiene trabajo, ahí está");
   } finally {
     a.cerrar();
   }
 }
 
 async function uno() {
-  const a = await abrir("uno", 1920, 1080);
+  const a = await abrir("uno-flujo", 1920, 1080);
   try {
     await a.en(tocarFlujo);
     await a.hasta(mapaPuesto);
@@ -229,7 +238,7 @@ async function uno() {
 
 async function claro() {
   if (!fotos) return;
-  const a = await abrir("nueve", 1920, 1080, { HILOS_TEMA: "claro" });
+  const a = await abrir("nueve-flujo", 1920, 1080, { HILOS_TEMA: "claro" });
   try {
     await a.en(tocarFlujo);
     await a.hasta(mapaPuesto);
@@ -240,27 +249,39 @@ async function claro() {
 }
 
 async function angosta() {
-  const a = await abrir("nueve", 1100, 800);
+  const a = await abrir("nueve-flujo", 1100, 800);
   try {
     await a.foto("lugar-angosta-cerrado");
     await a.en(tocarFlujo);
     await a.hasta(mapaPuesto);
     const v = await a.en(anchos);
-    const plegado = await a.en(() => !!document.querySelector(".flujo-lugar-tira"));
-    ok(plegado || v.chat >= 440, `en 1100 el chat no baja de lo cómodo, o se pliega (${JSON.stringify({ ...v, plegado })})`);
+    ok(v.mapa > 0 && v.chat >= 440, `en 1100 el chat no baja de lo cómodo (${JSON.stringify(v)})`);
     await a.foto("lugar-angosta");
-    if (plegado) {
-      await a.en(() => document.querySelector(".flujo-lugar-btn").click());
-      ok(await a.hasta(sinMapa), "mostrar el chat saca el mapa que no entra");
-      const abierto = await a.en(() => [...document.querySelectorAll(".migas .flujo-toggle")].find((b) => b.querySelector(".lucide-cpu")).getAttribute("aria-pressed"));
-      ok(abierto === "false", "y el botón lo dice");
-    }
+  } finally {
+    a.cerrar();
+  }
+}
+
+/** Con la letra más grande, en 1100 no entran los dos: el mapa sale sólo si se lo pide, y el chat se pliega. */
+async function sinLugar() {
+  const a = await abrir("nueve-flujo", 1100, 800, { HILOS_LETRA: "18" });
+  const boton = () => [...document.querySelectorAll(".migas .flujo-toggle")].find((b) => b.querySelector(".lucide-cpu")).getAttribute("aria-pressed");
+  try {
+    await a.en(tocarFlujo);
+    ok((await a.hasta(mapaPuesto)) && (await a.en(() => !!document.querySelector(".flujo-lugar-tira"))), "sin lugar para los dos, el mapa se abre con el chat plegado");
+    await a.en(() => document.querySelector(".flujo-lugar-btn").click());
+    ok(await a.hasta(sinMapa), "mostrar el chat saca el mapa que no entra");
+    ok((await a.en(boton)) === "false", "y el botón lo dice");
+    await a.en(tocarFlujo);
+    ok((await a.hasta(mapaPuesto)) && (await a.en(boton)) === "true", "el botón lo vuelve a traer");
+    await a.en(tocarFlujo);
+    ok((await a.hasta(sinMapa)) && !(await a.en(() => document.querySelector(".flujo-lugar-chat").inert)), "y al cerrarlo el chat queda entero");
   } finally {
     a.cerrar();
   }
 }
 
 await Promise.all([ancha(), uno(), angosta()]);
-await claro();
+await Promise.all([claro(), sinLugar()]);
 console.log(fallas ? `\n${fallas} fallas` : "\ntodo bien");
 process.exit(fallas ? 1 : 0);

@@ -269,6 +269,12 @@
    "motivo": "sólo cuando el cambio la toca",
    "mira": ["electron/motor.ts", "electron/motor-socket.ts", "electron/ventana-cliente.ts", "electron/ventana-motor.ts", "electron/ventana-canales.ts", "electron/llave.ts", "electron/relevo-motor.ts", "electron/canales/", "electron/remoto.ts", "electron/remoto-armar.ts", "electron/remoto-config.ts", "electron/remoto-https.ts", "electron/remoto-cliente.ts", "electron/tailnet.ts", "electron/token.ts", "electron/llave.ts", "electron/identidad.ts", "electron/main.ts"]
   },
+  "lugar-flujo": {
+   "s": 12,
+   "ci": false,
+   "motivo": "sólo cuando el cambio la toca",
+   "mira": ["src/hilo/flujo/LugarFlujo.tsx", "src/hilo/flujo/flujo-lugar.css", "src/hilo/flujo/useLugarFlujo.ts"]
+  },
   "mision-tablero": {
    "s": 36,
    "ci": false,

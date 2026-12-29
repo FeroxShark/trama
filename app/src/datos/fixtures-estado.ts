@@ -8,8 +8,8 @@ const MIN = 60;
 const AHORA = Math.floor(Date.now() / 1000);
 const con = (v: string | null, x: string) => !!v?.includes(x);
 
-/** Los hilos de siempre sin los del líder que se mira: los suyos son sólo los de la variante. */
-export const conEstado = (hilos: readonly Hilo[], v: string | null): Hilo[] => [...hilos.filter((h) => h.jefe_id !== JEFE.jefe_id), ...hilosEstado(v)];
+/** Los hilos de siempre sin los del líder que se mira: los suyos son sólo los de la variante. Con `flujo`, tampoco los que no tienen líder. */
+export const conEstado = (hilos: readonly Hilo[], v: string | null): Hilo[] => [...hilos.filter((h) => h.jefe_id !== JEFE.jefe_id && !(con(v, "flujo") && !h.jefe_id)), ...hilosEstado(v)];
 
 const w = (n: number, titulo: string, p: Partial<Hilo>): Hilo => ({
   id: `20261221-2259${String(n).padStart(2, "0")}-36424${n}`,
