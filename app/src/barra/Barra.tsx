@@ -2193,9 +2193,11 @@ export function Barra() {
     alMostrarChat: abierta ? cerrarChats : misionAdelante ? cerrarMision : undefined,
     alMostrarMision: hayMision && !abierta && !misionAdelante ? alternarConsumo : undefined,
     // Mantener apretado y después mover es arrastrar: si en el medio salió el menú de la fila, se va.
-    alTomar: (hacia) => {
+    alTomar: () => {
       cancelarToqueLargo();
       setMenu(null);
+    },
+    alAsomar: (hacia) => {
       if (hacia === -1) misionCerca.despertar();
       // Con la lista todavía escondida, que entre con el dedo ya ubicada en el chat abierto.
       else if (!abierta) ubicarAbierto(lista.current);
