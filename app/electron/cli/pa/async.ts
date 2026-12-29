@@ -866,6 +866,9 @@ export async function cmdEsperarTodos(pa: Pa, args: string[], oe: OpcionesEspera
       continue;
     }
     n++;
+    // La que frenó a medias y siguió sola lanzó otra después de armada la lista (seguir-solo.ts): se cobra en esta misma espera.
+    const sigue = leerCampo(path.join(state, slug, `${t}.hilo`), "continua");
+    if (sigue && !cola.some(([s, x]) => s === slug && x === sigue) && !existsSync(path.join(state, slug, `${sigue}.entregado`))) cola.push([slug, sigue]);
     io.out(`\n══ ${slug} (corrida ${t}) ══\n`);
     sal = sal.replace(/\n+$/, "");
     if (sal) io.out(sal + "\n");

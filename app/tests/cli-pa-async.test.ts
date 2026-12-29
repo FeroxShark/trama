@@ -275,6 +275,31 @@ test("esperar --id debajo de --esperar-todos: la que ya cobró otra espera sale 
   assert.match(err(), /pa: esperando 2 corrida\(s\)…/);
 });
 
+test("--esperar-todos cobra también la que una corrida de la tanda lanzó sola al quedar a medias", async () => {
+  const { pa, out } = armar();
+  const dir = path.join(pa.state, "proy");
+  mkdirSync(path.join(pa.state, "lock"), { recursive: true });
+  writeFileSync(path.join(pa.state, "lock", "proy"), "");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, "T1.pid"), String(process.pid));
+  writeFileSync(path.join(dir, "T1.log"), "");
+  // como `seguirSolo`: con la lista de la espera ya armada aparece T2, se anota en el `.hilo` de T1 y recién ahí su `.listo`
+  // espera-justificada: simula el cierre de otra corrida mientras cmdEsperarTodos sondea
+  const t = setTimeout(() => {
+    writeFileSync(path.join(dir, "T2.pid"), String(process.pid));
+    writeFileSync(path.join(dir, "T2.log"), "");
+    writeFileSync(path.join(dir, "T1.hilo"), "a_medias=contexto\ncontinua=T2\n");
+    writeFileSync(path.join(dir, "T1.listo"), "rc=0\n");
+    writeFileSync(path.join(dir, "T2.listo"), "rc=5\n");
+  }, 50);
+  const rc = await cmdEsperarTodos(pa, [], { pausaMs: 20 });
+  clearTimeout(t);
+  assert.equal(rc, 5);
+  assert.match(out(), /══ proy \(corrida T2\) ══/);
+  assert.match(out(), /— 2 corrida\(s\) cobradas · rc=5\n$/);
+  assert.ok(existsSync(path.join(dir, "T2.entregado")));
+});
+
 test("lanzarAsync: un id reservado con jefe local anda sin TRAMA_WORKERS_REMOTOS, y repetido no lanza otro hijo", async () => {
   const id = "20261221-120000-123456789";
   const { pa, raiz } = armar({ PA_JEFE: "jefe-1", PA_JEFE_ID: "id-1", [ENV_ID_RESERVADO]: id });
