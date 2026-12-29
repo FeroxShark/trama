@@ -100,7 +100,7 @@ test("un enlace que sale de lo permitido no abre; uno que entra, sí", POSIX, as
 });
 
 test("la lista de secretos sigue valiendo adentro de lo permitido", POSIX, async () => {
-  for (const r of [poner(proyecto, ".env"), poner(home, ".cache/x/claves.env"), poner(temporal, ".ssh/config.txt"), poner(home, ".claude/plans/.credentials.json", "{}")])
+  for (const r of [poner(proyecto, ".env"), poner(home, ".cache/trama/claves.env"), poner(temporal, ".ssh/config.txt"), poner(home, ".claude/plans/.credentials.json", "{}")])
     assert.equal(await ver(r), null, r);
 });
 
@@ -194,7 +194,7 @@ test("Windows: mayúsculas, unidades, UNC, AppData y flujos alternativos", async
   const si = [
     "c:\\users\\ana\\Documents\\a.txt",
     "C:/USERS/ANA/.Claude/Plans/p.md",
-    "C:\\Users\\Ana\\.cache\\c.png",
+    "C:\\Users\\Ana\\.cache\\trama\\c.png",
     "C:\\Users\\Ana\\AppData\\Local\\trama\\estado\\hilos\\adjuntos\\a.png",
     "C:\\Users\\Ana\\AppData\\Local\\Temp\\claude\\x\\a.png",
     "\\\\?\\C:\\Users\\Ana\\Documents\\a.txt",
@@ -298,14 +298,14 @@ test("Windows: los worktrees de pa (%LOCALAPPDATA%\\trama\\wt) se ven", async ()
 test("un proyecto registrado oculto o del sistema no abre su árbol", POSIX, async () => {
   const casa = path.join(tmp, "casa3");
   const reg = path.join(casa, "registry.json");
-  const ocultas = [".config", ".claude", ".config/trama", ".cache/proyecto"].map((d) => path.join(casa, d));
+  const ocultas = [".config", ".claude", ".config/trama", ".cache/pa-proyecto"].map((d) => path.join(casa, d));
   for (const d of ocultas) mkdirSync(d, { recursive: true });
   poner(casa, "registry.json", JSON.stringify({ projects: [...ocultas, "/etc", "/var"].map((r, i) => ({ name: `p${i}`, path: r })) }));
   const z = await zonaRemota({ env: {}, home: casa, registry: reg, tmps: [temporal] });
   for (const r of [".config/app/a.txt", ".claude/settings.json", ".config/trama/modelos.json"]) assert.equal(await seVeDeLejos(path.join(casa, r), z), false, r);
   for (const r of ["/etc/hostname", "/var/lib/a.txt"]) assert.equal(await seVeDeLejos(r, z), false, r);
   // La excepción: lo que ya está en la lista corta.
-  assert.equal(await seVeDeLejos(path.join(casa, ".cache/proyecto/a.txt"), z), true);
+  assert.equal(await seVeDeLejos(path.join(casa, ".cache/pa-proyecto/a.txt"), z), true);
   // En Windows, sobre la función: `registro()` no lee rutas de Windows desde Linux.
   const cerrado = (r: string) => proyectoCerrado(r, "C:\\Users\\Ana", "win32");
   for (const r of ["C:\\Windows", "c:\\users\\ana\\AppData\\Roaming", "C:\\Users\\Ana\\.config", "C:\\", "C:\\ProgramData\\x", "C:\\Program Files (x86)\\y", "D:\\otro\\AppData\\z"]) assert.equal(cerrado(r), true, r);

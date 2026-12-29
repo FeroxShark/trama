@@ -148,11 +148,29 @@ export function archivoDeRuta(ruta: string, accion: AccionArchivo): ArchivoDeHer
 /** Lo que el visor sabe mostrar: los bytes en base64 (imagen, PDF, audio, video) o el texto. */
 export type ArchivoVisto =
   | { tipo: "imagen" | "pdf" | "audio" | "video"; mime: string; datos: string }
-  | { tipo: "texto" | "markdown"; texto: string; recortado: boolean }
+  /** `svg`: un dibujo SVG que desde lejos viaja como texto; la vista lo muestra sólo adentro de un `<img>` (`svgEnImg`). */
+  | { tipo: "texto" | "markdown"; texto: string; recortado: boolean; svg?: true }
   /** Existe o no, desde lejos no se muestra (electron/zona-remota.ts): se abre en la PC. */
   | { tipo: "enPc" }
   /** Una imagen que no se pudo mostrar, con su motivo en palabras simples. */
   | { tipo: "fallo"; motivo: MotivoImagen };
+
+/** El SVG que llegó como texto, como imagen para un `<img>` (ahí no corre scripts). Sólo para mostrarlo así: nunca para abrirlo como página. */
+export function svgEnImg(v: ArchivoVisto | null): ArchivoVisto | null {
+  if (!v || v.tipo !== "texto" || !v.svg) return v;
+  const b = new TextEncoder().encode(v.texto);
+  let bin = "";
+  for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return { tipo: "imagen", mime: "image/svg+xml", datos: btoa(bin) };
+}
+
+/**
+ * El tipo con el que el visor arma una URL `blob:` de un archivo. Esa URL es del origen de Trama: abierta en una pestaña, un SVG, un HTML
+ * o un XML correrían su script ahí. Sólo pasa lo que el navegador no ejecuta; el resto va como texto plano.
+ */
+export function mimeDeBlob(mime: string): string {
+  return /^(application\/pdf|audio\/[a-z0-9.-]+|video\/[a-z0-9.-]+|image\/(png|jpeg|gif|webp|bmp|avif|x-icon))$/.test(mime) ? mime : "text/plain;charset=utf-8";
+}
 
 /** Una respuesta del IPC sin validar → `ArchivoVisto`, o `null` si no tiene esa forma. */
 export function archivoVistoDe(x: unknown): ArchivoVisto | null {
@@ -160,7 +178,7 @@ export function archivoVistoDe(x: unknown): ArchivoVisto | null {
   if (!o || typeof o !== "object") return null;
   if (o.tipo === "enPc") return { tipo: "enPc" };
   if (o.tipo === "fallo" && esFalloImagen(o)) return { tipo: "fallo", motivo: o.motivo };
-  if ((o.tipo === "texto" || o.tipo === "markdown") && typeof o.texto === "string") return { tipo: o.tipo, texto: o.texto, recortado: o.recortado === true };
+  if ((o.tipo === "texto" || o.tipo === "markdown") && typeof o.texto === "string") return { tipo: o.tipo, texto: o.texto, recortado: o.recortado === true, ...(o.tipo === "texto" && o.svg === true ? { svg: true as const } : {}) };
   if ((o.tipo === "imagen" || o.tipo === "pdf" || o.tipo === "audio" || o.tipo === "video") && typeof o.mime === "string" && /^[a-z]+\/[a-z0-9.+-]+$/.test(o.mime) && typeof o.datos === "string" && o.datos)
     return { tipo: o.tipo, mime: o.mime, datos: o.datos };
   return null;

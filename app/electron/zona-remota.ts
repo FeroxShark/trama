@@ -17,6 +17,8 @@ export type Zona = {
   home: string;
   /** Carpetas que se ven enteras (también lo oculto de adentro): la lista corta y los proyectos. Ya resueltas. */
   libres: string[];
+  /** Las carpetas de caché (`~/.cache`, `XDG_CACHE_HOME`): de adentro, sólo lo de `CACHE_PROPIA`. Ahí viven las de los navegadores. */
+  caches: string[];
   /** Las carpetas de archivos temporales. */
   tmps: string[];
   /** Las carpetas de Claude (`~/.claude` y las de las cuentas agregadas): de adentro, sólo lo de `deClaude`. */
@@ -38,7 +40,7 @@ function carpetasClaude(env: Env, home: string, plat: Plataforma): string[] {
 /**
  * La lista corta: lo de una carpeta oculta que igual se ve desde lejos. Planes, skills, imágenes pegadas y CLAUDE.md de Claude (también
  * de las cuentas agregadas), las carpetas de skills que Trama arma para los otros motores, el `brain/` de Antigravity, las imágenes que
- * genera Codex, `~/.cache`, los adjuntos de Trama, y los datos y worktrees de `pa`. La configuración de Trama NO va: tiene claves y las
+ * genera Codex, los adjuntos de Trama, y los datos y worktrees de `pa`. La configuración de Trama NO va: tiene claves y las
  * carpetas enteras de las cuentas.
  */
 function permitidas(env: Env, home: string, plat: Plataforma): string[] {
@@ -53,14 +55,15 @@ function permitidas(env: Env, home: string, plat: Plataforma): string[] {
     ...de("google", [home], brain),
     ...de("chatgpt", [p.join(home, ".codex"), env.CODEX_HOME], ["generated_images"]),
     ...(env.HILOS_AGY_BRAIN ? [env.HILOS_AGY_BRAIN] : []),
-    p.join(home, ".cache"),
-    ...(env.XDG_CACHE_HOME ? [env.XDG_CACHE_HOME] : []),
     p.join(estadoHilos(env, home, plat), "adjuntos"),
     estadoPa(env, home, plat),
     // En Windows los worktrees de `pa` no viven adentro de su estado.
     raizWorktrees({ plat, env, home, state: estadoPa(env, home, plat) }),
   ];
 }
+
+/** Las subcarpetas de la caché donde dejan cosas Trama y `pa` (encargos, capturas, pruebas). El resto se ve sólo si el chat la nombró. */
+const CACHE_PROPIA = /^((trama|pa)(-.*)?|capturas)$/;
 
 /** Las skills que son un enlace a otra carpeta (así las instala mucha gente): la carpeta a la que llevan, si tiene un `SKILL.md`. */
 async function skillsEnlazadas(carpetas: string[], plat: Plataforma, real: (r: string) => Promise<string>): Promise<string[]> {
@@ -109,6 +112,11 @@ export function enZona(real: string, z: Zona): boolean {
   const en = (base: string) => dentro(ruta, comparable(base, z.plat), p.sep);
   if (z.libres.some((b) => en(b))) return true;
   if (z.claudes.some((b) => deClaude(en(b) ?? []))) return true;
+  // Antes que las reglas de la carpeta personal y de lo temporal: una caché que no es nuestra no se ve aunque no esté oculta.
+  for (const c of z.caches) {
+    const adentro = en(c);
+    if (adentro?.length) return CACHE_PROPIA.test(adentro[0]!);
+  }
   if (imagenDePuente(en(z.hilos) ?? [])) return true;
   const casa = en(z.home);
   if (casa) {
@@ -215,11 +223,16 @@ export async function zonaRemota(o: OpcionesZona = {}): Promise<Zona> {
     plat === "win32"
       ? [...new Set([env.TEMP, env.TMP, p.join(home, "AppData", "Local", "Temp"), ...(process.platform === "win32" ? [os.tmpdir()] : [])].filter((x): x is string => !!x && p.isAbsolute(x)))]
       : [os.tmpdir(), "/tmp"];
+  const tmps = await raices(o.tmps ?? tmpsPorDefecto);
+  const caches = (await raices([p.join(home, ".cache"), ...(env.XDG_CACHE_HOME && p.isAbsolute(env.XDG_CACHE_HOME) ? [env.XDG_CACHE_HOME] : [])]))
+    // Una caché que contiene a lo temporal lo cerraría entero.
+    .filter((c) => !tmps.some((t) => dentro(comparable(t, plat), comparable(c, plat), sep)));
   return {
     plat,
     home: casa,
     libres: [...(await raices([...permitidas(env, home, plat), ...skills])), ...proyectos],
-    tmps: await raices(o.tmps ?? tmpsPorDefecto),
+    caches,
+    tmps,
     claudes,
     hilos: await resolver(estadoHilos(env, home, plat)),
     real,

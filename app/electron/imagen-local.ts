@@ -2,7 +2,7 @@
 // Windows y en el celular por igual: va por un canal, no por `file://`, que la página no puede abrir).
 // Sólo lectura, sólo rutas absolutas de imágenes (imagen-ruta.ts), de a lo más IMAGEN_LOCAL_MAX bytes y que por
 // dentro sean de verdad una imagen. Nunca lanza: lo que no se puede leer es `null` ("Imagen no disponible").
-import { stat } from "node:fs/promises";
+import { stat, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { abrirReal, esSecreto, rutaMostrable } from "./archivos-secretos.ts";
 import { BYTES_MEDIDA, medidaDeImagen, miniaturaDeImagen } from "./imagen-miniatura.ts";
@@ -34,9 +34,28 @@ export type Disco = {
   mostrable: (ruta: string) => Promise<string | null>;
   datos: (ruta: string) => Promise<{ archivo: boolean; tamano: number; mtimeMs: number }>;
   leer: (ruta: string) => Promise<Buffer>;
-  /** Sólo los primeros `n` bytes (16 por defecto: alcanza para `tipoPorBytes`; más para leer medidas del encabezado). */
+  /** Sólo los primeros `n` bytes (32 por defecto: alcanza para `tipoPorBytes`; más para leer medidas del encabezado). */
   cabecera: (ruta: string, n?: number) => Promise<Buffer>;
 };
+
+/**
+ * Lo que hay en el archivo ya abierto, hasta `tope` bytes y uno más (con ese se sabe que se pasó). El tamaño que dio `stat` no alcanza:
+ * el archivo pudo crecer o cambiar después.
+ */
+async function leerConTope(f: FileHandle, tope: number): Promise<Buffer> {
+  const partes: Buffer[] = [];
+  let total = 0;
+  let cuanto = Math.min((await f.stat()).size, tope) + 1;
+  while (total <= tope) {
+    const b = Buffer.allocUnsafe(Math.min(cuanto, tope + 1 - total));
+    const { bytesRead } = await f.read(b, 0, b.length, null);
+    if (!bytesRead) break;
+    partes.push(b.subarray(0, bytesRead));
+    total += bytesRead;
+    cuanto = 64 * 1024;
+  }
+  return partes.length === 1 ? partes[0]! : Buffer.concat(partes, total);
+}
 
 export const DISCO: Disco = {
   mostrable: (ruta) => rutaMostrable(ruta),
@@ -46,9 +65,13 @@ export const DISCO: Disco = {
   },
   leer: async (ruta) => {
     const f = await abrirReal(ruta);
-    return f.readFile().finally(() => f.close());
+    try {
+      return await leerConTope(f, IMAGEN_LOCAL_MAX);
+    } finally {
+      await f.close();
+    }
   },
-  cabecera: async (ruta, n = 16) => {
+  cabecera: async (ruta, n = 32) => {
     const f = await abrirReal(ruta);
     try {
       const b = Buffer.alloc(n);
@@ -160,11 +183,15 @@ export async function leerImagenConMtime(
       }
       const mtime = Math.trunc(s.mtimeMs);
       if (siMtime !== undefined && mtime === siMtime) {
-        if (tipoPorBytes(await disco.cabecera(ruta, 16))) return { sinCambio: true, mtime };
+        if (tipoPorBytes(await disco.cabecera(ruta))) return { sinCambio: true, mtime };
         ultimoMotivo = "noEsImagen";
         continue;
       }
       const b = await disco.leer(ruta);
+      if (b.length > IMAGEN_LOCAL_MAX) {
+        ultimoMotivo = "grande";
+        continue;
+      }
       const tipo = tipoPorBytes(b);
       if (!tipo) {
         ultimoMotivo = "noEsImagen";
