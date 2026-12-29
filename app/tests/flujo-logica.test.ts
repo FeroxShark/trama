@@ -11,8 +11,6 @@ import { tDe } from "../src/i18n/index.ts";
 import {
   armarGrafo,
   cadenaRelacionada,
-  calcularEncuadre,
-  curvaPuertos,
   estadoDeLider,
   estadoDeOrquestador,
   estadoDeSubagente,
@@ -104,6 +102,8 @@ test("estadoDeWorker clasifica cada estado semántico sin ambigüedad", () => {
   assert.equal(estadoDeWorker(hilo("8"), "trabajando"), "run");
   assert.equal(estadoDeWorker(hilo("9"), "listo"), "ok");
   assert.equal(estadoDeWorker(hilo("10"), "integrado"), "ok");
+  assert.equal(estadoDeWorker(hilo("11", { falta_vencida: true }), "falta-info"), "pausa");
+  assert.equal(estadoDeWorker(hilo("12", { fallo: true }), "listo"), "error");
 });
 
 test("estadoDeLider y estadoDeSubagente reflejan actividad, decisión y fallos", () => {
@@ -186,28 +186,6 @@ test("armarGrafo conecta líder, subagentes, workers paralelos y dependencias si
   const rel = cadenaRelacionada(g.aristas, "w:w4")!;
   assert.ok(rel.has("lider:sid-1") && rel.has("w:w1") && rel.has("w:w4"));
   assert.ok(!rel.has("w:w3"), "ramas ajenas se atenúan");
-});
-
-test("curvaPuertos ancla exactamente en borde derecho de origen e izquierdo de destino y calcularEncuadre centra el grafo", () => {
-  const c = curvaPuertos({ x: 40, y: 100, w: 200 }, { x: 340, y: 200, w: 240 }, 100, 100);
-  assert.ok(c.d.startsWith("M 245 150 C "));
-  assert.ok(c.d.endsWith("335 250"));
-  assert.equal(c.my, 200);
-
-  const cam = calcularEncuadre(
-    [
-      { id: "a", x: 40, y: 100, w: 240 },
-      { id: "b", x: 420, y: 240, w: 260 },
-    ],
-    new Map([
-      ["a", 100],
-      ["b", 120],
-    ]),
-    900,
-    600,
-  );
-  assert.ok(cam.z >= 0.35 && cam.z <= 1.04);
-  assert.ok(Number.isFinite(cam.x) && Number.isFinite(cam.y));
 });
 
 const encargo = (id: string, extra: Partial<EncargoOrquestador> = {}): EncargoOrquestador => ({

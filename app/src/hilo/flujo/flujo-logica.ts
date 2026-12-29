@@ -170,10 +170,10 @@ export type ParamsGrafo = {
 
 /** Estado visual y semántico de un worker: nunca depende sólo del color (la vista suma ícono y palabra). */
 export function estadoDeWorker(h: Hilo, estado: Estado): EstadoNodo {
-  if (h.frenado_en != null) return "pausa";
+  if (h.frenado_en != null || (estado === "falta-info" && h.falta_vencida)) return "pausa";
   if (h.en_cola && (estado === "trabajando" || h.arrancando)) return "queue";
   if (estado === "decision" || estado === "falta-info") return "decision";
-  if (estado === "murio" || estado === "colgado" || (estado === "entregado" && h.fallo)) return "error";
+  if (estado === "murio" || estado === "colgado" || ((estado === "entregado" || estado === "listo") && h.fallo)) return "error";
   if (estado === "trabajando" || h.arrancando) return "run";
   if (estado === "listo" || estado === "entregado" || estado === "integrado") return "ok";
   return "pausa";
@@ -636,34 +636,6 @@ function construirArista(de: string, a: string, est: EstadoNodo, esCadena: boole
   };
 }
 
-export type GeometriaCurva = {
-  d: string;
-  dRev: string;
-  mx: number;
-  my: number;
-};
-
-/** Curva Bézier cúbica anclada exactamente al puerto de salida (derecha de `n1`) y entrada (izquierda de `n2`). */
-export function curvaPuertos(
-  n1: { x: number; y: number; w: number },
-  n2: { x: number; y: number; w: number },
-  h1 = 104,
-  h2 = 104,
-): GeometriaCurva {
-  const x1 = n1.x + n1.w + 5;
-  const y1 = n1.y + h1 / 2;
-  const x2 = n2.x - 5;
-  const y2 = n2.y + h2 / 2;
-  const dx = Math.max(46, Math.abs(x2 - x1) * 0.48);
-  const c1x = x1 + dx;
-  const c2x = x2 - dx;
-  const d = `M ${x1} ${y1} C ${c1x} ${y1}, ${c2x} ${y2}, ${x2} ${y2}`;
-  const dRev = `M ${x2} ${y2} C ${c2x} ${y2}, ${c1x} ${y1}, ${x1} ${y1}`;
-  const mx = 0.125 * x1 + 0.375 * c1x + 0.375 * c2x + 0.125 * x2;
-  const my = 0.5 * (y1 + y2);
-  return { d, dRev, mx, my };
-}
-
 /** Todos los nodos aguas arriba y aguas abajo de `id`, para resaltar una ruta al apoyar el puntero. */
 export function cadenaRelacionada(aristas: readonly AristaFlujo[], id: string | null): ReadonlySet<string> | null {
   if (!id) return null;
@@ -687,38 +659,4 @@ export function cadenaRelacionada(aristas: readonly AristaFlujo[], id: string | 
   subir(id);
   bajar(id);
   return set;
-}
-
-export type Camara = { x: number; y: number; z: number };
-
-/** Encuadra todos los nodos visibles dentro del lienzo `(ancho × alto)` con margen parejo. */
-export function calcularEncuadre(
-  nodos: readonly { id: string; x: number; y: number; w: number }[],
-  alturas: ReadonlyMap<string, number>,
-  ancho: number,
-  alto: number,
-): Camara {
-  if (!nodos.length || ancho <= 0 || alto <= 0) return { x: 24, y: 24, z: 0.9 };
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  for (const n of nodos) {
-    const h = alturas.get(n.id) ?? 108;
-    minX = Math.min(minX, n.x);
-    minY = Math.min(minY, n.y);
-    maxX = Math.max(maxX, n.x + n.w);
-    maxY = Math.max(maxY, n.y + h);
-  }
-  const padX = 36;
-  const padY = 56;
-  const bw = Math.max(120, maxX - minX);
-  const bh = Math.max(100, maxY - minY);
-  const z = Math.max(0.35, Math.min(1.04, Math.min((ancho - padX * 2) / bw, (alto - padY * 2) / bh)));
-  const zr = Math.round(z * 100) / 100;
-  return {
-    x: Math.round((ancho - bw * zr) / 2 - minX * zr),
-    y: Math.round((alto - bh * zr) / 2 - minY * zr + 6),
-    z: zr,
-  };
 }

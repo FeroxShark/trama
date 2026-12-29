@@ -948,3 +948,16 @@ test("un ayudante que frenó por un dato llega marcado; uno que terminó, no", (
   const x = escena({ desde: null, fin: 9000, sigueSolo: { que: "hora", cuando: 99_000 }, techo: { workers: [], cerrados: [fila("1", "falta"), fila("2", "termino")] } });
   assert.deepEqual(x.workers.map((w) => [w.volvio, w.fallo, !!w.falta]), [[true, false, true], [true, false, false]]);
 });
+
+test("un ayudante que cerró a medias o siguió solo ya no cuenta como vivo ni queda sondeándose", () => {
+  const fila = (n: string, estado: "medias" | "siguio") => ({ id: n, numero: n, nombre: `parte ${n}`, estado, motivo: null, sigue: null, desde: 1, tarea: null, conocido: true });
+  const corridas = [
+    { id: "1", resultado: "Quedó la mitad lista.", inicio: 1 } as Hilo,
+    { id: "2", resultado: "Siguió en otra corrida.", inicio: 2 } as Hilo,
+  ];
+  const x = escena({ desde: null, fin: 9000, sigueSolo: { que: "hora", cuando: 99_000 }, techo: { workers: [], cerrados: [fila("1", "medias"), fila("2", "siguio")] }, corridas });
+  assert.deepEqual(x.workers.map((w) => [w.volvio, w.fallo, w.trajo]), [
+    [true, false, "Quedó la mitad lista"],
+    [true, false, "Siguió en otra corrida"],
+  ]);
+});

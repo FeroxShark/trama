@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Hilo } from "../src/datos/contrato.ts";
 import type { Item, Tablero } from "../src/datos/tablero.ts";
-import { armarEstado, AUSENCIA_MS, esVuelta, estadoFila, fallaronDesde, hayAlgo, loHecho, loTuyo, motivoCola, recortar, resumirNoche, tandaDeWorkers, textoLlano } from "../src/hilo/estado-chat-logica.ts";
+import { armarEstado, AUSENCIA_MS, esVuelta, estadoFila, fallaronDesde, loHecho, loTuyo, motivoCola, recortar, resumirNoche, tandaDeWorkers, textoLlano } from "../src/hilo/estado-chat-logica.ts";
 import { queHacerAlVolver } from "../src/hilo/estado-chat-vuelta.ts";
 import type { SesionLider } from "../electron/sesion-lider-texto.ts";
 import { cambiarIdioma } from "../src/i18n/index.ts";
@@ -22,7 +22,6 @@ const base = { sesion: VACIA, corridas: [] as Hilo[], tablero: tablero(), refs: 
 
 test("sin workers, sin bitácora y sin nada en el tablero no hay nada que contar", () => {
   const e = armarEstado(base);
-  assert.equal(hayAlgo(e), false);
   assert.deepEqual([e.hecho, e.tanda.filas, e.tuyo, e.quedan], [[], [], [], 0]);
   assert.equal(armarEstado({ ...base, tablero: null }).tuyo.length, 0, "con el tablero sin leer tampoco");
 });

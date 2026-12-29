@@ -81,31 +81,49 @@ function hace(finEn: number): string {
   return tr("flujo.haceHora", { h: Math.floor(s / 3600) });
 }
 
-/** Junta los eventos de puntero y aplica a lo sumo uno por frame; al soltar aplica el último. */
-function arrastrar(alMover: (e: PointerEvent) => void, alAplicar: (e: PointerEvent) => void, alSoltar: (cancelado: boolean) => void) {
+/** Junta los eventos de puntero y aplica a lo sumo uno por frame; al soltar aplica el último. Devuelve cómo limpiarlo al desmontar. */
+export function arrastrar(alMover: (e: PointerEvent) => void, alAplicar: (e: PointerEvent) => void, alSoltar: (cancelado: boolean) => void, pointerId?: number): () => void {
   let raf = 0;
   let ultimo: PointerEvent | null = null;
+  let activo = true;
   const aplicar = () => {
     raf = 0;
     if (ultimo) alAplicar(ultimo);
     ultimo = null;
   };
+  const quitar = () => {
+    if (!activo) return;
+    activo = false;
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    ultimo = null;
+    window.removeEventListener("pointermove", mover);
+    window.removeEventListener("pointerup", soltar);
+    window.removeEventListener("pointercancel", soltar);
+    window.removeEventListener("blur", cortar);
+  };
   const mover = (e: PointerEvent) => {
+    if (pointerId !== undefined && e.pointerId !== pointerId) return;
     alMover(e);
     ultimo = e;
     if (!raf) raf = requestAnimationFrame(aplicar);
   };
   const soltar = (e: PointerEvent) => {
+    if (pointerId !== undefined && e.pointerId !== pointerId) return;
     if (raf) cancelAnimationFrame(raf);
     aplicar();
-    window.removeEventListener("pointermove", mover);
-    window.removeEventListener("pointerup", soltar);
-    window.removeEventListener("pointercancel", soltar);
+    quitar();
     alSoltar(e.type === "pointercancel");
+  };
+  const cortar = () => {
+    quitar();
+    alSoltar(true);
   };
   window.addEventListener("pointermove", mover);
   window.addEventListener("pointerup", soltar);
   window.addEventListener("pointercancel", soltar);
+  window.addEventListener("blur", cortar);
+  return quitar;
 }
 
 const MUDA_MS = 260;
@@ -329,6 +347,8 @@ export function FlujoCanvas({
   const [camSuya, setCamSuya] = useState<Camara | null>(null);
   const [arrastrandoFondo, setArrastrandoFondo] = useState(false);
   const tirandoNodo = useRef(false);
+  const arrastreRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => arrastreRef.current?.(), []);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [desplazamientos, setDesplazamientos] = useState<Record<string, { dx: number; dy: number }>>({});
   const [viajes, setViajes] = useState<ViajeFlujo[]>([]);
@@ -543,11 +563,16 @@ export function FlujoCanvas({
     const x0 = e.clientX;
     const y0 = e.clientY;
     const cam0 = camRef.current;
+    arrastreRef.current?.();
     setArrastrandoFondo(true);
-    arrastrar(
+    arrastreRef.current = arrastrar(
       () => {},
       (e2) => setCamSuya({ ...cam0, x: Math.round(cam0.x + (e2.clientX - x0)), y: Math.round(cam0.y + (e2.clientY - y0)) }),
-      () => setArrastrandoFondo(false),
+      () => {
+        arrastreRef.current = null;
+        setArrastrandoFondo(false);
+      },
+      e.pointerId,
     );
   };
 
@@ -559,7 +584,8 @@ export function FlujoCanvas({
     const d0 = desplazamientos[n.id] ?? { dx: 0, dy: 0 };
     const z0 = cam.z;
     let movio = false;
-    arrastrar(
+    arrastreRef.current?.();
+    arrastreRef.current = arrastrar(
       (e2) => {
         if (!movio && Math.hypot(e2.clientX - x0, e2.clientY - y0) / z0 > 4) {
           movio = tirandoNodo.current = true;
@@ -573,9 +599,11 @@ export function FlujoCanvas({
         setDesplazamientos((prev) => ({ ...prev, [n.id]: { dx, dy } }));
       },
       (cancelado) => {
+        arrastreRef.current = null;
         if (movio) requestAnimationFrame(() => (tirandoNodo.current = false));
         else if (!cancelado) alSeleccionar(n.id);
       },
+      e.pointerId,
     );
   };
 

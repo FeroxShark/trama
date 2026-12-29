@@ -64,62 +64,6 @@
   color: var(--acento-texto);
 }
 
-/* División horizontal B3: chat del líder a la izquierda + divisor + canvas de flujo a la derecha. */
-.hilo-b3 {
-  display: flex;
-  flex: 1 1 0%;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-}
-.hilo-b3-chat {
-  display: flex;
-  flex-direction: column;
-  flex: 0 0 auto;
-  min-width: 16rem;
-  max-width: 58%;
-  min-height: 0;
-  overflow: hidden;
-}
-.hilo-b3-chat[data-plegado="true"] {
-  width: 2.5rem !important;
-  min-width: 2.5rem;
-  align-items: center;
-  padding: var(--esp-2-5) var(--esp-1);
-  gap: var(--esp-2);
-  border-right: 1px solid var(--borde-1);
-}
-.hilo-b3-tira-rot {
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
-  font-size: var(--letra-3);
-  font-weight: 600;
-  color: var(--apagado);
-}
-.hilo-b3-divisor {
-  position: relative;
-  flex: none;
-  width: var(--esp-2);
-  cursor: col-resize;
-  touch-action: none;
-  border-left: 1px solid var(--borde-1);
-}
-.hilo-b3-divisor::after {
-  position: absolute;
-  inset-block: var(--esp-6);
-  inset-inline: 0.1875rem;
-  border-radius: var(--radio-1);
-  background: var(--acento);
-  opacity: 0;
-  content: "";
-  transition: opacity var(--t-snappy);
-}
-.hilo-b3-divisor:hover::after,
-.hilo-b3-divisor:focus-visible::after,
-.hilo-b3-divisor[data-activo="true"]::after {
-  opacity: 1;
-}
-
 /* Lienzo principal B3 */
 .flujo-panel {
   display: flex;

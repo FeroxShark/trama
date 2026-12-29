@@ -14,7 +14,7 @@ const reducido = () => MODO.quieto || matchMedia("(prefers-reduced-motion: reduc
 type Mano = { tomar: () => void; llevar: (dy: number) => void; soltar: (corto: boolean, v: number) => void };
 
 /** El dedo que tira de `el` hacia `sentido` (1 baja, −1 sube). Decide con la misma regla que el gesto de los costados: nunca lo toman los dos. */
-function seguirDedo(el: HTMLElement, de: string | null, sentido: 1 | -1, mano: { current: Mano }): () => void {
+export function seguirDedo(el: HTMLElement, de: string | null, sentido: 1 | -1, mano: { current: Mano }): () => void {
   let ini: { x: number; y: number; id: number } | null = null;
   let mio = false;
   let base = 0;
@@ -43,8 +43,19 @@ function seguirDedo(el: HTMLElement, de: string | null, sentido: 1 | -1, mano: {
     mano.current.llevar(x.clientY - base);
   };
   const suelta = (e: TouchEvent) => {
-    // Se quedó quieto antes de soltar: no hay tirón.
-    if (mio) mano.current.soltar(e.type === "touchcancel", performance.now() - ultimo.t > 80 ? 0 : ultimo.v);
+    if (!ini) return;
+    const cambio = e.changedTouches ? [...e.changedTouches].some((q) => q.identifier === ini!.id) : true;
+    const sigue = [...(e.touches ?? [])].some((q) => q.identifier === ini!.id);
+    if (!cambio && sigue) return;
+    const corto = e.type === "touchcancel";
+    // Se quedó quieto antes de soltar, o lo cortó el sistema: no hay tirón.
+    if (mio) mano.current.soltar(corto, corto || performance.now() - ultimo.t > 80 ? 0 : ultimo.v);
+    ini = null;
+    mio = false;
+  };
+  // Una notificación que saca el foco o girar el teléfono en pleno arrastre suelta el gesto sin salto.
+  const cortar = () => {
+    if (mio) mano.current.soltar(true, 0);
     ini = null;
     mio = false;
   };
@@ -52,11 +63,15 @@ function seguirDedo(el: HTMLElement, de: string | null, sentido: 1 | -1, mano: {
   el.addEventListener("touchmove", mueve, { passive: false });
   el.addEventListener("touchend", suelta);
   el.addEventListener("touchcancel", suelta);
+  window.addEventListener("blur", cortar);
+  window.addEventListener("resize", cortar);
   return () => {
     el.removeEventListener("touchstart", baja);
     el.removeEventListener("touchmove", mueve);
     el.removeEventListener("touchend", suelta);
     el.removeEventListener("touchcancel", suelta);
+    window.removeEventListener("blur", cortar);
+    window.removeEventListener("resize", cortar);
   };
 }
 
@@ -81,19 +96,31 @@ export function FlujoCelular({ abierto, alAbrir, alCerrar, mapa }: Props) {
   // `y`: cuántos px está subida (0, abierta).
   const pos = useRef<Punto | null>(null);
   const pedido = useRef(0);
+  const limpiarAnim = useRef<(() => void) | null>(null);
+  useEffect(() => () => limpiarAnim.current?.(), []);
   const alto = () => casa?.clientHeight || innerHeight;
   const poner = (p: Punto) => {
     pos.current = p;
     if (hoja.current) hoja.current.style.transform = p.y ? `translate3d(0, ${-p.y}px, 0)` : "";
   };
   const ir = (abre: boolean, v?: number) => {
+    limpiarAnim.current?.();
+    limpiarAnim.current = null;
     cancelAnimationFrame(pedido.current);
     if (v !== undefined && pos.current) pos.current.v = v;
     if (reducido()) {
       caja.current?.toggleAttribute("data-fundida", !abre);
       if (abre) return poner({ y: 0, v: 0 });
-      const reloj = setTimeout(() => setMontado(false), MODO.quieto ? 0 : 160);
-      return () => clearTimeout(reloj);
+      const reloj = setTimeout(() => {
+        limpiarAnim.current = null;
+        setMontado(false);
+      }, MODO.quieto ? 0 : 160);
+      const limpiar = () => {
+        clearTimeout(reloj);
+        if (limpiarAnim.current === limpiar) limpiarAnim.current = null;
+      };
+      limpiarAnim.current = limpiar;
+      return limpiar;
     }
     let antes = performance.now();
     const paso = (ahora: number) => {
@@ -102,11 +129,19 @@ export function FlujoCelular({ abierto, alAbrir, alCerrar, mapa }: Props) {
       antes = ahora;
       // De un tirón no se pasa del borde: arriba de todo no hay nada que mostrar.
       poner(p.y < 0 ? { y: 0, v: 0 } : p);
-      if (p.y === meta && !p.v) return abre ? undefined : setMontado(false);
+      if (p.y === meta && !p.v) {
+        limpiarAnim.current = null;
+        return abre ? undefined : setMontado(false);
+      }
       pedido.current = requestAnimationFrame(paso);
     };
     pedido.current = requestAnimationFrame(paso);
-    return () => cancelAnimationFrame(pedido.current);
+    const limpiar = () => {
+      cancelAnimationFrame(pedido.current);
+      if (limpiarAnim.current === limpiar) limpiarAnim.current = null;
+    };
+    limpiarAnim.current = limpiar;
+    return limpiar;
   };
   const tirando = useRef(false);
   useLayoutEffect(() => {
@@ -120,6 +155,8 @@ export function FlujoCelular({ abierto, alAbrir, alCerrar, mapa }: Props) {
   const mano = useRef<Mano>(null!);
   mano.current = {
     tomar: () => {
+      limpiarAnim.current?.();
+      limpiarAnim.current = null;
       cancelAnimationFrame(pedido.current);
       caja.current?.removeAttribute("data-fundida");
       tirando.current = true;
@@ -132,7 +169,7 @@ export function FlujoCelular({ abierto, alAbrir, alCerrar, mapa }: Props) {
       const y = pos.current?.y ?? 0;
       // Abierto, se cierra como las otras hojas; cerrado, se abre con lo mismo al revés.
       const queda = corto ? abierto : abierto ? !bajaAlSoltar(y, -v, alto()) : bajaAlSoltar(alto() - y, v, alto());
-      ir(queda, -v);
+      ir(queda, corto ? 0 : -v);
       if (queda && !abierto) alAbrir();
       else if (!queda && abierto) cerrar();
     },

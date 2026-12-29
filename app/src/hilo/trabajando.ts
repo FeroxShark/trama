@@ -211,7 +211,7 @@ function workersDe(techo: DatosTrabajando["techo"], corridas: readonly Hilo[]): 
   const vistos = new Map<string, WorkerTrabajo>();
   for (const f of [...techo.workers, ...techo.cerrados]) {
     if (vistos.has(f.numero)) continue;
-    const volvio = f.estado === "termino" || f.estado === "fallo" || f.estado === "falta" || f.estado === "frenado";
+    const volvio = f.estado === "termino" || f.estado === "fallo" || f.estado === "falta" || f.estado === "frenado" || f.estado === "medias" || f.estado === "siguio";
     const h = porId.get(f.id);
     const trajo = volvio ? loQueTrajo(h?.resultado) : null;
     vistos.set(f.numero, { id: f.id, nombre: ocultarSecretos(f.nombre || f.numero), modelo: h?.modelo || null, paso: null, volvio, fallo: f.estado === "fallo", ...(f.estado === "falta" ? { falta: true } : {}), ...(trajo ? { trajo } : {}), ...(h?.inicio ? { desde: h.inicio } : {}) });

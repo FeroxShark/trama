@@ -19,8 +19,6 @@ const FALLO_RECIENTE_S = 24 * 3600;
 
 /** ¿La persona vuelve al chat después de un rato largo? `ultimo`: cuándo lo tocó por última vez (epoch ms); sin dato, no. */
 export const esVuelta = (ultimo: number | null | undefined, ahora: number): boolean => typeof ultimo === "number" && ahora - ultimo >= AUSENCIA_MS;
-/** Al volver, «Cómo va» se abre sola sólo en la computadora: en el celular la hoja tapa el chat al que se entró (pedido del 2026-12-23). */
-export const abreSolaAlVolver = (angosto: boolean): boolean => !angosto;
 
 // --- Textos llanos --------------------------------------------------------------------------------------------------------------
 
@@ -271,9 +269,6 @@ export function armarEstado(o: { sesion: SesionLider; corridas: readonly Hilo[];
     quedan: o.sesion.pendientes.filter((p) => !p.hecho && !(p.tablero !== null && esperan.has(String(p.tablero)))).length,
   };
 }
-
-/** ¿Hay algo que valga abrir la tarjeta sola? Sin nada hecho, corriendo ni esperando, la vuelta no muestra nada. */
-export const hayAlgo = (e: EstadoChat): boolean => e.hecho.length > 0 || e.tanda.filas.length > 0 || e.tuyo.length > 0;
 
 /** Los primeros `tope`; si sobra uno solo entra igual (un «1 más» ocupa lo mismo que el renglón que esconde). */
 export function recortar<T>(lista: readonly T[], tope: number, todo: boolean): { visibles: readonly T[]; resto: number } {
