@@ -314,3 +314,6 @@ export const pintorEsperaCupo =
     if (r <= 0) return { texto: t("estado.esperaCupoYa"), en: Infinity };
     return { texto: t("estado.esperaCupo", { h: aLaHora(vuelve, a) }), en: r > DIA ? r - DIA : r };
   };
+
+/** «14 de enero»: una fecha de calendario que llega como epoch s (se lee en UTC, sin correrse de día por el huso). */
+export const fechaLarga = (epoch: number): string => new Date(epoch * 1000).toLocaleDateString(locale(), { day: "numeric", month: "long", timeZone: "UTC" });

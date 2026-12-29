@@ -84,6 +84,8 @@ function letras(t, nombre, conAlgoAntes = false) {
 
 const SEPARA = /([/\\=:@])/;
 const SECRETO = /^\.secretos$|[^]\.secreto$/i;
+/** El archivo de claves de Trama: el mismo candado, por su nombre. */
+const ES_CLAVES = /^claves\.env$/i;
 
 /** ¿La palabra, ya sin llaves, puede nombrar un secreto con sus comodines? */
 function puedeNombrar(palabra, ctx) {
@@ -100,6 +102,10 @@ function puedeNombrar(palabra, ctx) {
     if (Math.max(carpeta, archivo) >= 3 || (ctx.siempre && carpeta >= 0)) return true;
     if (Math.max(carpeta, archivo) >= 0) amplio = i;
     puedeSerCarpeta ||= carpeta >= 0;
+    const claves = /[/\\]/.test(trozos[i + 1] ?? "") ? -1 : letras(trozos[i], "claves.env");
+    // `claves*` es eso, salvo en una carpeta a la vista (`app/tests/claves*`): ahí, como `*.env` o `cl*`, cuenta si está.
+    if (claves >= 6 && !carpetaALaVista(trozos.slice(0, i).join(""), ctx)) return true;
+    if (claves >= 0) amplio = i;
   }
   // `.*`, `a.s*` o `carpeta/*` son comunes: cuentan si ahí hay un secreto de verdad.
   if (amplio < 0) return false;
@@ -109,6 +115,12 @@ function puedeNombrar(palabra, ctx) {
   // Si no se puede saber qué carpeta es, `.*` frena y `$x/*`, que es de todos los días, no.
   const hay = (ruta) => enDisco(ruta, ctx) ?? puedeSerCarpeta;
   return hay(hasta.join("")) || (desde > 0 && hay(hasta.slice(desde).join("")));
+}
+
+/** ¿La carpeta que va antes del comodín está escrita y existe? Sin carpeta (`env -C x cat claves*`) o sin poder saber cuál es, no. */
+function carpetaALaVista(prefijo, ctx) {
+  const parte = prefijo && !COMODIN.test(prefijo) ? salida(prefijo, ctx) : null;
+  return !!parte && parte.carpetas.some((d) => statSync(path.join(d, ...parte.resto.map(desmarcar)), { throwIfNoEntry: false })?.isDirectory());
 }
 
 /** Las carpetas de donde sale una ruta y lo que falta recorrer, o null si no se sabe. */
@@ -152,7 +164,8 @@ function enDisco(ruta, ctx) {
       if (ctx.disco < 0) return null;
       for (const e of nombres) {
         if (letras(trozo, e.name.toLowerCase()) < 0) continue;
-        if (SECRETO.test(e.name)) return true;
+        // claves.env sólo cuenta como lo último de la ruta: en el medio haría falta que fuera una carpeta.
+        if (SECRETO.test(e.name) || (k === parte.resto.length - 1 && ES_CLAVES.test(e.name))) return true;
         const ahi = path.join(carpetas[i], e.name);
         siguen.push(ahi);
         if (todas && e.isDirectory()) carpetas.push(ahi);
@@ -402,13 +415,110 @@ const canonica = (ruta) => {
   try { return statSync(ruta, { throwIfNoEntry: false }) ? realpathSync(ruta) : ruta; } catch { return ruta; }
 };
 
+/** El claves.env de Trama, con los enlaces ya seguidos (`TRAMA_CLAVES` puede llamarlo de otra forma). */
+const rutaDeClaves = (env) => canonica(path.resolve(env.TRAMA_CLAVES || path.join(configTrama(env), "claves.env")));
+
+const mismaRuta = (a, b) => (process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b);
+
+/** `~`, `$HOME`, `${X}`, `$env:X` y `%X%` al principio de una ruta, con lo que el comando asignó o lo que hay en el entorno. */
+function conVariables(texto, env, casa, variables) {
+  if (texto === "~") return casa;
+  return texto.replace(/^(?:\$env:(\w+)|%(\w+)%|\$\{(\w+)\}|\$(\w+))(?=$|[/\\])/i, (todo, ps, cmd, llaves, suelta) => {
+    const nombre = ps ?? cmd ?? llaves ?? suelta;
+    return variables?.get(nombre) ?? env[nombre] ?? (/^(HOME|USERPROFILE)$/i.test(nombre) ? casa : todo);
+  });
+}
+
 /** ¿El texto nombra un secreto, o es un enlace que apunta a uno? */
-function esSecreto(motor, texto, cwd, casa) {
+function esSecreto(motor, texto, cwd, casa, claves = "") {
   if (coincide(motor, "secretos", "ruta", texto)) return true;
   if (texto.startsWith("-") || /[\n*?]/.test(texto)) return false;
   const local = rutaLocal(texto, cwd, casa);
   const real = canonica(local);
+  if (claves && mismaRuta(real, claves)) return true;
   return real !== local && coincide(motor, "secretos", "ruta", real);
+}
+
+/**
+ * ¿Lee carpetas enteras? null si no; "todo", o "visible" si saltea lo que empieza con punto (rg, ag y ack sin `--hidden`).
+ * `grep -r`, `rg`, `tar c`, `zip -r`, `cp -r`… se llevan claves.env sin nombrarlo.
+ */
+function recorre(args) {
+  const bin = binario(args[0] ?? "");
+  const ops = args.slice(1);
+  const corta = (letras) => ops.some((a) => new RegExp(`^-[a-zA-Z0-9]*[${letras}]`).test(a));
+  const larga = (re) => ops.some((a) => re.test(a));
+  if (/^(rg|ag|ack)$/.test(bin)) return larga(/^(--hidden|--unrestricted|-[a-zA-Z0-9]*[u.])/) ? "todo" : "visible";
+  if (/^(grep|egrep|fgrep)$/.test(bin)) return corta("rR") || larga(/^--(recursive|dereference-recursive|directories=recurse)$/) ? "todo" : null;
+  if (/^(cp|scp|rsync|diff|zip)$/.test(bin)) return corta("rRa") || larga(/^--(recursive|archive)$/) ? "todo" : null;
+  if (bin === "tar") return /^-?[a-zA-Z]*c/.test(ops[0] ?? "") || corta("c") || ops.includes("--create") ? "todo" : null;
+  if (/^(7z|compress-archive)$/.test(bin)) return "todo";
+  if (/^(copy|copy-item|cpi|get-childitem|gci|ls|dir)$/.test(bin)) return larga(/^-r(ec(urse)?)?$/i) ? "todo" : null;
+  return null;
+}
+
+/** ¿Recorriendo `texto` se llega a claves.env? Sólo carpetas que la contienen; la que no se sabe cuál es, no. */
+function llegaAClaves(texto, ctx, como = "todo") {
+  const { env, casa, claves } = ctx;
+  if (!texto || texto.startsWith("-") || !statSync(claves, { throwIfNoEntry: false })) return false;
+  const escrita = conVariables(texto, env, casa, ctx.variables);
+  const ruta = ctx.powershell ? escrita.replaceAll("\\", "/") : escrita; // PowerShell acepta las dos barras
+  if (/[\n*?$]/.test(ruta)) return false;
+  return (ctx.carpetas ?? []).concat(ctx.cwd).some((base) => {
+    const dentro = path.relative(canonica(rutaLocal(ruta, base, casa)), claves);
+    if (!dentro || dentro.startsWith("..") || path.isAbsolute(dentro)) return false;
+    if (como === "directa") return dentro === path.basename(claves);
+    return como === "todo" || !dentro.split(path.sep).slice(0, -1).some((t) => t.startsWith("."));
+  });
+}
+
+/** Lo que un grupo del comando lee recorriendo carpetas: ¿entra claves.env? */
+function barreClaves(args, abre, ctx) {
+  const como = recorre(args);
+  if (!como) return false;
+  if (args.some((a) => /^(--exclude=|--glob=!|--iglob=!|!)(\*\*\/)?claves\.env$/i.test(a))) return false;
+  const bin = binario(args[0]);
+  let donde = abre.slice(1).filter((a) => !a.startsWith("-") && a !== "<" && a !== ">");
+  // En una copia, lo último es el destino: ahí no se lee.
+  if (/^(cp|scp|rsync|copy|copy-item|cpi)$/.test(bin) && donde.length > 1) donde = donde.slice(0, -1);
+  if (!donde.length && /^(grep|egrep|fgrep|rg|ag|ack)$/.test(bin)) donde = ["."];
+  return donde.some((d) => llegaAClaves(d, ctx, como));
+}
+
+/** ¿El último trozo del glob puede ser `nombre`? */
+function globCalza(glob, nombre) {
+  const ultimo = glob.split("/").at(-1).replace(/[.+^$()|[\]\\]/g, "\\$&");
+  const re = ultimo.replace(/\*+/g, ".*").replace(/\?/g, ".").replace(/\{([^{}]*)\}/g, (_m, v) => `(?:${v.replaceAll(",", "|")})`);
+  try { return new RegExp(`^${re}$`, "i").test(nombre); } catch { return true; }
+}
+
+/** En PowerShell, lo que recibe un lector cuando las rutas le llegan por la tubería: nada, opciones, llaves o `$_`. */
+const DE_LA_TUBERIA = /^(?:-.*|\}+|\$(?:_|PSItem)(?:\.\w+)*\}*)$/i;
+/** Los que ahí abren cada archivo que les pasan (`sort` y compañía sólo ordenan lo listado). */
+const LEE_CONTENIDO = /^(?:get-content|gc|cat|type|select-string|sls|copy|copy-item|cpi|compress-archive)$/;
+
+/** ¿Lo que lista `gci`/`ls`/`dir` incluye claves.env? Sin `-Recurse`, sólo desde su propia carpeta (o `carpeta\*`). */
+function listaClaves(grupo, ctx) {
+  const entera = !!recorre(grupo);
+  const filtro = grupo.findIndex((a) => /^-(filter|include)$/i.test(a));
+  if (filtro >= 0 && grupo[filtro + 1] && !globCalza(grupo[filtro + 1], "claves.env")) return false;
+  const donde = grupo.slice(1).filter((a, i) => !a.startsWith("-") && !/^[{}<>]$/.test(a) && (filtro < 0 || i !== filtro));
+  return (donde.length ? donde : ["."]).some((a) => {
+    const [, carpeta, ultimo] = /^(.*)[/\\]([^/\\]*\*[^/\\]*)$/.exec(a) ?? [];
+    if (carpeta !== undefined && !globCalza(ultimo, "claves.env")) return false;
+    return llegaAClaves(carpeta ?? a, ctx, entera ? "todo" : "directa");
+  });
+}
+
+/** La herramienta Grep sobre una carpeta que contiene claves.env, sin un filtro que lo deje afuera. */
+function grepBarreClaves(entrada, ctx) {
+  if (!llegaAClaves(typeof entrada.path === "string" && entrada.path ? entrada.path : ctx.cwd, ctx)) return false;
+  if (typeof entrada.type === "string" && entrada.type && entrada.type !== "sh") return false;
+  const calza = (glob) => globCalza(glob, path.basename(ctx.claves));
+  const globs = [entrada.glob].flat().filter((g) => typeof g === "string" && g);
+  const incluye = globs.filter((g) => !g.startsWith("!"));
+  if (globs.some((g) => g.startsWith("!") && calza(g.slice(1)))) return false;
+  return !incluye.length || incluye.some(calza);
 }
 
 /** Los argumentos que un programa podría abrir: sin el patrón de grep/rg, las exclusiones ni el destino de un `>`. */
@@ -446,15 +556,26 @@ function lecturaDeSecreto(motor, comando, cwd, ctx, sinBarras = false, nivel = 0
   const variables = new Set();
   let adentro = coincide(motor, "secretos", "ruta", cwd);
   let porTuberia = false;
+  // Después de un `cd`, un enlace con ruta relativa se sigue desde donde puede estar parado.
+  const bases = [...new Set([cwd, ...(ctx.carpetas ?? [])])];
   const secreto = (t) => {
-    if (!ctx.secretos.has(t)) ctx.secretos.set(t, esSecreto(motor, t, cwd, casa));
+    if (!ctx.secretos.has(t)) {
+      const ruta = conVariables(t, ctx.env, casa, ctx.variables);
+      ctx.secretos.set(t, coincide(motor, "secretos", "ruta", t) || bases.some((d) => esSecreto(motor, ruta, d, casa, ctx.claves)));
+    }
     return ctx.secretos.get(t);
   };
+  const carpeta = () => (ctx.entera = true);
   const nombra = (t) => secreto(t) || [...t.matchAll(/\$\{?(\w+)/g)].some((m) => variables.has(m[1]));
-  const lector = (a) => coincide(motor, "secretos", "lector", binario(a.replace(/^[$`]+/, "")));
+  const sinPrefijo = (a) => binario(a.replace(ctx.powershell ? /^[$`{]+/ : /^[$`]+/, "")); // `% {gc $_}`
+  const lector = (a) => coincide(motor, "secretos", "lector", sinPrefijo(a));
   const otroComando = (c) => nivel < 3 && lecturaDeSecreto(motor, c, cwd, ctx, sinBarras, nivel + 1);
   // Las comillas del cuerpo de un heredoc no son del comando: se mira también sin él, y aparte lo que corre una terminal.
   if (comando.includes("<<") && loQueCorre(comando).some((c) => c !== comando && otroComando(c))) return true;
+  // .NET abre el archivo sin ningún programa lector (`[IO.File]::ReadAllText(…)`).
+  if (/\]::(ReadAll\w*|ReadLines|Open\w*)\b|\b(StreamReader|FileStream)\b/i.test(comando) && coincide(motor, "secretos", "ruta", comando)) return true;
+  let lectorSuelto = false; // en PowerShell, un lector que recibe las rutas de otro lado
+  let abreLoListado = false; // …y ese lector abre cada archivo
   for (const args of grupos) {
     const [programa = "", ...resto] = args;
     const bin = binario(programa);
@@ -478,15 +599,31 @@ function lecturaDeSecreto(motor, comando, cwd, ctx, sinBarras = false, nivel = 0
     // `.` sólo es `source` como programa: en `find . -name` es una carpeta.
     const desde = programa === "." ? 0 : abre.findIndex(lector);
     if (desde >= 0) {
-      if (adentro || abre.slice(desde + 1).some(nombra)) return true;
+      const recibe = abre.slice(desde + 1);
+      if (adentro || recibe.some(nombra)) return true;
+      if (barreClaves(args.slice(args.indexOf(abre[desde])), abre.slice(desde), ctx)) return carpeta();
       if (args.some((a) => binario(a) === "xargs")) porTuberia = true;
+      // `cat $(…)`: lo que lee sale del comando de adentro.
+      if (recibe.at(-1) === "$") porTuberia = true;
+      if (ctx.powershell && recibe.every((a) => DE_LA_TUBERIA.test(a))) {
+        lectorSuelto = true;
+        abreLoListado ||= LEE_CONTENIDO.test(sinPrefijo(abre[desde]));
+      }
+      // Un comodín entre comillas también lo expande PowerShell.
+      if (ctx.powershell && recibe.some((a) => /[/\\]\*[\w.*]*$/.test(a) && llegaAClaves(a.replace(/[/\\][^/\\]*$/, ""), ctx))) return carpeta();
     }
-    if (args.includes("-exec") && abre.some(lector) && args.some(nombra)) return true;
-    for (let i = 1; i < args.length - 1; i++) {
+    if (args.includes("-exec") && abre.some(lector)) {
+      if (args.some(nombra)) return true;
+      if (bin === "find" && resto.some((a) => llegaAClaves(a, ctx))) return carpeta();
+    }
+    for (let i = 0; i < args.length - 1; i++) { // en `$(<archivo)` el `<` va primero
       if (args[i] === "<" && args[i - 1] !== "<" && args[i + 1] !== "<" && nombra(args[i + 1])) return true;
     }
 
     const i = args.findIndex((a) => coincide(motor, "secretos", "interprete", binario(a)));
+    // El ayudante de los créditos imprime la clave del archivo que se le pase.
+    const ayudante = args.findIndex((a) => /(^|[/\\])clave-creditos\.mjs$/i.test(a));
+    if (ayudante >= 0 && (ayudante === 0 || (i >= 0 && i < ayudante)) && args.slice(ayudante + 1).some(nombra)) return true;
     if (i >= 0) {
       for (let j = i + 1; j < args.length && args[j].startsWith("-"); j++) {
         if (coincide(motor, "secretos", "enLinea", args[j]) && args.slice(j + 1).some(nombra)) return true;
@@ -495,18 +632,35 @@ function lecturaDeSecreto(motor, comando, cwd, ctx, sinBarras = false, nivel = 0
       if (args.some((a, j) => a === "<" && args[j + 1] === "<") && coincide(motor, "secretos", "ruta", comando)) return true;
     }
   }
-  return porTuberia && grupos.some((g) => g.some(nombra));
+  if (porTuberia || lectorSuelto) {
+    if (grupos.some((g) => g.some(nombra))) return true;
+    if (grupos.some((g) => binario(g[0]) === "find" && g.slice(1).some((a) => llegaAClaves(a, ctx)))) return carpeta();
+    const lista = (g) => (abreLoListado ? listaClaves(g, ctx) : recorre(g) && g.slice(1).some((a) => llegaAClaves(a, ctx)));
+    if (grupos.some((g) => /^(get-childitem|gci|ls|dir)$/.test(binario(g[0])) && lista(g))) return carpeta();
+  }
+  return false;
 }
 
-function guardiaSecretos(motor, herramienta, entrada, cwd, env, siempre = false) {
+function guardiaSecretos(motor, herramienta, entrada, cwd, env, siempre = false, plat = process.platform) {
   if (!coincide(motor, "secretos", "herramienta", herramienta)) return null;
   const casa = env.HOME || env.USERPROFILE || homedir();
   // En Grep `pattern` es lo que se busca (nombrar vale); en Glob son los archivos.
   const rutas = [entrada.file_path, entrada.path, entrada.glob, herramienta === "Glob" ? entrada.pattern : ""]
     .filter((r) => typeof r === "string" && r);
-  const niega = rutas.some((r) => esSecreto(motor, r, cwd, casa)) ||
-    (typeof entrada.command === "string" && [false, true].some((sinBarras) => lecturaDeSecreto(motor, entrada.command, cwd, contexto(cwd, casa, siempre, herramienta === "PowerShell"), sinBarras)));
-  return niega ? mensaje(motor, "secretos") : null;
+  const claves = rutaDeClaves(env);
+  const nuevo = (powershell = herramienta === "PowerShell") => ({ ...contexto(cwd, casa, siempre, powershell), cwd, env, claves, entera: false });
+  if (rutas.some((r) => esSecreto(motor, r, cwd, casa, claves))) return mensaje(motor, "secretos");
+  if (herramienta === "Grep" && grepBarreClaves(entrada, nuevo())) return mensaje(motor, "secretos", {}, "mensajeCarpeta");
+  if (typeof entrada.command !== "string") return null;
+  // En Windows el «Bash» de Codex, Gemini y los demás puede ser PowerShell: se lee de las dos formas.
+  const lecturas = herramienta === "PowerShell" ? [true] : plat === "win32" && motor !== "claude" && herramienta === "Bash" ? [false, true] : [false];
+  for (const powershell of lecturas) {
+    for (const sinBarras of [false, true]) {
+      const ctx = nuevo(powershell);
+      if (lecturaDeSecreto(motor, entrada.command, cwd, ctx, sinBarras)) return mensaje(motor, "secretos", {}, ctx.entera ? "mensajeCarpeta" : undefined);
+    }
+  }
+  return null;
 }
 
 export function guardiaGitWorker(motor, args, cwd = process.cwd(), env = process.env) {
@@ -661,13 +815,13 @@ function sinCaerse(revisar) {
 }
 
 /** Devuelve el motivo de las reglas nuevas para PreToolUse, sin mostrar rutas ni valores de Ajustes. */
-export function guardiasWorker(motor, doc, env = process.env) {
-  const motivo = sinReglas || sinCaerse(() => evaluarGuardias(motor, doc, env));
+export function guardiasWorker(motor, doc, env = process.env, plat = process.platform) {
+  const motivo = sinReglas || sinCaerse(() => evaluarGuardias(motor, doc, env, plat));
   if (motivo && !sinReglas && motivo === mensaje(motor, "senuelo")) anotarSenuelo(doc, env);
   return motivo;
 }
 
-function evaluarGuardias(motor, doc, env) {
+function evaluarGuardias(motor, doc, env, plat) {
   const nombre = doc?.tool_name ?? "";
   const herramienta = motor === "codex" && ["shell_command", "exec_command"].includes(nombre) ? "Bash" : nombre;
   const entrada = doc?.tool_input ?? {};
@@ -684,7 +838,7 @@ function evaluarGuardias(motor, doc, env) {
   const privado = revisarPrivado(herramienta, entrada, cwd, env);
   if (privado) return privado;
 
-  const secreto = guardiaSecretos(motor, herramienta, entrada, cwd, env);
+  const secreto = guardiaSecretos(motor, herramienta, entrada, cwd, env, false, plat);
   if (secreto) return secreto;
 
   // En Windows sólo de Claude Code se sabe que su Bash es bash (el de Git); los otros pueden correrlo en PowerShell o en cmd.

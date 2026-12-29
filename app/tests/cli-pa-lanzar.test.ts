@@ -199,7 +199,9 @@ test("settings en Windows: hooks .mjs con node y el deny del espejo", () => {
   assert.ok(cmds.every((c) => c.startsWith('C:/trama/node/node.exe "') && !c.includes("bash") && !c.includes(".sh") && !c.includes("'")), cmds.join("\n"));
   assert.match(cmds[1]!, /latido\.mjs" "C:\/estado\/demo\.heartbeat" pre leer$/);
   // CTX-55: Read con la unidad en minúscula y la ruta suelta nombrada en Bash y en PowerShell, con las dos barras y con ~
-  assert.deepEqual(s.permissions.deny, [
+  const [claves, ...espejo] = s.permissions.deny as string[];
+  assert.match(claves!, /^Read\(\/\/.*\/trama\/config\/claves\.env\)$/);
+  assert.deepEqual(espejo, [
     "Read(//c/Users/x/estado/espejos/1/**)",
     "Bash(*C:\\Users\\x\\estado\\espejos\\1*)",
     "PowerShell(*C:\\Users\\x\\estado\\espejos\\1*)",

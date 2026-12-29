@@ -41,7 +41,7 @@ import { leerUmbralYa } from "../../contexto.ts";
 import { ventanaDe } from "../../contexto-previa.ts";
 import { terminalAgentesGuardada } from "../../preferencias.ts";
 import { envTerminalAgentes } from "../../terminal-agentes.ts";
-import { ENV_FUERA, modoCreditos, prepararPago, settingsDe, type Pago } from "./creditos-claude.ts";
+import { ENV_FUERA, modoCreditos, prepararPago, reglaClaves, settingsDe, type Pago } from "./creditos-claude.ts";
 import { Modelos } from "./modelos.ts";
 import { baseNota, umbralesNota } from "../../modelos-tipos.ts";
 import { anotarRestos, crearTemporal, encierroLector, limpiarRestos, type Restos } from "./encierro.ts";
@@ -440,10 +440,10 @@ export function settingsWorker(
       (porEventoNota[e.evento] ??= []).push({ ...matcher, hooks: [{ type: "command", command: cmdNota, timeout: 10 }] });
     }
   }
-  let deny: string[] = [];
-  if (o.espejo) {
-    deny = denyEspejo(o.espejo, pa.home, pa.plat);
-  }
+  // claves.env, para todo worker de Claude, pague o no con créditos. Cubre: Read, Grep, Glob y los comandos que Claude Code reconoce (esta
+  // regla), y lo que la guardia ve nombrado en la terminal. No cubre: un programa que arme la ruta o la abra por su cuenta. No es un
+  // aislamiento: un worker que escribe corre como la persona. Sólo la terminal de un lector en Linux la tiene tapada de verdad (encierro.ts).
+  const deny = [reglaClaves(pa.env, pa.plat), ...(o.espejo ? denyEspejo(o.espejo, pa.home, pa.plat) : [])];
   // La guardia del usuario y la nuestra no se registran las dos: si él ya tiene una, el guard corre una vez por Bash.
   const guardOtro = guardEnSettings(o.configClaude ?? configClaudeDe(pa));
   const s: Record<string, unknown> = {
@@ -471,7 +471,7 @@ export function settingsWorker(
       ...(porEventoNota.SessionStart ? { SessionStart: porEventoNota.SessionStart } : {}),
     },
   };
-  if (deny.length) s.permissions = { deny };
+  s.permissions = { deny };
   // Los comandos embebidos de una skill (!`…`) los corre Claude Code al cargarla, sin pasar por ningún hook: el candado de sólo lectura no
   // los ve. En un lector no corren.
   if (o.leer) s.disableSkillShellExecution = true;

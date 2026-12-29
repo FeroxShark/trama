@@ -48,7 +48,7 @@ export function modelosNim(env: Env = process.env, home: string = os.homedir()):
 }
 
 export async function estadoNim(env: Env = process.env, home: string = os.homedir(), claves?: Partial<Record<NombreClave, string>>): Promise<EstadoNim> {
-  const guardadas = claves ?? (await leerClaves());
+  const guardadas = claves ?? (await leerClaves().catch(() => ({})));
   return { version: 1, hayClave: hayClaves(guardadas, env).NVIDIA_API_KEY, modelos: modelosNim(env, home), base: MODELO_NIM_BASE, tope: TOPE_NIM_MIN };
 }
 

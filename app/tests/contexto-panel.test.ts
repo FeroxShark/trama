@@ -114,7 +114,9 @@ test("worker (port de pa): el --settings lleva el apagado global si Trama dejó 
   guardarApagados({ skills: ["skill-inventada"], mcp: ["srv"], memoria: ["/ruta/CLAUDE.md"] }, conf);
   const con = JSON.parse(settingsWorker(pa, { hb: "/e/hb", leer: false }));
   assert.deepEqual(con.skillOverrides, { "skill-inventada": "off" });
-  assert.deepEqual(con.permissions, { deny: ["mcp__srv"] });
+  // claves.env va siempre; lo apagado se suma.
+  assert.deepEqual(con.permissions, { deny: [...sin.permissions.deny, "mcp__srv"] });
+  assert.match(sin.permissions.deny.join(), /trama\/claves\.env\)$/);
   assert.deepEqual(con.claudeMdExcludes, [`${pa.home}/CLAUDE.md`, "/ruta/CLAUDE.md"]);
 });
 

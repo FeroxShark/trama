@@ -96,7 +96,7 @@ export async function estadoDsh(d: Deps = depsDeVerdad(), claves?: Partial<Recor
   const instalado = d.env.HILOS_DSH !== undefined ? !!d.env.HILOS_DSH && d.existe(d.env.HILOS_DSH) : bin !== "dsh";
   let versionDsh: string | null = null;
   if (instalado) versionDsh = normal(await d.correr(bin, ["--version"], 5000).catch(() => "")) ?? null;
-  return { version: 1, instalado, versionDsh, hayNpm: hayBin("npm", d), comando: comandoInstalarDsh(d.home), claves: hayClaves(claves ?? (await leerClaves()), d.env) };
+  return { version: 1, instalado, versionDsh, hayNpm: hayBin("npm", d), comando: comandoInstalarDsh(d.home), claves: hayClaves(claves ?? (await leerClaves().catch(() => ({}))), d.env) };
 }
 
 /** Las últimas líneas de lo que dijo npm al fallar, sin ruido (para mostrarlas). */

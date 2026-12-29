@@ -23,6 +23,8 @@ import { bloquesMotores, cuentasClaude, disposicionMedidores, elegirContextoCupo
 import { filasPanel } from "./panel-suscripciones";
 import { PanelSuscripciones } from "./PanelSuscripciones";
 import { LogoUso } from "./LogoUso";
+import { CreditosMini, dichoCreditos, MedidorCreditos } from "./MedidorCreditos";
+import { useCreditos } from "../datos/creditos";
 import { columnasUso, usoPorMotor, type ColumnaUso, type VentanaUso } from "./riel-lista-logica";
 import { adentroTira, cifraTira, dichoTira, sinPorcentaje, suscripcionesTira, type SuscripcionTira } from "./suscripciones-tira";
 import { useCuentasBarra } from "./ElegirCuenta";
@@ -156,6 +158,9 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
   const medidores = useRef<HTMLSpanElement>(null);
   const [ancho, setAncho] = useState<number | null>(null);
   const [cuentas, releerCuentas] = useCuentasBarra();
+  // El saldo de los créditos de Claude, sólo conectados; se relee cuando llega otra lectura de uso.
+  const [creditos] = useCreditos(uso && !("error" in uso) ? uso.ts : null);
+  const saldo = creditos?.conectado ? creditos : null;
 
   // Se cierra con Esc (el foco vuelve a los anillos) o con un clic afuera.
   useEffect(() => {
@@ -193,7 +198,7 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
   const preferidas = Object.fromEntries((cuentas?.cuentas ?? []).filter((c) => c.preferida).map((c) => [c.proveedor, c.id]));
   const filaMedidores = suscripcionesTira(columnas, cupos.filas, preferidas);
   const hay = columnas.length > 0;
-  const { columnas: porFila } = disposicionMedidores(filaMedidores.length, ancho);
+  const { columnas: porFila } = disposicionMedidores(filaMedidores.length + (saldo ? 1 : 0), ancho);
   // El ancho de la fila de medidores decide cuántos van por fila; lo mide el navegador (con el ancho de fábrica entran todos en una).
   useLayoutEffect(() => {
     const el = medidores.current;
@@ -278,6 +283,7 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
                     alTocar={(b) => abrir(b, m.proveedor)}
                   />
                 ))}
+                {saldo ? <MedidorCreditos e={saldo} /> : null}
               </span>
               {filaMedidores.flatMap((m) => m.sinCupo).map((x) => (
                 <span key={x.clave} className="uso-sin">
@@ -286,7 +292,7 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
                 </span>
               ))}
             </span>
-            <button type="button" className="uso-mini" aria-expanded={abierto} aria-haspopup="dialog" aria-label={aria} onClick={(e) => abrir(e.currentTarget)}>
+            <button type="button" className="uso-mini" aria-expanded={abierto} aria-haspopup="dialog" aria-label={angosto && saldo ? `${aria}. ${dichoCreditos(saldo)}` : aria} onClick={(e) => abrir(e.currentTarget)}>
               {soloEsta ? <span className="uso-esta">{t("riel.usoEstaCorto")}</span> : null}
               {alerta?.peor ? (
                 <span className="uso-peor" data-nivel={alerta.peor.nivel} data-tip={alerta.columnas.map((c) => `${c.nombre}: ${dice(c)}`).join("\n")}>
@@ -297,6 +303,8 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
                   {Math.round(alerta.peor.pct ?? 0)}%
                 </span>
               ) : null}
+              {/* En el teléfono no entran todos: el saldo va adelante, que el detalle de cupos no lo lleva. */}
+              {angosto && saldo ? <CreditosMini e={saldo} /> : null}
               {/* El motor que ya sale arriba en la pastilla (el más apretado) no se repite en la lista. */}
               {enFila.filter((m) => m !== alerta).map((m) => (
                 <span key={m.proveedor} className="uso-fila" data-tip={m.columnas.map((c) => `${c.nombre}: ${dice(c)}`).join("\n")}>
