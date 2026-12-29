@@ -154,6 +154,9 @@ testPosix("la ayuda es la del encabezado de motor/bin/pa (salvo el tope de turno
   const sinFreno = (ls: string[]) => {
     const i = ls.findIndex((l) => l.includes("--no-integrar <id>"));
     const r = i < 0 ? ls : [...ls.slice(0, i), ...ls.slice(i + 4)];
+    // ni `--igual` (sólo TS)
+    const q = r.findIndex((l) => l.includes("--igual ..."));
+    if (q >= 0) r.splice(q, 2);
     // ni `--registro` (sólo TS)
     const g = r.findIndex((l) => l.includes("pa --registro "));
     if (g >= 0) r.splice(g, 1);

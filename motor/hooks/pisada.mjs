@@ -22,7 +22,7 @@ const vivo = (pid) => {
     return e.code === "EPERM";
   }
 };
-const git = (dir, args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 3000, windowsHide: true });
+const git = (dir, args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 3000, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } });
 
 function aviso(entrada, latido) {
   const archivo = entrada.tool_input?.file_path ?? entrada.tool_input?.notebook_path;

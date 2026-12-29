@@ -166,7 +166,8 @@ const pedidoDe = (jefe: string): string => (existsSync(jefe) ? leerCampo(jefe, "
 async function tocados(pa: Pa, v: Vivo): Promise<string[]> {
   if (!v.rutaTrabajo || !v.rama || !v.base || !existsSync(v.rutaTrabajo)) return [];
   const g = async (args: string[]) => {
-    const r = await git(["-C", v.rutaTrabajo, "-c", "core.quotePath=false", ...args], { env: pa.env });
+    // sin locks opcionales: es el worktree de otro y su `git commit` no tiene que chocar con este `status`
+    const r = await git(["-C", v.rutaTrabajo, "-c", "core.quotePath=false", ...args], { env: { ...pa.env, GIT_OPTIONAL_LOCKS: "0" } });
     return r.codigo === 0 ? r.salida : "";
   };
   const [sueltos, commits] = await Promise.all([

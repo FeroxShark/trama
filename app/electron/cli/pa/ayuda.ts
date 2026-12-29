@@ -205,6 +205,8 @@ export const AYUDA: readonly string[] = [
   "  pa <proyecto> --max-budget-usd N ... tope de gasto en US$ de esa corrida (sólo Claude; con agy/codex/ollama/dsh sale 2)",
   "  pa <proyecto> --sucio-mio \"<t>\"      como --aca, y lo sucio del tree principal es del worker (lo commitea él)",
   "  pa <proyecto> --force ...            saltea el chequeo de --seguir (sesión que ya compactó)",
+  "  pa <proyecto> --igual ...            lanzar aunque el encargo esté repetido (sigue la rama de uno vivo, usa su archivo de",
+  "                                       encargo o el texto es casi igual). Los archivos en común sólo se avisan (avisar_repetidos)",
   "  pa <proyecto> --sin-jefe ...         no buscar la sesión de Claude que lanza (PA_JEFE/PA_JEFE_ID vacíos): la corrida queda",
   "                                       sin jefe (tests, scripts, un timer)",
   "  pa <proyecto> --avisar-a <sid> ...   avisar al terminar a esa sesión del líder (desde un servicio, que no tiene la sesión arriba)",
