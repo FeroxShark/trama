@@ -2,7 +2,7 @@
 // El logo que se hace cerebro (src/hilo/cerebro), en la app compilada y sin pantalla (`captura=cerebro-demo`), a 412 px y en PC,
 // con tema oscuro y claro. Comprueba:
 //   - cada empresa muestra un dibujo distinto pensando, en los tres tamaños;
-//   - `vuelve` y `sale` dejan el logo igual al de `Logo`, píxel por píxel, y avisan con `onFin`;
+//   - `vuelve` y `sale` dejan el mismo SVG que `Logo` y los mismos píxeles que antes de animar, y avisan con `onFin`;
 //   - `entra` queda pensando; con movimiento reducido (sistema o `body.quieto`) no anima nada;
 //   - nodos por copia (< 15), la tarea más larga al armar los 27 cerebros (< 50 ms) y, con 20 mini pensando, los recálculos de
 //     estilo por segundo (< 5); fuera de la vista no se anima.
@@ -116,27 +116,34 @@ const pensando = () => hasta("los 27 pensando", () => document.querySelectorAll(
 const foto = async () => (await cdp("Page.captureScreenshot", { format: "png" })).result.data;
 /** Los recortes de cada caja de `sel`, en píxeles de la pantalla. */
 const cajas = (sel) => en((sel) => [...document.querySelectorAll(sel)].map((e) => e.getBoundingClientRect()).map((r) => [r.x, r.y, r.width, r.height].map((v) => Math.round(v * devicePixelRatio))), sel);
-/** Qué fracción de píxeles cambia entre dos recortes de una misma captura (se compara adentro de la página). */
-const diferencias = (png, pares) =>
+/** Qué fracción de píxeles cambia entre dos recortes, de una captura o de dos (se compara adentro de la página). */
+const comparar = (pngA, pngB, pares) =>
   en(
-    async (png, pares) => {
-      const img = new Image();
-      img.src = `data:image/png;base64,${png}`;
-      await img.decode();
-      const c = document.createElement("canvas");
-      [c.width, c.height] = [img.width, img.height];
-      const g = c.getContext("2d", { willReadFrequently: true });
-      g.drawImage(img, 0, 0);
+    async (pngs, pares) => {
+      const lienzos = await Promise.all(
+        pngs.map(async (png) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${png}`;
+          await img.decode();
+          const c = document.createElement("canvas");
+          [c.width, c.height] = [img.width, img.height];
+          const g = c.getContext("2d", { willReadFrequently: true });
+          g.drawImage(img, 0, 0);
+          return g;
+        }),
+      );
       return pares.map(([a, b]) => {
-        const [x, y] = [g.getImageData(...a).data, g.getImageData(...b).data];
+        const [x, y] = [lienzos[0].getImageData(...a).data, lienzos[1].getImageData(...b).data];
         let n = 0;
         for (let i = 0; i < x.length; i += 4) if (Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]) > 24) n++;
         return (n * 4) / x.length;
       });
     },
-    png,
+    [pngA, pngB],
     pares,
   );
+const diferencias = (png, pares) => comparar(png, png, pares);
+const diferencias2 = (antes, despues, cajas) => comparar(antes, despues, cajas.map((c) => [c, c]));
 
 const VISTAS = { celular: [[412, 900], 2, true], pc: [[1600, 900], 1, false] };
 const EMPRESAS = ["anthropic", "google", "agy", "openai", "grok", "opencode", "local", "ollama", "dsh"];
@@ -146,9 +153,20 @@ for (const [vista, m] of Object.entries(VISTAS))
   for (const t of ["grafito", "claro"]) {
     const donde = `${vista} ${t === "claro" ? "claro" : "oscuro"}`;
     await medida(...m);
-    await menosMovimiento(true); // quieto: sin la luz que recorre, la comparación entre empresas es de la forma
+    // El logo de siempre en cada caja, antes de animar nada. Se compara cada caja consigo misma: en el celular (escala 2) Chromium
+    // no dibuja igual el mismo SVG en dos lugares de la pantalla (bordes suavizados distintos).
     await cargar();
     await tema(t);
+    await espera(400);
+    const antes = await foto();
+    const logos = await cajas(".cbdemo-fila .cb");
+    const dibujos = () => en(() => [...document.querySelectorAll(".cbdemo-fila")].every((f) => {
+      const limpio = (n) => n.innerHTML.replace(/(id="|url\(#)[^")]+/g, "$1x");
+      const [cbs, refs] = [f.querySelectorAll(".cb"), f.querySelectorAll(".cbdemo-ref")];
+      return [...cbs].every((c, i) => limpio(c) === limpio(refs[i]));
+    }));
+    ok(await dibujos(), `${donde}: en reposo cada caja tiene el mismo SVG que Logo`);
+    await menosMovimiento(true); // quieto: sin la luz que recorre, la comparación entre empresas es de la forma
     await poner("piensa");
     await pensando();
     await espera(200);
@@ -177,10 +195,10 @@ for (const [vista, m] of Object.entries(VISTAS))
       if (estado === "entra") ok(await en(() => document.querySelectorAll(".cbdemo-fila .cb[data-e=piensa] > .cb-ent").length === 27), `${donde}: entra queda pensando`);
       else {
         await espera(150);
-        png = await foto();
-        const [puestos, refs] = [await cajas(".cbdemo-fila .cb"), await cajas(".cbdemo-ref")];
-        const d = await diferencias(png, puestos.map((c, i) => [c, refs[i]]));
-        ok(d.every((x) => x === 0), `${donde}: ${estado} deja el logo igual al de Logo (píxeles distintos: ${(Math.max(...d) * 100).toFixed(2)} %)`);
+        ok(await dibujos(), `${donde}: ${estado} deja el mismo SVG que Logo`);
+        const d = await diferencias2(antes, await foto(), logos);
+        const mal = d.flatMap((x, i) => (x ? [`${EMPRESAS[Math.floor(i / 3)]} ${TAMS[i % 3]} ${(x * 100).toFixed(2)} %`] : []));
+        ok(!mal.length, `${donde}: ${estado} deja los píxeles del logo de antes (27 comparados${mal.length ? `; distintos: ${mal.join(", ")}` : ", 0 píxeles distintos"})`);
       }
     }
     if (fotos) {
