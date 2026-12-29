@@ -250,6 +250,10 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Un solo lugar decide:** `electron/imagen-autorizada.ts`. Fuera de la zona remota se ve sólo lo que nombró el tablero, el texto del modelo (respuesta, plan, pregunta) o una herramienta de archivos: en el chat, el worker o el subagente que la muestra. Nunca lo que escribió la persona ni lo que devolvió una herramienta.
 - **Un lugar nuevo que muestre una imagen** pide por `imagen:leer` con el `sid` de `SidDelChat` y suma su fila en `tests/imagen-celu.test.ts`.
 - **Si no se puede ver,** el cartel dice por qué (`imagen.falta`, `grande`, `protegida`, `noEsImagen`), nunca «se abre en la PC».
+- **Cómo se piden (con red de por medio):** por `pedirImagen` (`src/hilo/imagenes-pedir.ts`), nunca `fuente.imagenLocal` desde un componente. Sólo lo que está en pantalla o por entrar (`useCerca`), del tamaño que se muestra, en una cola de dos a la vez (`cola-imagenes.ts`: lo visible primero, las animaciones al final; lo que salió de pantalla sin empezar se saca). El visor no espera en la cola.
+- **Un GIF** pide primero `cuadro` y después el entero. **Al ampliar** se ve la miniatura con la medida de la original; copiar y bajar aparecen recién con la original.
+- **Guardado en el teléfono** (`src/datos/imagenes-telefono.ts`, IndexedDB con tope): nada guardado se muestra sin que la PC conteste `sinCambio` a su `siMtime`; si la niega o falta, se borra. Nunca lo de Privado ni lo `soloChat`. Lo cubren `tests/imagen-telefono.test.ts` e `imagen-cola.test.ts`.
+- **Falta:** en un chat de otra máquina, el motor que reenvía (`electron/maquinas.ts`) no pasa `cuadro` ni el `mtime`: ahí el GIF viaja entero y no queda guardado.
 
 ## Modelos que se pagan aparte (2026-12-29)
 

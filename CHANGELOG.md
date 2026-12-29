@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- **En el celular las imágenes del chat aparecen mucho antes.** Se traen sólo las que estás viendo, un GIF muestra enseguida su primer cuadro y después se mueve, y al ampliar ves la chica mientras llega la original. Las que ya viste quedan guardadas en el teléfono, y se muestran sólo si la PC confirma que las podés seguir viendo.
 - **En el celular, la barra de la derecha te lleva apenas corrés el dedo.** Ya no hay que esperar: el chat se mueve con vos y al lado se lee en qué mensaje estás y de cuándo es. En los chats muy largos ahora muestra el chat entero, no sólo el final.
 - **Mientras un chat se compacta, el logo es una prensa.** Aprieta los mensajes y saca el resumen, y al terminar dice cuánto pesaba antes y cuánto después. También se ve en los ayudantes.
 - **Podés usar los créditos de Claude que ya trae tu plan.** Vienen apagados. En Ajustes hay una guía paso a paso para conectarlos, y Trama frena antes de pasarse de lo incluido.

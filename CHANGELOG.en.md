@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **On your phone, the images in a chat show up much sooner.** Only the ones you are looking at are fetched, a GIF shows its first frame right away and then moves, and when you open one you see the small version while the original arrives. The ones you already saw stay saved on the phone, and are shown only if the computer confirms you can still see them.
 - **On your phone, the bar on the right takes you along as soon as you move your finger.** No more waiting: the chat moves with you, and next to your finger you can read which message you're on and when it was sent. In very long chats it now covers the whole chat, not just the end.
 - **While a chat is compacting, the logo is a press.** It squeezes the messages and turns out the summary, and at the end it says how much it weighed before and after. You also see it in helpers.
 - **You can use the Claude credits your plan already includes.** They come switched off. Settings has a step-by-step guide to connect them, and Trama stops before going over what is included.
