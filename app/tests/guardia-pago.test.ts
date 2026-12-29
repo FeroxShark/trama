@@ -864,6 +864,8 @@ test("la revisión de cierre: opciones de bash juntas, cmd con carpetas, título
     ["PowerShell", "cmd /c \"if a==b;pa demo x\""],
     ["Bash", "zsh -cO 'pa demo x'"],
     ["Bash", "zsh -xO pa"],
+    ["Bash", "sh -O extglob -c 'pa demo x'"],
+    ["PowerShell", "cmd /c \"if /i %FOO:a=b%==c codex exec x\""],
   ] as [string, string][];
   for (const [t, c] of frenan) assert.match(ver(c, t) ?? "pasó", FRENO, `${t}: ${c}`);
   const pasan = [

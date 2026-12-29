@@ -1117,7 +1117,7 @@ function grupoLanza(grupo, dado) {
   }
   if (bin === "cmd") {
     // `start "titulo" /b pa x`, `if exist . pa x` y `call pa x` corren `pa x`.
-    const suelta = (t) => t.replace(/(^|[&|(]\s*)(?:(?:call|if\s+(?:\/i\s+)?(?:not\s+)?(?:exist\s+(?:"[^"]*"|[^\s&|();]+)|(?:defined|errorlevel)\s+[^\s&|();]+|(?:"[^"]*"|[^\s&|();=]+)\s*==\s*(?:"[^"]*"|[^\s&|();]+)))\s+)+/gi, "$1").replace(/(^|[&|(]\s*)start\s+"[^"]*"/gi, "$1start");
+    const suelta = (t) => t.replace(/(^|[&|(]\s*)(?:(?:call|if\s+(?:\/i\s+)?(?:not\s+)?(?:exist\s+(?:"[^"]*"|[^\s&|();]+)|(?:defined|errorlevel)\s+[^\s&|();]+|(?:"[^"]*"|%[^%\s]*%|![^!\s]*!|[^\s&|();=]+)\s*==\s*(?:"[^"]*"|[^\s&|();]+)))\s+)+/gi, "$1").replace(/(^|[&|(]\s*)start\s+"[^"]*"/gi, "$1start");
     const partes = resto.filter((x) => !/^\/\w(?::\w+)?$/.test(x)).map((x) => x.replace(/^\/[ck](?=\w)/i, ""));
     // `cmd /c "C:\Program Files\trama\pa.cmd" x`: el programa, con su carpeta, es una sola palabra.
     const conEspacios = /\s/.test(partes[0] ?? "") && /^(?:[a-z]:|%\w+%)?[\\/][^"&|<>]*$/i.test(partes[0]) && /\.(?:cmd|exe|bat|ps1)$/i.test(partes[0]);
@@ -1130,8 +1130,8 @@ function grupoLanza(grupo, dado) {
     if (junto) return otro(valor(junto), true);
     const archivo = ps && resto.map((x) => /^-f(?:ile)?:([^]+)$/i.exec(x)?.[1]).find(Boolean);
     if (archivo) return esPa([archivo]) || ES_OTRO.test(binario(archivo));
-    // `-euo pipefail`: la que termina en `o` lleva un nombre atrás; la `O`, sólo en bash (en zsh no lleva nada).
-    const conNombre = bin === "bash" ? /^(?:[-+][a-zA-Z]*[oO]|--rcfile|--init-file)$/ : /^(?:[-+][a-zA-Z]*o|--rcfile|--init-file)$/;
+    // `-euo pipefail`: la que termina en `o` lleva un nombre atrás; la `O` también, salvo en zsh.
+    const conNombre = bin === "zsh" ? /^[-+][a-zA-Z]*o$/ : /^(?:[-+][a-zA-Z]*[oO]|--rcfile|--init-file)$/;
     const suelto = desdePositional(ps ? /^-(?:executionpolicy|ep|ex|inputformat|outputformat|workingdirectory|wd|version|windowstyle|w|configurationname)$/i : conNombre);
     const suyas = resto.slice(0, resto.length - suelto.length);
     const c = suyas.findIndex((x) => (ps ? /^-c(?:o\w*)?$/i : /^-[a-zA-Z]*c[a-zA-Z]*$/).test(x));
