@@ -20,6 +20,9 @@ export type RutaImagen = {
 
 const LARGO_MAX = 1024;
 
+/** Una ruta de Privado (la bóveda, o como se ve desde adentro de su encierro): nunca queda una copia guardada. */
+export const DE_PRIVADO = /^\/boveda(\/|$)|[\\/]trama[\\/]boveda([\\/]|$)/i;
+
 /** Lo que va después de `file://` → la ruta (`/C:/a%20b.png` → `C:/a b.png`); `null` si apunta a otra máquina. */
 function deUrlArchivo(s: string): string | null {
   let r = s.slice("file://".length);

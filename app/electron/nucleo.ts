@@ -7,7 +7,9 @@ import { guardarArchivo, limpiarAdjuntos } from "./archivos.js";
 import { leerArchivoVisto } from "./archivo-ver.js";
 import { tiposDeRutas } from "./archivo-existe.js";
 import { leerSalidaTarea } from "./tarea-salida.js";
+import { crearDiscoImagenes } from "./imagen-disco.ts";
 import { leerImagenConMtime } from "./imagen-local.js";
+import { DISCO_MINIATURAS_MAX, ponerDiscoMiniaturas } from "./imagen-miniatura.ts";
 import { crearAutorizadorImagenes } from "./imagen-autorizada.ts";
 import { modelosDictado, transcribir } from "./dictado.ts";
 import { MODELO_TURBO } from "./dictado-modelos.ts";
@@ -2220,6 +2222,8 @@ function manejarMemoria() {
 /** Anota los manejadores de todos los canales del núcleo y arranca lo que corre solo (la cola). Una vez. */
 export function armarNucleo() {
   cerrarAuditoria();
+  // En el estado de Trama, fuera de lo que se ve desde lejos.
+  ponerDiscoMiniaturas(crearDiscoImagenes(path.join(estadoHilos(), "miniaturas"), { maxBytes: DISCO_MINIATURAS_MAX }));
   armarMaquinas();
   alSalir(() => {
     maquinas?.cerrar();
@@ -3154,15 +3158,16 @@ export function armarNucleo() {
   // `sid`: el chat, worker o subagente que la muestra. Desde lejos, lo de fuera de la zona se ve sólo si `autorizarImagen` la aprueba.
   manejar("imagen:leer", async (e, ruta: unknown, extra?: unknown, sid?: unknown, opts?: unknown) => {
     if (typeof extra === "string" && extra) return null;
-    const objExtra = extra && typeof extra === "object" ? (extra as { siMtime?: unknown; ancho?: unknown; conMeta?: unknown; conMotivo?: unknown }) : null;
-    const objOpts = opts && typeof opts === "object" ? (opts as { siMtime?: unknown; ancho?: unknown; conMeta?: unknown; conMotivo?: unknown }) : null;
+    const objExtra = extra && typeof extra === "object" ? (extra as { siMtime?: unknown; ancho?: unknown; cuadro?: unknown; conMeta?: unknown; conMotivo?: unknown }) : null;
+    const objOpts = opts && typeof opts === "object" ? (opts as { siMtime?: unknown; ancho?: unknown; cuadro?: unknown; conMeta?: unknown; conMotivo?: unknown }) : null;
     const siMtime = typeof objExtra?.siMtime === "number" ? objExtra.siMtime : typeof objOpts?.siMtime === "number" ? objOpts.siMtime : undefined;
     const ancho = typeof objExtra?.ancho === "number" ? objExtra.ancho : typeof objOpts?.ancho === "number" ? objOpts.ancho : undefined;
+    const cuadro = objExtra?.cuadro === true || objOpts?.cuadro === true;
     const conMeta = objExtra?.conMeta === true || objOpts?.conMeta === true;
     const conMotivo = objExtra?.conMotivo === true || objOpts?.conMotivo === true;
     const id = typeof sid === "string" && sid ? sid : null;
     const puesta = () => autorizarImagen(id, ruta).catch(() => false);
-    return leerImagenConMtime(ruta, { siMtime, ancho, conMeta, conMotivo, zona: await zonaDe(e), puesta });
+    return leerImagenConMtime(ruta, { siMtime, ancho, cuadro, conMeta, conMotivo, zona: await zonaDe(e), puesta });
   });
   // Un archivo que leyó, escribió o editó un worker, un subagente o un líder, para el visor (archivo-ver.ts): ruta absoluta, sólo lectura; `null` si ya no está.
   manejar("archivo:ver", async (e, ruta: unknown, sid?: unknown) => {

@@ -1,11 +1,16 @@
 // Miniaturas livianas y medidas de imagen en Node puro (sin Electron ni programas externos: corre igual en Linux y
 // Windows, también en el motor sin ventana).
 // - `medidaDeImagen`: lee ancho y alto del encabezado (PNG, JPEG, GIF, WebP, BMP) sin decodificar la imagen entera.
-// - `miniaturaDeImagen`: achica un PNG grande al ancho pedido con promedio por área en un pool chico de worker_threads
-//   (no bloquea el bucle del motor ni corre en serie cuando llegan varias fotos juntas) y cachea en memoria por ruta+mtime.
-// - Un GIF nunca se achica acá: conserva su formato y animación.
+// - `miniaturaDeImagen`: achica un PNG o un JPEG al ancho pedido en un pool chico de worker_threads (no bloquea el bucle del motor ni
+//   corre en serie cuando llegan varias fotos juntas) y lo guarda en memoria y en disco. Sale JPEG o PNG, lo que pese menos.
+// - Un GIF conserva su formato y animación, salvo que se pida `cuadro`: ahí va el primero, y la animación se pide aparte.
+// - Un WebP no se achica: leerlo en Node puro sería un lector de video entero. Va como está (ya viene apretado).
 import { crc32, deflateSync, inflateSync } from "node:zlib";
 import { Worker } from "node:worker_threads";
+import { createHash } from "node:crypto";
+import type { DiscoImagenes } from "./imagen-disco.ts";
+import { cuadroDeGif } from "./imagen-gif.ts";
+import { armarJpeg, planosDeJpeg } from "./imagen-jpeg.ts";
 
 /** Tope de píxeles para decodificar un PNG (protege contra bombas de descompresión). */
 const PIXELES_MAX = 50_000_000;
@@ -82,7 +87,7 @@ export const BYTES_MEDIDA = 64 * 1024;
 
 const CANALES: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
 
-type Achicada = { datos: Buffer; ancho: number; alto: number };
+type Achicada = { datos: Buffer; ancho: number; alto: number; /** Los puntos en RGB, si se pidieron y no hay transparencia. */ rgb?: Buffer };
 type Zlib = { crc32: typeof crc32; deflateSync: typeof deflateSync; inflateSync: typeof inflateSync };
 
 /** Cabecera IHDR mínima de un PNG (null si no sirve o es entrelazado). */
@@ -104,7 +109,7 @@ function leerIhdr(b: Buffer): { ancho: number; alto: number; bits: number; color
  * El único achicador de PNG (`null`: no se entiende, o ya entra en `maxLado`). Corre en un hilo aparte, armado con el
  * texto de esta misma función, o acá si no hay hilos: por eso no usa nada de afuera (lo de zlib le llega en `z`).
  */
-export function achicarPng(b: Buffer, maxLado: number, z: Zlib): Achicada | null {
+export function achicarPng(b: Buffer, maxLado: number, z: Zlib, pide: { /** Aunque ya entre en `maxLado`. */ aunqueEntre?: boolean; rgb?: boolean } = {}): Achicada | null {
   const PIXELES_MAX = 50_000_000;
   const CANALES: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
   const trozo = (tipo: string, datos: Buffer): Buffer => {
@@ -139,7 +144,7 @@ export function achicarPng(b: Buffer, maxLado: number, z: Zlib): Achicada | null
   if (!ancho || !alto || !canales || ancho * alto > PIXELES_MAX || ![1, 2, 4, 8, 16].includes(bits) || (bits < 8 && canales > 1) || (color === 3 && (!paleta || bits === 16))) {
     return null;
   }
-  if (ancho <= maxLado && alto <= maxLado) return null;
+  if (ancho <= maxLado && alto <= maxLado && !pide.aunqueEntre) return null;
   const escala = Math.min(1, maxLado / Math.max(ancho, alto));
   const W = Math.max(1, Math.round(ancho * escala));
   const H = Math.max(1, Math.round(alto * escala));
@@ -279,6 +284,11 @@ export function achicarPng(b: Buffer, maxLado: number, z: Zlib): Achicada | null
       }
     }
   }
+  let rgb: Buffer | undefined;
+  if (pide.rgb && !conAlfa) {
+    rgb = Buffer.allocUnsafe(W * H * 3);
+    for (let Y = 0; Y < H; Y++) salida.copy(rgb, Y * W * 3, Y * tramo + 1, (Y + 1) * tramo);
+  }
   for (let Y = H - 1; Y >= 0; Y--) {
     const cur = Y * tramo;
     salida[cur] = 2;
@@ -292,20 +302,75 @@ export function achicarPng(b: Buffer, maxLado: number, z: Zlib): Achicada | null
   ihdr.writeUInt32BE(H, 4);
   ihdr.set([8, conAlfa ? 6 : 2, 0, 0, 0], 8);
   const comp = z.deflateSync(salida, { level: 3 });
-  return { datos: Buffer.concat([b.subarray(0, 8), trozo("IHDR", ihdr), trozo("IDAT", comp), trozo("IEND", Buffer.alloc(0))]), ancho: W, alto: H };
+  return { datos: Buffer.concat([b.subarray(0, 8), trozo("IHDR", ihdr), trozo("IDAT", comp), trozo("IEND", Buffer.alloc(0))]), ancho: W, alto: H, ...(rgb ? { rgb } : {}) };
+}
+
+type Liviana = { tipo: string; datos: Uint8Array; seMueve?: boolean };
+type Piezas = { achicarPng: typeof achicarPng; planosDeJpeg: typeof planosDeJpeg; armarJpeg: typeof armarJpeg; cuadroDeGif: typeof cuadroDeGif; z: Zlib };
+
+/** La versión liviana de `b`, del tipo que sea. Corre en el hilo, armada con su texto: lo que usa le llega en `h`. */
+export function aliviar(b: Buffer, tipo: string, maxLado: number, h: Piezas): Liviana | null {
+  const CALIDAD = 78;
+  if (tipo === "image/jpeg") {
+    const m = h.planosDeJpeg(b, maxLado);
+    return m && { tipo, datos: h.armarJpeg(m, CALIDAD, m.extra) };
+  }
+  let png = b;
+  let seMueve = false;
+  if (tipo === "image/gif") {
+    const c = h.cuadroDeGif(b);
+    if (!c) return null;
+    seMueve = c.seMueve;
+    // Como PNG sin apretar: así lo achica el mismo de siempre.
+    const n = c.opaco ? 3 : 4;
+    const crudo = Buffer.alloc((c.ancho * n + 1) * c.alto);
+    for (let y = 0, i = 0, o = 0; y < c.alto; y++) {
+      o++;
+      for (let x = 0; x < c.ancho; x++, i += 4) for (let k = 0; k < n; k++) crudo[o++] = c.rgba[i + k]!;
+    }
+    const trozo = (t: string, d: Buffer) => {
+      const x = Buffer.alloc(d.length + 12);
+      x.writeUInt32BE(d.length, 0);
+      x.write(t, 4, 4, "latin1");
+      d.copy(x, 8);
+      return x;
+    };
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(c.ancho, 0);
+    ihdr.writeUInt32BE(c.alto, 4);
+    ihdr.set([8, c.opaco ? 2 : 6, 0, 0, 0], 8);
+    png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), trozo("IHDR", ihdr), trozo("IDAT", h.z.deflateSync(crudo, { level: 1 })), trozo("IEND", Buffer.alloc(0))]);
+  } else if (tipo !== "image/png") return null;
+  const r = h.achicarPng(png, maxLado, h.z, { aunqueEntre: true, rgb: true });
+  if (!r) return null;
+  const sale: Liviana = { tipo: "image/png", datos: r.datos, ...(seMueve ? { seMueve } : {}) };
+  if (!r.rgb) return sale;
+  // Con el color entero (4:4:4): en una captura, las letras de color se ensucian a la mitad.
+  const n = r.ancho * r.alto;
+  const m = { ancho: r.ancho, alto: r.alto, cAncho: r.ancho, cAlto: r.alto, y: new Uint8Array(n), cb: new Uint8Array(n), cr: new Uint8Array(n) };
+  for (let i = 0; i < n; i++) {
+    const R = r.rgb[i * 3]!, G = r.rgb[i * 3 + 1]!, B = r.rgb[i * 3 + 2]!;
+    m.y[i] = 0.299 * R + 0.587 * G + 0.114 * B + 0.5;
+    m.cb[i] = Math.min(255, 128.5 - 0.168736 * R - 0.331264 * G + 0.5 * B);
+    m.cr[i] = Math.min(255, 128.5 + 0.5 * R - 0.418688 * G - 0.081312 * B);
+  }
+  const jpeg = h.armarJpeg(m, CALIDAD);
+  // Un dibujo liso pesa menos en PNG y queda exacto.
+  return jpeg.length < r.datos.length * 0.8 ? { ...sale, tipo: "image/jpeg", datos: jpeg } : sale;
 }
 
 // --- Pool chico de worker_threads (data URL ESM: funciona igual en tests .ts, dist-electron .js, asar, Linux y Windows) ---
 export const CODIGO_HILO = `
 import { parentPort } from "node:worker_threads";
 import { crc32, deflateSync, inflateSync } from "node:zlib";
-const achicar = ${achicarPng.toString()};
-parentPort.on("message", ({ id, u8, maxLado }) => {
+const piezas = { achicarPng: ${achicarPng.toString()}, planosDeJpeg: ${planosDeJpeg.toString()}, armarJpeg: ${armarJpeg.toString()}, cuadroDeGif: ${cuadroDeGif.toString()}, z: { crc32, deflateSync, inflateSync } };
+const aliviar = ${aliviar.toString()};
+parentPort.on("message", ({ id, u8, tipo, maxLado }) => {
   try {
-    const r = achicar(Buffer.from(u8.buffer, u8.byteOffset, u8.byteLength), maxLado, { crc32, deflateSync, inflateSync });
+    const r = aliviar(Buffer.from(u8.buffer, u8.byteOffset, u8.byteLength), tipo, maxLado, piezas);
     if (!r) return void parentPort.postMessage({ id, r: null });
     const copia = new Uint8Array(r.datos);
-    parentPort.postMessage({ id, r: { u8: copia, ancho: r.ancho, alto: r.alto } }, [copia.buffer]);
+    parentPort.postMessage({ id, r: { ...r, datos: copia } }, [copia.buffer]);
   } catch {
     parentPort.postMessage({ id, r: null });
   }
@@ -315,16 +380,16 @@ parentPort.on("message", ({ id, u8, maxLado }) => {
 const URL_WORKER = new URL(`data:text/javascript;base64,${Buffer.from(CODIGO_HILO, "utf8").toString("base64")}`);
 
 /** Sin hilos: acá mismo. */
-async function achicarAca(b: Buffer, maxLado: number): Promise<Achicada | null> {
+async function aliviarAca(b: Buffer, tipo: string, maxLado: number): Promise<Liviana | null> {
   try {
-    return achicarPng(b, maxLado, { crc32, deflateSync, inflateSync });
+    return aliviar(b, tipo, maxLado, { achicarPng, planosDeJpeg, armarJpeg, cuadroDeGif, z: { crc32, deflateSync, inflateSync } });
   } catch {
     return null;
   }
 }
 
 type Obrero = { w: Worker; ocupado: boolean; reloj?: NodeJS.Timeout };
-type PedidoWorker = { b: Buffer; maxLado: number; ok: (r: { datos: Buffer; ancho: number; alto: number } | null) => void };
+type PedidoWorker = { b: Buffer; tipo: string; maxLado: number; ok: (r: Liviana | null) => void };
 
 const obreros: Obrero[] = [];
 const colaWorkers: PedidoWorker[] = [];
@@ -345,7 +410,7 @@ function despacharWorker() {
       });
     } catch {
       const p = colaWorkers.shift()!;
-      void achicarAca(p.b, p.maxLado).then(p.ok, () => p.ok(null));
+      void aliviarAca(p.b, p.tipo, p.maxLado).then(p.ok, () => p.ok(null));
       return;
     }
   }
@@ -357,7 +422,7 @@ function despacharWorker() {
     libre.reloj = undefined;
   }
   const id = ++seqWorker;
-  const terminar = (res: { datos: Buffer; ancho: number; alto: number } | null) => {
+  const terminar = (res: Liviana | null) => {
     libre!.w.off("message", alMensaje);
     libre!.w.off("error", alError);
     libre!.ocupado = false;
@@ -374,27 +439,26 @@ function despacharWorker() {
       libre!.reloj.unref();
     }
   };
-  const alMensaje = (m: { id: number; r: { u8: Uint8Array; ancho: number; alto: number } | null }) => {
-    if (m.id !== id) return;
-    terminar(m.r ? { datos: Buffer.from(m.r.u8.buffer, m.r.u8.byteOffset, m.r.u8.byteLength), ancho: m.r.ancho, alto: m.r.alto } : null);
+  const alMensaje = (m: { id: number; r: Liviana | null }) => {
+    if (m.id === id) terminar(m.r);
   };
   const alError = () => {
     const k = obreros.indexOf(libre!);
     if (k >= 0) obreros.splice(k, 1);
-    void achicarAca(p.b, p.maxLado).then(p.ok, () => p.ok(null));
+    void aliviarAca(p.b, p.tipo, p.maxLado).then(p.ok, () => p.ok(null));
     despacharWorker();
   };
   libre.w.on("message", alMensaje);
   libre.w.once("error", alError);
-  // Se copia el slice justo del PNG (un Buffer pooled de Node comparte su ArrayBuffer).
+  // Se copia el slice justo de la imagen (un Buffer pooled de Node comparte su ArrayBuffer).
   const u8 = new Uint8Array(p.b.length);
   u8.set(p.b);
-  libre.w.postMessage({ id, u8, maxLado: p.maxLado }, [u8.buffer]);
+  libre.w.postMessage({ id, u8, tipo: p.tipo, maxLado: p.maxLado }, [u8.buffer]);
 }
 
-function achicarPngEnHilo(b: Buffer, maxLado: number): Promise<{ datos: Buffer; ancho: number; alto: number } | null> {
+function aliviarEnHilo(b: Buffer, tipo: string, maxLado: number): Promise<Liviana | null> {
   return new Promise((ok) => {
-    colaWorkers.push({ b, maxLado, ok });
+    colaWorkers.push({ b, tipo, maxLado, ok });
     despacharWorker();
   });
 }
@@ -407,7 +471,7 @@ export const ponerAchicadorMiniatura = (fn: AchicadorExterno | null) => void (ac
 /** Caché chica en RAM del host para miniaturas ya generadas (por clave `ruta\0mtime\0maxLado`). */
 const MINI_CACHE_MAX_ENTRADAS = 64;
 const MINI_CACHE_MAX_BYTES = 16 * 1024 * 1024;
-type MiniLista = { tipo: string; datos: Buffer } | null;
+type MiniLista = { tipo: string; datos: Buffer; /** Es el primer cuadro de algo que se mueve. */ animada?: true } | null;
 const cacheMini = new Map<string, { val: MiniLista; bytes: number }>();
 const enVueloMini = new Map<string, Promise<MiniLista>>();
 let bytesMini = 0;
@@ -431,17 +495,35 @@ function guardarMini(clave: string, val: MiniLista) {
   bytesMini += bytes;
 }
 
+/** Tope de lo guardado en disco: unas 1500 miniaturas. */
+export const DISCO_MINIATURAS_MAX = 120 * 1024 * 1024;
+/** Cambia si cambia cómo se achica: lo guardado de antes deja de servir y se va solo. */
+const VERSION = "1";
+/** Una imagen que ya entra pero pesa más que esto igual se aliviana. */
+const PESADA = 250 * 1024;
+/** Un GIF más liviano que esto va entero: el primer cuadro no ahorra nada. */
+const GIF_LIVIANO = 200 * 1024;
+
 /**
- * Miniatura liviana de `b` si conviene achicarla (mismo aspecto, lado más largo ≤ `maxLado` y ahorra ≥ 15 %).
- * Nunca re-codifica un GIF (queda intacto) ni agranda imágenes chicas. Devuelve `null` si conviene mandar el original.
+ * Dónde quedan entre un arranque y otro (lo pone el motor). La clave sale de los bytes de la imagen, que hubo que poder leer: lo guardado
+ * no dice de qué ruta es ni deja ver una que cambió o que ya no se puede pedir.
+ */
+let disco: DiscoImagenes | null = null;
+export const ponerDiscoMiniaturas = (d: DiscoImagenes | null) => void (disco = d);
+
+/**
+ * Miniatura liviana de `b` si conviene (mismo aspecto, lado más largo ≤ `maxLado` y ahorra ≥ 15 %); `null` si conviene mandar el original.
+ * Nunca agranda. Un GIF queda intacto salvo con `cuadro`, que da el primero (con `animada` si hay más). `sinDisco`: que no quede guardada.
  */
 export async function miniaturaDeImagen(
   b: Buffer,
   tipo: string,
   maxLado: number,
   claveCache?: string,
-): Promise<{ tipo: string; datos: Buffer } | null> {
-  if (tipo === "image/gif" || !Number.isFinite(maxLado) || maxLado < 64) return null;
+  pide: { cuadro?: boolean; sinDisco?: boolean } = {},
+): Promise<MiniLista> {
+  if (!Number.isFinite(maxLado) || maxLado < 64 || (tipo === "image/gif" && (!pide.cuadro || b.length < GIF_LIVIANO))) return null;
+  if (claveCache && tipo === "image/gif") claveCache += "\0cuadro";
   if (claveCache) {
     const ya = cacheMini.get(claveCache);
     if (ya) {
@@ -453,20 +535,22 @@ export async function miniaturaDeImagen(
     if (vuelo) return vuelo;
   }
   const hacer = async (): Promise<MiniLista> => {
-    if (tipo === "image/png") {
-      const ihdr = leerIhdr(b);
-      if (!ihdr || (ihdr.ancho <= maxLado && ihdr.alto <= maxLado)) return null;
-      const r = await achicarPngEnHilo(b, maxLado);
-      if (!r || r.datos.length >= b.length * AHORRO_MIN) return null;
-      return { tipo: "image/png", datos: r.datos };
+    const m = medidaDeImagen(b, tipo);
+    const entra = !!m && m[0] <= maxLado && m[1] <= maxLado;
+    if (!m || (entra && b.length < PESADA)) return null;
+    if (tipo === "image/png" ? !leerIhdr(b) : tipo !== "image/jpeg" && tipo !== "image/gif") {
+      const r = tipo !== "image/png" && !entra ? achicadorExterno?.(b, tipo, maxLado) : null;
+      return r && r.datos.length < b.length * AHORRO_MIN ? r : null;
     }
-    if (achicadorExterno) {
-      const m = medidaDeImagen(b, tipo);
-      if (!m || (m[0] <= maxLado && m[1] <= maxLado)) return null;
-      const r = achicadorExterno(b, tipo, maxLado);
-      if (r && r.datos.length < b.length * AHORRO_MIN) return r;
-    }
-    return null;
+    const clave = disco && !pide.sinDisco ? `${VERSION}\0${createHash("sha256").update(b).digest("hex")}\0${maxLado}` : null;
+    const g = clave ? await disco!.leer(clave) : null;
+    // `mtime` 1: se mueve (el almacén es el de las imágenes de otra máquina, que ahí anota la fecha).
+    if (g) return { tipo: g.tipo, datos: Buffer.from(g.datos, "base64"), ...(g.mtime === 1 ? { animada: true as const } : {}) };
+    const r = await aliviarEnHilo(b, tipo, maxLado);
+    if (!r || r.datos.length >= b.length * AHORRO_MIN) return null;
+    const datos = Buffer.from(r.datos.buffer, r.datos.byteOffset, r.datos.byteLength);
+    if (clave) void disco!.guardar(clave, { mtime: r.seMueve ? 1 : 0, tipo: r.tipo, datos: datos.toString("base64") });
+    return { tipo: r.tipo, datos, ...(r.seMueve ? { animada: true as const } : {}) };
   };
   const prom = hacer().then((val) => {
     if (claveCache) guardarMini(claveCache, val);

@@ -1,5 +1,7 @@
 // Lo que encontró la revisión de las imágenes remotas: un pedido que escribe no se repite al cortarse la conexión, un
 // JPEG girado por EXIF dice las medidas como se ve y la página del chat no espera sin tope las medidas.
+import { cuadroDeGif } from "../electron/imagen-gif.ts";
+import { armarJpeg, planosDeJpeg } from "../electron/imagen-jpeg.ts";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readdirSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { realpath } from "node:fs/promises";
@@ -36,7 +38,7 @@ writeFileSync(process.env.PROYECTOS_REGISTRY, "{}");
 
 const { armarClienteMaquina, CANAL_SALUDO } = await import("../electron/maquina-cliente.ts");
 const { HUELLA, PROTOCOLO } = await import("../electron/maquinas-contrato.ts");
-const { achicarPng, CODIGO_HILO, medidaDeImagen } = await import("../electron/imagen-miniatura.ts");
+const { achicarPng, aliviar, CODIGO_HILO, medidaDeImagen } = await import("../electron/imagen-miniatura.ts");
 const lider = await import("../electron/lider.ts");
 const { carpetasDeCuentas } = await import("../electron/archivos-secretos.ts");
 const { crearDiscoImagenes } = await import("../electron/imagen-disco.ts");
@@ -212,11 +214,11 @@ test("el hilo se arma con la misma función y da lo mismo", async (t) => {
   const hilo = new Worker(new URL(`data:text/javascript;base64,${Buffer.from(CODIGO_HILO).toString("base64")}`));
   t.after(() => hilo.terminate());
   for (const [id, [nombre, b]] of CASOS.entries()) {
-    const r = await new Promise<{ r: { u8: Uint8Array } | null }>((ok, mal) => {
+    const r = await new Promise<{ r: { datos: Uint8Array } | null }>((ok, mal) => {
       hilo.once("message", ok);
       hilo.once("error", mal);
-      hilo.postMessage({ id, u8: new Uint8Array(b), maxLado: 2 });
+      hilo.postMessage({ id, u8: new Uint8Array(b), tipo: "image/png", maxLado: 2 });
     });
-    assert.deepEqual(Buffer.from(r.r!.u8), achicarPng(b, 2, Z)!.datos, nombre);
+    assert.deepEqual(Buffer.from(r.r!.datos), Buffer.from(aliviar(b, "image/png", 2, { achicarPng, planosDeJpeg, armarJpeg, cuadroDeGif, z: Z })!.datos), nombre);
   }
 });
