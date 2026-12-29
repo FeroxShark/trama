@@ -13,6 +13,8 @@
 const PESO = { escribir: 2, leer: 0.1, salida: 5 } as const;
 /** Lo que pesa un chat recién compactado si de éste no se sabe. */
 export const DEJA_DEFECTO = 73_000;
+/** Un chat ya compactado que volvió a crecer (avisos de workers, sin que nadie escriba) hasta esta vez lo que quedó, se mira de nuevo. */
+const CRECIO = 1.5;
 const RESUMEN = 5_000;
 const SISTEMA = 13_000;
 const VUELVE = { frio: 0.62, antes: 0.08 } as const;
@@ -50,7 +52,7 @@ export type Quieto = {
   /** Cuánto dura su caché y cuándo se usó por última vez. */
   ttl: number | null;
   visto: number;
-  /** Ya compactó (solo o a mano) y la persona no escribió desde entonces. */
+  /** Ya compactó (solo o a mano) y la persona no escribió desde entonces. Sólo frena mientras no haya vuelto a crecer (`CRECIO`). */
   yaCompacto: boolean;
   /** «Me voy a dormir» prendido: hasta cuándo no está. */
   ausenteHasta: number | null;
@@ -83,7 +85,7 @@ export function decidirQuieto(q: Quieto, activo: boolean, ahora: number): Decisi
   if (cuando === null) return no("sin-cache");
   const vence = q.visto + q.ttl!;
   if (vence - ahora < MINIMO_S) return no("vencida");
-  if (q.yaCompacto) return no("ya-compacto");
+  if (q.yaCompacto && (q.tokens === null || q.dejo === null || q.tokens < CRECIO * q.dejo)) return no("ya-compacto");
   if (ahora < cuando) return { que: "esperar", hasta: cuando };
   if ((q.workers ?? 0) > 0) return no("workers");
   if (q.fondo) return no("fondo");
