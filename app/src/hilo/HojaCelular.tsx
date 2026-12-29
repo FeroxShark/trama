@@ -353,7 +353,7 @@ export function PedidosCelular({ sid, maquina, pedidos }: { sid: string; /** Dó
     antes.current = claves;
   }, [claves.join("\n")]);
   useEffect(() => {
-    if (estado && abierta) estado.sola ? cerrarEstado(sid) : setAbierta(false);
+    if (estado && abierta) estado.noche ? cerrarEstado(sid) : setAbierta(false);
   }, [estado]);
   const n = pedidos.length;
   const abrir = () => {

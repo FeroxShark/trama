@@ -1548,7 +1548,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     };
     // Sin ningún proveedor conectado no hay con qué mandar: el texto queda en la caja.
     if (inicioModelo === "conectar") return setErrorCaja(tr("lider.sinConectar"));
-    // «Cómo va» que se abrió sola al volver: ya cumplió.
+    // El resumen de la vuelta de «Me voy a dormir»: ya cumplió.
     if (sid) cerrarEstado(sid, true);
     // Escribir es haber vuelto de «Me voy a dormir» (el aviso mismo no pasa por acá: va por la cola).
     if (l?.ausencia) void fuente.liderAusencia(l.id, null).catch(() => {});

@@ -132,7 +132,7 @@ const CAPTURAS = [
   // Las tarjetas «Te dejé esto en el tablero» del chat: una que dejó el líder y las de un worker suyo; `HILOS_VARIANTE=respondida` | `cerrada` cambia su estado, `muchas` suma más de las que caben. `fotos` | `fotos-paradas` | `foto-unica` | `foto-falta` | `foto-sin`: una pregunta con fotos (también en `tablero-nuevo-proyecto`).
   "lider-tablero-dejado",
   // «Cómo va» (src/hilo/EstadoChat.tsx): la tira de los workers que el líder espera (`HILOS_VARIANTE=uno|doce|largo`) y la tarjeta, abierta a mano o al
-  // volver (`abierta` o `vuelta`, solas o con `-uno`, `-doce`, `-largo`, `-vacio` y `-numeros`).
+  // volver (`abierta`, o `vuelta`: la marca en su botón; solas o con `-uno`, `-doce`, `-largo`, `-vacio` y `-numeros`).
   "lider-estado",
   // «Seguir en un chat limpio» (src/hilo/ChatLimpio.tsx): la oferta debajo de la caja; `HILOS_VARIANTE=nuevo` el chat que se abrió, `viejo` el de antes con su enlace.
   "lider-limpio",

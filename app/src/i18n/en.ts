@@ -5955,6 +5955,7 @@ export const en = {
   "dormir.verTodo": "See everything",
   "main.ausenciaDato": "That return time isn't valid: it must be within the next month",
   "estadoChat.titulo": "Status",
+  "estadoChat.tituloNuevo": "Status · something new",
   "estadoChat.tip": "What's done, what's running and what's on you",
   "estadoChat.cerrar": "Close status",
   "estadoChat.ver": "See status",

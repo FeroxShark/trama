@@ -4,6 +4,9 @@
 
 - **“Waiting for you” no longer lists what you already answered.** It counts only the questions that are still open, with the same number in Mission, in “Status” and in the chat list. Answering by typing in the chat now also closes questions from workers that were filed under another project.
 - **Details no longer pile up in the chat list.** When the list is narrow, the row drops the effort first and then the computer, both still shown on hover. The status and the time always stay.
+- **No more parade of notices when you come back.** What arrived while you were not looking at the chat is already in place, still, and a single button says how many new notices there are and takes you to the first one. The animation is kept for what arrives while you watch, and if three or more arrive together you see just one.
+- **The buttons floating over the chat are no longer white.** “New notices” and “Back to where you were” use the same dark surface as everything else. In the light theme they look light.
+- **“Status” no longer opens on its own.** It opens with its button, when you want it. If you come back and there is something new, the button shows a dot.
 - **You choose how helpers work.** In Settings, under Models, there are three new switches: keep going if left halfway, warn if two do the same, and have another check delicate work. Also from your phone.
 - **Halfway work no longer looks finished.** The helper says “Left halfway”, or “Kept going” if it already carried on by itself.
 - **Two helpers no longer do the same job without you knowing.** If a task is a repeat, the second one does not start and you are told which one it clashes with. If they are going to touch the same files, Trama says so.

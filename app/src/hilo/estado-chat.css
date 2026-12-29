@@ -443,3 +443,18 @@ button.ech-f:disabled {
     transition: none;
   }
 }
+
+/* Al volver hay algo nuevo: un punto en el botón (en el celular, en el «⋯»), que se va al abrir «Cómo va». El texto lo dice su etiqueta. */
+:is(.flujo-toggle[data-estado-chat], .cab-mas)[data-nuevo] {
+  position: relative;
+}
+:is(.flujo-toggle[data-estado-chat], .cab-mas)[data-nuevo]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--acento);
+}

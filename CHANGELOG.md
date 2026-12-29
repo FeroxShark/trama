@@ -4,6 +4,9 @@
 
 - **«Te espera» ya no lista lo que contestaste.** Cuenta sólo las preguntas que siguen abiertas, con el mismo número en Misión, en «Cómo va» y en la lista de chats. Lo que contestás escribiendo en el chat también cierra las preguntas de los ayudantes que anotaron en otro proyecto.
 - **En la lista de chats ya no se enciman los datos.** Con la lista angosta, la fila saca primero el esfuerzo y después la computadora, que siguen al pasar el mouse. El estado y el tiempo quedan siempre.
+- **Se terminó el desfile de avisos al volver.** Lo que llegó mientras no mirabas el chat ya está en su lugar, quieto, y un solo botón dice cuántos avisos nuevos hay y te lleva al primero. La animación queda para lo que llega mientras mirás, y si llegan tres o más juntos se ve una sola.
+- **Los botones que flotan sobre el chat ya no son blancos.** «Avisos nuevos» y «Volver a donde estabas» usan el mismo fondo oscuro que el resto. En el tema claro se ven claros.
+- **«Cómo va» ya no se abre solo.** Se abre con su botón, cuando vos querés. Si volvés y hay algo nuevo, el botón lleva un punto.
 - **Elegís cómo trabajan los ayudantes.** En Ajustes, dentro de Modelos, hay tres interruptores nuevos: seguir solo si queda a medias, avisar si dos hacen lo mismo y que otro revise lo delicado. También desde el celular.
 - **Lo que quedó a medias ya no parece terminado.** El ayudante dice «Quedó a medias», o «Siguió solo» si ya siguió por su cuenta.
 - **Dos ayudantes ya no hacen lo mismo sin que te enteres.** Si el encargo está repetido, el segundo no arranca y se dice con cuál choca. Si van a tocar los mismos archivos, Trama lo avisa.

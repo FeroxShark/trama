@@ -123,6 +123,7 @@ const estado = () =>
       opacidades: lugares.map((l) => `${getComputedStyle(l).opacity} ${l.getAnimations({ subtree: false }).map((a) => a.animationName ?? a.transitionProperty).join()}`),
     };
   });
+const foto = async (nombre) => writeFileSync(path.join(fotos, `${nombre}.png`), Buffer.from((await cdp("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
 /** Abre otro chat de la lista y vuelve a éste. */
 async function irAOtroChatYVolver(vista) {
   const sid = await en(() => document.querySelector("[data-lider][aria-current]")?.dataset.lider);
@@ -164,7 +165,8 @@ try {
     await llega("varios");
     await espera(500);
     e = await estado();
-    ok(e.fichas === 3, `${vista}: varios juntos, ${e.fichas} fichas`);
+    const numero = await en(() => document.querySelector(".av-llevo")?.textContent ?? null);
+    ok(e.fichas === 1 && numero === "3", `${vista}: tres juntos, un solo vuelo (${e.fichas} ficha) que dice ${numero}`);
     await espera(1500);
     e = await estado();
     ok(quietos(e) && e.falta < 8 && e.lugares === 5 && e.voz.length === 3, `${vista}: los cinco quedan quietos (${JSON.stringify(e)})`);
@@ -208,11 +210,48 @@ try {
     e = await estado();
     ok(!e.nuevos && e.falta < 8 && quietos(e), `${vista}: al bajar se va la cápsula y están quietos (${JSON.stringify(e)})`);
 
+    // Sin mirar (la ventana de fondo): llegan nueve y no hay desfile; una sola cápsula, dicha una vez.
+    await cargar();
+    await en(() => ((window.__foco = document.hasFocus.bind(document)), (document.hasFocus = () => false)));
+    await en((textos) => textos.forEach((x) => window.__llega(x)), Array.from({ length: 9 }, (_, i) => tarea(`Tarea número ${i + 1}`, "completed")));
+    await espera(900);
+    e = await estado();
+    ok(e.lugares === 9 && quietos(e), `${vista}: sin mirar, los nueve quedan quietos (${e.lugares}, ${e.fichas} fichas, ${e.anims} animaciones)`);
+    ok(e.nuevos === "9 avisos nuevos" && e.voz.length === 1 && e.voz[0] === "9 avisos nuevos", `${vista}: una sola cápsula y dicho una vez («${e.nuevos}», ${JSON.stringify(e.voz)})`);
+    if (fotos) await foto(`${vista}-sin-ver`);
+    await en(() => ((document.hasFocus = window.__foco), window.dispatchEvent(new Event("focus"))));
+    await espera(300);
+    e = await estado();
+    ok(e.nuevos === "9 avisos nuevos" && !e.anims, `${vista}: al volver a mirar sigue la cápsula y nada se mueve («${e.nuevos}»)`);
+    await en(() => document.querySelector("[data-avisos-nuevos]").click());
+    await espera(500);
+    e = await estado();
+    const [arriba, altoZona] = await en(() => [Math.round(document.querySelector(".conv > .av-lugar").getBoundingClientRect().top - document.querySelector(".conv-zona").getBoundingClientRect().top), document.querySelector(".conv-zona").clientHeight]);
+    ok(!e.nuevos && arriba >= 0 && arriba < altoZona, `${vista}: la cápsula lleva al primero (a ${arriba} px del borde) y se va`);
+
+    // Con otro chat abierto: al volver, lo mismo.
+    await cargar();
+    await en(() => window.dispatchEvent(new Event("focus")));
+    const sid = await en(() => document.querySelector("[data-lider][aria-current]")?.dataset.lider);
+    await en((sid) => [...document.querySelectorAll("[data-lider]")].find((b) => b.dataset.lider !== sid).click(), sid);
+    await espera(5600);
+    await en((textos) => textos.forEach((x) => window.__llega(x)), Array.from({ length: 9 }, (_, i) => tarea(`Paso número ${i + 1}`, "completed")));
+    await espera(300);
+    await en((sid) => document.querySelector(`[data-lider="${sid}"]`).click(), sid);
+    await hasta("la vuelta", () => !!document.querySelector(".conv > .av-lugar"));
+    await espera(900);
+    e = await estado();
+    ok(quietos(e) && e.nuevos === "9 avisos nuevos", `${vista}: al entrar al chat, quietos y una cápsula («${e.nuevos}», ${e.lugares} lugares)`);
+    await en(() => document.querySelector(".conv-zona").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+    await espera(200);
+    e = await estado();
+    ok(!e.nuevos, `${vista}: al usar la conversación con ellos a la vista, la cápsula se va`);
+
     // Movimiento reducido.
     await quieto(true);
     await cargar();
     await llega("varios");
-    await espera(150);
+    await espera(700);
     e = await estado();
     ok(quietos(e) && e.lugares === 1 && e.falta < 8 && e.voz.length === 1, `${vista}: con movimiento reducido aparece quieto y se dice (${JSON.stringify(e)})`);
     await quieto(false);
