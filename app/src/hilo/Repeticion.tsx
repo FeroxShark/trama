@@ -2,7 +2,7 @@
 // (./repeticion-logica.ts). Nunca arranca sola; se pausa, se adelanta y se cierra con el dedo o con el teclado. Avanza con una sola
 // animación (la barra del momento): sin abrirla no hay timers. Con movimiento reducido son cuadros fijos con «Siguiente».
 import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, type Ref, type SyntheticEvent } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { useReducedMotion } from "motion/react";
 import { Check, ChevronLeft, ChevronRight, Eye, FileText, FlaskConical, Globe, Image, Pause, Pencil, Play, RotateCcw, Search, Square, Terminal, Users, Wrench, X, type LucideIcon } from "lucide-react";
 import type { Herramienta } from "../datos/contrato";
@@ -274,8 +274,8 @@ type Paso = { nodo: Element; desde: number; dura: number; cuadros: (Keyframe & {
  * animación que empieza o termina en un cuadro propio le cuesta al hilo principal un recálculo de estilo (con `delay` suelto y
  * un número que se redibujaba, la repetición pasaba los 20 por segundo).
  */
-function correr(pasos: Paso[]) {
-  const total = Math.max(...pasos.map((x) => x.desde + x.dura));
+function correr(pasos: Paso[], minimo: number) {
+  const total = Math.max(minimo, ...pasos.map((x) => x.desde + x.dura));
   for (const { nodo, desde, dura, cuadros, queda, alFinal } of pasos) {
     const suyos: Keyframe[] = cuadros.map(({ p, ...c }) => ({ ...c, offset: Math.min(1, (desde + p * dura) / total) }));
     const a = nodo.animate([{ ...suyos[0], offset: 0 }, ...suyos, { ...suyos[suyos.length - 1], offset: 1 }], { duration: total, fill: queda ? "forwards" : "none" });
@@ -301,7 +301,7 @@ const entra = (nodo: Element, desde: number, dura: number, de: Keyframe, easing 
  * El cuadro de un momento. Al entrar, sus papeles salen del logo uno por uno; al irse, el cuadro vuelve entero a él. `salida`
  * guarda la copia del que se va hasta que el que llega la pone a volar: así se mide una sola vez por cambio.
  */
-function Escena({ quieta, primera, tipo, salida, alTocar, children }: { quieta: boolean; primera: boolean; tipo: Momento["tipo"]; salida: { current: HTMLElement | null }; alTocar: () => void; children: ReactNode }) {
+function Escena({ quieta, primera, tipo, dura, salida, alTocar, children }: { quieta: boolean; primera: boolean; tipo: Momento["tipo"]; dura: number; salida: { current: HTMLElement | null }; alTocar: () => void; children: ReactNode }) {
   const caja = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const escena = caja.current;
@@ -310,14 +310,14 @@ function Escena({ quieta, primera, tipo, salida, alTocar, children }: { quieta: 
     const copia = salida.current;
     salida.current = null;
     if (quieta || !escena || !tarjeta || !logo || typeof escena.animate !== "function") return;
-    // El gesto del logo arranca en este mismo cuadro, y antes de medir: que los dos compartan el recálculo.
-    latir();
     // Primero se mide todo y después se escribe: intercalados, cada papel costaba un recálculo de estilo.
     const delLogo = centro(logo.getBoundingClientRect());
     const entran = [...escena.querySelectorAll("[data-vuela]")].map((n) => ({ n, c: centro(n.getBoundingClientRect()) }));
     const base = tarjeta.getBoundingClientRect();
     const borde = { x: tarjeta.clientLeft, y: tarjeta.clientTop };
     const r = escena.getBoundingClientRect();
+    // El gesto del logo arranca en este mismo cuadro, ya medido: lo que él lee no cuesta otro recálculo.
+    latir();
     const tanda: Paso[] = entran.map(({ n, c }, i) => ({
       nodo: n,
       desde: (primera ? 0 : 160) + Math.min(i, 8) * 80,
@@ -348,7 +348,8 @@ function Escena({ quieta, primera, tipo, salida, alTocar, children }: { quieta: 
       const vuelta = enArco({ x: 0, y: 0 }, { x: delLogo.x - c.x, y: delLogo.y - c.y }, (u) => 1 - 0.95 * u, (u) => Math.min(1, (1 - u) * 1.6), VUELVE);
       tanda.push({ nodo: copia, desde: 0, dura: 280, cuadros: vuelta, queda: true, alFinal: () => copia.remove() });
     }
-    if (tanda.length) correr(tanda);
+    // Termina junto con la barra: un final suelto a mitad del momento es un cuadro más.
+    if (tanda.length) correr(tanda, dura);
     return () => {
       // Todavía está en la página: se copia antes de que React lo saque.
       if (escena.querySelector(".rep-papel")) salida.current = escena.cloneNode(true) as HTMLElement;
@@ -489,7 +490,8 @@ function Capa({ datos, alCerrar }: { datos: Datos; alCerrar: () => void }) {
     const b = barra.current;
     if (quieta || fin || !b || typeof b.animate !== "function") return;
     const a = b.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: ms[k]!, easing: "linear", fill: "both" });
-    a.onfinish = () => setK((x) => x + 1);
+    // Se redibuja ya, dentro del cuadro en que terminó la barra, y no en otro aparte.
+    a.onfinish = () => flushSync(() => setK((x) => x + 1));
     reloj.current = a;
     return () => {
       a.onfinish = null;
@@ -564,7 +566,7 @@ function Capa({ datos, alCerrar }: { datos: Datos; alCerrar: () => void }) {
           <Control nombre={t("rep.cerrar")} icono={X} onClick={alCerrar} />
         </div>
         {/* Un toque en el cuadro adelanta; con el teclado están los botones y las flechas. */}
-        <Escena key={k} quieta={quieta} primera={!movido.current} tipo={m.tipo} salida={salida} alTocar={() => ir(k + 1)}>
+        <Escena key={k} quieta={quieta} primera={!movido.current} tipo={m.tipo} dura={ms[k]!} salida={salida} alTocar={() => ir(k + 1)}>
           {m.tipo === "comparo" ? <Comparar m={m} quieta={quieta} /> : m.tipo === "quedo" ? <Quedo m={m} /> : <Activo m={m} />}
         </Escena>
         <span className="rep-oculto" role="status">
