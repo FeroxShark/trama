@@ -361,6 +361,9 @@ export function textoFinal(pasos: readonly Paso[]): string | null {
 
 const CORREDORES = /(?:^|[\s;&|(])(?:npm\s+(?:run\s+)?test|pnpm\s+(?:run\s+)?test|yarn\s+test|node\s+(?:\S+\s+)*--test|pytest|py\.test|cargo\s+test|vitest|jest|go\s+test|bun\s+test|deno\s+test)\b/;
 
+/** ¿Este comando corre las pruebas? */
+export const esPrueba = (comando: string): boolean => CORREDORES.test(comando);
+
 export type Tests = { ok: boolean; n: number | null; fallan: number | null; paso: Paso };
 
 /** Cuántos tests pasaron según lo que imprimió el corredor (`# pass 9`, `ℹ pass 9`, `22 pass`, `Tests: 5 passed`); el último que aparezca. */
