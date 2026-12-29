@@ -6848,7 +6848,7 @@ export const en = {
   "esc.falloN": "{n} failed",
   "esc.cola": "Waiting for a free place to start",
   "esc.sinConexion": "No connection to {m}. This is the last thing saved.",
-  "esc.sinNovedad": "Nothing new since {h}.",
+  "esc.sinNovedad": "Last update {h}.",
   "esc.cambios1": "1 saved change",
   "esc.cambiosN": "{n} saved changes",
   "esc.sinMensaje": "Change with no message in sight",

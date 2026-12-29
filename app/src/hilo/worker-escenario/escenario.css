@@ -148,6 +148,9 @@
   padding: var(--esp-1) var(--esp-4) var(--esp-2);
   border-bottom: 1px solid var(--borde-2);
 }
+:is(.esc-paso, .esc-det-paso) > .wk-ru:first-child {
+  padding-top: var(--esp-3);
+}
 .esc-paso .wk-crudo-l {
   max-height: 3.2em;
   overflow: auto;
@@ -604,6 +607,10 @@
   }
   .esc-obj {
     height: 17rem;
+  }
+  /* La pregunta se ve entera: con sus opciones una debajo de otra no entra en el alto fijo. */
+  .esc-obj[data-que="pregunta"] {
+    height: auto;
   }
   .esc-leyenda {
     flex-direction: column;

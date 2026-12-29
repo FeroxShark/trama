@@ -6834,7 +6834,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "esc.falloN": "{n} fallaron",
   "esc.cola": "Espera un lugar libre para arrancar",
   "esc.sinConexion": "Sin conexión con {m}. Esto es lo último que se guardó.",
-  "esc.sinNovedad": "Sin novedades desde {h}.",
+  "esc.sinNovedad": "Última novedad {h}.",
   "esc.cambios1": "1 cambio guardado",
   "esc.cambiosN": "{n} cambios guardados",
   "esc.sinMensaje": "Cambio sin mensaje a la vista",

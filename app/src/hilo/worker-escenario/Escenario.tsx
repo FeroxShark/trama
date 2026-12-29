@@ -82,8 +82,10 @@ function CabObjeto({ p, dicho }: { p: Paso; dicho: string }) {
   const clase = claseDe(p);
   const Icono = ICONO_MOMENTO[clase];
   const nombre = d.clase === "leer" || d.clase === "editar" || d.clase === "escribir" ? nombreDeArchivo(d.ruta) : d.clase === "buscar" ? d.patron : frasePaso(p);
-  // Un comando se nombra con su frase, que suele ser el título de abajo: una vez alcanza.
-  if (nombre === dicho) return null;
+  // Un comando se nombra con su frase, que suele estar en el título de abajo («Trabado: corre los tests»): una vez alcanza. Un archivo se
+  // queda: su encabezado lleva además cuánto cambió.
+  const archivo = d.clase === "leer" || d.clase === "editar" || d.clase === "escribir" || d.clase === "buscar";
+  if (!archivo && dicho.toLocaleLowerCase().includes(nombre.toLocaleLowerCase())) return null;
   return (
     <div className="esc-obj-cab">
       <Icono size={15} strokeWidth={2} aria-hidden="true" />
