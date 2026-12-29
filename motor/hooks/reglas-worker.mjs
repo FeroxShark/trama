@@ -8,9 +8,16 @@ export function patron(id, campo) {
   return porId.get(id).patron[campo];
 }
 
+/** Los patrones ya armados: un comando largo pregunta por el mismo cientos de miles de veces. */
+const armados = new Map();
 export function coincide(motor, id, campo, texto) {
   const regla = porId.get(id);
-  return regla.motores.includes(motor) && new RegExp(regla.patron[campo], regla.banderas?.[campo]).test(texto);
+  if (!regla.motores.includes(motor)) return false;
+  const clave = `${id} ${campo}`;
+  let re = armados.get(clave);
+  if (!re) armados.set(clave, (re = new RegExp(regla.patron[campo], regla.banderas?.[campo])));
+  re.lastIndex = 0;
+  return re.test(texto);
 }
 
 export function mensaje(motor, id, variables = {}, campo) {
