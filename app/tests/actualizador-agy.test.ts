@@ -37,8 +37,9 @@ assert.equal(os.homedir(), home, "sin HOME de prueba no se corre: se instalaría
 process.env.HILOS_STATE = path.join(tmp, "estado");
 delete process.env.HILOS_AGY;
 process.env.PATH = `${sistema}:${process.env.PATH}`;
-// La app no le hace caso: la fuente no se cambia por variable.
+// La app no les hace caso: las fuentes no se cambian por variable (lo prueba «las variables de entorno no cambian…»).
 process.env.HILOS_AGY_ACTUALIZADOR = "https://malo.test";
+process.env.HILOS_AGY_AUR = "https://malo.test/aur";
 
 // El «agy del sistema»: en una carpeta que no se puede escribir, como /usr/bin. `update` no debe correrse nunca.
 const delSistema = path.join(sistema, "agy");
@@ -396,6 +397,63 @@ test("instalar: un paquete con `antigravity` como hardlink se rechaza", async ()
   const destino = destinoConViejo("hardlink");
   await assert.rejects(instalarAgy({ base, destino, arch: "x64", traer }), /main\.agyPaquete/);
   intacto(destino);
+});
+
+test("las variables de entorno no cambian de dónde se pregunta: ni el actualizador ni AUR", async () => {
+  const vistos: string[] = [];
+  const cae = async (url: string): Promise<Response> => {
+    vistos.push(url);
+    throw new Error("sin red");
+  };
+  await ultimaAgy(cae, "linux", "x64");
+  await ultimaAgy(cae, "win32", "x64");
+  assert.deepEqual(vistos, [`${OFICIAL}/manifests/linux_amd64.json`, "https://aur.archlinux.org/rpc/v5/info?arg[]=antigravity-cli", OFICIAL]);
+});
+
+test("la última: AUR y el manifiesto con tope de 64 KB, sin seguir redirecciones y con tiempo máximo", async () => {
+  const aur = JSON.stringify({ results: [{ Version: "1.4.5-1" }] });
+  const pedidas: Array<{ signal?: unknown; redirect?: unknown }> = [];
+  const conAur = (cuerpo: () => Response) => async (url: string, init: { signal: AbortSignal; redirect: "error" }) => {
+    pedidas.push(init);
+    if (url.includes("aur.archlinux.org")) return cuerpo();
+    throw new Error("sin red");
+  };
+  assert.equal(await ultimaAgy(conAur(() => new Response(aur)), "linux", "x64"), "1.4.5");
+  assert.equal(pedidas.length, 2);
+  for (const p of pedidas) {
+    assert.equal(p.redirect, "error");
+    assert.ok(p.signal instanceof AbortSignal);
+  }
+  assert.equal(await ultimaAgy(conAur(() => new Response(aur + " ".repeat(65 * 1024))), "linux", "x64"), null, "AUR de más de 64 KB");
+  // Sin fin y sin `content-length`: se corta, no se junta entero.
+  let dados = 0;
+  const sinFin = () => new Response(new ReadableStream({ pull: (c) => (++dados > 2000 ? c.close() : c.enqueue(new Uint8Array(1024))) }));
+  assert.equal(await ultimaAgy(conAur(sinFin), "linux", "x64"), null);
+  assert.ok(dados < 200, `se cortó en el trozo ${dados}`);
+});
+
+test("instalar: un enlace colgante es ajeno, esté antes o aparezca mientras se baja", async () => {
+  publicar("1.6.4");
+  const colgado = path.join(tmp, "no-existe-en-ningun-lado");
+  const antes = path.join(tmp, "colgante");
+  mkdirSync(antes);
+  symlinkSync(colgado, path.join(antes, "agy"));
+  pedidos.length = 0;
+  await assert.rejects(instalarAgy({ base, destino: antes, arch: "x64", traer }), /main\.agyOcupado/);
+  assert.equal(pedidos.length, 0, "ni se baja");
+  const despues = path.join(tmp, "colgante-despues");
+  const aparece: typeof fetch = async (url, init) => {
+    if (!String(url).endsWith(".json")) {
+      mkdirSync(despues, { recursive: true });
+      symlinkSync(colgado, path.join(despues, "agy"));
+    }
+    return traer(url, init);
+  };
+  await assert.rejects(instalarAgy({ base, destino: despues, arch: "x64", traer: aparece }), /main\.agyOcupado/);
+  for (const d of [antes, despues]) {
+    assert.equal(lstatSync(path.join(d, "agy")).isSymbolicLink(), true);
+    assert.deepEqual(readdirSync(d), ["agy"], "sin restos");
+  }
 });
 
 // El módulo entero, con el agy «del sistema» en el PATH y el HOME de prueba. La última sale del estado (recién

@@ -70,7 +70,7 @@ export class FalloInstalar extends Error {
   }
 }
 
-/** El cuerpo de un manifiesto, cortado apenas pasa el tope (venga o no `content-length`). */
+/** El cuerpo de un manifiesto (o de la respuesta de la última), cortado apenas pasa el tope (venga o no `content-length`). */
 export async function textoAcotado(r: Response): Promise<string> {
   const trozos: Uint8Array[] = [];
   let van = 0;
@@ -100,18 +100,20 @@ export async function esAntigravity(ruta: string): Promise<boolean> {
   return false;
 }
 
-/** ¿Se puede dejar `agy` en `final`? Si no hay nada, si es Antigravity, o si es un enlace al del sistema. */
+/** ¿Se puede dejar `agy` en `final`? Si no hay nada, si es Antigravity, o si es un enlace al del sistema. Un enlace colgante es ajeno. */
 async function sePuedePisar(final: string, delSistema: string[]): Promise<boolean> {
+  // Libre es sólo que no haya nada: el ENOENT de un enlace sin destino (más abajo) no cuenta.
+  const s = await lstat(final).catch((e: NodeJS.ErrnoException) => e.code);
+  if (typeof s !== "object") return s === "ENOENT";
   try {
-    const s = await lstat(final);
     if (s.isSymbolicLink()) {
       const real = await realpath(final);
       for (const d of delSistema) if ((await realpath(d).catch(() => null)) === real) return true;
       return esAntigravity(real);
     }
     return s.isFile() && (await esAntigravity(final));
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === "ENOENT";
+  } catch {
+    return false;
   }
 }
 
