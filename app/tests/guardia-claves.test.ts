@@ -125,7 +125,6 @@ test("claves.env: lo vecino, que no toca el archivo, pasa", () => {
     `cat ${dir}/*.json`,
     "grep -rn 'claves.env' .",
     "rg claves.env",
-    "rg KEY ~",
     "grep -r KEY . --exclude=claves.env",
     `grep -r KEY ${dir} --exclude=claves.env`,
     "cat app/electron/claves.ts app/tests/claves.test.ts",
@@ -136,6 +135,10 @@ test("claves.env: lo vecino, que no toca el archivo, pasa", () => {
     "echo 'las claves van en claves.env' > docs/uso.md",
     "git commit -m 'Cuidar claves.env'",
   ]) assert.equal(bash(c), null, c);
+  // `~` es la casa: rg se salta las carpetas que empiezan con punto (.config en Linux), pero en Windows claves.env está en AppData, sin punto,
+  // y rg lo recorre: ahí sí se frena
+  if (win) frena(bash("rg KEY ~"), "rg KEY ~");
+  else assert.equal(bash("rg KEY ~"), null, "rg KEY ~");
   assert.equal(ps("Get-Content $env:LOCALAPPDATA\\trama\\config\\modelos.json"), null);
 });
 
@@ -170,4 +173,15 @@ test("claves.env: lo que sólo se le parece pasa, y en la duda no", () => {
   for (const c of ["cat app/electron/claves*", "cat app/tests/claves*", "cat claves.env.example", "cd app && cat tests/claves*"]) assert.equal(bash(c), null, c);
   // Sin carpeta escrita, sin saber cuál es o con una que no está, `claves*` sigue siendo claves.env.
   for (const c of ["cat claves*", `env -C ${dir} cat claves*`, "cat $OTRA/claves*", "cat %LOCALAPPDATA%/trama/config/claves*", "cat no/existe/claves*", `cat ${dir}/claves*`, "cat claves.env.bak", "cat claves.env.example.env"]) frena(bash(c), c);
+});
+
+test("claves.env: en Windows (plat win32, con el diseño de AppData) rg KEY ~ sí llega a claves.env, que no está en una carpeta con punto", () => {
+  // una casa con el diseño de Windows armada acá (la ruta de claves va por TRAMA_CLAVES: no depende del sistema que corre la prueba)
+  const w = carpetaTemporal("trama-claves-win-");
+  const cfg = path.join(w, "AppData", "Local", "trama", "config");
+  mkdirSync(cfg, { recursive: true });
+  writeFileSync(path.join(cfg, "claves.env"), "CLAVE=de-mentira\n");
+  const e = { HOME: w, USERPROFILE: w, LOCALAPPDATA: path.join(w, "AppData", "Local"), TRAMA_CLAVES: path.join(cfg, "claves.env") };
+  const motivo = guardiasWorker("claude", { tool_name: "Bash", tool_input: { command: "rg KEY ~" }, cwd: w }, e, "win32");
+  assert.match(motivo ?? "pasó", /claves\.env/);
 });
