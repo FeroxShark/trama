@@ -186,6 +186,8 @@ export interface Ganchos {
   anotarEstado?: (rc: number, l: Lanzamiento) => Promise<void>;
   /** `anotar_tablero`: DECISION/SIGUE/preguntas al tablero. */
   anotarTablero?: (l: Lanzamiento) => Promise<void>;
+  /** `prepararRevision` (revisor.ts): si otro modelo tiene que revisar el cambio lo deja `pendiente` y devuelve lo que lanza la revisión. */
+  revisar?: (l: Lanzamiento, rc: number) => Promise<(() => void) | undefined>;
   /** Soltar el puesto y el lugar del tope global (el `exec 9>&- 6>&-`). */
   soltar?: () => Promise<void>;
   /** `enfriar_modelo`: marca ese modelo de OpenCode como enfriado en reparto (nunca rompe). `salida`: lo que dijo OpenCode
@@ -1256,6 +1258,9 @@ export async function alSalir(l: Lanzamiento, rc: number, g: Ganchos = {}, entre
     await nunca(() => limpiarBuild(c.rutaTrabajo, pa.state, pa.env));
     await nunca(() => podarRamaVaciaDeCorrida(pa, c));
   }
+  // Antes de entregar, para que el aviso diga «en revisión»; se lanza al final (revisor.ts).
+  let revisar: (() => void) | undefined;
+  if (hayOut && g.revisar) await nunca(async () => void (revisar = await g.revisar!(l, rc)));
   // La rama puede recién quedar limpia después de borrar el build. Entregar el resultado
   // después de la poda definitiva, mientras todavía tenemos el puesto.
   if (entregarResultado) await nunca(entregarResultado);
@@ -1273,6 +1278,7 @@ export async function alSalir(l: Lanzamiento, rc: number, g: Ganchos = {}, entre
   if (g.soltar) await nunca(() => g.soltar!());
   if (hayOut && g.anotarTablero) await nunca(() => g.anotarTablero!(l));
   if (l.eventoInicio) await evento(pa, "fin", c.ts, c.slug, rc);
+  if (revisar) await nunca(revisar);
   await refrescarDeCorrida(pa, l.dir, c.ts, c.jefeId);
 }
 

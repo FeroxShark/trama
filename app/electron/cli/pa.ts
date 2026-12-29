@@ -26,6 +26,7 @@ import { cmdProyectoAlta, cmdProyectos, cmdRenombrar } from "./pa/proyectos.ts";
 import { cmdDescartar, cmdDescartarId, cmdIntegrar, cmdNoIntegrar, cmdRamas, cmdRamasPodar } from "./pa/ramas.ts";
 import { fijarProyecto, gs } from "./pa/ramas-base.ts";
 import { cmdInstalado } from "./pa/instalar.ts";
+import { prepararRevision, revisarCorrida } from "./pa/revisor.ts";
 import { cmdRevertir } from "./pa/revertir.ts";
 import { cmdTraspaso } from "./pa/traspaso.ts";
 import { cmdRinde } from "./pa/rinde.ts";
@@ -72,6 +73,7 @@ export const deps: Deps = {
     modelos: (a, pa) => cmdModelos(pa, a),
     cupoGemini: (a, pa) => cmdCupoGemini(pa, a),
     geminiProyectos: (a, pa) => cmdGeminiProyectos(pa, a),
+    revisarCorrida: (a, pa) => revisarCorrida(pa, a[0] ?? "", a[1] ?? ""),
   },
   proyecto: {
     matar: (l, pa, p) => matarProyecto(pa, l.proyecto, p.ruta, { runId: l.runId, leer: l.leer }),
@@ -86,7 +88,7 @@ export const deps: Deps = {
     leccionesPodar: async (l, pa, p) => cmdLeccionesPodar(fijarProyecto(pa, l.proyecto, p.ruta)),
     agentsMd: cmdAgentsMd,
     unificarMd: cmdUnificarMd,
-    lanzar: lanzarProyecto(),
+    lanzar: lanzarProyecto({ ganchos: { revisar: prepararRevision } }),
   },
   auditar: async (l, pa, p) => {
     const x = fijarProyecto(pa, l.proyecto, p.ruta);

@@ -77,6 +77,11 @@ export type Hilo = {
   verificado?: boolean | null;
   /** `pa --hilos --json`: cómo le fue a `pa` al repetir la prueba del encargo. En "rojo" la rama no se integra sola (electron/seguro.ts). Sin venir: no había qué repetir. */
   verificacion?: "ok" | "rojo" | "ocupado" | "no-repetida";
+  /** `pa --hilos --json`: si otro modelo revisó el cambio (cli/pa/revisor.ts). Sin venir: no hacía falta. `no-se-pudo` nunca cuenta como `bien`. */
+  revision?: "pendiente" | "bien" | "observada" | "no-se-pudo";
+  /** El id de la corrida que lo revisó, y por qué no se pudo. */
+  revision_de?: string;
+  revision_motivo?: string;
   /** `pa --hilos --json`: un worker `entregado` que falló (código de salida distinto de 0 o `is_error`): la barra dice «No terminó», no «Terminó». Ausente en un `pa` viejo. */
   fallo?: boolean;
   /** Lo pone el main, no `pa`: cuándo vio morir la app a este worker (electron/vigia.ts). Sin verlo, no viene. */

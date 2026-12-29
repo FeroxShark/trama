@@ -2,6 +2,7 @@
 // ni toca las corridas (pasa con modelo local); lo único que escribe es su caché descartable (hilos-cache.ts). Un «hilo» es una corrida: su `.hilo` (o, en las de antes del `.hilo`, lo que quede de
 // `.corrida`/`.json`) más su estado de ahora. El bash junta los hechos y UN jq arma la salida; acá es todo TypeScript (en Windows no
 // hay jq), con las mismas reglas: `//` sólo cae con null (un "" cuenta), `.[a:b]` cuenta caracteres y el JSON sale con sangría de 2.
+import { REVISIONES } from "../../revision-dicha.ts";
 import { jefeDePa } from "../../jefe-vigente.ts";
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, type Dirent } from "node:fs";
 import path from "node:path";
@@ -742,6 +743,8 @@ function armar(h: Hecho, mtimes: Map<string, number>, ahora: number, offs: numbe
     verificado: noVacio(H.verificado) === null ? null : H.verificado === "1",
     // cómo le fue a `pa` al repetir la prueba del encargo (devolver.ts): ok, rojo o no-repetida; la clave no aparece si no había qué repetir
     ...(noVacio(H.verificacion) === null ? {} : { verificacion: H.verificacion }),
+    // si otro modelo revisó el cambio (revisor.ts); la clave no aparece si no hacía falta
+    ...revisionDe(H, fin, ahora),
     resultado,
     archivado: noVacio(H.archivado),
     leer: esLeer,
@@ -754,6 +757,16 @@ function armar(h: Hecho, mtimes: Map<string, number>, ahora: number, offs: numbe
       return n !== null && n > 0 ? n : null;
     })(),
   };
+}
+
+/** Pasado esto desde que terminó el autor, una revisión que sigue `pendiente` se cortó (se apagó la máquina, la mataron). */
+const REVISION_VENCE_S = 3 * 3600;
+/** `revision`, quién revisó y por qué no se pudo, como salen en la fila. */
+export function revisionDe(H: Record<string, string>, fin: number | null, ahora: number): J {
+  const r = H.revision ?? "";
+  if (!REVISIONES.includes(r)) return {};
+  if (r === "pendiente" && fin !== null && ahora - fin > REVISION_VENCE_S) return { revision: "no-se-pudo", revision_motivo: "la revisión se cortó" };
+  return { revision: r, ...(H.revision_de ? { revision_de: H.revision_de } : {}), ...(H.revision_motivo ? { revision_motivo: H.revision_motivo } : {}) };
 }
 
 /** `@tsv`: escapa la barra, el tab y los saltos. */
