@@ -1117,7 +1117,7 @@ function grupoLanza(grupo, dado) {
   }
   if (bin === "cmd") {
     // `start "titulo" /b pa x`, `if exist . pa x` y `call pa x` corren `pa x`.
-    const suelta = (t) => t.replace(/(^|[&|(]\s*)(?:(?:call|if\s+(?:\/i\s+)?(?:not\s+)?(?:exist\s+(?:"[^"]*"|\S+)|(?:defined|errorlevel)\s+\S+|\S+\s*==\s*\S+))\s+)+/gi, "$1").replace(/(^|[&|(]\s*)start\s+"[^"]*"/gi, "$1start");
+    const suelta = (t) => t.replace(/(^|[&|(]\s*)(?:(?:call|if\s+(?:\/i\s+)?(?:not\s+)?(?:exist\s+(?:"[^"]*"|[^\s&|();]+)|(?:defined|errorlevel)\s+[^\s&|();]+|(?:"[^"]*"|[^\s&|();=]+)\s*==\s*(?:"[^"]*"|[^\s&|();]+)))\s+)+/gi, "$1").replace(/(^|[&|(]\s*)start\s+"[^"]*"/gi, "$1start");
     const partes = resto.filter((x) => !/^\/\w(?::\w+)?$/.test(x)).map((x) => x.replace(/^\/[ck](?=\w)/i, ""));
     // `cmd /c "C:\Program Files\trama\pa.cmd" x`: el programa, con su carpeta, es una sola palabra.
     const conEspacios = /\s/.test(partes[0] ?? "") && /^(?:[a-z]:|%\w+%)?[\\/][^"&|<>]*$/i.test(partes[0]) && /\.(?:cmd|exe|bat|ps1)$/i.test(partes[0]);
@@ -1130,12 +1130,15 @@ function grupoLanza(grupo, dado) {
     if (junto) return otro(valor(junto), true);
     const archivo = ps && resto.map((x) => /^-f(?:ile)?:([^]+)$/i.exec(x)?.[1]).find(Boolean);
     if (archivo) return esPa([archivo]) || ES_OTRO.test(binario(archivo));
-    const suelto = desdePositional(ps ? /^-(?:executionpolicy|ep|ex|inputformat|outputformat|workingdirectory|wd|version|windowstyle|w|configurationname)$/i : /^(?:[-+][a-zA-Z]*[oO]|--rcfile|--init-file)$/);
+    // `-euo pipefail`: la que termina en `o` lleva un nombre atrás; la `O`, sólo en bash (en zsh no lleva nada).
+    const conNombre = bin === "bash" ? /^(?:[-+][a-zA-Z]*[oO]|--rcfile|--init-file)$/ : /^(?:[-+][a-zA-Z]*o|--rcfile|--init-file)$/;
+    const suelto = desdePositional(ps ? /^-(?:executionpolicy|ep|ex|inputformat|outputformat|workingdirectory|wd|version|windowstyle|w|configurationname)$/i : conNombre);
     const suyas = resto.slice(0, resto.length - suelto.length);
     const c = suyas.findIndex((x) => (ps ? /^-c(?:o\w*)?$/i : /^-[a-zA-Z]*c[a-zA-Z]*$/).test(x));
-    if (c >= 0 && !(ps && resto[c + 1] === "-")) return otro(ps ? resto.slice(c + 1).map(valor).join(" ") : valor(resto.find((x, j) => j > c && !/^-./.test(x) && !/^[-+][a-zA-Z]*[oO]$/.test(resto[j - 1])) ?? ""), ps);
+    if (c >= 0 && !(ps && resto[c + 1] === "-")) return otro(ps ? resto.slice(c + 1).map(valor).join(" ") : valor(resto.find((x, j) => j > c && !/^-./.test(x) && !conNombre.test(resto[j - 1])) ?? ""), ps);
     if (!ps && suyas.some((x) => /^-\w*n\w*$/.test(x))) return false; // sólo revisa la sintaxis
-    const script = resto.includes("<") || c >= 0 ? [] : suelto;
+    // Con `-s` lee la entrada, y lo que sigue son datos: `cat x.sh | bash -s pa`.
+    const script = resto.includes("<") || c >= 0 || (!ps && suyas.some((x) => /^-[a-zA-Z]*s[a-zA-Z]*$/.test(x))) ? [] : suelto;
     if (!script.length) return porLaEntrada(ps);
     // `powershell "pa demo x"` es como `-Command`; `pwsh -File codex.ps1 exec x` corre ese archivo.
     return esPa(script) || (ps && (seguir(script) || (!/\.ps1$/i.test(script[0]) && !resto.some((x) => /^-f(?:ile)?$/i.test(x)) && otro(script.map(valor).join(" "), true))));
@@ -1164,12 +1167,12 @@ function grupoLanza(grupo, dado) {
         lugar(junto || (resto[++i] ?? ""));
         while (/,$/.test(resto[i] ?? "") || /^,/.test(resto[i + 1] ?? "")) args.push(resto[++i] ?? "");
       } else if (opcion) {
-        if (!junto && /^(?:windowstyle|workingdirectory|verb|credential|environment|redirect\w+)$/i.test(opcion)) i++;
+        if (!junto && /^(?:windowstyle|workingdirectory|verb|credential|environment|redirect\w+)$/i.test(opcion) || /^\/(?:d|node|affinity)$/i.test(resto[i])) i++;
       } else if (que) args.push(resto[i]);
       else que = resto[i];
     }
     // `-ArgumentList '-c', 'pa demo x'`: cada texto es un argumento entero, o varios.
-    const enteros = args.some((x) => /\s/.test(x)) ? args.flatMap((x) => x.split(/\s*,\s*/)).filter(Boolean) : [];
+    const enteros = args.some((x) => /\s/.test(x)) ? args.flatMap((x) => x.split(",")).map((x) => x.trim()).filter(Boolean) : [];
     return !!que && (seguir([que, ...args.join(" ").split(/[\s,]+/).filter(Boolean)]) || (enteros.length > 0 && seguir([que, ...enteros])));
   }
   // `python3 guardia_pruebas.py -- pa demo x`

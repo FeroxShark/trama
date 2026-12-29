@@ -29,13 +29,15 @@ function procFalso(nombre: string, procesos: Record<number, [string[], string[]]
 }
 const ID = "20261125-101010-4242";
 
-test("procesosDeCorrida: sólo los que llevan la etiqueta de ESA corrida, con su comando en una línea; fuera de Linux, nada", () => {
+test("procesosDeCorrida: sólo los que llevan la etiqueta de ESA corrida, con su comando en una línea; fuera de Linux, nada", async () => {
   const procDir = procFalso("uno", {
     4001: [["HOME=/h", `${VAR_CORRIDA}=${ID}`], ["python3", "vigilar.py", "--cada", "5"]],
     4002: [["HOME=/h", `${VAR_CORRIDA}=20261125-101010-9999`], ["sleep", "600"]],
     4003: [["HOME=/h", `OTRA_${VAR_CORRIDA}=${ID}`], ["bash"]],
     4004: [[`${VAR_CORRIDA}=${ID}`], ["node", "x".repeat(200)]],
   });
+  // En Windows el antivirus puede tener tomado un archivo recién escrito, y uno que no se puede leer cuenta como ausente.
+  await esperarHasta(() => procesosDeCorrida(ID, { procDir, plat: "linux" }).filter((p) => p.cmd).length === 2);
   const q = procesosDeCorrida(ID, { procDir, plat: "linux" });
   assert.deepEqual(q.map((p) => p.pid), [4001, 4004]);
   assert.equal(q[0]!.cmd, "python3 vigilar.py --cada 5");

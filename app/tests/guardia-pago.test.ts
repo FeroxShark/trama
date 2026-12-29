@@ -857,6 +857,13 @@ test("la revisión de cierre: opciones de bash juntas, cmd con carpetas, título
     ["PowerShell", "cmd /c \"if exist . pa demo x\""],
     ["PowerShell", "cmd /c \"if not exist C:\\x call pa demo x\""],
     ["PowerShell", "schtasks /create /tn x /tr \"pa demo x\""],
+    ["Bash", "cmd /c \"if exist .(pa demo x)\""],
+    ["Bash", "cmd /c \"if exist a&&pa demo x\""],
+    ["Bash", "cmd /c \"if defined PATH(codex exec x)\""],
+    ["PowerShell", "cmd /c \"if 1==1&pa demo x\""],
+    ["PowerShell", "cmd /c \"if a==b;pa demo x\""],
+    ["Bash", "zsh -cO 'pa demo x'"],
+    ["Bash", "zsh -xO pa"],
   ] as [string, string][];
   for (const [t, c] of frenan) assert.match(ver(c, t) ?? "pasó", FRENO, `${t}: ${c}`);
   const pasan = [
@@ -869,10 +876,14 @@ test("la revisión de cierre: opciones de bash juntas, cmd con carpetas, título
     ["PowerShell", "cmd /c \"if exist pa.cmd echo pa demo\""],
     ["PowerShell", "cmd /c \"if exist pa del notas.txt\""],
     ["PowerShell", "schtasks /query /tn pa"],
+    ["PowerShell", "cmd /c 'start \"mi app\" /d C:\\proyectos\\pa notepad.exe'"],
+    ["Bash", "cmd /c 'start \"dev\" /D C:\\work\\pa git status'"],
+    ["Bash", "echo 'echo ok' | bash -euo pipefail -s pa"],
     ["PowerShell", "cmd /c \"C:\\Program Files\\trama\\pa.cmd\" --hilos"],
   ] as [string, string][];
   for (const [t, c] of pasan) assert.equal(ver(c, t), null, `${t}: ${c}`);
   // Miles de prefijos seguidos: contesta sin recorrer todo de nuevo por cada uno.
   for (const x of ["<x ", "{ ", "! ", "A=1 ", "env ", "sudo ", "time "]) assert.match(ver(`${x.repeat(40_000)}pa demo x`) ?? "pasó", FRENO, x);
+  for (const x of [`cmd /c "echo ya & if ${"=".repeat(55_000)}pa"`, `cmd /c "/${" ".repeat(50_000)}pa"`]) assert.equal(ver(x), null);
   assert.equal(ver(`cmd /c 'C:\\${"a b ".repeat(40_000)}'`), null);
 });
