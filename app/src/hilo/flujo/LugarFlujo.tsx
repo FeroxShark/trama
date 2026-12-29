@@ -8,7 +8,7 @@ import { t as tr } from "../../i18n";
 import { Tooltip } from "../../ui/apoyo";
 import { DIVISOR } from "./flujo-lugar";
 import { leerElegido, LUGAR, medirLugar } from "./flujo-lugar-estado";
-import "./flujo-lugar.css";
+import "./flujo-lugar-estilos.css";
 
 /** El ancho del mapa que eligió la persona, en px con la letra en 16. Sin la clave, lo justo. */
 const CLAVE = "hilos:flujo:anchoMapa";

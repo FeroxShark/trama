@@ -279,7 +279,7 @@
    "s": 12,
    "ci": false,
    "motivo": "sólo cuando el cambio la toca",
-   "mira": ["src/hilo/flujo/LugarFlujo.tsx", "src/hilo/flujo/flujo-lugar.css", "src/hilo/flujo/useLugarFlujo.ts"]
+   "mira": ["src/hilo/flujo/LugarFlujo.tsx", "src/hilo/flujo/flujo-lugar-estilos.css", "src/hilo/flujo/useLugarFlujo.ts"]
   },
   "mision-tablero": {
    "s": 36,

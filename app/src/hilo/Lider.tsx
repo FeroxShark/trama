@@ -39,6 +39,7 @@ import { Programar } from "./Programar";
 import { MODO } from "../modo";
 import { LogoTrabaja } from "./LogoTrabaja";
 import { useCajaSuave } from "./caja-suave";
+import { useSinAlto } from "./sin-alto";
 import { anunciarEnvio } from "./manos";
 import { BotonRepeticion } from "./Repeticion";
 import { escucharFases, faseDe } from "./dictado-chat";
@@ -2058,6 +2059,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const desdePedido = useMemo(() => sinDetalle ? items.findLast((x) => x.tipo === "yo")?.ts : null, [sinDetalle, items]);
   const compoRef = useRef<HTMLDivElement>(null);
   useCajaSuave(compoRef, `${sid}:${puede}`);
+  const sinAlto = useSinAlto(compoRef, `${sid}:${puede}`);
   const plegarBandeja = usePlegarAlContestar(compoRef, preguntas.map((p) => p.clave));
   const casaLogo = useMemo(
     () => ({
@@ -2465,6 +2467,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
             alDetalle={puedeDetalleEscena ? () => setDetalleEscena((v) => !v) : undefined}
             detalleAbierto={detalleEscena}
             recogida={mcpAbierto}
+            sinAlto={sinAlto && !angosto}
             alAbrirWorker={alAbrirHilo}
             repetir={<BotonRepeticion pasos={turnoUltimo.pasos} respuesta={turnoUltimo.ultimoTexto} modelo={mensajes.findLast((m) => m.rol === "assistant" && m.modelo)?.modelo ?? modeloDe(l?.modelo) ?? modelo} />}
           />

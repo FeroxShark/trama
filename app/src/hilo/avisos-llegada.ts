@@ -97,7 +97,7 @@ export function MarcaAviso({ quien, n, generico, Chapa }: { quien: string | unde
 
 let gesto = Date.now();
 const mirando = () => estaMirando({ visible: document.visibilityState === "visible", foco: document.hasFocus(), quieto: Date.now() - gesto });
-if (typeof window !== "undefined") {
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   const volvio = (e: Event) => {
     const estaba = mirando();
     gesto = Date.now();

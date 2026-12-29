@@ -1530,6 +1530,8 @@ type Props = {
   detalleAbierto?: boolean;
   /** Hay un panel abierto junto a la caja (conectores): la escena queda en su renglón para no sacarle alto. */
   recogida?: boolean;
+  /** Al chat le queda tan poco alto que la escena abierta sacaría la caja de escribir de la vista: queda en su renglón. */
+  sinAlto?: boolean;
   /** Compactando (o mostrando cómo terminó): el logo es la prensa. */
   prensa?: PrensaViva | null;
   /** Lo que escucha además del turno (reacciones-logica.ts); sin esto no reacciona. */
@@ -1668,7 +1670,7 @@ export function avanzarComando(prev: SeguimientoComando, d: Trabajando, clave: s
   return { clave, estado: d.estado, cierreId, renglonesLen, ultimoRenglon, renglon: prev.renglon + sube, resultado };
 }
 
-function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alElegirOpcion, preguntaPanel = null, cajaOcupada = false, alAbrirWorker, alDetalle, detalleAbierto = false, recogida = false, prensa = null, senales = null, nivel, repetir, seccion }: Props & { seccion: RefObject<HTMLElement | null> }) {
+function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alElegirOpcion, preguntaPanel = null, cajaOcupada = false, alAbrirWorker, alDetalle, detalleAbierto = false, recogida = false, sinAlto = false, prensa = null, senales = null, nivel, repetir, seccion }: Props & { seccion: RefObject<HTMLElement | null> }) {
   useIdioma();
   const id = useId();
   const maquina = useContext(MaquinaDelChat);
@@ -1694,7 +1696,7 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   const [llegadaPlegada, setLlegadaPlegada] = useState(0);
   const habiaPregunta = useRef(!!preguntaPanel);
   const [abierto, setAbierto] = useState(false);
-  const fija = conTeclado || recogida;
+  const fija = conTeclado || recogida || sinAlto;
   const fijaNecesita = (conTeclado && !focoCampo) || recogida;
   const enNecesita = !!preguntaPanel && delLider.estado === "esperando";
   const necesitaAbierta = enNecesita && !plegadoNecesita && !fijaNecesita;
