@@ -1181,7 +1181,9 @@ async function probarFormas(vista, idioma) {
         const p = pasos[Number(id.split("-")[1]) % 10];
         if (!p) return { id, sello: "0", t: 1, paso: null };
         const [nombre, entrada, resultado] = p;
-        return { id, sello: `${nombre}:${!!resultado}`, t: 1, paso: { id: `p-${nombre}-${id}`, nombre, detalle: Object.values(entrada)[0], entrada, resultado: resultado ?? null, evento: null } };
+        // Otro comando es otro paso: su resultado no hereda el del anterior.
+        const paso = `p-${Object.values(entrada)[0]}-${id}`;
+        return { id, sello: `${paso}:${!!resultado}`, t: 1, paso: { id: paso, nombre, detalle: Object.values(entrada)[0], entrada, resultado: resultado ?? null, evento: null } };
       };
     }, pasos);
   const corre = ["Bash", { command: "npm test", description: "Probar" }];
