@@ -277,14 +277,15 @@ export function LogoVivo({
   const alFin = alFinExterno ?? interna.alFin;
   const fab = fabricanteDe(modelo);
   const empresa = empresaDe(modelo);
-  if (forma.tipo === "cerebro") {
+  const conDom = typeof document !== "undefined" && !!document.body?.classList;
+  if (conDom && forma.tipo === "cerebro") {
     return (
       <span className="lt-logo" data-mov={mov} aria-hidden="true">
         <LogoCerebro empresa={empresa} estado={forma.estado} tam={tam} onFin={alFin} />
       </span>
     );
   }
-  if (forma.tipo === "consola") {
+  if (conDom && forma.tipo === "consola") {
     return (
       <span className="lt-logo" data-mov={mov} aria-hidden="true">
         <LogoConsola empresa={empresa} estado={forma.estado} tam={tam} renglon={renglon} desde={forma.desde} onFin={alFin} />

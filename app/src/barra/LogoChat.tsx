@@ -164,6 +164,7 @@ export function LogoChat({ sid, modelo, estado, gesto, marca }: { sid: string; m
   }, [anima, gesto]);
 
   const empresa = empresaDe(modelo);
+  const conDom = typeof document !== "undefined" && !!document.body?.classList;
   const esDibujito = isValidElement(marca) && marca.type === Dibujito;
   // Sin dibujito en la esquina cuando ya es cerebro o consola (ni mientras sale antes del gesto siguiente).
   const mostrarMarca = !!marca && (enLogo || !esDibujito);
@@ -172,9 +173,9 @@ export function LogoChat({ sid, modelo, estado, gesto, marca }: { sid: string; m
   return (
     <span ref={ref} className="lch" data-lch={sid} data-gesto={gesto} aria-hidden="true">
       <span className={anima ? `lch-logo gm-${gesto}` : "lch-logo"}>
-        {forma.tipo === "cerebro" ? (
+        {conDom && forma.tipo === "cerebro" ? (
           <LogoCerebro empresa={empresa} estado={forma.estado} tam="mini" onFin={alFin} />
-        ) : forma.tipo === "consola" ? (
+        ) : conDom && forma.tipo === "consola" ? (
           <LogoConsola empresa={empresa} estado={forma.estado} tam="mini" desde={forma.desde} onFin={alFin} />
         ) : (
           <Logo empresa={empresa} />
