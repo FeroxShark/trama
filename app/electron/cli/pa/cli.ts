@@ -44,6 +44,7 @@ export interface Globales {
   estado: Subcomando;
   esperar: Subcomando;
   esperarTodos: Subcomando;
+  revisarCorrida: Subcomando;
   bien: Subcomando;
   bienAuto: Subcomando;
   rinde: Subcomando;
@@ -364,6 +365,7 @@ const GLOBALES: Record<string, keyof Globales> = {
   "--limpiar": "limpiar",
   "--comprimir": "comprimir",
   "--descomprimir": "descomprimir",
+  "--revisar-corrida": "revisarCorrida", // lo lanza `pa` solo (revisor.ts)
 };
 /** Los que no reciben argumentos (el bash no hace `shift; cmd "$@"`). */
 const SIN_ARGS = new Set(["--estado", "--traspaso"]);

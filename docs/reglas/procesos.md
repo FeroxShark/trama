@@ -361,6 +361,22 @@ En Windows lo hace la carcasa (paso «sistema» de `windows/src/pasos-nativo.js`
   escribe desde la terminal no pasa por el gancho.
 - **Demora:** 72 a 131 ms con 7 vivos y más de 90 ramas sin integrar (mira sólo los vivos, no todas las ramas).
 
+## Un ayudante revisa a otro (2026-12-29, sólo en el TS)
+
+- **Qué es:** al terminar un worker que escribe, con código 0 y commits propios, otro modelo mira el cambio en una corrida `--leer`. Todo en `cli/pa/revisor.ts`.
+  `prepararRevision` (gancho `revisar` de `alSalir`) decide y deja `revision=pendiente` antes de entregar; `pa --revisar-corrida <slug> <id>` corre suelto después.
+- **Cuándo** (`motivoDeRevision`, pura): toca plata, permisos, contraseñas, borrado o red, o pasa de 200 líneas de código. No: tipo `mecanico`, bocetos, textos, imágenes,
+  tests, generados, una que ya tiene `continua=`, ni lo que entró a la rama por un merge.
+- **Quién** (`elegirRevisor`): lo da `reparto --tipo debug`, primero sin la empresa del autor y después sólo sin su modelo. Se saltea al que tiene menos de 15 % libre y al que se
+  paga aparte (`pagoSinElegir`; lo aprobado para el autor, `PA_PAGO_OK`, no se hereda). Recibe el pedido original y el cambio, nunca el modelo ni el RESULTADO del autor.
+- **Qué deja en el `.hilo` del autor:** `revision=pendiente|bien|observada|no-se-pudo`, `revision_de` y `revision_motivo`. Es `bien` sólo con «VEREDICTO: sin problemas» y ningún
+  «PROBLEMA:»; ante cualquier duda, `no-se-pudo`. Una `pendiente` de más de 3 h sale como `no-se-pudo` en `pa --hilos` (`revisionDe`).
+- **Límites:** una por corrida (el `<id>.revisar` se borra al tomarlo) y una a la vez por proyecto (lock `<slug>.revision`, espera hasta 1 h). Una revisión no dispara otra: es `--leer` y
+  su tarea empieza con `MARCA_REVISION` (`electron/revision-dicha.ts`). Con el líder en otra máquina no se revisa: queda `no-se-pudo`.
+- **El aviso al líder:** el de que terminó dice «en revisión»; `mirarRevisiones` (`avisos-pendientes.ts`) manda después uno solo con lo que dio, aunque Trama se haya reiniciado o la rama
+  ya esté integrada. La corrida que revisa no avisa por su cuenta. No se arregla ni se devuelve sola: decide el líder.
+- **Apagarlo:** `"revisar_entre_si": false` en `modelos.json`. Sin la clave, prendido.
+
 ## Trampas conocidas
 
 - **Wayland en la laptop (2026-11-15):** `ozone-platform-hint=auto` cae en X11 (XWayland, ventana borrosa con escala 1.25) si al proceso le falta `WAYLAND_DISPLAY` y tiene `DISPLAY`. Lo relanza el actualizador o el motor con un entorno sin sesión gráfica. Por eso `app/electron/wayland.ts` exporta el socket `wayland-N` y fuerza `ozone-platform=wayland` (test `wayland-sesion.test.ts`); el lanzador de `scripts/instalar.sh` hace lo mismo. Si tocás uno, tocá el otro.

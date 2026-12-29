@@ -191,6 +191,8 @@ export interface Ganchos {
   anotarTablero?: (l: Lanzamiento) => Promise<void>;
   /** `seguirSolo` (seguir-solo.ts): si quedó a medias, lanza la que sigue. true = siguió sola. */
   seguirSolo?: (rc: number, l: Lanzamiento) => Promise<boolean>;
+  /** `prepararRevision` (revisor.ts): si otro modelo tiene que revisar el cambio lo deja `pendiente` y devuelve lo que lanza la revisión. */
+  revisar?: (l: Lanzamiento, rc: number) => Promise<(() => void) | undefined>;
   /** Soltar el puesto y el lugar del tope global (el `exec 9>&- 6>&-`). */
   soltar?: () => Promise<void>;
   /** `enfriar_modelo`: marca ese modelo de OpenCode como enfriado en reparto (nunca rompe). `salida`: lo que dijo OpenCode
@@ -1267,6 +1269,9 @@ export async function alSalir(l: Lanzamiento, rc: number, g: Ganchos = {}, entre
   // después de la poda definitiva, mientras todavía tenemos el puesto.
   let siguio = false;
   if (hayOut && g.seguirSolo) await nunca(async () => void (siguio = await g.seguirSolo!(rc, l)));
+  // Antes de entregar, para que el aviso diga «en revisión»; se lanza al final (revisor.ts). Va después de `seguirSolo`: la que siguió sola todavía no se revisa.
+  let revisar: (() => void) | undefined;
+  if (hayOut && !siguio && g.revisar) await nunca(async () => void (revisar = await g.revisar!(l, rc)));
   if (entregarResultado) await nunca(entregarResultado);
   const linea = `salida=${l.out}\nrc=${rc}\nsid=${c.sid}\n`;
   const listo = path.join(l.dir, `${c.ts}.listo`);
@@ -1282,6 +1287,7 @@ export async function alSalir(l: Lanzamiento, rc: number, g: Ganchos = {}, entre
   if (g.soltar) await nunca(() => g.soltar!());
   if (hayOut && !siguio && g.anotarTablero) await nunca(() => g.anotarTablero!(l));
   if (l.eventoInicio) await evento(pa, "fin", c.ts, c.slug, rc);
+  if (revisar) await nunca(revisar);
   await refrescarDeCorrida(pa, l.dir, c.ts, c.jefeId);
 }
 

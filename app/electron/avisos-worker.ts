@@ -7,6 +7,7 @@
 
 import { FALTA_VENCE_S } from "./cli/pa/falta.ts";
 import { decisionParaLiderDe } from "./cli/pa/decision-bloque.ts";
+import { revisionDicha, type Revision } from "./revision-dicha.ts";
 import { tituloTarea } from "./titulo-tarea.ts";
 import type { AvisoRemoto } from "./workers-remotos.ts";
 
@@ -39,6 +40,10 @@ export type FilaWorker = {
   /** Frenó a medias (contexto, turnos o tiempo) y, si siguió sola, el id de la que sigue (cli/pa/seguir-solo.ts). */
   a_medias?: string | null;
   continua?: string | null;
+  /** Si otro modelo revisó el cambio (cli/pa/revisor.ts), quién y por qué no se pudo. */
+  revision?: Revision;
+  revision_de?: string;
+  revision_motivo?: string;
 };
 
 /** Una línea de `eventos.jsonl` (lo que importa acá). */
@@ -89,6 +94,12 @@ export type AvisoWorker = {
   entero?: string;
   /** `fin`: cómo está su integración, al momento de decírselo al líder («integrada sola» o «espera integración: <motivo>»; `integracionDe` de autointegrar.ts). */
   integracion?: string;
+  /** `fin`: cómo está la revisión de otro modelo, lo que encontró (una línea cada uno) y por qué no se pudo. */
+  revision?: Revision;
+  problemas?: string[];
+  revisionMotivo?: string;
+  /** `fin`: no es el de que terminó (ése ya salió, «en revisión») sino el de lo que dio la revisión (avisos-pendientes.ts). */
+  esRevision?: true;
   /** `cupo`: el proveedor y cuándo vuelve (epoch s; `null`: no se sabe). */
   proveedor?: string;
   vuelve?: number | null;
@@ -232,6 +243,14 @@ type Tanda = {
   lineas: Map<string, AvisoWorker>;
 };
 
+/** Lo de la revisión para el aviso: con problemas, los trae del resultado del que revisó. `{}`: no hacía falta revisarla. */
+export async function revisionEnAviso(h: FilaWorker, leer?: (h: FilaWorker) => Promise<string>): Promise<Pick<AvisoWorker, "revision" | "problemas" | "revisionMotivo">> {
+  if (!h.revision) return {};
+  if (h.revision !== "observada") return { revision: h.revision, ...(h.revision_motivo ? { revisionMotivo: h.revision_motivo } : {}) };
+  const texto = h.revision_de ? await leer?.({ ...h, id: h.revision_de }).catch(() => "") : "";
+  return { revision: "observada", problemas: revisionDicha(texto ?? "").problemas };
+}
+
 export function crearAvisosWorker(d: Deps) {
   const ahora = d.ahora ?? Date.now;
   /** Estado de cada worker en la lectura anterior. */
@@ -278,7 +297,7 @@ export function crearAvisosWorker(d: Deps) {
   }
 
   /** Lo del resultado de un worker que terminó bien, para el aviso del líder (nada si no se puede leer). */
-  const conResumen = async (h: FilaWorker) => resultadoEnAviso((await d.leerResultado?.(h).catch(() => "")) ?? "");
+  const conResumen = async (h: FilaWorker) => ({ ...resultadoEnAviso((await d.leerResultado?.(h).catch(() => "")) ?? ""), ...(await revisionEnAviso(h, d.leerResultado)) });
 
   const base_ = (h: FilaWorker) => ({
     id: h.id,
@@ -460,6 +479,7 @@ function comoTermino(a: AvisoWorker): string {
   if (a.tipo === "fin" && a.faltaInfo) return `frenó: le falta información.${a.sigueEsperando === undefined ? "" : ` Sigue esperando hace ${a.sigueEsperando} min.`}`;
   if (a.tipo === "fin" && a.siguioCon) return `quedó a medias y siguió solo con el id ${a.siguioCon}: no lo relances, el resultado llega con ése.`;
   if (a.tipo === "fin" && a.aMedias) return `quedó a medias${a.decision ? " pidiendo una decisión" : ""}.`;
+  if (a.esRevision) return a.revision === "no-se-pudo" ? "terminó y no se pudo revisar." : "terminó y ya lo revisó otro modelo.";
   if (a.tipo === "fin") return `terminó${a.decision ? " pidiendo una decisión" : a.sinResumen ? " sin resumen" : ""}.`;
   if (a.tipo === "colgado") return `falló: parece colgado, sin actividad hace ${a.minutos ?? 15} min.`;
   if (a.tipo === "cupo") {
@@ -662,14 +682,25 @@ export function comoResolverFalta(a: Pick<AvisoWorker, "id" | "proyecto" | "maqu
 const seguirEnRemoto = (a: Pick<AvisoWorker, "id" | "proyecto" | "maquina">) =>
   `lanzar_worker con maquina: "${a.maquina}", proyecto: "${a.proyecto}", id: "${corridaDe(a)}" y la respuesta en \`tarea\``;
 
+/** Lo que se le dice al líder de la revisión de otro modelo. Los problemas no se arreglan solos: decide él. */
+function lineasDeRevision(a: AvisoWorker): string[] {
+  if (a.revision === "pendiente") return ["En revisión: otro modelo está mirando el cambio. Te aviso lo que dé."];
+  if (a.revision === "bien") return ["Revisado por otro modelo: sin problemas."];
+  if (a.revision === "no-se-pudo") return [`Sin revisar por otro modelo: ${a.revisionMotivo || "no se sabe por qué"}. No cuenta como revisado.`];
+  if (a.revision !== "observada") return [];
+  const ps = a.problemas ?? [];
+  return [`Otro modelo lo revisó y encontró problemas${ps.length ? "" : " (están en `pa --hilo` de su corrida)"}. Decidí vos qué hacer:`, ...ps.map((p) => `- ${p}`)];
+}
+
 /** Las líneas de más de un aviso `fin` con resultado: su integración y su resultado compacto, con sangría (así no se confunden con la línea del worker). */
 function detalleDe(a: AvisoWorker, sangria: string, yaExplicado?: AvisoWorker): string[] {
+  if (a.esRevision) return [...(a.integracion ? [`Integración: ${a.integracion}`] : []), ...lineasDeRevision(a)].map((l) => sangria + l);
   const extra: string[] = [];
   const sinBloque = a.resumen === SIN_BLOQUE && !!a.maquina; // el de otra máquina lo dice con su propia línea, más abajo
   const resumen = a.resumen && !sinBloque ? a.resumen.split("\n") : [];
   if (resumen[0]?.startsWith(EN_ROJO)) extra.push(resumen.shift()!); // lo primero que lee el líder, antes que «integrada sola»
   if (a.integracion) extra.push(`Integración: ${a.integracion}`);
-  extra.push(...resumen);
+  extra.push(...lineasDeRevision(a), ...resumen);
   // De otra máquina no hay nada acá para revisar: sin resumen, se dice igual de dónde leerlo.
   if (a.tipo === "fin" && a.maquina && (!a.resumen || sinBloque)) extra.push(`(sin bloque RESULTADO; lo que dejó: ${resultadoEntero(a)})`);
   if (a.resumen && !sinBloque && a.recortado) extra.push(`(recortado; entero: ${resultadoEntero(a)})`);
@@ -733,7 +764,7 @@ function textoTerminados(a: AvisoWorker): string {
     const revisar = lineas.every((l) => l.resumen || l.siguioCon) ? "Lo que falte, con `pa --hilo <id>`." : "Revisá cada uno con `pa --hilo <id>`.";
     return [cabeza, ...cuerpo, ...(lineas.every((l) => l.maquina) ? [] : [revisar])].join("\n");
   }
-  const cabeza = `${MARCA_AVISO_TRAMA} Worker «${a.tarea || a.id}» ${comoTermino(a)} Id: ${a.id}.${a.resumen || a.maquina || a.siguioCon ? "" : ` Revisalo con \`pa --hilo ${a.id}\`.`}`;
+  const cabeza = `${MARCA_AVISO_TRAMA} Worker «${a.tarea || a.id}» ${comoTermino(a)} Id: ${a.id}.${a.resumen || a.maquina || a.siguioCon || a.esRevision ? "" : ` Revisalo con \`pa --hilo ${a.id}\`.`}`;
   return [cabeza, ...detalleDe(a, "    ")].join("\n");
 }
 
