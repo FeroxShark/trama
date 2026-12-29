@@ -27,9 +27,10 @@ tmp = tempfile.mkdtemp(prefix="trama-exportar-")
 maestro = f"{tmp}/maestro.mkv"
 desde = marcas[m["desde"]] if m.get("desde") else 0
 hasta = marcas[m["hasta"]] if m.get("hasta") else None
-# El recorrido no pasa de 22 s: si la corrida salió más larga, se acelera apenas.
+# Cada pieza con su tope del contrato (recorrido 22 s; logos y celular 10 s): si salió más larga, se acelera apenas.
 largo = (hasta or marcas.get("fin", 0)) - desde + m.get("quieto_al_final", 1)
-ritmo = min(1.0, 21.0 / largo) if pieza == "recorrido" and largo > 0 else 1.0
+tope_s = {"recorrido": 21.0, "logos": 9.5, "celular": 9.5}.get(pieza)
+ritmo = min(1.0, tope_s / largo) if tope_s and largo > 0 else 1.0
 f = [f"trim=start={desde}" + (f":end={hasta}" if hasta else ""), f"setpts=(PTS-STARTPTS)*{ritmo:.4f}", "fps=30", *filtros(m["ancho"]),
      f"tpad=stop_mode=clone:stop_duration={m.get('quieto_al_final', 1)}"]
 ff("-f", "concat", "-safe", "0", "-i", f"{o}/cuadros/lista.txt", "-vf", ",".join(f), "-c:v", "ffv1", maestro)
