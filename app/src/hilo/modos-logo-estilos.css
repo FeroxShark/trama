@@ -97,9 +97,11 @@
 .ml-palabra > svg {
   color: var(--ambar);
 }
-/* Un solo logo: mientras el dictado se lo lleva a la caja, sus copias y marcas se van con él. */
-.barra-c[data-dic-logo] .cm-casa :is(.ml-socio, .ml-estela, .ml-plan) {
-  opacity: 0;
+/* Un solo logo: mientras está afuera (en la caja por el dictado, o en la escena de trabajo), sus copias y marcas se van con él y
+   queda la palabra. `visibility` y no `opacity`: las animaciones pisan la opacidad. */
+.barra-c[data-dic-logo] .cm-casa :is(.ml-socio, .ml-estela, .ml-plan),
+.ml:has(.ml-centro [style*="opacity: 0"]) :is(.ml-socio, .ml-estela, .ml-plan) {
+  visibility: hidden;
 }
 .ml[data-entra~="ultracode"] :is(.ml-centro, .ml-socio) {
   animation: ml-sale 0.48s steps(6) both;
