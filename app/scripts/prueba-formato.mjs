@@ -141,7 +141,7 @@ async function abrir(variante) {
   const cerrar = () => {
     ws.close();
     app.kill();
-    rmSync(tmp, { recursive: true, force: true });
+    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   };
   return { cdp, en, hasta, pantalla, clic, tocar, foto, paginas, abrio, cerrar };
 }

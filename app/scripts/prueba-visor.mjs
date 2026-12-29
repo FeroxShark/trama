@@ -84,7 +84,7 @@ async function app(ancho, alto, dedo) {
   const cerrar = () => {
     ws.close();
     proc.kill();
-    rmSync(tmp, { recursive: true, force: true });
+    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   };
   const foto = async (nombre) => {
     if (!fotos) return;

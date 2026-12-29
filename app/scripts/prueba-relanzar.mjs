@@ -125,7 +125,7 @@ async function limpiar() {
   for (const pid of mios) if (mio(pid)) process.kill(pid, "SIGTERM");
   await espera(1500);
   for (const pid of mios) if (mio(pid)) process.kill(pid, "SIGKILL");
-  rmSync(tmp, { recursive: true, force: true });
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 
 const app = lanzarElectron([raiz, "--escondida", `--remote-debugging-port=${puerto}`], { env, stdio: "ignore" });

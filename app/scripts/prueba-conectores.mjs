@@ -244,7 +244,7 @@ try {
     ws.close();
   } catch {}
   app.kill("SIGKILL");
-  rmSync(tmp, { recursive: true, force: true });
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 console.log(fallas ? `\n${fallas} fallas` : "\ntodo ok");
 process.exit(fallas ? 1 : 0);

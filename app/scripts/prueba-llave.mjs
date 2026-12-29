@@ -148,7 +148,7 @@ try {
   motor.kill("SIGTERM");
   if (!(await hastaQue(() => motor.exitCode !== null || motor.signalCode !== null, 10_000))) motor.kill("SIGKILL");
   ok(!existsSync(en("run", "ventana.llave")) && !existsSync(en("run", "pa.llave")), "al salir, el motor borra las llaves");
-  rmSync(tmp, { recursive: true, force: true });
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 console.log(fallas ? `${fallas} fallas` : "todo bien");
 process.exit(fallas ? 1 : 0);

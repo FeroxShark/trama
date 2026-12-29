@@ -415,7 +415,7 @@ try {
   chrome?.kill("SIGKILL");
   motor?.kill("SIGKILL");
   await espera(300);
-  rmSync(tmp, { recursive: true, force: true });
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 console.log(fallas ? `\n${fallas} fallas` : "\ntodo bien");
 process.exit(fallas ? 1 : 0);

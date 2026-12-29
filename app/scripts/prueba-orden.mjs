@@ -650,7 +650,7 @@ try {
 } finally {
   await a?.cerrar();
   for (const p of procesos) p.kill();
-  rmSync(tmp, { recursive: true, force: true });
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 console.log(fallas ? `\n${fallas} falla(s)` : "\ntodo bien");
 process.exit(fallas ? 1 : 0);

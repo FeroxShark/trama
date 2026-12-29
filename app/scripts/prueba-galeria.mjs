@@ -177,7 +177,7 @@ async function con({ variante = "galeria", tema = "oscuro", celular = false } = 
     ws?.close();
     app.kill();
     await espera(300);
-    rmSync(casa, { recursive: true, force: true });
+    rmSync(casa, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 }
 

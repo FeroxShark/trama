@@ -132,7 +132,7 @@ try {
 } finally {
   ws.close();
   app.kill();
-  rmSync(tmp, { recursive: true, force: true });
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 console.log(fallas ? `${fallas} falla(s)` : "todo ok");
 process.exit(fallas ? 1 : 0);

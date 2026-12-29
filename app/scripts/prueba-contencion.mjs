@@ -159,7 +159,7 @@ try {
   console.log("--- trama.log ---\n" + texto().split("\n").map((l) => l.slice(0, 160)).slice(0, 40).join("\n"));
   app.kill("SIGTERM");
   await espera(500);
-  rmSync(tmp, { recursive: true, force: true });
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 if (fallas) {
   console.log(`\n${fallas} falla(s)`);

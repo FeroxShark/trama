@@ -137,7 +137,7 @@ async function abrir({ ancho, alto, mobile, idioma = "es", tema = "oscuro", vari
   const cerrar = () => {
     ws.close();
     proc.kill();
-    rmSync(tmp, { recursive: true, force: true });
+    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   };
   return { cdp, en, hasta, dedo, tocar, raton, clic, foto, capturaPng, cerrar };
 }
@@ -420,7 +420,7 @@ print(f"GIF {sys.argv[2]}: {len(imgs)} cuadros")
     ],
     { stdio: "inherit" },
   );
-  rmSync(cuadrosDir, { recursive: true, force: true });
+  rmSync(cuadrosDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 
 // --- 2. Celular 412×915, claro, inglés ---

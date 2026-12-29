@@ -110,7 +110,7 @@ async function abrir(captura, variante, ancho, alto, extra = {}) {
   const cerrar = () => {
     ws.close();
     proc.kill();
-    rmSync(tmp, { recursive: true, force: true });
+    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   };
   return { cdp, en, raton, rueda, foto, tecla, clic, cerrar };
 }

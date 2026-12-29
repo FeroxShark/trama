@@ -378,7 +378,7 @@ try {
   // El instalador de mentira queda suelto a propósito (como el de verdad): que ninguno se quede esperando.
   for (const f of ["compilado", "motor", "ventana"]) dejar(f);
   await espera(500);
-  rmSync(tmp, { recursive: true, force: true });
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 console.log(fallas ? `\n${fallas} fallas` : "\ntodo bien");
 process.exit(fallas ? 1 : 0);

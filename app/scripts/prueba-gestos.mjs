@@ -140,7 +140,7 @@ async function con({ W, H, dedo, tema = "oscuro", captura = "lider-imagenes", va
     ws?.close();
     app.kill();
     await espera(300);
-    rmSync(casa, { recursive: true, force: true });
+    rmSync(casa, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 }
 

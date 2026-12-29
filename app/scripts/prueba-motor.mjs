@@ -235,7 +235,7 @@ async function limpiar() {
     }
   }
   await espera(300);
-  rmSync(tmp, { recursive: true, force: true });
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 setTimeout(() => (console.log("FALLA la prueba tardó más de 3 minutos"), limpiar().then(() => process.exit(1))), 180_000).unref();
 
