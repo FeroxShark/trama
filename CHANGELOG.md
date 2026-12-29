@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- **Se terminó el desfile de avisos al volver.** Lo que llegó mientras no mirabas el chat ya está en su lugar, quieto, y un solo botón dice cuántos avisos nuevos hay y te lleva al primero. La animación queda para lo que llega mientras mirás, y si llegan tres o más juntos se ve una sola.
 - **Los botones que flotan sobre el chat ya no son blancos.** «Avisos nuevos» y «Volver a donde estabas» usan el mismo fondo oscuro que el resto. En el tema claro se ven claros.
 - **«Cómo va» ya no se abre solo.** Se abre con su botón, cuando vos querés. Si volvés y hay algo nuevo, el botón lleva un punto.
 - **Elegís cómo trabajan los ayudantes.** En Ajustes, dentro de Modelos, hay tres interruptores nuevos: seguir solo si queda a medias, avisar si dos hacen lo mismo y que otro revise lo delicado. También desde el celular.

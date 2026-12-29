@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **No more parade of notices when you come back.** What arrived while you were not looking at the chat is already in place, still, and a single button says how many new notices there are and takes you to the first one. The animation is kept for what arrives while you watch, and if three or more arrive together you see just one.
 - **The buttons floating over the chat are no longer white.** “New notices” and “Back to where you were” use the same dark surface as everything else. In the light theme they look light.
 - **“Status” no longer opens on its own.** It opens with its button, when you want it. If you come back and there is something new, the button shows a dot.
 - **You choose how helpers work.** In Settings, under Models, there are three new switches: keep going if left halfway, warn if two do the same, and have another check delicate work. Also from your phone.

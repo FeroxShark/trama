@@ -77,6 +77,9 @@ function guardar(): void {
   }
 }
 
+/** La última vez que la persona tocó este chat en este aparato (epoch ms), o `null`. Leído antes de que el chat se monte, es «hasta dónde vio». */
+export const vistoDe = (sid: string): number | null => leer()[sid] ?? null;
+
 /** Mira el chat abierto y avisa (`alVolver`, con cuándo se fue en epoch s) cuando la persona vuelve después de `AUSENCIA_MS`. */
 export function useVuelta(sid: string | null, alVolver: (desde: number) => void): void {
   useEffect(() => {
