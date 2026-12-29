@@ -3,6 +3,8 @@
 // al soltarlo, se vuelve a elegir desde cero. Ante un dato que falta, no frena. Lo prueba tests/ritmo-5h.test.ts.
 import { mkdirSync } from "node:fs";
 import { leerUsoClaude } from "../../cupo-volvio.ts";
+import { plataformaActual } from "../../rutas.ts";
+import { modoCreditos, porQueNo } from "./creditos-claude.ts";
 import { finDelDia, planGrabar, textoHasta, type Plan } from "../modo-gasto.ts";
 import { planDePa, rutaPlanDePa } from "./aviso-modo.ts";
 import type { Env, Io, Pa } from "./entorno.ts";
@@ -25,10 +27,13 @@ export type Freno = { guarda: number; hasta: number; reinicio: number };
 
 /** Lo que nunca se frena: seguir algo ya empezado (también la retoma tras un corte), `--sin-ritmo` y el modo Objetivo. */
 const excluida = (pa: Pick<Pa, "env">, l: Llamada): boolean =>
-  Boolean(l.seguir || l.seguirCon || l.retomaDe || l.sinRitmo || l.objetivo || pa.env.PA_INTENTO_OBJETIVO) || pa.env.PA_SIN_RITMO === "1";
+  Boolean(l.sinPlan || l.seguir || l.seguirCon || l.retomaDe || l.sinRitmo || l.objetivo || pa.env.PA_INTENTO_OBJETIVO) || pa.env.PA_SIN_RITMO === "1";
 
 export function frenoRitmo(pa: Pick<Pa, "env" | "state" | "home">, l: Llamada, ahora: number): Freno | null {
   if (l.motor !== "claude" || excluida(pa, l)) return null;
+  // con «siempre» no gasta la ventana del plan, salvo que los créditos no se puedan usar
+  const ctx = { env: pa.env, home: pa.home, plat: plataformaActual(), state: pa.state, io: { out: () => {}, err: () => {} } };
+  if (modoCreditos(ctx) === "siempre" && !porQueNo(ctx)) return null;
   const r = planDePa(pa, new Date(ahora)).ritmo;
   if (!r) return null;
   const w = leerUsoClaude(pa.state, l.cuentaUsada, pa.env, pa.home)?.five_hour;

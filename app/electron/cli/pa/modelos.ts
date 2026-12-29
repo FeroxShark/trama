@@ -408,6 +408,18 @@ export class Modelos {
     return c && typeof c.nota_compactar === "boolean" ? c.nota_compactar : true;
   }
 
+  /** `creditosClaude` de modelos.json (creditos-claude.ts): cualquier otra cosa cuenta como "nunca". */
+  creditosClaude(): "nunca" | "cuando-no-alcance" | "siempre" {
+    const v = this.conf()?.creditosClaude;
+    return v === "cuando-no-alcance" || v === "siempre" ? v : "nunca";
+  }
+
+  /** `creditosClaudeDia`: el día del mes en que se renuevan los créditos (1..31), o null. */
+  creditosClaudeDia(): number | null {
+    const v = this.conf()?.creditosClaudeDia;
+    return typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 31 ? v : null;
+  }
+
   /** `nota_compactar_pct` de modelos.json (entero 50..95, default 85). */
   notaCompactarPct(): number {
     const c = this.conf();

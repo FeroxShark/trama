@@ -907,6 +907,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       web: llevaWeb({ web, leer, tipo, tarea: tareaJefe }),
       maxTurns: l.maxTurns,
       maxBudget: l.maxBudget,
+      sinPlan: l.sinPlan,
       espejo: l.espejo || undefined,
       actualizar,
       autocompact: l.autocompactPedido ? (l.autocompactPedido === "nativo" ? "" : l.autocompactPedido) : conClaude ? modelos.autocompactDe(l.modelo, pa.autocompact) : "",

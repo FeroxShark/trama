@@ -87,7 +87,9 @@ export function statsResultado(pa: Pa, j: Record<string, unknown>): string {
   const turnos = o(j.num_turns, 0);
   const dur = Math.floor(Number(o(j.duration_ms, 0)) / 1000);
   const usd = Math.round(Number(o(j.total_cost_usd, 0)) * 10000) / 10000;
-  let s = `— ${jqTexto(turnos)} turnos · ${jqNum(dur)}s · US$${jqNum(usd)}${extra}\n`;
+  // con qué se pagó (creditos-claude.ts): sin la marca no se dice nada, como siempre
+  const pago = j.pago === "creditos" ? ` · pagado con créditos de API: US$${jqNum(Number(o(j.pago_usd, 0)))}` : j.pago === "plan" ? " · pagado con el plan" : "";
+  let s = `— ${jqTexto(turnos)} turnos · ${jqNum(dur)}s · US$${jqNum(usd)}${pago}${extra}\n`;
   if (extra) s += "  (compactó: la tarea no entró en un contexto. Partila en varias la próxima; un worker que compactó ya no sabe bien qué tocó él.)\n";
   return s;
 }

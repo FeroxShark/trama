@@ -68,8 +68,10 @@ export function entornoWorker(env: Env, o: OpcionesEntornoWorker = {}): { env: E
     const n = k.toUpperCase();
     // el ritmo de 5 h es de este lanzamiento: un `pa` que corra adentro decide por su cuenta
     if (n === "PA_SIN_RITMO" || n === "PA_RITMO_PEDIDO" || n === "PA_RITMO_ESPERO") continue;
+    // lo mismo que este lanzamiento pague con créditos (creditos-claude.ts)
+    if (n === "PA_CREDITOS_CLAUDE") continue;
     const pasa =
-      n === "ANTHROPIC_API_KEY"
+      n === "ANTHROPIC_API_KEY" || n === "TRAMA_CREDITOS_CLAUDE_KEY" // la de los créditos sólo se lee de claves.env
         ? false
         : permitidas.some((p) => p.test(k)) ||
           (n === "SSH_AUTH_SOCK" ? o.usaSsh === true : (o.claude === true && n === "CLAUDE_CODE_OAUTH_TOKEN") || !pareceClave(k, v));
