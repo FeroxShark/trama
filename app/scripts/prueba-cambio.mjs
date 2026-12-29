@@ -175,16 +175,34 @@ export function elegirVentana(cambiados, archivos, conf, { diffI18n = "", captur
   return { pruebas, porQue, todo: [...new Set(todo)], cortados, claves };
 }
 
-/** Las de un trabajo del CI en `n` partes parejas: la más larga primero, cada una a la parte más liviana. */
-export function partes(conf, trabajo, n) {
-  const salida = Array.from({ length: n }, () => ({ s: 0, pruebas: [] }));
-  const suyas = Object.entries(conf.pruebas).filter(([, p]) => p.ci === trabajo);
-  for (const [nombre, p] of suyas.sort(([a, x], [b, y]) => y.s - x.s || a.localeCompare(b))) {
-    const parte = salida.reduce((m, q) => (q.s < m.s ? q : m));
-    parte.s += p.s;
-    parte.pruebas.push(nombre);
+/** Lo que se le pide a prueba-todas: cada prueba, o cada una de sus `vistas` por separado. */
+const unidades = (conf, nombres) =>
+  nombres.flatMap((nombre) => {
+    const p = conf.pruebas[nombre];
+    return p.vistas ? p.vistas.map((v) => ({ nombre, env: v.env, s: v.s })) : [{ nombre, env: null, s: p.s }];
+  });
+
+/** Llamadas a prueba-todas, en el orden pedido: las seguidas sin variables van juntas; cada vista, sola. */
+export function tandas(lista) {
+  const salida = [];
+  for (const u of lista) {
+    const ultima = salida.at(-1);
+    if (ultima && !u.env && !ultima.env) ultima.pruebas.push(u.nombre);
+    else salida.push({ env: u.env, pruebas: [u.nombre] });
   }
   return salida;
+}
+
+/** Las de un trabajo del CI en `n` partes parejas: la más larga primero, cada una a la parte más liviana. */
+export function partes(conf, trabajo, n) {
+  const salida = Array.from({ length: n }, () => ({ s: 0, unidades: [] }));
+  const suyas = unidades(conf, Object.keys(conf.pruebas).filter((x) => conf.pruebas[x].ci === trabajo));
+  for (const u of suyas.sort((a, b) => b.s - a.s || a.nombre.localeCompare(b.nombre))) {
+    const parte = salida.reduce((m, q) => (q.s < m.s ? q : m));
+    parte.s += u.s;
+    parte.unidades.push(u);
+  }
+  return salida.map((p) => ({ s: p.s, pruebas: p.unidades.map((u) => u.nombre), tandas: tandas(p.unidades) }));
 }
 
 /** Elige sobre el árbol y el git de verdad. */
@@ -214,8 +232,12 @@ function main() {
       console.error(`prueba:cambio: nada para --ci=${trabajo} --parte=${i}/${n}`);
       return 2;
     }
-    console.log(`${trabajo}, parte ${i}/${n}: ${parte.pruebas.join(", ")} (~${Math.round(parte.s)} s en la PC)`);
-    return listar ? 0 : correr(process.execPath, [todas, ...parte.pruebas]);
+    const nombres = parte.tandas.flatMap((t) => t.pruebas.map((p) => (t.env ? `${p} (${Object.values(t.env).join()})` : p)));
+    console.log(`${trabajo}, parte ${i}/${n}: ${nombres.join(", ")} (~${Math.round(parte.s)} s en la PC)`);
+    if (listar) return 0;
+    let fallo = 0;
+    for (const t of parte.tandas) fallo = correr(process.execPath, [todas, ...t.pruebas], { env: { ...process.env, ...t.env } }) || fallo;
+    return fallo;
   }
 
   const { base, pruebas, porQue, todo, cortados } = elegirDelRepo(undefined, conf);
@@ -243,8 +265,12 @@ function main() {
     if (rc) return rc;
   }
   const guardia = process.env.PA_GUARDIA ?? path.join(APP, "..", "motor", "scripts", "guardia_pruebas.py");
-  const conGuardia = (args) => (win ? correr(process.execPath, args) : correr("python3", [guardia, "--", process.execPath, ...args]));
-  let rc = pruebas.length ? conGuardia([todas, ...pruebas]) : 0;
+  const conGuardia = (args, env) => {
+    const opciones = { env: { ...process.env, ...env } };
+    return win ? correr(process.execPath, args, opciones) : correr("python3", [guardia, "--", process.execPath, ...args], opciones);
+  };
+  let rc = 0;
+  for (const t of tandas(unidades(conf, pruebas))) rc = conGuardia([todas, ...t.pruebas], t.env) || rc;
   if (cortados?.estados) rc = conGuardia([path.join(APP, "scripts", "prueba-cortados.mjs"), `--estados=${cortados.estados.join(",")}`]) || rc;
   return rc;
 }

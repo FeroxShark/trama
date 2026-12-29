@@ -129,6 +129,38 @@ jobs:
           ELECTRON_DISABLE_SANDBOX: "1"
         run: xvfb-run -a node scripts/prueba-cortados.mjs --parte=${{ matrix.parte }}/4 --procesos=4
 
+  # Las pruebas de ventana que no corren en `linux`, repartidas por duración (app/scripts/pruebas-ventana.json) para que cada parte
+  # quede por debajo de 6 min. En la PC sólo corren las que toca el cambio (`npm run prueba:cambio`).
+  linux-ventana:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: ffmpeg (los GIF de las escenas)
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - name: app - dependencias
+        working-directory: app
+        run: npm ci
+      - name: app - vite build
+        working-directory: app
+        run: npx vite build
+      - name: app - build de electron (dist-electron)
+        working-directory: app
+        run: npx tsc -p tsconfig.electron.json
+      - name: app - pruebas de ventana (parte ${{ matrix.parte }} de 4)
+        working-directory: app
+        timeout-minutes: 12
+        env:
+          ELECTRON_DISABLE_SANDBOX: "1"
+        run: xvfb-run -a node scripts/prueba-cambio.mjs --ci=linux-ventana --parte=${{ matrix.parte }}/4
+
   windows:
     runs-on: windows-latest
     timeout-minutes: 30
