@@ -50,12 +50,14 @@ export function ClaveArtificialAnalysis({
   medida,
   bienvenida = false,
   guardarPendiente,
+  soloPc = false,
 }: {
   alActualizar: () => void;
   medida: boolean;
   bienvenida?: boolean;
   /** Bienvenida: el paso lo llama al tocar «Guardar y seguir» para guardar y probar lo que haya quedado escrito en el campo. */
   guardarPendiente?: MutableRefObject<(() => Promise<ClavePendiente>) | null>;
+  soloPc?: boolean;
 }) {
   const [e, setE] = useSabido<EstadoAA | null>("aa", null);
   const [ocupado, setOcupado] = useState(false);
@@ -184,6 +186,7 @@ export function ClaveArtificialAnalysis({
       </div>
     );
   }
+  const cerradoPc = soloPc || e?.soloPc === true;
   return (
     <div className="wk-aa" data-aa ref={caja}>
       <div className="wk-aa-cab">
@@ -195,32 +198,37 @@ export function ClaveArtificialAnalysis({
           {e && !e.hayClave ? ` ${t("ajustes.aaSinClave")}` : ""}
         </Info>
         {e && !e.hayClave && !poniendo ? (
-          <Boton className="wk-aa-poner" onClick={() => setPoniendo(true)}>
-            <Fijo k="ajustes.aaPoner" />
-          </Boton>
+          <>
+            <Boton className="wk-aa-poner" disabled={cerradoPc} onClick={() => setPoniendo(true)}>
+              <Fijo k="ajustes.aaPoner" />
+            </Boton>
+            {cerradoPc ? <span className="pn-solo-pc">{t("ajustes.aaSoloPc")}</span> : null}
+          </>
         ) : null}
       </div>
       {e?.hayClave || poniendo ? (
-        <CampoClave
-          nombre="ARTIFICIAL_ANALYSIS_API_KEY"
-          que={t("ajustes.aaClave")}
-          hay={e?.hayClave ?? false}
-          ocupado={ocupado}
-          alGuardar={(v) => guardar(v)}
-          alBorrar={() => void guardar(null)}
-        />
+        <fieldset disabled={cerradoPc} className={cerradoPc ? "pn-cerrado" : undefined}>
+          <CampoClave
+            nombre="ARTIFICIAL_ANALYSIS_API_KEY"
+            que={t("ajustes.aaClave")}
+            hay={e?.hayClave ?? false}
+            ocupado={ocupado || cerradoPc}
+            alGuardar={(v) => guardar(v)}
+            alBorrar={() => void guardar(null)}
+          />
+        </fieldset>
       ) : null}
       {e?.hayClave ? (
         <div className="dsh-fila">
-          <Boton aria-label={t("ajustes.aaProbar")} onClick={() => void bajar("probar")} disabled={bajando !== null || !!e.soloPc}>
+          <Boton aria-label={t("ajustes.aaProbar")} onClick={() => void bajar("probar")} disabled={bajando !== null || cerradoPc}>
             {bajando === "probar" ? t("ajustes.aaProbando") : <Fijo k="ajustes.aaProbar" />}
           </Boton>
           {e.fecha ? (
-            <Boton onClick={() => void bajar("actualizar")} disabled={bajando !== null || !!e.soloPc}>
+            <Boton onClick={() => void bajar("actualizar")} disabled={bajando !== null || cerradoPc}>
               {bajando === "actualizar" ? t("ajustes.aaActualizando") : <Fijo k="ajustes.aaActualizar" />}
             </Boton>
           ) : null}
-          {e.soloPc ? <span className="mdl-estado">{t("ajustes.aaSoloPc")}</span> : null}
+          {cerradoPc ? <span className="pn-solo-pc">{t("ajustes.aaSoloPc")}</span> : null}
           {estado}
         </div>
       ) : null}

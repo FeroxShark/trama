@@ -6,6 +6,7 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Ban, Check, ChevronRight, ChevronUp, Clock, Search } from "lucide-react";
+import { esTactil, useAngosto, useAtrasHoja } from "../angosto";
 import { t } from "../i18n";
 import { Reserva } from "../i18n/Fijo";
 import { cuandoFuturo } from "../tiempo";
@@ -169,6 +170,8 @@ export function colocar(boton: HTMLElement, menu: HTMLElement) {
 const CON_BUSQUEDA = 8;
 
 export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, abierto: deEntrada = false, reserva, columnas = false, confirmar, cupos, cuposColumnas, pie, confirmando, senalAbrir = 0, pestana = null, pendiente, enteras = false, buscar, busquedaInicial, incrustado, textoBoton, "data-guia": dataGuia }: Props) {
+  const angosto = useAngosto();
+  const enHoja = angosto && !incrustado;
   const [abierto, setAbierto] = useState(deEntrada || !!confirmando || !!incrustado);
   const [pend, setPend] = useState<{ id: string; datos: DatosCambio } | null>(() => {
     const d = confirmando && confirmar ? confirmar(confirmando) : null;
@@ -234,9 +237,16 @@ export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, 
   // El proveedor «activo» (el de la pestaña pedida o, si no, el del modelo elegido): a él lleva la lista al abrir y de él es el pie.
   const tabActiva = (tab && reparto.columnas.some((c) => c.clave === tab) ? tab : null) ?? (claveDe(actual) && reparto.columnas.some((c) => c.clave === claveDe(actual)) ? claveDe(actual) : null) ?? reparto.columnas[0]?.clave ?? null;
 
-  // Fijo a la ventana: sigue al botón si se hace scroll o cambia el tamaño.
+  // Fijo a la ventana: sigue al botón si se hace scroll o cambia el tamaño. En el celular abre como hoja abajo (sin `colocar`, así el teclado no lo aplasta ni lo cierra).
   useLayoutEffect(() => {
     if (!abierto) return;
+    if (enHoja) {
+      if (menu.current) {
+        const st = menu.current.style;
+        st.top = st.bottom = st.left = st.maxHeight = st.transformOrigin = "";
+      }
+      return;
+    }
     const poner = () => {
       if (boton.current && menu.current) colocar(boton.current, menu.current);
     };
@@ -251,22 +261,23 @@ export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, 
       window.removeEventListener("resize", alMover);
       window.removeEventListener("scroll", alMover, true);
     };
-  }, [abierto]);
+  }, [abierto, enHoja]);
 
   // Al filtrar o desplegar grupos, el menú cambia de alto: se vuelve a poner junto al botón.
   useLayoutEffect(() => {
-    if (abierto && boton.current && menu.current) colocar(boton.current, menu.current);
-  }, [abierto, busqueda, expandidos]);
+    if (abierto && !enHoja && boton.current && menu.current) colocar(boton.current, menu.current);
+  }, [abierto, enHoja, busqueda, expandidos]);
 
   const items = () => [...(menu.current?.querySelectorAll<HTMLElement>('[role="option"]:not(:disabled)') ?? [])];
 
-  // Al abrir, el foco va a la opción elegida (con buscador, a la búsqueda, con la elegida resaltada o la primera que queda).
+  // Al abrir, el foco va a la opción elegida (con buscador, a la búsqueda, salvo con el dedo para no abrir el teclado solo).
   useLayoutEffect(() => {
     if (!abierto) return;
     if (buscable) {
       // Con una búsqueda ya escrita, la primera que queda (igual que al escribir); sin búsqueda, la elegida.
       setResaltada(busqueda.trim() ? 0 : Math.max(0, lista.findIndex((o) => o.id === actual.id)));
-      return buscador.current?.focus();
+      if (!esTactil()) buscador.current?.focus();
+      return;
     }
     const ops = items();
     if (enColumnas && tab) {
@@ -295,8 +306,9 @@ export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, 
     setTab(null);
     setConectando(null);
     setExpandidos({});
-    if (conFoco) boton.current?.focus();
+    if (conFoco && !enHoja) boton.current?.focus();
   };
+  useAtrasHoja(abierto && enHoja, () => cerrar(false), "selector-hoja");
 
   /** Un clic en una opción: sin conectar sólo ofrece «Conectar»; con otro motor pide confirmar; si no, elige. */
   const tocar = (o: Opcion) => {
@@ -566,11 +578,12 @@ export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, 
       {abierto
         ? enSuLugar(
             <>
-              {incrustado ? null : <button type="button" className="fondo" tabIndex={-1} aria-label={t("comun.cerrarMenu")} onClick={() => cerrar(false)} />}
+              {incrustado ? null : <button type="button" className="fondo" data-hoja={enHoja ? "" : undefined} tabIndex={-1} aria-label={t("comun.cerrarMenu")} onClick={() => cerrar(false)} />}
               <div
                 ref={menu}
                 id={enColumnas || buscable ? undefined : id}
                 className={incrustado ? "menu cm-lista" : "menu"}
+                data-hoja={enHoja ? "" : undefined}
                 data-columnas={enColumnas ? reparto.columnas.length : undefined}
                 data-enteras={enteras ? "" : undefined}
                 data-buscar={buscable ? "" : undefined}

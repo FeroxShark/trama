@@ -23,7 +23,6 @@ export function EquipoDibujo({
   esperando,
   sinCambios,
   soloGemini,
-  soloPc,
   modelos,
   modelosWorker,
   agy,
@@ -38,7 +37,6 @@ export function EquipoDibujo({
   esperando: boolean;
   sinCambios: boolean;
   soloGemini: boolean;
-  soloPc: boolean;
   modelos: Modelo[];
   modelosWorker: Modelo[];
   agy: boolean;
@@ -67,7 +65,6 @@ export function EquipoDibujo({
       type="button"
       className="orq-chat"
       data-grande={solo ? "" : undefined}
-      disabled={soloPc}
       aria-haspopup="dialog"
       onClick={() => setAbierta("chat")}
     >
@@ -84,7 +81,7 @@ export function EquipoDibujo({
   );
 
   const link = (texto: string, que: "cuando" | "cuantos", nombre: string) => (
-    <button type="button" className="orq-link" disabled={soloPc} aria-haspopup="dialog" aria-label={`${nombre}: ${texto}`} onClick={() => setAbierta(que)}>
+    <button type="button" className="orq-link" aria-haspopup="dialog" aria-label={`${nombre}: ${texto}`} onClick={() => setAbierta(que)}>
       {texto}
     </button>
   );
@@ -93,17 +90,16 @@ export function EquipoDibujo({
 
   return (
     <div className="orq-equipo">
-      {soloPc ? <p className="pn-solo-pc orq-solo-pc">{t("ajustes.aaSoloPc")}</p> : null}
       <div className="orq-estilos" role="group" aria-label={t("orq.estilo")} data-opc="orq.estilo">
         {ESTILOS_ORQ.map((x) => (
-          <button key={x} type="button" className="orq-estilo" disabled={soloPc} aria-pressed={estilo === x} onClick={() => cambiar(ponerEstiloOrq(b, x))}>
+          <button key={x} type="button" className="orq-estilo" aria-pressed={estilo === x} onClick={() => cambiar(ponerEstiloOrq(b, x))}>
             {estilo === x ? <Check size={15} aria-hidden /> : null}
             {t(`orq.estilo.${x}` as ClaveSola)}
           </button>
         ))}
       </div>
 
-      {detectada?.hay && !decidido && !soloPc ? (
+      {detectada?.hay && !decidido ? (
         <div className="orq-aviso" role="group" aria-labelledby="orq-aviso-t">
           <p id="orq-aviso-t" data-tip={detectada.señales.map((s) => s.nombre).join(", ") || undefined}>
             {t("orq.detectada")}
@@ -142,7 +138,7 @@ export function EquipoDibujo({
                 </span>
               </p>
               {o.cuando === "texto" ? <p className="orq-regla-propia">«{o.cuandoTexto}»</p> : null}
-              {o.tocado && !soloPc ? (
+              {o.tocado ? (
                 <p className="orq-tocado">
                   <span>
                     <Pencil size={13} aria-hidden />
@@ -164,7 +160,7 @@ export function EquipoDibujo({
                   const detalle = [esfuerzo ? t("orq.esfuerzoDe", { n: esfuerzo }) : "", x.motivo ? textoMain(x.motivo) : ""].filter(Boolean).join(". ");
                   return (
                     <li key={tipo} data-tipo={tipo} data-ramal={i < 4 ? "" : undefined} style={{ "--d": i - 1.5 } as CSSProperties}>
-                      <button type="button" className="orq-tarea" disabled={soloPc} aria-haspopup="dialog" aria-busy={cargando || undefined} data-tip={detalle || undefined} onClick={() => setAbierta({ tipo })}>
+                      <button type="button" className="orq-tarea" aria-haspopup="dialog" aria-busy={cargando || undefined} data-tip={detalle || undefined} onClick={() => setAbierta({ tipo })}>
                         <span className="orq-tarea-cab">
                           <span className="orq-logo" aria-hidden>
                             {cargando ? null : <LogoDe id={x.eleccion.modelo} />}
@@ -178,7 +174,7 @@ export function EquipoDibujo({
                   );
                 })}
               </ul>
-              {OTRAS_TAREAS.some((x) => !tareas.includes(x)) && !soloPc ? (
+              {OTRAS_TAREAS.some((x) => !tareas.includes(x)) ? (
                 <button type="button" className="orq-texto-b orq-agregar" aria-haspopup="dialog" onClick={() => setAbierta("agregar")}>
                   <Plus size={16} aria-hidden />
                   {t("orq.agregarTarea")}
@@ -215,7 +211,13 @@ export function EquipoDibujo({
           hoy={hoyUsaria(b, abierta.tipo, hoy).eleccion}
           agy={agy}
           grok={grok}
-          alTrama={() => cambiar(soltarModeloTarea(b, abierta.tipo))}
+          alTrama={() => {
+            cambiar(soltarModeloTarea(b, abierta.tipo));
+            if (OTRAS_TAREAS.includes(abierta.tipo)) {
+              setAgregadas((a) => a.filter((x) => x !== abierta.tipo));
+              cerrar();
+            }
+          }}
           alElegir={(e) => cambiar(fijarModeloTarea(b, abierta.tipo, e))}
           cerrar={cerrar}
         />

@@ -1,13 +1,62 @@
-// Lo único de `modelos.json` que se puede cambiar desde el celular (`modelos:cambiar`): el consejero (`advisor`), el contexto antes de
-// compactar y «No usar modelos que entrenan». `modelos:guardar` manda la config entera (a dónde van los prompts, las direcciones de Ollama) y sigue siendo sólo de la PC.
-// Acá está la lista cerrada de campos y de valores, que el motor revisa (`cambiarModelos`, modelos-config.ts) y la vista también usa para
-// ofrecer lo mismo. Cada cambio viaja con lo que se veía antes: si en el archivo ya hay otra cosa, no se pisa.
+// Lo único de `modelos.json` que se puede cambiar desde el celular (`modelos:cambiar`): el dibujo del equipo (modelo del chat,
+// tareas, estilo, cuándo y cuántos reparte), los avances en vivo, qué modelos y esfuerzos están permitidos, el consejero (`advisor`),
+// el contexto antes de compactar y «No usar modelos que entrenan». `modelos:guardar` manda la config entera (servidores locales,
+// claves, topes de cupo, memoria compartida) y sigue siendo sólo de la PC.
+// Acá está la lista cerrada de campos y de valores, validados con los mismos chequeos que `modelos:guardar`. Cada cambio viaja
+// con lo que se veía antes: si en el archivo ya hay otra cosa, no se pisa.
 // Puro, sin imports de Node: lo prueba tests/modelos-celular.test.ts.
 import { parValido } from "./advisor.ts";
 import { esPresetContextoOrq } from "./autocompact-tope.ts";
-import { AUTOCOMPACT_FAMILIAS, AUTOCOMPACT_HAIKU, leerConfig, type AutocompactConfig, type ConfigModelos } from "./modelos-tipos.ts";
+import { EFFORTS_CALIDAD, type EffortCalidad } from "./efforts-calidad.ts";
+import {
+  AUTOCOMPACT_FAMILIAS,
+  AUTOCOMPACT_HAIKU,
+  ayudantesValidos,
+  CALIDAD_MAX,
+  cuandoTextoValido,
+  esCuandoOrq,
+  esEstiloOrq,
+  esModoOrq,
+  EXCLUIR_MAX,
+  FORMA_CALIDAD,
+  FORMA_EXCLUIR,
+  leerConfig,
+  TIPOS,
+  validarEleccion,
+  type AutocompactConfig,
+  type ConfigModelos,
+  type Tipo,
+} from "./modelos-tipos.ts";
 
-export const CAMPOS_CELULAR = ["advisor", "advisor_orquestador", "autocompact", "autocompact_lider", "autocompact_orquestador", "preset_contexto", "evitar_modelos_que_entrenan"] as const;
+export type CampoWorkerCelular = `worker:${Tipo}`;
+export const CAMPOS_WORKERS_CELULAR = TIPOS.map((t): CampoWorkerCelular => `worker:${t}`);
+
+export const CAMPOS_CELULAR = [
+  "lider",
+  "worker:default",
+  "worker:codigo-acotado",
+  "worker:codigo-multi",
+  "worker:frontend",
+  "worker:debug",
+  "worker:diseno",
+  "worker:lectura",
+  "worker:mecanico",
+  "orq_modo",
+  "orq_estilo",
+  "orq_cuando",
+  "orq_cuando_texto",
+  "orq_ayudantes",
+  "avances_vivo",
+  "excluir",
+  "efforts_permitidos",
+  "advisor",
+  "advisor_orquestador",
+  "autocompact",
+  "autocompact_lider",
+  "autocompact_orquestador",
+  "preset_contexto",
+  "evitar_modelos_que_entrenan",
+] as const;
 export type CampoCelular = (typeof CAMPOS_CELULAR)[number];
 export type CambioCelular = { campo: CampoCelular; antes: unknown; valor: unknown };
 
@@ -17,10 +66,29 @@ export const TOPES_CELULAR: readonly number[] = [100_000, 200_000, AUTOCOMPACT_H
 const esObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const esCampo = (x: unknown): x is CampoCelular => (CAMPOS_CELULAR as readonly unknown[]).includes(x);
 const esFamilia = (k: string) => (AUTOCOMPACT_FAMILIAS as readonly string[]).includes(k);
+const tipoDeWorker = (campo: CampoCelular): Tipo | null => (campo.startsWith("worker:") ? (campo.slice("worker:".length) as Tipo) : null);
 
-/** Lo que vale hoy un campo en la config leída; `null` si no está (el preset sin elegir es «equilibrado»). */
+const CLAVES_ORQ: Partial<Record<CampoCelular, "modo" | "estilo" | "cuando" | "cuando_texto" | "ayudantes">> = {
+  orq_modo: "modo",
+  orq_estilo: "estilo",
+  orq_cuando: "cuando",
+  orq_cuando_texto: "cuando_texto",
+  orq_ayudantes: "ayudantes",
+};
+
+/** Lo que vale hoy un campo en la config leída; `null` si no está (el preset sin elegir es «equilibrado»; avances, `true`). */
 export function valorDe(c: ConfigModelos, campo: CampoCelular): unknown {
   if (campo === "preset_contexto") return c.orquestacion?.preset_contexto ?? "equilibrado";
+  const orq = CLAVES_ORQ[campo];
+  if (orq) {
+    const v = c.orquestacion?.[orq];
+    return orq === "cuando_texto" ? (typeof v === "string" && v.trim() ? v.trim() : null) : (v ?? null);
+  }
+  const tipo = tipoDeWorker(campo);
+  if (tipo) return c.workers[tipo] ?? null;
+  if (campo === "avances_vivo") return c.avances_vivo ?? true;
+  if (campo === "excluir") return c.excluir;
+  if (campo === "efforts_permitidos") return c.efforts_permitidos && Object.keys(c.efforts_permitidos).length ? c.efforts_permitidos : null;
   return c[campo] ?? null;
 }
 
@@ -66,8 +134,41 @@ function topeValido(v: unknown, bases: AutocompactConfig[]): boolean {
   });
 }
 
-/** ¿Vale ese valor para ese campo, con lo que el archivo dice ahora? */
+function eleccionValida(v: unknown, donde: string, hoy: ConfigModelos, permiteFijo: boolean): boolean {
+  if (v === null) return true;
+  if (!esObj(v)) return false;
+  const permitidas = permiteFijo ? ["modelo", "effort", "fijo"] : ["modelo", "effort"];
+  if (Object.keys(v).some((k) => !permitidas.includes(k))) return false;
+  if (permiteFijo && v.fijo !== undefined && v.fijo !== null && typeof v.fijo !== "boolean") return false;
+  try {
+    validarEleccion(v, donde, hoy.locales);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** ¿Vale ese valor para ese campo, con lo que el archivo dice ahora? Mismos chequeos que `modelos:guardar`. */
 export function valorValido(campo: CampoCelular, v: unknown, hoy: ConfigModelos): boolean {
+  if (campo === "lider") return eleccionValida(v, "lider", hoy, false);
+  const tipo = tipoDeWorker(campo);
+  if (tipo) return eleccionValida(v, tipo, hoy, true);
+  if (campo === "orq_modo") return v === null || esModoOrq(v);
+  if (campo === "orq_estilo") return v === null || esEstiloOrq(v);
+  if (campo === "orq_cuando") return v === null || esCuandoOrq(v);
+  if (campo === "orq_cuando_texto") return v === null || cuandoTextoValido(v);
+  if (campo === "orq_ayudantes") return v === null || ayudantesValidos(v);
+  if (campo === "avances_vivo") return typeof v === "boolean";
+  if (campo === "excluir") {
+    return Array.isArray(v) && v.length <= EXCLUIR_MAX && v.every((x) => typeof x === "string" && FORMA_EXCLUIR.test(x.trim()));
+  }
+  if (campo === "efforts_permitidos") {
+    if (v === null) return true;
+    if (!esObj(v)) return false;
+    const ks = Object.keys(v);
+    if (ks.length > CALIDAD_MAX) return false;
+    return ks.every((k) => FORMA_CALIDAD.test(k) && Array.isArray(v[k]) && (v[k] as unknown[]).every((e) => (EFFORTS_CALIDAD as readonly unknown[]).includes(e)));
+  }
   if (campo === "preset_contexto") return esPresetContextoOrq(v);
   if (campo === "evitar_modelos_que_entrenan") return typeof v === "boolean";
   if (campo === "advisor" || campo === "advisor_orquestador") return v === null || (esObj(v) && Object.entries(v).every(([k, a]) => parValido(k, a)));
@@ -78,15 +179,76 @@ export function valorValido(campo: CampoCelular, v: unknown, hoy: ConfigModelos)
   return v === null || topeValido(v, propio ? [propio, workers] : [workers]);
 }
 
+const sobre = (viejo: unknown, nuevo: Record<string, unknown>, quitar: string[]) => {
+  const o: Record<string, unknown> = esObj(viejo) ? { ...viejo } : {};
+  for (const k of quitar) delete o[k];
+  return Object.assign(o, nuevo);
+};
+
 /** El archivo con ese campo cambiado y todo lo demás tal cual (también lo que Trama no conoce). */
 export function ponerCampo(obj: Record<string, unknown>, campo: CampoCelular, valor: unknown): Record<string, unknown> {
   const o = { ...obj };
+  if (campo === "lider") {
+    if (valor === null) delete o.lider;
+    else {
+      const e = valor as { modelo: string; effort?: string };
+      const limpio: Record<string, unknown> = { modelo: e.modelo, ...(e.effort ? { effort: e.effort } : {}) };
+      o.lider = sobre(o.lider, limpio, ["effort"]);
+    }
+    return o;
+  }
+  const tipo = tipoDeWorker(campo);
+  if (tipo) {
+    const w: Record<string, unknown> = esObj(o.workers) ? { ...o.workers } : {};
+    if (valor === null) delete w[tipo];
+    else {
+      const e = valor as { modelo: string; effort?: string; fijo?: boolean };
+      const limpio: Record<string, unknown> = { modelo: e.modelo, ...(e.effort ? { effort: e.effort } : {}), ...(e.fijo === true ? { fijo: true } : {}) };
+      w[tipo] = sobre(w[tipo], limpio, ["effort", "fijo"]);
+    }
+    if (Object.keys(w).length) o.workers = w;
+    else delete o.workers;
+    return o;
+  }
   if (campo === "preset_contexto") {
     const orq: Record<string, unknown> = esObj(o.orquestacion) ? { ...o.orquestacion } : {};
     if (valor === "equilibrado") delete orq.preset_contexto;
     else orq.preset_contexto = valor;
     if (Object.keys(orq).length) o.orquestacion = orq;
     else delete o.orquestacion;
+    return o;
+  }
+  const orqClave = CLAVES_ORQ[campo];
+  if (orqClave) {
+    const orq: Record<string, unknown> = esObj(o.orquestacion) ? { ...o.orquestacion } : {};
+    if (valor === null) delete orq[orqClave];
+    else orq[orqClave] = orqClave === "cuando_texto" ? (valor as string).trim() : valor;
+    if (Object.keys(orq).length) o.orquestacion = orq;
+    else delete o.orquestacion;
+    return o;
+  }
+  if (campo === "avances_vivo") {
+    if (valor === false) o.avances_vivo = false;
+    else delete o.avances_vivo;
+    return o;
+  }
+  if (campo === "excluir") {
+    const lista: string[] = [];
+    for (const x of valor as string[]) {
+      const s = x.trim();
+      if (!lista.includes(s)) lista.push(s);
+    }
+    if (lista.length) o.excluir = lista;
+    else delete o.excluir;
+    return o;
+  }
+  if (campo === "efforts_permitidos") {
+    if (!esObj(valor) || !Object.keys(valor).length) delete o.efforts_permitidos;
+    else {
+      const ep: Record<string, EffortCalidad[]> = {};
+      for (const [k, arr] of Object.entries(valor)) ep[k] = EFFORTS_CALIDAD.filter((e) => (arr as unknown[]).includes(e));
+      o.efforts_permitidos = ep;
+    }
     return o;
   }
   const propio = campo === "autocompact_lider" || campo === "autocompact_orquestador";

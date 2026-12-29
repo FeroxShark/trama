@@ -444,6 +444,8 @@ export type Main = {
     /** Una llamada mínima con la clave guardada (sólo desde la PC); nunca rechaza por no contestar. */
     probarNvidia(): Promise<unknown>;
     alBajar(fn: (b: unknown) => void): Soltar;
+    /** Cambió `modelos.json` desde otro aparato o ventana: conviene releer Ajustes > Modelos. */
+    alCambiarModelos(fn: () => void): Soltar;
     /** Artificial Analysis terminó de bajar de fondo y la tabla de «Modelos para workers» tiene datos nuevos. */
     alTablaNueva(fn: () => void): Soltar;
     /** Escribe el plan (`pa --plan`) y/o la red de seguridad (`autoCompactWindow`); rechaza con el motivo; devuelve Ajustes como quedó. */
@@ -625,8 +627,8 @@ export type Main = {
   compactando: { leer(): Promise<unknown>; alCambiar(fn: (c: unknown) => void): Soltar };
   /** Los subagentes de cada sesión con proceso (electron/subagentes.ts): sesión → lista, sin validar; y el informe entero de uno. */
   subagentes: { leer(): Promise<unknown>; informe(sid: string, id: string): Promise<string | null>; alCambiar(fn: (x: unknown) => void): Soltar };
-  /** Cómo reparten los líderes (pantalla «Modelos», electron/reglas-lider.ts): `estado` sólo lee; `guardarReglas` sólo desde la PC. */
-  orquestacion: { estado(): Promise<EstadoOrquestacion>; guardarReglas(cambio: CambioReglas): Promise<EstadoOrquestacion> };
+  /** Cómo reparten los líderes (pantalla «Modelos», electron/reglas-lider.ts): PC y celular (mezcla con `base`). */
+  orquestacion: { estado(): Promise<EstadoOrquestacion>; guardarReglas(cambio: CambioReglas, base?: unknown): Promise<EstadoOrquestacion>; alCambiar(fn: () => void): Soltar };
   /** El orquestador de fondo (electron/orquestador.ts): encargos recientes, lanzar o retomar uno y cambios en vivo. */
   orquestador: { listar(liderSid?: string): Promise<unknown>; encargar(x: unknown): Promise<unknown>; alCambiar(fn: (lista: unknown) => void): Soltar };
   pintado(): void;

@@ -2634,16 +2634,19 @@ export function armarNucleo() {
   manejar("modelos:leer", async (e) => ({ ...(await leerModelos()), ...grokParaWorkers(), soloPc: tailnet(e) }));
   manejar("modelos:efectivo", () => efectivoDePa(ejecutar));
   // La orquestación de la pantalla «Modelos»: lo que la persona ya tiene en Claude Code (sólo nombres) y las reglas de sus líderes.
-  const estadoOrquestacion = async (e: Origen): Promise<EstadoOrquestacion> => {
+  const estadoOrquestacion = async (): Promise<EstadoOrquestacion> => {
     const plat = plataformaActual();
-    return { detectada: await detectarOrquestacion({ home: os.homedir(), plat }), reglas: reglasActuales(plat), soloPc: tailnet(e) };
+    return { detectada: await detectarOrquestacion({ home: os.homedir(), plat }), reglas: reglasActuales(plat), soloPc: false };
   };
   manejar("orquestacion:estado", estadoOrquestacion);
-  // Lo que se escribe entra en el prompt de sistema de los líderes: como `modelos:guardar`, sólo desde la PC.
-  manejar("orquestacion:reglas", async (e, cambio: unknown) => {
-    if (tailnet(e)) throw errorT("main.modelosSoloPc");
-    await guardarReglas(cambio);
-    return estadoOrquestacion(e);
+  // Las reglas se cambian desde la PC y también desde el celular (esquema cerrado validado en reglas-lider.ts, y mezcla con `base`).
+  manejar("orquestacion:reglas", async (e, cambio: unknown, base: unknown) => {
+    await guardarReglas(cambio, undefined, undefined, undefined, base, tailnet(e));
+    enviar("orquestacion:cambio", null);
+    if (cambio && typeof cambio === "object" && (cambio as { fabrica?: { avances?: { activa?: unknown } } }).fabrica?.avances?.activa !== undefined) {
+      enviar("modelos:cambio", null);
+    }
+    return estadoOrquestacion();
   });
   // Cuándo compacta de verdad un líder con ese modelo y tope: se lo pregunta a Claude Code, sin mandarle nada al modelo, y queda guardado (compacta-real.ts).
   manejar("modelos:compacta", (_e, pedidos: unknown) =>
@@ -2661,10 +2664,15 @@ export function armarNucleo() {
     if (tailnet(e)) throw errorT("main.modelosSoloPc");
     const r = await guardarModelos(config, undefined, undefined, base);
     cierreChats.ajustesCambiaron();
+    enviar("modelos:cambio", null);
     return { ...r, ...grokParaWorkers() };
   });
-  // Del mismo archivo, sólo el consejero y el contexto se cambian también desde el celular: campos y valores de una lista cerrada (modelos-celular.ts).
-  manejar("modelos:cambiar", async (e, cambios: unknown) => ({ ...(await cambiarModelos(cambios)), ...grokParaWorkers(), soloPc: tailnet(e) }));
+  // Del mismo archivo, el dibujo del equipo, modelos permitidos, consejero y contexto se cambian también desde el celular (lista cerrada, modelos-celular.ts).
+  manejar("modelos:cambiar", async (e, cambios: unknown) => {
+    const r = await cambiarModelos(cambios);
+    enviar("modelos:cambio", null);
+    return { ...r, ...grokParaWorkers(), soloPc: tailnet(e) };
+  });
   manejar("modelos:sondear", (e, url: unknown) => {
     if (tailnet(e)) throw errorT("main.modelosSoloPc");
     return sondearOllama(url);

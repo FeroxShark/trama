@@ -5,7 +5,7 @@
 // carga ninguno. Desde el celular (`soloPc`) se cambian sólo el consejero y el
 // contexto (`cambiarModelos`, electron/modelos-celular.ts); lo demás se ve apagado, porque el main lo rechaza.
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { FileClock, Plus, X } from "lucide-react";
+import { Check, FileClock, Plus, X } from "lucide-react";
 import { Interruptor } from "../ui/componentes";
 import { VERSION, type Uso } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
@@ -20,7 +20,7 @@ import { Selector, type Opcion } from "../hilo/Selector";
 import { t, textoMain } from "../i18n";
 import { enOtros, Fijo } from "../i18n/Fijo";
 import { MODO } from "../modo";
-import { mensaje } from "../puente";
+import { main, mensaje } from "../puente";
 import { Acciones, type FilaDato } from "./AjustesEditar";
 import { Info, Pastilla, Tooltip } from "../ui/apoyo";
 import { AjustesCupos, CuposTarjetas } from "./AjustesCupos";
@@ -224,11 +224,39 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
   const [orq, setOrq] = useSabido<EstadoOrquestacion | null>("orquestacion", null);
   const [reglas, setReglas] = useState<ReglaLider[] | null>(null);
   const [reglasEstado, setReglasEstado] = useState<{ guardando: boolean; ok: boolean; error: string | null }>({ guardando: false, ok: false, error: null });
+  // Conexión con la PC (en el celular) o el motor: sin conexión, los controles no hacen de cuenta que guardaron.
+  const [sinConexion, setSinConexion] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
+  const eRef = useRef(e);
+  const bRef = useRef(b);
+  const reglasRef = useRef(reglas);
+  eRef.current = e;
+  bRef.current = b;
+  reglasRef.current = reglas;
   useEffect(() => {
-    void canalOrquestacion()?.estado().then(
-      (x) => vivo.current && setOrq(x),
-      (x) => vivo.current && setReglasEstado((r) => ({ ...r, error: mensaje(x) })),
-    );
+    const offMain = main?.conexion?.alCambiar((c) => setSinConexion(c === false || c === "vieja"));
+    const alCaer = () => setSinConexion(true);
+    const alVolver = () => setSinConexion(false);
+    window.addEventListener("offline", alCaer);
+    window.addEventListener("online", alVolver);
+    return () => {
+      offMain?.();
+      window.removeEventListener("offline", alCaer);
+      window.removeEventListener("online", alVolver);
+    };
+  }, []);
+  useEffect(() => {
+    const canal = canalOrquestacion();
+    if (!canal) return;
+    const leer = () =>
+      void canal.estado().then(
+        (x) => vivo.current && setOrq(x),
+        (x) => vivo.current && setReglasEstado((r) => ({ ...r, error: mensaje(x) })),
+      );
+    leer();
+    // Si otro aparato (el celular o la PC) guardó reglas, esta ventana se actualiza sola sin recargar (si no hay cambios sin guardar).
+    return canal.alCambiar?.(() => {
+      if (!reglasRef.current) leer();
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
@@ -272,6 +300,26 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
       },
       (x) => vivo.current && setFalla(mensaje(x)),
     );
+    // Si el celular o la PC guardaron cambios en `modelos.json`, esta ventana los muestra sin recargar (sin pisar un borrador a medio editar).
+    return fuentePaneles.alCambiarModelos(() => {
+      void fuentePaneles.modelos().then((r) => {
+        if (!vivo.current || r.version !== VERSION || r.error) return;
+        anotarSabido("modelos", r);
+        const curE = eRef.current;
+        const curB = bRef.current;
+        const editando =
+          curE !== null &&
+          curB !== null &&
+          (curE.soloPc === true ? (() => { const cfg = configDe(curB); return cfg === null || cambiosCelular(curE.config, cfg).length > 0; })() : sucio(curE, curB));
+        if (!editando) {
+          setE(r);
+          setB(borradorDe(r));
+        }
+        pedirEfectivo(true);
+        void refrescarModelos();
+        avisarPerfil(perfilDe(r.config));
+      }, () => {});
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -404,7 +452,8 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
   };
   const soloPc = e.soloPc === true;
   const config = configDe(b);
-  const hayCambio = sucio(e, b);
+  const cambios = soloPc && config ? cambiosCelular(e.config, config) : [];
+  const hayCambio = soloPc ? cambios.length > 0 : sucio(e, b);
   const instaladosOl = typeof ollama === "object" && ollama.ok ? ollama.modelos : null;
   const bajandoLista = Object.values(bajando);
   const valido = config !== null;
@@ -416,10 +465,15 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
 
   const guardar = async () => {
     if (!config || !hayCambio) return;
+    if (sinConexion) {
+      setError(t("error.sinConexion"));
+      return;
+    }
     setGuardando(true);
     setError(null);
+    setOk(false);
     try {
-      const nuevo = await (soloPc ? fuentePaneles.cambiarModelos(cambiosCelular(e.config, config)) : fuentePaneles.guardarModelos(config, configDe(borradorDe(e)) ?? e.config));
+      const nuevo = await (soloPc ? fuentePaneles.cambiarModelos(cambios) : fuentePaneles.guardarModelos(config, configDe(borradorDe(e)) ?? e.config));
       if (!vivo.current) return;
       if (nuevo.version !== VERSION) throw new Error(t("error.version", { que: t("ajustes.mdlTitulo"), v: nuevo.version, conozco: VERSION }));
       setE(nuevo);
@@ -458,15 +512,27 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
   const guardarReglas = async () => {
     const canal = canalOrquestacion();
     if (!canal || !cambioReglas) return;
+    if (sinConexion) {
+      setReglasEstado({ guardando: false, ok: false, error: t("error.sinConexion") });
+      return;
+    }
     setReglasEstado({ guardando: true, ok: false, error: null });
     try {
-      const nuevo = await canal.guardarReglas(cambioReglas);
+      const nuevo = await canal.guardarReglas(cambioReglas, guardadas);
       if (!vivo.current) return;
       setOrq(nuevo);
       setReglas(null);
       setReglasEstado({ guardando: false, ok: true, error: null });
     } catch (x) {
-      if (vivo.current) setReglasEstado({ guardando: false, ok: false, error: mensaje(x) });
+      const aviso = soloPc ? "main.modelosCambioEnPc" : "main.modelosCambioOtro";
+      const nuevo = mensaje(x) === t(aviso) ? await canal.estado().catch(() => null) : null;
+      if (!vivo.current) return;
+      if (nuevo) {
+        setOrq(nuevo);
+        setReglas(null);
+        setReglasEstado({ guardando: false, ok: false, error: null });
+        setChoque(aviso);
+      } else setReglasEstado({ guardando: false, ok: false, error: mensaje(x) });
     }
   };
 
@@ -518,11 +584,24 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
       </Cat>
     );
 
+  const guardadoVisible = (ok || reglasEstado.ok) && !hayCambio && !cambioReglas && !error && !reglasEstado.error && !choque;
+
   return (
     <div className="aj-sin-caja" ref={sec} data-modelos>
       <Cat id="modelos">
         <div className="orq">
+          {sinConexion ? (
+            <div className="pn-error" role="alert">
+              {t("error.sinConexion")}
+            </div>
+          ) : null}
           {avisoChoque}
+          {guardadoVisible ? (
+            <div className="pn-guardado" role="status">
+              <Check size={15} aria-hidden />
+              <span>{t("ajustes.guardadoOk")}</span>
+            </div>
+          ) : null}
           <EquipoDibujo
             b={b}
             cambiar={cambiar}
@@ -530,7 +609,6 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
             esperando={efectivo === "pendiente"}
             sinCambios={!hayCambio}
             soloGemini={soloGemini}
-            soloPc={soloPc}
             modelos={modelos}
             modelosWorker={modelosWorker}
             agy={e.agy ?? true}
@@ -541,7 +619,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
 
           <div className="orq-plegables">
             <Plegable titulo={t("orq.reglas")} resumen={t("orq.prendidas", { n: prendidas })} abiertoInicial={VARIANTE === "mdl-auto-reglas"}>
-              <ReglasLider reglas={reglasVista} cambiar={(r) => { setReglas(r); setReglasEstado({ guardando: false, ok: false, error: null }); }} avances={b.avancesVivo} alAvances={(v) => cambiar(ponerAvancesVivo(b, v))} soloPc={soloPc || orq?.soloPc === true} />
+              <ReglasLider reglas={reglasVista} cambiar={(r) => { setReglas(r); setReglasEstado({ guardando: false, ok: false, error: null }); }} avances={b.avancesVivo} alAvances={(v) => cambiar(ponerAvancesVivo(b, v))} />
               {reglasEstado.error && !orq ? <p className="pn-error" role="alert">{textoMain(reglasEstado.error)}</p> : null}
             </Plegable>
 
@@ -582,7 +660,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
                 </Dato>
 
                 {orq?.detectada.hay && (b.orquestacion as { modo?: string }).modo !== undefined ? (
-                  <Dato cerrado={soloPc} nombre="orq.miForma" que="orq.miFormaQue">
+                  <Dato nombre="orq.miForma" que="orq.miFormaQue">
                     <Interruptor activo={orqVista(b).modo === "propia"} alCambiar={(v) => cambiar(ponerModoOrq(b, v ? "propia" : "trama"))} aria-label={t("orq.miForma")} />
                   </Dato>
                 ) : null}
@@ -596,9 +674,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
               </p>
             ) : null}
             <CurvaModelos b={b} />
-            <Cerrado si={soloPc}>
-              <ModelosParaWorkers b={b} cambiar={cambiar} planes={planes} />
-            </Cerrado>
+            <ModelosParaWorkers b={b} cambiar={cambiar} planes={planes} soloPc={soloPc} />
 
             <Dato cerrado={soloPc} nombre="ajustes.mdlOrquestador" que="ajustes.mdlOrquestadorQue">
               <AjustesOrquestador b={b} cambiar={cambiar} modelos={modelos} />
@@ -839,8 +915,8 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
         </Cerrado>
       </Cat>
 
-      <Acciones id="modelos-reglas" sucio={cambioReglas !== null} valido guardando={reglasEstado.guardando} ok={reglasEstado.ok} error={reglasEstado.error} alGuardar={guardarReglas} alCancelar={() => setReglas(null)} />
-      <Acciones id="modelos" sucio={hayCambio} valido={valido} guardando={guardando} ok={ok} error={error} alGuardar={guardar} alCancelar={() => cambiar(borradorDe(e))} />
+      <Acciones id="modelos-reglas" sucio={cambioReglas !== null} valido={!sinConexion} guardando={reglasEstado.guardando} ok={reglasEstado.ok} error={sinConexion && cambioReglas !== null ? t("error.sinConexion") : reglasEstado.error} alGuardar={guardarReglas} alCancelar={() => { setReglas(null); setReglasEstado({ guardando: false, ok: false, error: null }); }} />
+      <Acciones id="modelos" sucio={hayCambio} valido={valido && !sinConexion} guardando={guardando} ok={ok} error={sinConexion && hayCambio ? t("error.sinConexion") : error} alGuardar={guardar} alCancelar={() => cambiar(borradorDe(e))} />
     </div>
   );
 }

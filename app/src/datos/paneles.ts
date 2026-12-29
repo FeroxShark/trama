@@ -18,7 +18,7 @@ import type { Consulta, PiezaConsulta } from "../../electron/historial";
 import type { Arranque, Medido } from "../../electron/arranque";
 import type { EstadoModelos, Sondeo } from "../../electron/modelos-config";
 import type { Compacta, PedidoCompacta } from "../../electron/compacta-real";
-import type { ConfigModelos } from "../../electron/modelos-tipos";
+import { leerConfig, type ConfigModelos } from "../../electron/modelos-tipos";
 import { ponerCampo, type CambioCelular } from "../../electron/modelos-celular";
 import { presetsFabrica, type ConfigPresets } from "../../electron/presets-tipos";
 import type { EstadoPresets } from "../../electron/presets";
@@ -182,8 +182,10 @@ export interface FuentePaneles {
   /** Guarda esa config (y las filas de `~/CLAUDE.md` que salen de ella); rechaza con el motivo sin haber escrito nada. */
   /** `base`: lo que la pantalla tenía al abrirse; con ella sólo se escribe lo que cambió y no se pisa lo ajeno. */
   guardarModelos(config: ConfigModelos, base?: ConfigModelos): Promise<EstadoModelos>;
-  /** Cambia sólo el consejero y el contexto: lo que se puede guardar desde el celular. Rechaza si en la PC cambió lo mismo mientras tanto. */
+  /** Cambia los campos permitidos desde el celular (lista cerrada). Rechaza si en la PC cambió lo mismo mientras tanto. */
   cambiarModelos(cambios: CambioCelular[]): Promise<EstadoModelos>;
+  /** Cambió `modelos.json` desde otro aparato o ventana: conviene releer Ajustes > Modelos. */
+  alCambiarModelos(fn: () => void): () => void;
   /** Presets de skills por tipo de worker (`~/.config/trama/presets.json`). */
   presets(): Promise<EstadoPresets>;
   /** Guarda los presets de skills; rechaza con el motivo sin haber escrito nada. */
@@ -367,6 +369,8 @@ const bajadasFalsas = new Map<string, Bajada>(
 const bajadosFalsos: { nombre: string; bytes: number | null }[] = [];
 const cortesFalsos = new Map<string, () => void>();
 const oyentesBajada = new Set<(b: Bajada) => void>();
+const oyentesModelos = new Set<() => void>();
+const avisarModelos = () => oyentesModelos.forEach((fn) => fn());
 function avisarBajada(b: Bajada) {
   bajadasFalsas.set(b.modelo, b);
   for (const fn of oyentesBajada) fn({ ...b });
@@ -441,15 +445,25 @@ const fija: FuentePaneles = {
       throw new Error(textoT("main.modelosRoto", { ruta: "~/.config/trama/modelos.json", e: "Unexpected token } in JSON at position 41" }));
     }
     modelosFijos = { ...(modelosFijos ?? MODELOS_FIJOS(false)), existe: true, config: structuredClone(config) };
+    avisarModelos();
     return { ...structuredClone(modelosFijos), efectivo: null };
   },
   async cambiarModelos(cambios) {
     await espera(150);
+    if (MODO.falla === "modelos-guardar" && !FALLO.has("modelos")) {
+      FALLO.add("modelos");
+      throw new Error(textoT("main.modelosRoto", { ruta: "~/.config/trama/modelos.json", e: "Unexpected token } in JSON at position 41" }));
+    }
     const hoy = modelosFijos ?? MODELOS_FIJOS(false);
     let c: Record<string, unknown> = structuredClone(hoy.config);
     for (const x of cambios) c = ponerCampo(c, x.campo, x.valor);
-    modelosFijos = { ...hoy, existe: true, config: c as ConfigModelos };
+    modelosFijos = { ...hoy, existe: true, config: leerConfig(c) };
+    avisarModelos();
     return { ...structuredClone(modelosFijos), efectivo: null, soloPc: true };
+  },
+  alCambiarModelos(fn) {
+    oyentesModelos.add(fn);
+    return () => void oyentesModelos.delete(fn);
   },
   async presets() {
     presetsFijos ??= { version: 1, ruta: "presets.json", existe: false, config: presetsFabrica() };
@@ -980,6 +994,9 @@ const conPa = (m: NonNullable<typeof main>): FuentePaneles => ({
   },
   async cambiarModelos(cambios) {
     return (await m.paneles.cambiarModelos(cambios).catch(fallar)) as EstadoModelos;
+  },
+  alCambiarModelos(fn) {
+    return m.paneles.alCambiarModelos(fn);
   },
   async presets() {
     return (await m.paneles.presets().catch(fallar)) as EstadoPresets;

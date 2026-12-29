@@ -132,6 +132,7 @@ export function cliente(cfg: ConfigCliente, preload: (require: (m: string) => un
     "modelos:config",
     "modelos:leer",
     "nombres:leer",
+    "orquestacion:estado",
     "pa:hilo",
     "pendientes:leer",
     "preferencias:leer",

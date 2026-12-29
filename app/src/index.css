@@ -6751,12 +6751,31 @@ html[data-act] .riel-logo .riel-marca {
 .menu[data-columnas] .op[aria-selected="true"] .on-n {
   font-weight: 600;
 }
-/* Celular: la columna ocupa casi todo el ancho. */
+/* Celular: la columna ocupa casi todo el ancho, y los selectores abren como hoja abajo con renglones para el dedo (44 px). */
 @media (max-width: 37.5rem) {
   .menu[data-columnas] {
     width: 95vw;
     max-width: 95vw;
   }
+}
+.fondo[data-hoja] {
+  background: var(--sombra);
+}
+.menu[data-hoja] {
+  position: fixed;
+  inset: auto 0 0 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: 85dvh;
+  margin: 0;
+  border-width: 1px 0 0;
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  padding-bottom: calc(var(--esp-2) + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.menu[data-hoja] :is(.op, .mc-sub-btn, .mc-conectar-btn, .mc-busca input) {
+  min-height: 2.75rem;
 }
 /* /mcp: los conectores que ve un líder (PanelMcp.tsx), con el estilo de Ajustes: filas con ícono sobre una capa, estado con punto y palabra,
    grupos con su contador y el detalle (tipo y dirección) desplegable. Sólo tokens; el estado nunca va sólo con color. */
