@@ -149,7 +149,13 @@ export function crearAutorizadorImagenes(o: OpcionesAutorizador) {
     return leerConCache(`stream:${id}:${archivo}`, firma, async () => {
       const armador = new ArmadorStream(archivo, { inicio: 0 });
       await armador.leer();
-      return rutasDePasos(armador.vista(id).pasos, plat);
+      const rutas = rutasDePasos(armador.vista(id).pasos, plat);
+      // Grok escribe los mensajes de la API, como el stream de Claude: los lee el mismo armador de conversaciones.
+      const texto = await leerTexto(archivo);
+      if (texto?.includes('"type":"assistant"')) {
+        for (const r of rutasDelLider(conversacionDe(id, archivo, texto).mensajes as MensajeDeChat[], plat)) rutas.add(r);
+      }
+      return rutas;
     });
   }
 
