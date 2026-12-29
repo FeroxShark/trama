@@ -1120,7 +1120,7 @@ function grupoLanza(grupo, dado) {
     const suelta = (t) => t.replace(/(^|[&|(]\s*)(?:(?:call|if\s+(?:\/i\s+)?(?:not\s+)?(?:exist\s+(?:"[^"]*"|\S+)|(?:defined|errorlevel)\s+\S+|\S+\s*==\s*\S+))\s+)+/gi, "$1").replace(/(^|[&|(]\s*)start\s+"[^"]*"/gi, "$1start");
     const partes = resto.filter((x) => !/^\/\w(?::\w+)?$/.test(x)).map((x) => x.replace(/^\/[ck](?=\w)/i, ""));
     // `cmd /c "C:\Program Files\trama\pa.cmd" x`: el programa, con su carpeta, es una sola palabra.
-    const conEspacios = /^(?:[a-z]:|%\w+%)?[\\/][^"&|<>]*\s[^"&|<>]*\.(?:cmd|exe|bat|ps1)$/i.test(partes[0] ?? "");
+    const conEspacios = /\s/.test(partes[0] ?? "") && /^(?:[a-z]:|%\w+%)?[\\/][^"&|<>]*$/i.test(partes[0]) && /\.(?:cmd|exe|bat|ps1)$/i.test(partes[0]);
     return otro(suelta(partes.join(" ")), false) || (conEspacios && seguir(partes));
   }
   if (bin === "." || bin === "source") return powershell ? seguir(resto) : esPa(resto) || (resto.at(-1) === "<" && porLaEntrada(false));

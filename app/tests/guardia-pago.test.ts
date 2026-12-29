@@ -874,4 +874,5 @@ test("la revisión de cierre: opciones de bash juntas, cmd con carpetas, título
   for (const [t, c] of pasan) assert.equal(ver(c, t), null, `${t}: ${c}`);
   // Miles de prefijos seguidos: contesta sin recorrer todo de nuevo por cada uno.
   for (const x of ["<x ", "{ ", "! ", "A=1 ", "env ", "sudo ", "time "]) assert.match(ver(`${x.repeat(40_000)}pa demo x`) ?? "pasó", FRENO, x);
+  assert.equal(ver(`cmd /c 'C:\\${"a b ".repeat(40_000)}'`), null);
 });
