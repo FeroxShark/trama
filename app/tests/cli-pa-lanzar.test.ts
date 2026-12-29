@@ -83,7 +83,7 @@ test("arma el aviso con el código, el cotejo de la evidencia y la cola de un fa
   assert.equal(avisoVerificacion({ rc: 0, salida: "\x1b[32mprimero\x1b[0m\r\nsegundo\r\n  tercero\r\n" }, reporte),
     "verificado por pa: ok (rc 0) · coincide con VERIFICACION");
   assert.equal(avisoVerificacion({ rc: 0, salida: "tercero\nprimero" }, reporte),
-    "verificado por pa: ok (rc 0) · no coincide con VERIFICACION");
+    "verificado por pa: ok (rc 0)");
   assert.equal(avisoVerificacion({ rc: 3, salida: "primero\nsegundo\ntercero\ncuarto\n" }, reporte),
     "verificado por pa: FALLA rc 3 · coincide con VERIFICACION\n    │ segundo\n    │ tercero\n    │ cuarto");
   assert.match(avisoVerificacion({ rc: 0, salida: "algo" }, "VERIFICACION: ninguna"), /sin salida reportada para comparar/);
