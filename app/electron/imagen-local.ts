@@ -61,10 +61,20 @@ export const DISCO: Disco = {
 };
 
 /** ¿Un archivo de acá con nombre de imagen? Ni de red, ni un flujo de NTFS (`a.txt:x.png`), ni de otro sistema. */
-function imagenDeAca(ruta: string, plataforma: NodeJS.Platform): boolean {
+export function imagenDeAca(ruta: string, plataforma: NodeJS.Platform): boolean {
   const r = rutaImagen(ruta);
   if (!r) return false;
   return plataforma === "win32" ? r.estilo === "win32" && !r.ruta.slice(2).includes(":") : r.estilo === "posix";
+}
+
+/**
+ * ¿La ruta real `real` de la imagen `pedida` sigue siendo de acá? En Windows, una unidad de red (`Z:\a\x.png`) se
+ * resuelve a `\\servidor\recurso\a\x.png`: vale sólo si se la pidió por la letra y el final de las dos coincide.
+ */
+export function realDeImagenDeAca(pedida: string, real: string, plataforma: NodeJS.Platform): boolean {
+  if (imagenDeAca(real, plataforma)) return true;
+  if (plataforma !== "win32" || !/^[A-Za-z]:\\/.test(pedida) || !/^\\\\[^\\?.]/.test(real)) return false;
+  return imagenDeAca(pedida, plataforma) && real.toLowerCase().endsWith(pedida.slice(2).toLowerCase());
 }
 
 /** Dónde buscarla en esta plataforma: una ruta de Windows sólo se lee en Windows (y, por `/mnt`, en WSL); una de Linux, no en Windows. */
@@ -138,7 +148,7 @@ export async function leerImagenConMtime(
         fuera = true;
       }
       // Fuera de la zona, además, el archivo al que lleva tiene que llamarse como imagen y estar en esta máquina.
-      if (fuera && (!imagenDeAca(ruta, plataforma) || esSecreto(ruta))) return fallo("protegida") ?? { enPc: true };
+      if (fuera && (!realDeImagenDeAca(pedida, ruta, plataforma) || esSecreto(ruta))) return fallo("protegida") ?? { enPc: true };
       const s = await disco.datos(ruta);
       if (!s.archivo) {
         ultimoMotivo = "falta";
@@ -200,7 +210,7 @@ export async function leerMedidaImagen(
         if (!(await puesta?.())) return null;
         fuera = true;
       }
-      if (fuera && (!imagenDeAca(ruta, plataforma) || esSecreto(ruta))) return null;
+      if (fuera && (!realDeImagenDeAca(pedida, ruta, plataforma) || esSecreto(ruta))) return null;
       const s = await disco.datos(ruta);
       if (!s.archivo || s.tamano > IMAGEN_LOCAL_MAX) continue;
       // Para PNG/GIF/WebP/BMP alcanzan 64 bytes; para JPEG puede hacer falta avanzar hasta el marcador SOF.

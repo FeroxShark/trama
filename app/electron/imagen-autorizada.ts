@@ -131,13 +131,14 @@ export function crearAutorizadorImagenes(o: OpcionesAutorizador) {
     return p;
   }
 
-  async function rutasDeTranscriptJsonl(id: string, archivo: string): Promise<Set<string>> {
+  /** `subagente`: su transcript es entero `isSidechain`, que el armador de la conversación principal saltea. */
+  async function rutasDeTranscriptJsonl(id: string, archivo: string, subagente = false): Promise<Set<string>> {
     const firma = await firmaDe(archivo);
     if (!firma) return new Set();
     return leerConCache(`jsonl:${id}:${archivo}`, firma, async () => {
       const texto = await leerTexto(archivo);
       if (!texto) return new Set();
-      const conv = conversacionDe(id, archivo, texto);
+      const conv = conversacionDe(id, archivo, subagente ? texto.replaceAll('"isSidechain":true', '"isSidechain":false') : texto);
       return rutasDelLider(conv.mensajes as MensajeDeChat[], plat);
     });
   }
@@ -181,7 +182,7 @@ export function crearAutorizadorImagenes(o: OpcionesAutorizador) {
     const sesion = await transcriptDe(o.proyectos, sesionSid);
     if (!sesion) return false;
     const archivo = path.join(sesion.replace(/\.jsonl$/, ""), "subagents", `agent-${agentId}.jsonl`);
-    return (await rutasDeTranscriptJsonl(`sub:${sesionSid}:${agentId}`, archivo)).has(pedida);
+    return (await rutasDeTranscriptJsonl(`sub:${sesionSid}:${agentId}`, archivo, true)).has(pedida);
   }
 
   async function deTablero(pedida: string): Promise<boolean> {

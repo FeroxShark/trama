@@ -9,7 +9,8 @@ import { homedir } from "node:os";
 import { candidatasArchivo } from "./archivo-candidatas.ts";
 import { tipoDeArchivo, type ArchivoVisto } from "./archivo-ruta.ts";
 import { abrirReal, clavesMovidas, esSecreto, rutaMostrable } from "./archivos-secretos.ts";
-import { rutaImagen, tipoPorBytes } from "./imagen-ruta.ts";
+import { imagenDeAca, realDeImagenDeAca } from "./imagen-local.ts";
+import { tipoPorBytes } from "./imagen-ruta.ts";
 import { enZona, seVeDeLejos, type Zona } from "./zona-remota.ts";
 
 /** Los topes por archivo, en bytes (lo que cruza el IPC en base64 pesa un tercio más). */
@@ -40,13 +41,6 @@ async function leerHasta(ruta: string, tope: number): Promise<{ b: Buffer; tam: 
   }
 }
 
-/** ¿Es un archivo local de imagen raster de esta plataforma? Nunca de red ni flujo de NTFS. */
-function imagenRasterDeAca(ruta: string, plataforma: NodeJS.Platform): boolean {
-  const r = rutaImagen(ruta);
-  if (!r) return false;
-  return plataforma === "win32" ? r.estilo === "win32" && !r.ruta.slice(2).includes(":") : r.estilo === "posix";
-}
-
 /** El archivo de `x` (una ruta absoluta de Windows o de Linux) para el visor; `null` si no está, no es lo que dice su extensión, pesa de más o no se muestra. Con `zona` (quien pide desde lejos), lo de afuera es `enPc`, salvo que sea una imagen autorizada por `puesta`. */
 export async function leerArchivoVisto(
   x: unknown,
@@ -61,14 +55,14 @@ export async function leerArchivoVisto(
     try {
       // Antes de mirar si está o si es de claves: afuera de la zona contesta siempre lo mismo, salvo una imagen autorizada por el chat.
       let fuera = !!zona && !(await seVeDeLejos(pedida, zona));
-      if (fuera && !(imagenRasterDeAca(pedida, plataforma) && (await puesta?.()))) return { tipo: "enPc" };
+      if (fuera && !(imagenDeAca(pedida, plataforma) && (await puesta?.()))) return { tipo: "enPc" };
       const ruta = await rutaMostrable(pedida, movidas);
       if (!ruta) return null;
       if (zona && !fuera && !enZona(ruta, zona)) {
-        if (!(imagenRasterDeAca(ruta, plataforma) && (await puesta?.()))) return { tipo: "enPc" };
+        if (!(realDeImagenDeAca(pedida, ruta, plataforma) && (await puesta?.()))) return { tipo: "enPc" };
         fuera = true;
       }
-      if (fuera && (!imagenRasterDeAca(ruta, plataforma) || esSecreto(ruta, movidas))) return { tipo: "enPc" };
+      if (fuera && (!realDeImagenDeAca(pedida, ruta, plataforma) || esSecreto(ruta, movidas))) return { tipo: "enPc" };
       // El tipo, por el nombre real: un enlace `notas.txt` no vuelve texto a un archivo que no se muestra.
       const { tipo, mime } = tipoDeArchivo(ruta);
       if (fuera && tipo !== "imagen") return { tipo: "enPc" };

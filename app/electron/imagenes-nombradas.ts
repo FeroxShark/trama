@@ -5,6 +5,7 @@
 // en una cita, en texto de la persona o en la salida de una página web / herramienta nunca cuenta.
 import { accionDeHerramienta, rutaDeHerramienta } from "./archivo-ruta.ts";
 import { claveRutaImagen, rutaImagen } from "./imagen-ruta.ts";
+import { abrirSobre } from "./mensaje-lider.ts";
 import { bloques, trozos, type Bloque, type Lista } from "./markdown.ts";
 import type { Paso } from "./pasos.ts";
 import type { Plataforma } from "./rutas.ts";
@@ -84,6 +85,11 @@ function agregarDeHerramienta(out: Set<string>, nombre: string, entrada: Record<
     }
     return;
   }
+  // El plan que se muestra para aprobar es texto del modelo.
+  if (nombre === "ExitPlanMode" && typeof entrada.plan === "string") {
+    for (const u of imagenesMostrablesDe(entrada.plan)) agregarClave(out, u, plat);
+    return;
+  }
   if (nombre === "AskUserQuestion" && Array.isArray(entrada.questions)) {
     for (const q of entrada.questions) {
       if (!q || typeof q !== "object") continue;
@@ -110,6 +116,31 @@ export function rutasDelLider(mensajes: readonly MensajeDeChat[], plat?: Platafo
   return out;
 }
 
+/**
+ * Marca como `deAgente` sólo los mensajes con un sobre que Trama anotó al entregarlo (`anotado`): lo que escribió la persona
+ * no cambia de autor aunque pegue un sobre entero (mensaje-lider.ts). `limpiar` saca los avisos que Trama antepone.
+ */
+export function marcarDeAgente(lista: readonly MensajeDeChat[], anotado: (id: string) => boolean, limpiar: (texto: string) => string = (t) => t): MensajeDeChat[] {
+  return lista.map((m) => {
+    if (m.rol !== "user") return m;
+    const s = abrirSobre(limpiar(m.texto));
+    return s && anotado(s.id) ? { ...m, texto: s.cuerpo, deAgente: true } : m;
+  });
+}
+
+/** Lo que se mira de lo que un líder está haciendo y de lo que espera respuesta. */
+export type HaceVivo = { que: string; nombre?: string | null; detalle?: string | null } | null | undefined;
+export type PendienteVivo = { ruta?: string | null; plan?: string | null; preguntas?: readonly { question?: string; header?: string }[] | null };
+
+/** ¿El turno en vivo, un plan o una pregunta abierta está mostrando o mirando la imagen `pedida` (una clave de `claveRutaImagen`)? */
+export function imagenEnVivo(hace: HaceVivo, pendientes: readonly PendienteVivo[], pedida: string, plat?: Plataforma): boolean {
+  const es = (r: unknown) => claveRutaImagen(r, plat) === pedida;
+  if (hace?.que === "herramienta" && hace.nombre && accionDeHerramienta(hace.nombre) && es(hace.detalle)) return true;
+  return pendientes.some(
+    (p) => es(p.ruta) || [p.plan, ...(p.preguntas ?? []).flatMap((q) => [q.question, q.header])].some((t) => !!t && imagenesMostrablesDe(t).some(es)),
+  );
+}
+
 /** Las claves de imágenes abiertas o nombradas por los pasos armados de un worker o subagente (Claude o stream de otro motor). */
 export function rutasDePasos(pasos: readonly Paso[], plat?: Plataforma): Set<string> {
   const out = new Set<string>();
@@ -118,7 +149,8 @@ export function rutasDePasos(pasos: readonly Paso[], plat?: Plataforma): Set<str
       const d = p.detalle;
       if (d.clase === "leer" || d.clase === "escribir" || d.clase === "editar") {
         agregarClave(out, d.ruta, plat);
-      } else if (d.clase === "texto") {
+        // Un texto fallado es el error del motor o de la API, no algo que escribió el modelo.
+      } else if (d.clase === "texto" && p.estado !== "fallo") {
         if (d.texto.t.includes("![") || d.texto.t.includes("`")) {
           for (const u of imagenesMostrablesDe(d.texto.t)) agregarClave(out, u, plat);
         }

@@ -21,13 +21,12 @@ import { crearPreguntasChat, SUELTA, textoDeEstado, type EstadoPregunta, type Pe
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { marcasDeMensajes, type MarcaMensaje } from "./marcas-chat.ts";
-import { accionDeHerramienta } from "./archivo-ruta.ts";
-import { abrirSobre, conRemitente, crearRegistroRemitentes, cuerpoDe, dePersona, paraRelevo, sobre, type Remitente } from "./mensaje-lider.ts";
+import { conRemitente, crearRegistroRemitentes, cuerpoDe, dePersona, paraRelevo, sobre, type Remitente } from "./mensaje-lider.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { access, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import {
+import { type Crudo,
   argvLider,
   argvUso,
   conteoDe,
@@ -127,7 +126,7 @@ import { archivoUsoCuenta, cuentaConConversacion, cuentasClaude, entornoCuenta, 
 import { esElProceso, sesionesVivas, type Sesion } from "./sesiones.js";
 import { leerMedidaImagen } from "./imagen-local.ts";
 import { claveRutaImagen, rutaImagen } from "./imagen-ruta.ts";
-import { crearImagenesPuestas, imagenesDe as imagenesEnTexto, imagenesMostrablesDe, type MensajeDeChat } from "./imagenes-nombradas.ts";
+import { crearImagenesPuestas, imagenEnVivo, imagenesDe as imagenesEnTexto, marcarDeAgente, type MensajeDeChat } from "./imagenes-nombradas.ts";
 import { log, silencio } from "./log.js";
 import { comprimidoDe, restaurarPorSid, restaurarTranscript } from "./transcript-zst.js";
 import { anotar as anotarSalud } from "./salud-eventos.js";
@@ -3389,34 +3388,12 @@ export async function conteoLider(sid: string): Promise<{ version: 1; id: string
   return { version: 1, id: sid, ...(parcial && transcript ? await convConteo(sid, transcript) : conteoDe(conv)) };
 }
 
-/** Marca como `deAgente` sólo mensajes con sobre verificado en `mensajes-lider.json` (nunca lo que escribió la persona). */
-function paraImagenes(lista: readonly Crudo[]): MensajeDeChat[] {
-  return lista.map((m) => {
-    if (m.rol !== "user") return m;
-    const s = abrirSobre(sinAviso(m.texto));
-    if (!s || !remitentes.de(s.id)) return m;
-    return { ...m, texto: s.cuerpo, deAgente: true };
-  });
-}
+/** Los mensajes como los miran las imágenes: con lo que mandó otro agente marcado. */
+const paraImagenes = (lista: readonly Crudo[]): MensajeDeChat[] => marcarDeAgente(lista, (id) => !!remitentes.de(id), sinAviso);
 
 const platLocal = plataformaActual();
 const imagenesPuestasCola = crearImagenesPuestas(async (sid) => paraImagenes(visibles((await convLiderCola(sid, 54)).conv.todos)), undefined, platLocal);
 const imagenesPuestas = crearImagenesPuestas(async (sid) => paraImagenes(visibles((await convLider(sid)).conv.todos)), undefined, platLocal);
-
-/** ¿El turno en vivo o una pregunta abierta de `sid` está mostrando o mirando la imagen `pedida`? */
-function imagenEnVivo(sid: string, pedida: string): boolean {
-  const f = foto(sid);
-  if (f?.hace?.que === "herramienta" && accionDeHerramienta(f.hace.nombre) && f.hace.detalle && claveRutaImagen(f.hace.detalle, platLocal) === pedida) return true;
-  for (const p of pendientes(sid)) {
-    if (p.ruta && claveRutaImagen(p.ruta, platLocal) === pedida) return true;
-    for (const q of p.preguntas ?? []) {
-      for (const tx of [q.question, q.header]) {
-        if (tx && imagenesMostrablesDe(tx).some((u) => claveRutaImagen(u, platLocal) === pedida)) return true;
-      }
-    }
-  }
-  return false;
-}
 
 /**
  * ¿Puso o abrió el líder de `sid` la imagen `ruta` en su conversación, su turno en vivo o una pregunta abierta?
@@ -3427,7 +3404,7 @@ export async function imagenDelLider(sid: string, ruta: unknown, delHistorial: (
   const pedida = claveRutaImagen(ruta, platLocal);
   if (!pedida) return false;
   const esDeLider = esChatDeLider(sid, delHistorial);
-  if (imagenEnVivo(sid, pedida) && (await esDeLider())) return true;
+  if (imagenEnVivo(foto(sid)?.hace, pendientes(sid), pedida, platLocal) && (await esDeLider())) return true;
   if (await imagenesPuestasCola(sid, ruta, esDeLider)) return true;
   if (!(await convLiderCola(sid, 54)).parcial) return false;
   return imagenesPuestas(sid, ruta, esDeLider);

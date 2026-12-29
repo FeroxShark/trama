@@ -14,6 +14,7 @@ const ACCION: Readonly<Record<string, AccionArchivo>> = {
   notebookread: "leer",
   readfile: "leer",
   viewfile: "leer",
+  hashlineread: "leer",
   viewfileoutline: "leer",
   viewcodeitem: "leer",
   write: "escribir",
@@ -29,7 +30,7 @@ const ACCION: Readonly<Record<string, AccionArchivo>> = {
 };
 
 /** Los campos donde cada motor deja la ruta, en este orden. */
-const CAMPOS = ["file_path", "notebook_path", "absolute_path", "AbsolutePath", "TargetFile", "FilePath", "filePath", "path", "Path"];
+const CAMPOS = ["file_path", "notebook_path", "absolute_path", "AbsolutePath", "TargetFile", "FilePath", "filePath", "target_file", "path", "Path"];
 
 const norm = (s: string) => s.toLowerCase().replace(/[_-]/g, "");
 
