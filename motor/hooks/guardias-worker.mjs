@@ -7,12 +7,12 @@ import { pathToFileURL } from "node:url";
 // Los módulos de reglas se cargan acá adentro: con un `import` común, uno que falta tira el hook con código 1, y para Claude Code y Codex
 // eso es «seguí». Sin las reglas no pasa nada: `guardiasWorker` devuelve el motivo.
 let sinReglas = "";
-let revisarPrivado, ajusteQueCambia, aLaVista, loQueCorre, recorrer, sinComentarios, coincide, mensaje, patron, revisarLectura;
+let revisarPrivado, ajusteQueCambia, aLaVista, loQueCorre, MARCA_CODIGO, recorrer, sinComentarios, sinHeredocs, coincide, mensaje, patron, revisarLectura;
 let ABRE, CIERRA, MARCA, MARCA_ESCRITA, TOPE_LLAVES, UNO, VARIOS, desmarcar, expandirLlaves, marcar;
 try {
   ({ coincide, mensaje, patron } = await import("./reglas-worker.mjs"));
   ({ revisarPrivado } = await import("./privado-guard.mjs"));
-  ({ ajusteQueCambia, aLaVista, loQueCorre, recorrer, sinComentarios } = await import("./ajustes-guard.mjs"));
+  ({ ajusteQueCambia, aLaVista, loQueCorre, MARCA_CODIGO, recorrer, sinComentarios, sinHeredocs } = await import("./ajustes-guard.mjs"));
   ({ ABRE, CIERRA, MARCA, MARCA_ESCRITA, TOPE_LLAVES, UNO, VARIOS, desmarcar, expandirLlaves, marcar, revisarLectura } = await import("./lectura.mjs"));
 } catch (e) {
   sinReglas = `no cargaron las reglas de los workers (${e?.message ?? e}), así que no dejo pasar nada. Cómo seguir: restaurá motor/hooks de Trama o reinstalá Trama.`;
@@ -555,6 +555,85 @@ function listaDeArchivos(args) {
   return "";
 }
 
+/** Hasta acá se arma el texto que un `printf` le pasa a un intérprete. */
+const TOPE_PROGRAMA = 200_000;
+/** Las opciones de un intérprete que llevan el valor aparte. */
+const CON_VALOR = /^(?:-[WXIC]|--(?:import|require|loader|experimental-loader|conditions))$/;
+
+/** El programa que corre un pedazo y sus argumentos: sin `A=1`, `if` ni los que corren a otro (`timeout 60`). `xargs` queda: no le pasa la entrada. */
+function sinEnvoltorio(args) {
+  let i = 0;
+  while (i < args.length) {
+    const envuelve = binario(args[i]) !== "xargs" && CORRE_A_OTRO.get(binario(args[i]));
+    if (!envuelve && !PREVIAS.test(args[i]) && !ASIGNACION.test(args[i])) break;
+    i++;
+    if (!envuelve) continue;
+    for (; i < args.length && /^-./.test(args[i]); i++) if (envuelve[0].test(args[i])) i++;
+    i += envuelve[1];
+  }
+  return args.slice(i);
+}
+
+/** ¿Este intérprete corre lo que le llega por la entrada? Con un archivo, `-c`, `-e` o `-m` ya tiene qué correr, y lo que le llega son datos. */
+function correLaEntrada(motor, [programa, ...resto]) {
+  const bin = binario(programa);
+  if (!coincide(motor, "secretos", "interprete", bin)) return false;
+  for (let i = 0; i < resto.length; i++) {
+    const a = resto[i];
+    if (a === "-" || a === "/dev/stdin") return true;
+    if (CON_VALOR.test(a) || (a === "-r" && bin !== "php")) i++;
+    else if (/^py/.test(bin) && /^-[a-zA-Z]*E$/.test(a)) continue;
+    else if (coincide(motor, "secretos", "enLinea", a)) return false;
+    else if (!a.startsWith("-") && !(a === "run" && /^(?:bun|deno)$/.test(bin))) return false;
+  }
+  return true;
+}
+
+/** Los textos que un intérprete corre porque le llegan por la entrada: `cat <<X | python3`, `echo '…' | tee copia | node -`. Sólo los que se saben enteros. */
+function programasPorTuberia(motor, comando, ctx, nivel = 0) {
+  if (!comando.includes("|") || !/py|node|bun|deno|ruby|perl|php|lua/i.test(comando)) return [];
+  const { texto, codigos } = sinHeredocs(enUnRenglon(sinComentarios(comando, ctx.powershell), ctx.powershell), true, true);
+  // `2>&1` no es un comando, y su `&` no corta.
+  const grupos = comandos(texto.replace(/&>>?/g, ">").replace(/\d{0,3}[<>]&(?:\d+|-)/g, " "), { ...ctx, variables: new Map(ctx.variables) });
+  const programas = [];
+  let sale; // lo que el pedazo de antes le deja al que sigue; undefined si no se sabe
+  for (const [k, grupo] of grupos.entries()) {
+    let entra = grupos[k - 1]?.tubo ? sale : undefined;
+    let aUnArchivo = false;
+    const palabras = [];
+    for (let i = 0; i < grupo.length; i++) {
+      const a = grupo[i];
+      const cuerpo = codigos[MARCA_CODIGO.exec(a)?.[1]]?.cuerpo;
+      if (cuerpo !== undefined) entra = cuerpo;
+      else if (a === "<") {
+        const deTexto = grupo[i + 1] === "<" && grupo[i + 2] === "<";
+        i += deTexto ? 3 : 1;
+        entra = deTexto ? grupo[i] : undefined;
+      } else if (a === ">") {
+        if (!/^\d$/.test(grupo[i - 1]) || palabras.pop() === "1") aUnArchivo = true;
+        i += grupo[i + 1] === ">" ? 2 : 1;
+      } else palabras.push(a);
+    }
+    const args = sinEnvoltorio(palabras);
+    const bin = binario(args[0]);
+    sale = undefined;
+    if (entra !== undefined && correLaEntrada(motor, args)) programas.push(entra);
+    // `bash <<X` con una tubería adentro.
+    if (entra !== undefined && nivel < 3 && TERMINAL.test(bin) && args.slice(1).every((a) => /^-(?!\w*c)/.test(a))) programas.push(...programasPorTuberia(motor, entra, ctx, nivel + 1));
+    if (aUnArchivo || !grupo.tubo) continue;
+    if (bin === "tee") sale = entra;
+    else if (bin === "cat") {
+      const archivos = args.slice(1).filter((a) => !/^-./.test(a));
+      if (!archivos.length || archivos.includes("-")) sale = entra;
+    } else if (ctx.powershell && args.length === 1) sale = args[0]; // un texto suelto: `'…' | node -`
+    else {
+      const dice = escribe(args, TOPE_PROGRAMA);
+      if (dice.length) sale = dice.join(" ");
+    }
+  }
+  return programas;
+}
+
 function lecturaDeSecreto(motor, comando, cwd, ctx, sinBarras = false, nivel = 0) {
   const { casa } = ctx;
   const grupos = comandos(comando, ctx, sinBarras);
@@ -637,6 +716,7 @@ function lecturaDeSecreto(motor, comando, cwd, ctx, sinBarras = false, nivel = 0
       if (args.some((a, j) => a === "<" && args[j + 1] === "<") && coincide(motor, "secretos", "ruta", comando)) return true;
     }
   }
+  if (programasPorTuberia(motor, comando, ctx).some(nombra)) return true;
   if (porTuberia || lectorSuelto) {
     if (grupos.some((g) => g.some(nombra))) return true;
     if (grupos.some((g) => binario(g[0]) === "find" && g.slice(1).some((a) => llegaAClaves(a, ctx)))) return carpeta();
@@ -777,7 +857,7 @@ const noIncluido = (programa, modelo) => cobraAparte(programa, modelo) || !new R
 /** Hasta acá se arma lo que un comando le pasa a otro: más largo no es un pedido, y un formato repetido no llega a crecer. */
 const TOPE_ARMADO = 4000;
 /** Lo que un comando escribe para el que sigue: `echo 'pa demo x'`, `printf '%s\n' pa`, `cat <<< 'pa demo x'`. */
-function escribe(g) {
+function escribe(g, tope = TOPE_ARMADO) {
   const bin = binario(g[0]);
   if (bin === "cat") return g.includes("<") ? g.slice(g.indexOf("<")).filter((x) => x !== "<") : [];
   if (!/^(?:echo|printf|write-output|write-host)$/.test(bin)) return [];
@@ -788,14 +868,14 @@ function escribe(g) {
   let todo = "";
   do {
     const antes = quedan.length;
-    todo += formato.replace(/%(?:%|[-+ #0]*(\*|\d+)?(?:\.(?:\*|\d+))?[a-zA-Z])/g, (m, ancho) => {
+    todo += formato.replace(/%(?:%|[-+ #0]*(\*|[1-9]\d*)?(?:\.(?:\*|\d+))?[a-zA-Z])/g, (m, ancho) => {
       if (m === "%%") return "%";
       if (ancho === "*") quedan.shift();
       return quedan.shift() ?? "";
     }).replace(/\\n/g, "\n").replace(/\\(?:t|0+|x00)/g, " ");
     if (quedan.length === antes) break;
-  } while (quedan.length && todo.length < TOPE_ARMADO);
-  return [todo.slice(0, TOPE_ARMADO).trim()];
+  } while (quedan.length && todo.length < tope);
+  return [todo.slice(0, tope).trim()];
 }
 
 /** Lo que vale cada variable en todo el comando. La que cambia, o sale de un bucle o de otro comando, queda sin saberse: vale su propio `$nombre`. */

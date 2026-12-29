@@ -317,7 +317,7 @@ export function sinComentarios(comando, powershell = false) {
 /** Los comandos que la terminal corre adentro de un heredoc sin comillas: `$(…)` y las comillas invertidas. */
 const EXPANDE = /(?<!\\)(?:\$\(((?:[^()]|\([^()]*\))*)\)|\x60([^\x60]*)\x60)/g;
 /** La marca que deja en el comando un heredoc que se lee como código: dice de qué programa es. */
-const MARCA_CODIGO = /^\x01(\d+)$/;
+export const MARCA_CODIGO = /^\x01(\d+)$/;
 
 /** ¿Lo que sigue a `antes` está entre comillas? Adentro de un `"$(…)"` no: ahí la terminal vuelve a leer comandos. */
 function entreComillas(antes) {
@@ -336,9 +336,10 @@ function lector(tramo) {
 
 /**
  * El cuerpo de un heredoc es texto: se saca del comando. Vuelve aparte, como código, el que lee un intérprete o una terminal (también detrás de un
- * `|`), y lo que una terminal corre al armar el texto. `marcado`: en el comando queda una marca (`MARCA_CODIGO`) donde va cada uno.
+ * `|`), y lo que una terminal corre al armar el texto. `marcado`: en el comando queda una marca (`MARCA_CODIGO`) donde va cada uno. `todos`: vuelve
+ * cada cuerpo, lo lea quien lo lea, con su marca en el comando que lo recibe.
  */
-export function sinHeredocs(comando, marcado = false) {
+export function sinHeredocs(comando, marcado = false, todos = false) {
   if (!comando.includes("<<")) return { texto: comando, codigos: [] };
   const codigos = [];
   const renglones = comando.split("\n");
@@ -357,7 +358,7 @@ export function sinHeredocs(comando, marcado = false) {
     const cuerpo = renglones.slice(desde, i).join("\n");
     let sigue = renglones[desde - 1].slice(m[0].length);
     let antes = `${m[1]} `;
-    const programa = lector(m[1].split(/[|;&]/).at(-1));
+    const programa = todos ? "texto" : lector(m[1].split(/[|;&]/).at(-1));
     if (programa) antes += poner(programa, cuerpo);
     else {
       // `cat <<X | bash`: lo lee el que está del otro lado, en esta misma tubería.
