@@ -13,7 +13,7 @@ export const FLAGS_CON_VALOR = [
   "--max-turns", "--id", "--integrar", "--no-integrar", "--descartar", "--actualizar", "--nota", "--max-budget-usd", "-m", "--model", "--effort", "--tipo", "--titulo", "--indivisible",
   "--fase", "--tarea", "--subtarea", "--rubrica", "--cuenta", "--brief-archivo", "--leccion", "--auditar", "--decisiones", "--espejo",
   "--test-inline", "--seguir-con", "--retoma-de", "--objetivo", "--verificar", "--intentos", "--tope-cupo", "--avisar-a",
-  "--preset", "--advisor", "--autocompact",
+  "--preset", "--advisor", "--autocompact", "--base",
 ];
 export const EFFORTS_VALIDOS = /^(low|medium|high|xhigh|max)$/;
 
@@ -70,6 +70,8 @@ export interface Opciones {
   autocompactPedido: string;
   /** Interno (lo pasa el padre de --async): la corrida de la que sale el puesto y la rama, sin armar el resumen de nuevo. */
   retomaDe: string;
+  /** `--base <rama>` (sólo TS): la rama del worker nace desde esa rama local en vez de la principal. */
+  baseRama: string;
   force: boolean;
   /** `--igual`: lanzar aunque el encargo esté repetido (solapes.ts). */
   igual: boolean;
@@ -175,6 +177,7 @@ export function opcionesIniciales(proyecto: string, env: Env, plan: "pro" | "max
     advisor: "",
     autocompactPedido: "",
     retomaDe: "",
+    baseRama: "",
     force: false,
     igual: false,
     tarea: "",
@@ -440,6 +443,11 @@ export function parsearOpciones(args: string[], o: Opciones, ctx: CtxParseo): Op
         dos();
         break;
       case "--retoma-de": o.retomaDe = valor; dos(); break;
+      case "--base":
+        if (!valor || valor.startsWith("-")) error("pa: --base quiere el nombre de una rama local.");
+        o.baseRama = valor.replace(/^refs\/heads\//, "");
+        dos();
+        break;
       case "--preset":
         if (!/^[A-Za-z0-9_-]{1,40}$/.test(valor)) error(`pa: --preset quiere un nombre (letras, números, _ o -, hasta 40), no '${valor}'.`);
         o.preset = valor;
@@ -558,6 +566,8 @@ export function parsearOpciones(args: string[], o: Opciones, ctx: CtxParseo): Op
     if (o.seguir || o.leer || o.aca || o.actualizar || o.auditar || o.integrar || o.descartar || o.retomaDe)
       error("pa: --seguir-con no va con --seguir, --leer, --aca, --actualizar, --auditar, --integrar ni --descartar: es una corrida nueva, con otro modelo, sobre la rama de esa corrida.");
   }
+  if (o.baseRama && (o.leer || o.seguir || o.seguirCon || o.actualizar || o.auditar || o.retomaDe || o.aca || o.sucioMio || o.objetivo || o.integrar || o.descartar || o.noIntegrar || o.matar || o.olvidar || o.ramas || o.ramasPodar))
+    error("pa: --base va sólo al lanzar un worker nuevo que escribe en su worktree: no va con --leer, --seguir, --seguir-con, --actualizar, --auditar, --aca, --sucio-mio, --objetivo ni con las órdenes de ramas.");
   if (o.objetivo || o.verificar) {
     if (!o.objetivo.trim() || !o.verificar.trim()) error('pa: el modo Objetivo quiere los dos: pa <proy> --objetivo "<meta>" --verificar "<comando>" [--intentos N] [--tope-cupo P]');
     if (o.leer || o.seguir || o.seguirCon || o.auditar || o.retomaDe || o.integrar || o.descartar || o.matar || o.olvidar || o.ramas || o.ramasPodar)

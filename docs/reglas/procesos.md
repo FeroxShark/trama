@@ -230,6 +230,14 @@ En Windows lo hace la carcasa (paso «sistema» de `windows/src/pasos-nativo.js`
 - `cli/pa/instalar.ts`: tras el ff-only, si `proyecto.toml` declara `[instalar] instalar`, el host coincide y lo integrado toca algo instalable, `--integrar` lo corre desde el tree principal (nunca un worktree, nunca con sudo, no en Windows), lista las copias que cambiaron, las que siguen distintas y las units a reiniciar. De las copias distintas del repo avisa sólo las que toca la rama (`--instalado` las dice todas), y `dist-electron` se recompila sólo si la rama toca `app/electron/`, su tsconfig o `package*.json`. Reinicia solas únicamente las de `[integrar] reiniciar = [...]`. `PA_INSTALAR=0` lo apaga. Log: `<id>.instalar.log`.
 - `pa <proyecto> --instalado` sale 1 si hay copias instaladas distintas del repo. Saltea los destinos que `~/dotfiles/manifest.tsv` (otra ruta: `PA_MANIFEST`) instala desde otro repo. Pruebas: `tests/cli-pa-instalar.test.ts`.
 
+## Salir de otra rama: `pa --base <rama>` (2026-12-29, sólo en el TS)
+
+La rama del worker nace desde esa rama local (no vale una remota ni un commit) en vez del HEAD del tree principal; va sólo al lanzar uno que escribe en su worktree. La punta de la que salió queda en la config de git de la rama (`branch.<rama>.pabase`, `cli/pa/base-rama.ts`): la sigue un `--seguir` sin copiar nada y `git branch -d` se la lleva. Con eso, los commits y archivos de la base no cuentan como de la rama (pendientes, `--ramas`, solapamiento, cierre del worker). Quien sume una cuenta `HEAD..rama` tiene que usar `sinBase`.
+
+- `--integrar` sale 86 mientras la base tenga commits que no estén en la principal: el merge los metería junto con la rama. Primero se integra la base.
+- Una rama vacía de `--base` se borra con `-D` sólo si otra rama local conserva sus commits.
+- Límite: si antes de integrar la base alguien rebasea la rama sobre la principal (`--actualizar`), las copias de los commits de la base se cuentan como suyos. `--integrar` sigue frenando.
+
 ## Ramas vacías de workers (2026-12-17, sólo en el TS)
 
 - Al cerrar una corrida en worktree (bien, error, 130, 76, `--parar`/`--matar`, o `--esperar` con 82), si su rama no tiene commits respecto de `base` ni de `HEAD` y su árbol está limpio, `pa` deja el worktree en HEAD suelto y borra la rama con `branch -d`, nunca `-D` (`borrarRamaVacia`, `cli/pa/worktrees.ts`). Con cambios sin commitear, commits, checkouteada en otro worktree o worker vivo no se toca; `commitearHuerfano` sigue corriendo antes.

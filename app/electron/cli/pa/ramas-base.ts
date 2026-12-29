@@ -4,6 +4,7 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { git, operacionAMedias, parsearWorktrees, type ResultadoGit } from "../base/git.ts";
+import { sinBase } from "./base-rama.ts";
 import { anotarMarca, borrarSinSeguir, carpetaAdentro, enlazarArchivo, enlazarDir, esLink } from "../base/enlaces.ts";
 import { tomar, type Lock } from "../base/lock.ts";
 import { rutaReal } from "../proyecto-ruta.ts";
@@ -101,7 +102,8 @@ export async function contar(x: Proy, repo: string, rango: string): Promise<numb
 /** `commits_pendientes`: cuántos commits de la rama le faltan al HEAD del tree principal. */
 export async function commitsPendientes(x: Proy, repo: string, rama: string): Promise<number> {
   const ppal = (await treePrincipal(x, repo)) || repo;
-  return contar(x, ppal, `HEAD..${rama}`);
+  const n = await gs(x, ppal, ["rev-list", "--count", `HEAD..${rama}`, ...(await sinBase(ppal, rama, x.pa.env))]);
+  return /^[0-9]+$/.test(n) ? Number(n) : 0;
 }
 
 /** `wt_de_rama`: el worktree donde está checkouteada la rama, o "". */

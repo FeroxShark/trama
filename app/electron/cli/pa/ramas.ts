@@ -6,6 +6,7 @@
 //
 // Los candados son los de base/lock.ts con las mismas rutas de `lock/` que el bash como clave: interoperan entre `pa` de TS, no con
 // el flock del bash (la etapa 11 cambia todo junto).
+import { baseDeRama, baseSinEntrar, desdePropio } from "./base-rama.ts";
 import { refrescarDeId } from "./sesion.ts";
 import { registrarIntegracion } from "./registro.ts";
 import { spawn } from "node:child_process";
@@ -918,6 +919,14 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
     return 1;
   }
   const b = mb.salida.replace(/\n+$/, "");
+  // --base: el merge metería también lo de la base, que nadie pidió integrar
+  const deLaBase = await baseSinEntrar(x.ruta, r, headPpal, x.pa.env);
+  if (deLaBase) {
+    await finIntegrar();
+    io.err(`pa: NO integro: ${r} salió de otra rama (--base) con ${deLaBase} commit(s) que todavía no están en ${ramaPpal}; integrarla los metería también.\n`);
+    io.err(`    Integrá primero esa base (git -C '${x.ruta}' merge ${(await baseDeRama(x.ruta, r, x.pa.env)).slice(0, 12)}) y volvé a correr: pa '${x.proyecto}' --integrar ${t}\n`);
+    return 86;
+  }
   const n = await contar(x, x.ruta, `${b}..${objetivo}`);
   // 0. lo que la corrida dejó a medias o sin commitear en su worktree. Antes de contar commits: a una rama sin ninguno se la mandaba a tirar con el trabajo suelto
   const mediasWt = wr ? await aMedias(x, wt) : "";
@@ -1165,7 +1174,8 @@ export async function solapamiento(x: Proy, propio: string, mios: string, verbo 
     if (p.id === propio) continue;
     const mb = await g(x, x.ruta, ["merge-base", "HEAD", p.rama]);
     if (mb.codigo !== 0) continue;
-    const suyos = (await gs(x, x.ruta, ["diff", "--name-only", mb.salida.replace(/\n+$/, ""), p.rama])).split("\n");
+    const desde = await desdePropio(x.ruta, p.rama, mb.salida.replace(/\n+$/, ""), x.pa.env);
+    const suyos = (await gs(x, x.ruta, ["diff", "--name-only", desde, p.rama])).split("\n");
     const comun = suyos.filter((s) => mis.has(s)).slice(0, 5).join(" ");
     if (!comun) continue;
     if (verbo === "entró a main")

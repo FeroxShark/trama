@@ -141,7 +141,7 @@ test("ver: sigue el transcript hasta que muere el worker y cierra con «terminó
   const dormilon = (await import("node:child_process")).spawn(process.execPath, ["-e", "setTimeout(()=>{}, 600)"], { stdio: "ignore" });
   running(s, "demo.running", { proyecto: "demo", pid: dormilon.pid, tarea: "una", transcript: tr, inicio: 1704110405 });
   assert.ok(hijo.status === 0);
-  const rc = await ver(["demo"], { ...s.x, ahora: () => 1704110405 + 61 }, { pollMs: 50 });
+  const rc = await ver(["demo"], { ...s.x, io: { ...s.io, tty: true }, c: s.x.c, ahora: () => 1704110405 + 61 }, { pollMs: 50 });
   assert.equal(rc, 0);
   assert.equal(s.salida().out, "── demo ── 1m01s\nuna\n\n12:00:09 · chau\n\n── terminó (1m01s) ──\n");
   s.limpiar();
@@ -298,4 +298,13 @@ test("formatoDe: por el modelo o por la primera línea", () => {
     ["", '{"event":"init"}', "agy"], ["otro", '{"type":"thread.started"}', "codex"], ["", '{"type":"turn.started"}', "codex"], ["", '{"type":"session"}', "dsh"], ["", '{"type":"step_start"}', "opencode"], ["", '{"type":"user"}', "claude"],
   ];
   for (const [m, l, f] of casos) assert.equal(formatoDe(m, l), f, `${m} ${l}`);
+});
+
+test("ver sin terminal interactiva: imprime lo que hay y sale, aunque el worker siga vivo", async () => {
+  const s = sandbox();
+  const tr = path.join(s.raiz, "t.jsonl");
+  s.escribir(tr, JSON.stringify({ type: "assistant", timestamp: "2024-01-01T12:00:09Z", message: { content: [{ type: "text", text: "chau" }] } }) + "\n");
+  running(s, "demo.running", { proyecto: "demo", tarea: "una", transcript: tr, inicio: 1704110405 }); // pid: el de este proceso, vivo
+  assert.equal(await ver(["demo"], { ...s.x, ahora: () => 1704110405 + 61 }, { pollMs: 50 }), 0);
+  assert.equal(s.salida().out, "── demo ── 1m01s\nuna\n\n12:00:09 · chau\n\n── sigue corriendo (1m01s) ──\n");
 });

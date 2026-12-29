@@ -761,3 +761,22 @@ test("red de seguridad en git: ignora cambios sólo de fecha (utimes y git statu
     assert.match(avisoVerificacion(vModo, ""), /la comprobación cambió 1 archivo: modo\.sh/);
   }
 });
+
+test("un comando a medias (termina en «--», o el guardia sin nada que correr) no se repite ni queda en rojo", () => {
+  const cortados = [
+    'python3 "$PA_GUARDIA" --',
+    "python3 motor/guardia_pruebas.py",
+    "python3 /opt/pa/guardia_pruebas.py -- 2>&1 | tail -5",
+    "cd app && python3 \"${PA_GUARDIA}\"",
+    "npm test --",
+  ];
+  for (const cmd of cortados) assert.match(motivoVedado(cmd, "linux"), /el comando quedó cortado/, cmd);
+  const sanos = [
+    'python3 "$PA_GUARDIA" -- npm test',
+    "python3 -m py_compile motor/guardia_pruebas.py",
+    "python3 -m unittest tests/test_guardia_pruebas.py",
+    "cat motor/guardia_pruebas.py",
+    "npm test -- --seguro",
+  ];
+  for (const cmd of sanos) assert.equal(motivoVedado(cmd, "linux"), "", cmd);
+});

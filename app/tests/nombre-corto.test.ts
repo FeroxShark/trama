@@ -27,3 +27,9 @@ test("nombreDePedidos: el primer mensaje que sirva; los saludos se saltean", () 
   assert.equal(nombreDePedidos(["hola", "dale", "mejorá la barra lateral", "otra cosa distinta"]), "barra lateral");
   assert.equal(nombreDePedidos(["hola"]), null);
 });
+
+test("nombreCorto: un saludo no se come el principio de una palabra («Checkout», «Historial»)", () => {
+  assert.match(nombreCorto("Checkout with cards") ?? "", /checkout/i);
+  assert.match(nombreCorto("Historial de cambios") ?? "", /historial/i);
+  assert.doesNotMatch(nombreCorto("che, arreglá el historial") ?? "", /\bche\b/i);
+});

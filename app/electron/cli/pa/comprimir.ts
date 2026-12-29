@@ -12,6 +12,7 @@ import path from "node:path";
 import { estadoHilos, registroProyectos } from "../../rutas.ts";
 import { apartadoDe, comprimirTranscript, comprimidoDe, esTemporal, estadoTranscriptSync, hayTranscriptSync, limpiarTemporal, nombresTranscript, quietoDesde, restaurarTranscript, SUFIJO_APARTADO, SUFIJO_ZST, terminarApartado } from "../../transcript-zst.ts";
 import { git } from "../base/git.ts";
+import { sinBase } from "./base-rama.ts";
 import { tomar } from "../base/lock.ts";
 import { resolverProyecto } from "../proyecto-ruta.ts";
 import { pcCargada } from "./carga.ts";
@@ -191,7 +192,7 @@ class Corridas {
     if (!repo) return conCorrida;
     const g = (args: string[]) => git(args, { cwd: repo, env: this.pa.env });
     if ((await g(["rev-parse", "-q", "--verify", `refs/heads/${rama}`])).codigo !== 0) return false;
-    const n = await g(["rev-list", "--count", `HEAD..refs/heads/${rama}`]);
+    const n = await g(["rev-list", "--count", `HEAD..refs/heads/${rama}`, ...(await sinBase(repo, rama, this.pa.env))]);
     return n.codigo !== 0 || n.salida.trim() !== "0";
   }
 }

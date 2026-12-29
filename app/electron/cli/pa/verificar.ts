@@ -509,10 +509,11 @@ export function avisoVerificacion(verificado: Verificado | null, resultado: stri
     desde = i + 1;
     return i >= 0;
   });
-  const cotejo = evidencia.length === 0 ? "sin salida reportada para comparar" : coincide ? "coincide con VERIFICACION" : "no coincide con VERIFICACION";
+  const cotejo = evidencia.length === 0 ? "sin salida reportada para comparar" : coincide ? "coincide con VERIFICACION" : rc === 0 ? "" : "no coincide con VERIFICACION";
   const estado = rc === 0 ? "ok (rc 0)" : `FALLA rc ${rc}`;
   const ultimas = rc === 0 ? "" : (ultimasLineas(salida, 3) || "(sin salida)").split("\n").map((l) => `\n    │ ${l}`).join("");
-  return `verificado por pa: ${estado}${dicho} · ${cotejo}${cambio}${ultimas}`;
+  // En verde, una salida que no pega con lo reportado no dice nada (pasa en casi todas las corridas): no se cuenta.
+  return `verificado por pa: ${estado}${dicho}${cotejo && ` · ${cotejo}`}${cambio}${ultimas}`;
 }
 
 /** Lo que ya se repitió antes de cerrar (devolver.ts), por corrida: el cierre lo cuenta sin correrlo de nuevo. */

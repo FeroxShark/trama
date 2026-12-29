@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { avanzarTema, creadoEn, nombreInterno, proyectoEnTexto, TEMA0, temaDe, tituloDeTexto, tituloLider } from "../electron/tema.ts";
+import { avanzarTema, creadoEn, nombreInterno, proyectoEnTexto, TEMA0, temaDe, tituloCorto, tituloDeTexto, tituloLider } from "../electron/tema.ts";
 import { PREFIJOS_ADJUNTO } from "../electron/adjunto.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
 
@@ -157,4 +157,10 @@ test("proyectoEnTexto: el título del registry también nombra al proyecto", () 
   const reg = [{ nombre: "baliza", slug: "baliza", ruta: "/srv/baliza", titulo: "Baliza Android" }];
   assert.equal(proyectoEnTexto("arreglá el login de Baliza Android", reg, HOME), "baliza");
   assert.equal(proyectoEnTexto("arreglá el login de Android", reg, HOME), null);
+});
+
+test("tituloCorto: un saludo no se come el principio de una palabra («Checkout», «Historial»)", () => {
+  assert.match(tituloCorto("Checkout with cards"), /^Checkout/);
+  assert.match(tituloCorto("Historial de cambios"), /^Historial/);
+  assert.match(tituloCorto("Che, revisá el historial"), /^Revisá/);
 });

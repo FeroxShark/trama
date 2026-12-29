@@ -523,6 +523,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
         runId: l.runId,
         actualizar: l.actualizar,
         retomaDe: l.retomaDe,
+        baseRama: l.baseRama,
         sucioMio: l.sucioMio,
         aca: l.aca,
         force: l.force,
@@ -612,6 +613,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
     aca: l.aca,
     juego: o.juego,
     tsRetomada,
+    sesionLimpia: Boolean(l.retomaDe),
     async: Boolean(env.PA_ASYNC),
     // tope de workers vivos por grupo de cupo (`tope_vivos`): el modelo y la cuenta se leen cada vez, porque la espera de cupo los cambia
     cupo: {
@@ -759,7 +761,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
 
   try {
     // --- worktree
-    const t = await prepararWorktree(xw, tsRetomada, puesto, { leer });
+    const t = await prepararWorktree(xw, tsRetomada, puesto, { leer, desde: l.baseRama });
     if (t.codigo !== 0) return await salidaTemprana(t.codigo);
     if (!leer) avisarParalelo(xw, ts);
     if (!(await ocuparEspera())) {

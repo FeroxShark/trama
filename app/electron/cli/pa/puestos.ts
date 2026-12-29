@@ -286,6 +286,8 @@ export interface OpcionesPuesto {
   aca?: boolean;
   /** El ts de la corrida que se retoma (--seguir), o "-" (sesión guardada sin .ts), o vacío. */
   tsRetomada?: string;
+  /** --seguir-con: la rama de esa corrida con sesión nueva; no hace falta volver a su puesto. */
+  sesionLimpia?: boolean;
   /** PA_ASYNC: con todo ocupado hace cola en vez de salir 75. */
   async?: boolean;
   /** Canal de control del puesto (`--parar` / `--matar` en Windows, ver base/lock.ts). */
@@ -698,7 +700,7 @@ export class Admision {
       let pedido = "";
       if (!conHead) pedido = "1";
       else if (this.o.aca) pedido = "aca";
-      else if (this.o.tsRetomada) pedido = await puestoParaRetomar(x, this.o.tsRetomada);
+      else if (this.o.tsRetomada) pedido = await puestoParaRetomar(x, this.o.tsRetomada, this.o.sesionLimpia);
       const cands = pedido ? [pedido] : [...todos];
       const trabados = new Set<string>();
       const intentados = new Set<string>();

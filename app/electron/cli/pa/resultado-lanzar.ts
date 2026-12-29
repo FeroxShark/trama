@@ -8,6 +8,7 @@ import path from "node:path";
 import { hayTranscriptSync, leerTranscriptSync } from "../../transcript-zst.ts";
 import { escribirAtomico } from "../base/archivo.ts";
 import { git } from "../base/git.ts";
+import { sinBase } from "./base-rama.ts";
 import { autopsia, camposAutopsia } from "./autopsia.ts";
 import { decisionEsNada, frenoEsNada } from "./decision-nada.ts";
 import type { Env } from "./entorno.ts";
@@ -219,7 +220,7 @@ export async function lineaRama(out: string, env: Env, solapamiento?: Solapamien
   const lista = await g(repo, ["worktree", "list", "--porcelain"], env);
   const ppal = (lista ?? "").split("\n")[0]?.replace(/^worktree /, "") || repo;
   const b = (await g(ppal, ["merge-base", "HEAD", r], env)) ?? bc;
-  const n = (await g(repo, ["rev-list", "--count", `${b}..${r}`], env)) ?? "0";
+  const n = (await g(repo, ["rev-list", "--count", `${b}..${r}`, ...(await sinBase(repo, r, env))], env)) ?? "0";
   const t = leerCampo(c, "origen") || path.basename(out, ".json");
   const p = leerCampo(c, "proyecto") || path.basename(path.dirname(out));
   if (n === "0") {

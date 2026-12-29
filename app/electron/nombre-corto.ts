@@ -30,7 +30,7 @@ const ARTICULO = lista("el la los las un una unos unas lo the a an");
 const PRONOMBRE = lista("me te se le nos esté");
 const PREPOSICION = lista("por en con para sin desde de in on with for from");
 
-const SALUDO_Y_NOMBRE = /^(?:[¡!\s]*(?:hola+|holi+|buen(?:os|as)?(?:\s+(?:d[ií]as?|tardes|noches))?|hey|che|hi|hello)[\s,!.:;-]*)?(?:(?:soy|me\s+llamo|mi\s+nombre\s+es|i['’]?m|i\s+am|my\s+name\s+is)\s+\p{Lu}\p{L}*[\s,!.:;-]*(?:y\s+|and\s+)?)?/iu;
+const SALUDO_Y_NOMBRE = /^(?:[¡!\s]*(?:hola+|holi+|buen(?:os|as)?(?:\s+(?:d[ií]as?|tardes|noches))?|hey|che|hi|hello)(?![\p{L}\p{N}])[\s,!.:;-]*)?(?:(?:soy|me\s+llamo|mi\s+nombre\s+es|i['’]?m|i\s+am|my\s+name\s+is)\s+\p{Lu}\p{L}*[\s,!.:;-]*(?:y\s+|and\s+)?)?/iu;
 
 const pelado = (w: string) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
 const bajo = (w: string) => pelado(w).toLocaleLowerCase();
