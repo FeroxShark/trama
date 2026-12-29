@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The buttons floating over the chat are no longer white.** “New notices” and “Back to where you were” use the same dark surface as everything else. In the light theme they look light.
 - **“Status” no longer opens on its own.** It opens with its button, when you want it. If you come back and there is something new, the button shows a dot.
 - **You choose how helpers work.** In Settings, under Models, there are three new switches: keep going if left halfway, warn if two do the same, and have another check delicate work. Also from your phone.
 - **Halfway work no longer looks finished.** The helper says “Left halfway”, or “Kept going” if it already carried on by itself.

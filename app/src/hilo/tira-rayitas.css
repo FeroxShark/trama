@@ -568,14 +568,17 @@
   gap: var(--esp-1-5);
   border: 1px solid var(--borde-5);
   border-radius: var(--r-cap);
-  background: var(--texto-1);
-  color: var(--sup-0);
+  background: var(--sup-2);
+  color: var(--texto);
   font-size: var(--letra-5);
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
   transform: translateX(-50%);
   animation: ray-vuelta-entra 0.18s ease-out;
+}
+.ray-vuelta:hover {
+  background: var(--sup-3);
 }
 .ray-vuelta:focus-visible {
   outline: 2px solid var(--acento);
