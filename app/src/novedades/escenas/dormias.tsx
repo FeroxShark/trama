@@ -36,7 +36,7 @@ function Dibujo(p: DibujoProps) {
 
 export const dormias: Escena = {
   id: "dormias",
-  version: "0.4.22",
+  version: "0.4.23",
   aparato: "ambos",
   frase: "qc.e.dormias.frase",
   ayuda: "qc.e.dormias.ayuda",

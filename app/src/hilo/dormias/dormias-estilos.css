@@ -261,7 +261,7 @@
 }
 /* Una al lado de la otra mientras entren. */
 .dm .tp-ops[data-fotos],
-.dm .tp-ops {
+.dm .tp .tp-ops.tp-ops:not([data-fotos]) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   gap: var(--esp-3);

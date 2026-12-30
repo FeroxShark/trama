@@ -1,8 +1,11 @@
 # Changes
 
-## 0.4.22
+## Unreleased
 
 - **“While you slept”.** When you come back after a few hours, cards tell you which chats worked and ask you, one at a time, what was left unanswered. Close them and a small pill keeps the ones still left.
+
+## 0.4.22
+
 - **Audio and video play right inside the chat.** On your phone and on your computer, even when the files are large. On your phone you can also open document paths that couldn’t be tapped before.
 - When answering a question, tapping a photo only enlarges it: you pick with the option’s button and only “Send” sends it. What you type stays fully readable, and what you sent has “Change”.
 - **You can send without waiting for the upload.** Tap Send while the photo or video is still loading and carry on. The message goes out on its own when it finishes. If a photo cannot be read, you can tell which one by its name.
