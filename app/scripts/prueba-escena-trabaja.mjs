@@ -1363,7 +1363,7 @@ async function probarRenglon(vista) {
         hueco: !!lt.querySelector(".lt-hueco"),
         flecha: !!lt.querySelector(".lt-chev"),
         salida: lt.querySelectorAll(".lt-su").length,
-        visible: lt.innerText.replace(/\s+/g, " "),
+        visible: [...lt.querySelectorAll(":scope > .lt-cab, :scope > .lt-hueco")].map((x) => x.innerText).join(" ").replace(/\s+/g, " "),
         logoEnRenglon: logo.top >= cab.top - 2 && logo.bottom <= cab.bottom + 2 && logo.left >= cab.left - 1 && logo.right <= tit.left + 1,
         logo: Math.round(logo.width),
         alto: window.__medir().escena,
