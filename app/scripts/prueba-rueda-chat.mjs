@@ -578,7 +578,7 @@ async function margenesSinTapar() {
     ["angosta", "lider-formato", "larga", 820, 700],
     ["con la cola", "lider-cola", "", 1600, 900],
     ["dos paneles (acople)", "acople-app", "", 1892, 1052],
-    ["con Flujo al lado", "lider-formato", "larga", 1892, 1052, () => document.querySelector(".flujo-toggle:not([data-estado-chat]):not([data-boton-dormir])").click()],
+    ["con Flujo al lado", "lider-formato", "larga", 1892, 1052, () => document.querySelector(".migas [data-flujo]").click()],
     ["con el menú de comandos", "lider-comandos", "", 1892, 1052],
   ]) {
     const a = await abrir(captura, variante, ancho, alto);

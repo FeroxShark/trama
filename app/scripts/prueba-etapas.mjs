@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// La franja de etapas de los ayudantes (src/hilo/etapas/) en la app offscreen, con ayudantes inventados: aparece sola, no pasa su alto,
-// tocarla (y en el celular tirar de ella) abre el mapa, el chat pegado al final sigue al final, se va sola y sin ayudantes no está.
+// Los ayudantes arriba del chat (src/hilo/etapas/) en la app offscreen, con ayudantes inventados. En la computadora, sus logos en la
+// cabecera: no cambian su alto, no pisan nada, tocarlos abre el mapa y sin ayudantes está el botón «Flujo». En el celular, la franja de
+// etapas: aparece sola, no pasa su alto, tocarla o tirar de ella abre el mapa y el chat pegado al final sigue al final.
 //   npm run build && python3 ../motor/scripts/guardia_pruebas.py -- node scripts/prueba-etapas.mjs
-//   FOTOS=<carpeta> deja además las capturas (celular 412 y 360, computadora, claro y oscuro) y los cuadros del GIF; SOLO=celular|pc.
+//   FOTOS=<carpeta> deja además las capturas (celular 412 y 360, computadora, claro y oscuro) y pc.gif; SOLO=celular|pc|gif.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -260,102 +261,288 @@ async function celular(ancho, alto, extra, suf) {
   }
 }
 
+/** Lo que hay en la cabecera: logos, renglón, altos y si algo se pisa o se sale. */
+const cabecera = () => {
+  const h = document.querySelector(".migas-chat");
+  const z = [...document.querySelectorAll(".conv")].find((c) => c.clientHeight);
+  const caja = (n) => n.getBoundingClientRect();
+  const linea = h.querySelector(".eqc-linea:not([data-sale])");
+  const veo = !!linea && caja(linea).width > 0;
+  const piezas = [...h.querySelectorAll(".ruta-tit, .ruta-sub, .eqc-logos, .lider-resumen-cab, .estado, .flujo-toggle, .btn2"), ...(veo ? [linea] : [])].filter((n) => caja(n).width > 0);
+  const boton = document.querySelector(".ctx-boton");
+  if (boton && caja(boton).width) piezas.push(boton);
+  const pisa = [];
+  piezas.forEach((x, i) =>
+    piezas.slice(i + 1).forEach((y) => {
+      if (x.contains(y) || y.contains(x)) return;
+      const [a, b] = [caja(x), caja(y)];
+      if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) pisa.push(`${x.className.baseVal ?? x.className} / ${y.className.baseVal ?? y.className}`);
+    }),
+  );
+  return {
+    alto: Math.round(caja(h).height * 10) / 10,
+    chat: z ? Math.round(caja(z).height * 10) / 10 : null,
+    fondo: z ? Math.round(z.scrollHeight - z.scrollTop - z.clientHeight) : null,
+    logos: h.querySelectorAll(".eqc-uno").length,
+    mas: h.querySelector(".eqc-mas")?.textContent ?? null,
+    lugares: [...h.querySelectorAll(".eqc-uno")].map((n) => n.dataset.lugar),
+    dibujos: h.querySelectorAll(".eqc-uno > .eqc-paso svg").length,
+    conLogo: [...h.querySelectorAll(".eqc-uno .eqc-logo")].filter((n) => n.querySelector("svg, canvas, img") && caja(n).width >= 20).length,
+    renglon: veo ? linea.textContent : null,
+    tono: linea?.dataset.tono ?? null,
+    cortado: veo ? [...linea.children].some((n) => n.scrollWidth > n.clientWidth + 1) : false,
+    pisa,
+    franja: document.querySelectorAll(".franja").length,
+    ancho: document.documentElement.scrollWidth - innerWidth,
+  };
+};
+const centroDe = (i) => {
+  const r = document.querySelectorAll(".migas-chat .eqc-uno")[i].getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+};
+const animando = () => document.getAnimations().filter((x) => x.playState === "running" && x.effect?.target?.closest?.(".eqc")).length;
+const PIENSA = ["Bash", { command: "npm install" }];
+
 async function computadora(tema) {
   const a = await abrir(1920, 1080, tema === "claro" ? { HILOS_TEMA: "claro" } : {});
-  const suf = tema === "claro" ? "-claro" : "";
-  const poneme = (n, como = {}) => a.en(poner, SID, TAREAS, n, como);
+  const poneme = (n, como = {}, tareas = TAREAS) => a.en(poner, SID, tareas, n, como);
+  const ver = () => a.en(cabecera);
+  const logos = (n) => a.hasta((n) => document.querySelectorAll(".migas-chat .eqc-uno").length === n, 6000, n);
+  const mouse = (p) => a.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y, pointerType: "mouse" });
+  const clic = () => a.en(() => document.querySelector(".migas-chat button.eqc-logos").click());
+  const botonFlujo = () => !!document.querySelector(".migas-chat button.flujo-toggle[data-flujo]");
   try {
     await poneme(0);
-    await a.hasta(() => !document.querySelector(".franja"), 9000);
-    await poneme(3);
-    ok(await a.hasta(() => !!document.querySelector('.fr-paso[data-lugar="prueba"] .fr-logo'), 6000), `pc ${tema}: aparece sola, cada uno en su etapa`);
-    await espera(1200);
-    let m = await a.en(medidas);
-    ok(m.alto > 0 && m.alto <= 52 && !m.sobra.length, `pc ${tema}: alto ${m.alto} px (máximo 52), nada cortado (${m.sobra})`);
-    ok(m.fondo !== null && m.fondo <= 2, `pc ${tema}: el chat pegado al final sigue al final (faltan ${m.fondo} px)`);
-    const col = await a.en(() => {
-      const f = document.querySelector(".franja").getBoundingClientRect();
-      const c = [...document.querySelectorAll(".conv")].find((x) => x.clientHeight);
-      const s = getComputedStyle(c);
-      const r = c.getBoundingClientRect();
-      return { franja: [Math.round(f.left), Math.round(f.right)], texto: [Math.round(r.left + parseFloat(s.paddingLeft)), Math.round(r.right - parseFloat(s.paddingRight))] };
-    });
-    ok(Math.abs(col.franja[0] - col.texto[0]) <= 8 && Math.abs(col.franja[1] - col.texto[1]) <= 16, `pc ${tema}: mide lo que el texto (${JSON.stringify(col)})`);
-    await a.foto(`pc-3${suf}`);
-    await poneme(9, { 3: "revisa", 5: "cola", 8: "fallo" });
-    await a.hasta(() => !!document.querySelector(".fr-varios"), 5000);
-    await espera(1500);
-    m = await a.en(medidas);
-    ok(m.alto <= 52 && !m.sobra.length, `pc ${tema}, nueve: alto ${m.alto}, nada cortado (${m.sobra})`);
-    await a.foto(`pc-9${suf}`);
-    if (tema === "oscuro") {
-      const filita = await a.en(() => [...document.querySelectorAll(".barra .filita, .lista .filita, .filita")].find((n) => n.getBoundingClientRect().width)?.getAttribute("aria-label") ?? null);
-      ok(!!filita, `pc: la barra dice las etapas (${filita})`);
-      const caja = await a.en(() => {
-        const r = document.querySelector(".filita").closest(".lp-fila, li, .arbol").getBoundingClientRect();
-        return { x: 0, y: Math.max(0, r.top - 90), width: r.right + 16, height: Math.min(520, innerHeight - r.top + 90), scale: 2 };
-      });
-      if (fotos) {
-        const r = await a.cdp("Page.captureScreenshot", { format: "png", clip: caja });
-        writeFileSync(path.join(fotos, "pc-barra.png"), Buffer.from(r.result.data, "base64"));
-      }
-      await a.en(() => document.querySelector(".franja").click());
-      ok(await a.hasta(() => !!document.querySelector(".flujo-nodo") && !document.querySelector(".franja"), 6000), "pc: clic abre el mapa y la franja no se repite");
-      await a.en(() => document.querySelector(".flujo-toggle:not([data-estado-chat]):not([data-boton-dormir])").click());
-      ok(await a.hasta(() => !!document.querySelector(".franja"), 4000), "pc: cerrado el mapa, vuelve");
-      await poneme(9, Object.fromEntries(TAREAS.map((_, i) => [i, "ok"])));
-      ok(await a.hasta(() => document.querySelectorAll('.fr-paso[data-lugar="listo"] :is(.fr-logo, .fr-mas)').length > 1, 2500), "pc: todos terminados, quedan a la vista en Listo");
-      await a.foto("pc-listos");
-      ok(await a.hasta(() => !document.querySelector(".franja"), 9000), "pc: y se va sola");
-      await a.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-      await poneme(2, { 0: "nuevo", 1: "nuevo" });
-      await a.hasta(() => !!document.querySelector(".franja"));
-      ok((await a.en(() => document.querySelector(".franja").getAnimations({ subtree: true }).filter((x) => !(x instanceof CSSAnimation) && !(x instanceof CSSTransition)).length)) === 0, "pc: con «reducir movimiento» aparece sin viajar");
+    await a.hasta(() => !document.querySelector(".eqc"), 9000);
+    await espera(800);
+    const antes = await ver();
+    ok(antes.logos === 0 && (await a.en(botonFlujo)), `pc ${tema}: sin ayudantes está el botón «Flujo» de siempre`);
+    if (tema === "claro") {
+      await poneme(5);
+      await logos(5);
+      await espera(2800);
+      await a.foto("pc-claro");
+      const m = await ver();
+      ok(m.logos === 5 && !m.pisa.length && m.alto === antes.alto, `pc claro: cinco logos, nada pisado (${m.pisa})`);
+      ok(!(await a.en(() => window.__errores.join(" | "))), "pc claro: sin errores");
+      return;
     }
-    ok(!(await a.en(() => window.__errores.join(" | "))), `pc ${tema}: sin errores`);
+
+    await poneme(1, { 0: "nuevo" });
+    ok(await logos(1), "pc: con el primero aparecen los logos");
+    ok(await a.hasta(() => document.querySelector(".migas-chat .eqc-uno")?.dataset.lugar === "busca", 5000), "pc: lleva el dibujo de su etapa (busca)");
+    await espera(900);
+    let m = await ver();
+    ok(!(await a.en(botonFlujo)) && m.franja === 0, "pc: los logos reemplazan al botón «Flujo» y no hay franja");
+    ok(m.alto === antes.alto && m.chat === antes.chat, `pc: la cabecera y el chat no cambian de alto (${antes.alto}→${m.alto}, ${antes.chat}→${m.chat})`);
+    ok(m.fondo !== null && m.fondo <= 2, `pc: el chat pegado al final sigue al final (faltan ${m.fondo} px)`);
+    ok(m.renglon?.startsWith("Juntar las recetas"), `pc: al recién llegado se lo nombra (${m.renglon})`);
+    ok(!m.pisa.length && m.ancho <= 0, `pc, uno: nada pisado (${m.pisa})`);
+    const rotulo = await a.en(() => document.querySelector(".eqc-logos").getAttribute("aria-label"));
+    ok(/Busca: 1 \(Juntar las recetas\)/.test(rotulo) && /Abrir el mapa/.test(rotulo), `pc: se dice en palabras (${rotulo})`);
+    await a.foto("pc-uno");
+    ok(await a.hasta(() => !document.querySelector(".eqc-linea:not([data-sale])"), 3500), "pc: pasado el momento, el renglón se va");
+
+    await poneme(5);
+    ok(await logos(5), "pc: cinco logos");
+    await espera(900);
+    m = await ver();
+    ok(m.conLogo === 5 && m.dibujos === 5, `pc: cada uno con su logo y su dibujo (${m.conLogo}, ${m.dibujos}: ${m.lugares})`);
+    ok(m.alto === antes.alto && !m.pisa.length, `pc, cinco: mismo alto, nada pisado (${m.pisa})`);
+    ok((await a.en(animando)) > 0, "pc: trabajando, algo se mueve");
+    await a.foto("pc-cinco");
+
+    await espera(1500);
+    const p = await a.en(centroDe, 1);
+    await mouse(p);
+    ok(await a.hasta(() => document.querySelector(".eqc-linea:not([data-sale]) b")?.textContent === "Armar la carta", 2000), "pc: al pasar el mouse dice «Tarea · qué hace»");
+    await espera(500);
+    m = await ver();
+    ok(!m.pisa.length && !m.cortado, `pc, mouse: entero y sin pisar (${m.renglon})`);
+    await a.foto("pc-mouse");
+    await mouse({ x: p.x, y: p.y + 300 });
+    ok(await a.hasta(() => !document.querySelector(".eqc-linea:not([data-sale])"), 2000), "pc: al sacar el mouse se va");
+
+    await poneme(5, { 2: "pide" });
+    ok(await a.hasta(() => document.querySelector(".eqc-linea:not([data-sale])")?.dataset.tono === "pregunta", 4000), "pc: el que espera se nombra solo");
+    await espera(4500);
+    m = await ver();
+    ok(m.tono === "pregunta" && /Probar los precios.*Espera/.test(m.renglon) && !m.pisa.length, `pc: y queda fijo, con su palabra (${m.renglon})`);
+    ok(await a.en(() => { const q = document.querySelector(".eqc-linea:not([data-sale]) > span"); return q.scrollWidth <= q.clientWidth + 1; }), "pc: la palabra no se corta");
+    await a.foto("pc-necesita");
+
+    await poneme(5, { 1: "ok" });
+    ok(await a.hasta(() => document.querySelectorAll(".migas-chat .eqc-uno")[1]?.dataset.lugar === "listo", 3000), "pc: el que termina muestra el tilde");
+    ok(await a.hasta(() => document.querySelectorAll(".migas-chat .eqc-uno").length === 4, 5000), "pc: y a los segundos se va");
+
+    await poneme(9, { 1: "ok", 3: "revisa", 5: "cola", 8: "pide" });
+    ok(await a.hasta(() => !!document.querySelector(".migas-chat .eqc-mas"), 5000), "pc: más de seis, «+N»");
+    await espera(1500);
+    m = await ver();
+    ok(m.logos === 6 && m.mas === "+2" && m.lugares.includes("pregunta"), `pc, nueve: ${m.logos} logos y ${m.mas}, con el que espera a la vista (${m.lugares})`);
+    ok(m.alto === antes.alto && !m.pisa.length && m.ancho <= 0, `pc, nueve: mismo alto, nada pisado (${m.pisa})`);
+    await a.foto("pc-nueve");
+
+    const filita = await a.en(() => [...document.querySelectorAll(".filita")].find((n) => n.getBoundingClientRect().width)?.getAttribute("aria-label") ?? null);
+    ok(!!filita, `pc: la barra sigue diciendo las etapas (${filita})`);
+
+    await clic();
+    ok(await a.hasta(() => !!document.querySelector(".flujo-nodo") && document.querySelector(".eqc-logos")?.getAttribute("aria-pressed") === "true", 6000), "pc: clic en los logos abre el mapa y quedan apretados");
+    await espera(1200);
+    m = await ver();
+    ok(m.logos > 0 && m.alto === antes.alto && !m.pisa.length, `pc, mapa: los logos siguen y nada se pisa (${m.logos}, ${m.pisa})`);
+    await a.foto("pc-mapa");
+    await clic();
+    ok(await a.hasta(() => document.querySelector(".eqc-logos")?.getAttribute("aria-pressed") === "false", 4000), "pc: otro clic lo cierra");
+
+    await poneme(9, Object.fromEntries(TAREAS.map((_, i) => [i, "ok"])));
+    ok(await a.hasta(() => /^Terminaron los /.test(document.querySelector(".eqc-linea:not([data-sale])")?.textContent ?? ""), 3000), "pc: al final dice que terminaron");
+    await a.foto("pc-listos");
+    ok(await a.hasta(() => !document.querySelector(".eqc"), 9000), "pc: se van solos");
+    ok(await a.en(botonFlujo), "pc: y vuelve el botón «Flujo»");
+
+    // Sin nada que hacer, nada se mueve.
+    const otros = TAREAS.map(([t, mo, h], i) => [`${t}`, mo, h, i]);
+    await a.en(() => {
+      window.__hace = {};
+      window.__inicio = undefined;
+    });
+    await poneme(3, { 0: "cola", 1: "cola", 2: "cola" }, otros);
+    await logos(3);
+    await espera(3500);
+    ok((await a.en(animando)) === 0, `pc: en cola no se mueve nada (${await a.en(animando)})`);
+    await a.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await poneme(5, { 3: "nuevo", 4: "nuevo" });
+    await logos(5);
+    await espera(400);
+    ok((await a.en(animando)) === 0 && (await a.en(() => document.querySelector(".eqc").getAnimations({ subtree: true }).length)) === 0, "pc: con «reducir movimiento» nada viaja ni se mueve");
+    ok(!(await a.en(() => window.__errores.join(" | "))), "pc: sin errores");
   } finally {
     await a.cerrar();
   }
 }
 
-/** El GIF: en el celular, tres que van pasando de etapa. */
-async function gif() {
-  const a = await abrir(412, 915, {}, true);
+/** La ventana más angosta que interesa: el renglón se corta o no está, y nada se pisa. */
+async function angosta() {
+  const a = await abrir(1100, 768);
   const poneme = (n, como = {}) => a.en(poner, SID, TAREAS, n, como);
+  try {
+    await poneme(0);
+    await a.hasta(() => !document.querySelector(".eqc"), 9000);
+    await espera(800);
+    const antes = await a.en(cabecera);
+    for (const [n, como] of [[1, {}], [5, { 2: "pide" }], [9, { 8: "fallo" }]]) {
+      await poneme(n, como);
+      await a.hasta(() => !!document.querySelector(".migas-chat .eqc-uno"), 6000);
+      await espera(2600);
+      const m = await a.en(cabecera);
+      ok(m.alto === antes.alto && !m.pisa.length && m.ancho <= 0 && m.logos > 0, `pc 1100, ${n}: ${m.logos} logos ${m.mas ?? ""}, renglón ${JSON.stringify(m.renglon)}, nada pisado (${m.pisa})`);
+      if (n === 5) await a.foto("pc-angosta");
+    }
+    await a.en(() => document.querySelector(".migas-chat button.eqc-logos").click());
+    await espera(1800);
+    const m = await a.en(cabecera);
+    ok(!m.pisa.length, `pc 1100 con el mapa abierto: nada pisado (${m.pisa})`);
+    await a.foto("pc-angosta-mapa");
+  } finally {
+    await a.cerrar();
+  }
+}
+
+/** Con dos o más grupos aparte, en el celular se ven los logos. */
+async function aparte(ancho, alto, extra, suf) {
+  const a = await abrir(ancho, alto, extra, true);
+  const poneme = (n, como) => a.en(poner, SID, TAREAS.map(([t, mo, h], i) => [t, mo, i === 1 || i === 6 ? PIENSA : h]), n, como);
+  const estado = () => ({
+    alto: Math.round(document.querySelector(".franja").getBoundingClientRect().height),
+    renglones: [...document.querySelectorAll(".fr-varios .fr-renglon")].map((n) => `${n.dataset.lugar}:${n.querySelectorAll(".fr-logo").length}`),
+    // El aire entre las palabras de dos etapas vecinas.
+    aire: Math.min(...[...document.querySelectorAll(".fr-paso:not(.fr-aparte) b")].map((b) => b.getBoundingClientRect()).flatMap((r, i, t) => (i ? [r.left - t[i - 1].right] : []))),
+    fuera: [...document.querySelectorAll(".franja :is(.fr-paso, .fr-renglon, .fr-logo, .fr-mas, b)")].filter((n) => {
+      const [r, f] = [n.getBoundingClientRect(), document.querySelector(".franja").getBoundingClientRect()];
+      return r.width && (r.left < f.left - 0.5 || r.right > f.right - 0.5 || r.top < f.top - 0.5 || r.bottom > f.bottom + 0.5 || n.scrollWidth > n.clientWidth + 1);
+    }).map((n) => n.className || n.textContent),
+  });
+  try {
+    await poneme(0, {});
+    await a.hasta(() => !document.querySelector(".franja"), 9000);
+    for (const [n, como, nombre] of [[4, { 3: "cola" }, "dos"], [6, { 3: "cola", 4: "pide", 5: "cola" }, "tres"], [9, { 3: "cola", 4: "pide", 5: "fallo", 7: "cola", 8: "frenado" }, "muchos"]]) {
+      await poneme(n, como);
+      await a.hasta(() => !!document.querySelector(".fr-varios .fr-logo"), 6000);
+      await espera(1600);
+      const m = await a.en(estado);
+      ok(m.alto <= 64 && m.renglones.length >= 2 && m.renglones.every((r) => !r.endsWith(":0")) && !m.fuera.length && m.aire >= 2, `celular ${ancho}, aparte ${nombre}: alto ${m.alto}, ${m.renglones}, aire ${Math.round(m.aire * 10) / 10} px (${m.fuera})`);
+      await a.foto(nombre === "dos" ? `celular-aparte${suf}` : `celular-aparte-${nombre}${suf}`);
+    }
+  } finally {
+    await a.cerrar();
+  }
+}
+
+/** El GIF de la computadora: la vuelta entera, con la cabecera y el arranque del chat. */
+async function gif() {
+  const a = await abrir(1440, 810);
+  const poneme = (n, como = {}) => a.en(poner, SID, TAREAS, n, como);
+  const mouse = (p) => a.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y, pointerType: "mouse" });
   const tmp = mkdtempSync(path.join(os.tmpdir(), "etapas-gif-"));
   try {
     await poneme(0);
-    await a.hasta(() => !document.querySelector(".franja"), 9000);
+    await a.hasta(() => !document.querySelector(".eqc"), 9000);
+    await espera(600);
+    const clip = await a.en(() => {
+      const r = document.querySelector(".migas-chat").closest(".hilo").getBoundingClientRect();
+      return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: 260, scale: 1 };
+    });
+    // La flecha del mouse, dibujada: la captura no trae la del sistema.
+    await a.en(() => {
+      const f = document.createElement("div");
+      f.id = "flecha";
+      f.style.cssText = "position:fixed;z-index:99;left:0;top:0;width:18px;height:22px;pointer-events:none;opacity:0";
+      f.innerHTML = '<svg width="18" height="22" viewBox="0 0 24 28"><path d="M3 2v19.5l5-4.6 3.3 7.6 3.6-1.6-3.3-7.4h6.8z" fill="#f6f7fa" stroke="#08080a" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+      document.body.append(f);
+    });
+    const flecha = (p, ve) => a.en((p, ve) => {
+      const f = document.getElementById("flecha");
+      f.style.transform = `translate(${p.x}px,${p.y}px)`;
+      f.style.opacity = ve ? "1" : "0";
+    }, p, ve);
     const cuadros = [];
     let andando = true;
     const graba = (async () => {
       while (andando) {
-        const r = await a.cdp("Page.captureScreenshot", { format: "jpeg", quality: 80, clip: { x: 0, y: 0, width: 412, height: 915, scale: 1 } });
+        const r = await a.cdp("Page.captureScreenshot", { format: "png", clip });
         if (!r.result?.data) break;
         cuadros.push({ t: Date.now(), datos: r.result.data });
-        await espera(60);
+        await espera(70);
       }
     })();
-    await espera(600);
+    await espera(500);
     await poneme(1, { 0: "nuevo" });
     await espera(2200);
-    await poneme(3, { 1: "nuevo", 2: "nuevo" });
-    await espera(3000);
-    await poneme(3, { 0: ESCRIBE, 1: PRUEBA });
-    await espera(5200);
-    await poneme(3, { 0: PRUEBA, 1: "revisa", 2: "ok" });
-    await espera(5200);
-    await poneme(3, { 0: "ok", 1: "ok", 2: "ok" });
-    await espera(2500);
+    await poneme(5, { 1: "nuevo", 2: "nuevo", 3: "nuevo", 4: "nuevo" });
+    await espera(2800);
+    const p = await a.en(centroDe, 1);
+    await flecha(p, true);
+    await mouse(p);
+    await espera(1600);
+    await flecha({ x: p.x, y: p.y + 120 }, false);
+    await mouse({ x: p.x, y: p.y + 300 });
+    await espera(600);
+    await poneme(5, { 1: "ok" });
+    await espera(3600);
+    await poneme(5, { 1: "ok", 2: "pide" });
+    await espera(2400);
+    await poneme(5, { 0: "ok", 1: "ok", 2: "ok", 3: "ok", 4: "ok" });
+    await espera(6200);
     andando = false;
     await graba;
     const args = [];
     cuadros.forEach((c, i) => {
-      const f = path.join(tmp, `${String(i).padStart(4, "0")}.jpg`);
+      const f = path.join(tmp, `${String(i).padStart(4, "0")}.png`);
       writeFileSync(f, Buffer.from(c.datos, "base64"));
       args.push("-delay", String(Math.max(2, Math.round(((cuadros[i + 1]?.t ?? c.t + 800) - c.t) / 10))), f);
     });
-    execFileSync("magick", [...args, "-loop", "0", "-resize", "412x", "-layers", "Optimize", path.join(fotos, "celular-etapas.gif")]);
+    execFileSync("magick", [...args, "-loop", "0", "-resize", "900x", "+dither", "-colors", "128", "-layers", "Optimize", path.join(fotos, "pc.gif")]);
     ok(cuadros.length > 30, `gif: ${cuadros.length} cuadros`);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
@@ -365,12 +552,15 @@ async function gif() {
 
 const solo = process.env.SOLO;
 if (!solo || solo === "celular") {
+  await aparte(412, 915, {}, "");
+  await aparte(360, 780, { HILOS_LETRA: "17" }, "-letra17");
   await celular(412, 915, {}, "");
   await celular(360, 780, { HILOS_LETRA: "17" }, "-letra17");
 }
 if (!solo || solo === "pc") {
   await computadora("oscuro");
   await computadora("claro");
+  await angosta();
 }
 if (fotos && (!solo || solo === "gif")) await gif();
 console.log(fallas ? `${fallas} fallas` : "todo bien");

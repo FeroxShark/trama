@@ -113,7 +113,7 @@ async function abrir(variante, ancho, alto, extra = {}) {
   return { en, hasta, raton, foto, tam, cerrar };
 }
 
-const tocarFlujo = () => [...document.querySelectorAll(".migas .flujo-toggle")].find((b) => b.querySelector(".lucide-cpu")).click();
+const tocarFlujo = () => document.querySelector(".migas [data-flujo]").click();
 const quieto = () => !document.getAnimations().some((a) => a.id === "lugar");
 const mapaPuesto = () => !!document.querySelector(".flujo-lugar-mapa .flujo-panel") && !document.getAnimations().some((a) => a.id === "lugar");
 const sinMapa = () => !document.querySelector(".flujo-lugar-mapa");
@@ -209,7 +209,7 @@ async function ancha() {
     // Otro chat sin nadie trabajando: guardado; al volver al que tiene trabajo, ahí está.
     const ir = (id) => document.querySelector(`[data-lider="${id}"]`).click();
     const en = (id) => document.querySelector(`[data-lider="${id}"][aria-current="true"]`) && !!document.querySelector(".flujo-lugar-chat .caja textarea");
-    const boton = () => [...document.querySelectorAll(".migas .flujo-toggle")].find((b) => b.querySelector(".lucide-cpu"))?.getAttribute("data-tip");
+    const boton = () => document.querySelector(".migas [data-flujo]")?.getAttribute("data-tip");
     const [aca, quietoId] = await a.en(() => {
       const ids = [...new Set([...document.querySelectorAll("[data-lider]")].filter((n) => n.offsetWidth).map((n) => n.dataset.lider))];
       const aca = document.querySelector('[data-lider][aria-current="true"]').dataset.lider;
@@ -269,7 +269,7 @@ async function angosta() {
 /** Con la letra más grande, en 1100 no entran los dos: el mapa sale sólo si se lo pide, y el chat se pliega. */
 async function sinLugar() {
   const a = await abrir("nueve-flujo", 1100, 800, { HILOS_LETRA: "18" });
-  const boton = () => [...document.querySelectorAll(".migas .flujo-toggle")].find((b) => b.querySelector(".lucide-cpu")).getAttribute("aria-pressed");
+  const boton = () => document.querySelector(".migas [data-flujo]")?.getAttribute("aria-pressed");
   try {
     await a.en(tocarFlujo);
     ok((await a.hasta(mapaPuesto)) && (await a.en(() => !!document.querySelector(".flujo-lugar-tira"))), "sin lugar para los dos, el mapa se abre con el chat plegado");

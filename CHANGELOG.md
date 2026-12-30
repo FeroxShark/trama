@@ -4,6 +4,7 @@
 
 - **Los audios y los videos se escuchan en el mismo chat.** En el celular y en la computadora, aunque pesen mucho. Por el celular también se abren las rutas de documentos que antes no se podían tocar.
 - **Lo que hacen tus ayudantes se ve arriba del chat.** Una franja con cinco etapas: Busca, Escribe, Prueba, Revisa y Listo. El logo de cada ayudante va pasando de una a otra. Aparece sola y se va sola cuando terminan. Si la tocás, o en el celular la bajás con el dedo, se abre el mapa de Flujo.
+- **Lo que hacen tus ayudantes se ve arriba del chat.** En la computadora, el logo de cada uno está en la cabecera, con un dibujito de lo que está haciendo: busca, escribe, prueba, revisa o ya terminó. Pasá el mouse por uno y te dice en qué anda. Si uno espera algo tuyo o falló, lo dice sin que lo toques. En el celular es una franja con cinco etapas: Busca, Escribe, Prueba, Revisa y Listo. Tocando los ayudantes, o bajando la franja con el dedo, se abre el mapa de Flujo.
 - **La lista de chats dice en qué anda cada equipo.** Debajo del nombre, cuántos ayudantes hay en cada etapa. Abajo, junto a la caja de escribir, queda sólo lo del líder.
 - **«Necesita tu respuesta» muestra la pregunta entera.** Antes podía mostrar un pedazo cortado del mensaje.
 - **El chat sabe desde dónde le escribís.** Si estás en el celular, ya no te pide que abras algo que sólo se abre en la computadora.

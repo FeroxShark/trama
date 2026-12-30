@@ -1,0 +1,292 @@
+/* Los ayudantes en la cabecera del chat (EquipoCabecera.tsx), en la computadora. No suman alto: un logo mide 2.25rem y la cabecera le
+   da 2.5rem. El color de cada etapa es el de franja-estilos.css; nunca va solo: cada una tiene su dibujo y, en el renglón, su palabra. */
+
+/* Con los ayudantes puestos, el título ocupa lo suyo y lo libre es para el renglón. */
+.migas[data-equipo] > .ruta {
+  flex: 0 1 auto;
+}
+.eqc {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  height: 2.25rem;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--esp-2);
+}
+.eqc[data-nueva] {
+  animation: eqc-funde var(--t-smooth) ease-out both;
+}
+@keyframes eqc-funde {
+  from {
+    opacity: 0;
+  }
+}
+
+/* El renglón: en el lugar libre, sin empujar nada. Sin lugar para leer algo, no está. */
+.eqc-dice {
+  position: relative;
+  min-width: 0;
+  flex: 1 1 0;
+  align-self: stretch;
+  container-type: inline-size;
+}
+.eqc-linea {
+  position: absolute;
+  top: 50%;
+  right: var(--esp-1);
+  display: flex;
+  max-width: calc(100% - var(--esp-1));
+  align-items: baseline;
+  gap: var(--esp-1-5);
+  color: var(--texto-2);
+  font-size: var(--letra-6);
+  line-height: 1.3;
+  pointer-events: none;
+  translate: 0 -50%;
+  white-space: nowrap;
+  animation: eqc-entra 0.26s 0.12s ease-out both;
+}
+.eqc-linea > :where(b, span) {
+  overflow: hidden;
+  min-width: 0;
+  flex: 0 1 auto;
+  text-overflow: ellipsis;
+}
+.eqc-linea > :where(b) {
+  color: var(--texto-1);
+  font-weight: 600;
+}
+.eqc-linea > :where(i) {
+  flex: none;
+  color: var(--texto-6);
+  font-style: normal;
+}
+/* La palabra de lo que urge se lee entera: se corta el nombre de la tarea. */
+.eqc-linea[data-tono] > :where(span) {
+  flex-shrink: 0;
+}
+.eqc-linea[data-tono="pregunta"] > :where(span) {
+  color: var(--decision-texto);
+  font-weight: 600;
+}
+.eqc-linea[data-tono="fallo"] > :where(span) {
+  color: var(--fallo-texto);
+  font-weight: 600;
+}
+.eqc-linea[data-sale] {
+  animation: eqc-sale 0.15s ease-in both;
+}
+@keyframes eqc-entra {
+  from {
+    opacity: 0;
+    transform: translateY(0.4375rem);
+  }
+}
+@keyframes eqc-sale {
+  to {
+    opacity: 0;
+    transform: translateY(-0.4375rem);
+  }
+}
+@container (max-width: 7rem) {
+  .eqc-linea {
+    display: none;
+  }
+}
+
+/* Los logos, todos en un solo botón. Por encima del chat: el nuevo llega volando desde abajo. */
+.eqc-logos {
+  z-index: 5;
+  display: flex;
+  height: 2.25rem;
+  flex: none;
+  align-items: center;
+  padding: 0 var(--esp-1);
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--texto-2);
+  font: inherit;
+}
+button.eqc-logos {
+  cursor: pointer;
+}
+.eqc-logos[aria-pressed="true"] {
+  background: var(--acento-tinte);
+  box-shadow: inset 0 0 0 1px var(--ajustes-acento-borde);
+}
+/* Apretados, el redondel del dibujo toma el mismo tinte que lo que tiene atrás. */
+.eqc-logos[aria-pressed="true"] > .eqc-uno > .eqc-paso {
+  background: linear-gradient(var(--acento-tinte), var(--acento-tinte)), var(--sup-1);
+}
+.eqc-logos:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 1px;
+}
+.eqc-uno {
+  --eqc-fondo: var(--sup-1);
+  position: relative;
+  display: grid;
+  width: 2.125rem;
+  height: 2.25rem;
+  flex: none;
+  place-items: center;
+  border-radius: var(--r-md);
+}
+.eqc-uno:is(:hover, [data-senalado]) {
+  --eqc-fondo: var(--sup-3);
+  background: var(--sup-3);
+}
+.eqc-logo {
+  display: block;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-bottom: var(--esp-0-5);
+  transition: opacity var(--t-smooth), scale var(--t-smooth);
+}
+.eqc-logo > :where(.fr-logo) {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.eqc-paso {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  width: 1.1875rem;
+  height: 1.1875rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--eqc-fondo);
+  color: var(--fr-color);
+  font-style: normal;
+  transition: opacity var(--t-smooth), scale var(--t-smooth);
+}
+.eqc-paso > svg {
+  width: 0.9375rem;
+  height: 0.9375rem;
+}
+.eqc-uno[data-sale] > :where(.eqc-logo, .eqc-paso) {
+  opacity: 0;
+  scale: 0.7;
+}
+.eqc-mas {
+  display: grid;
+  min-width: 1.75rem;
+  height: 1.375rem;
+  margin-inline-start: var(--esp-0-5);
+  padding: 0 var(--esp-1);
+  place-items: center;
+  border-radius: var(--r-cap);
+  background: var(--sup-3);
+  color: var(--texto-2);
+  font-size: var(--letra-3);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* El dibujo de la etapa hace lo suyo, a pasos (no gasta en cada cuadro), sólo en el que está en marcha. */
+.eqc-uno[data-vivo][data-lugar="busca"] > .eqc-paso > svg {
+  animation: eqc-busca 1.44s steps(4) infinite;
+}
+.eqc-uno[data-vivo][data-lugar="escribe"] > .eqc-paso > svg {
+  animation: eqc-escribe 0.92s steps(3) infinite;
+}
+.eqc-uno[data-vivo][data-lugar="prueba"] > .eqc-paso > svg {
+  animation: eqc-prueba 1.2s steps(5) infinite;
+}
+.eqc-uno[data-vivo][data-lugar="revisa"] > .eqc-paso > svg {
+  animation: eqc-revisa 2.2s steps(10) infinite;
+}
+/* El que espera saluda al llegar y queda quieto. */
+.eqc-uno[data-lugar="pregunta"] > .eqc-paso > svg {
+  animation: eqc-prueba 1.1s ease-in-out 3;
+}
+.eqc-uno[data-lugar="pregunta"] > .eqc-logo {
+  animation: eqc-salta 1.1s ease-out 3;
+}
+.eqc-uno[data-lugar="listo"] > .eqc-paso > svg {
+  animation: eqc-tilde 0.3s ease-out;
+}
+@keyframes eqc-busca {
+  0%,
+  100% {
+    transform: translate(2px, 0);
+  }
+  25% {
+    transform: translate(0, 2px);
+  }
+  50% {
+    transform: translate(-2px, 0);
+  }
+  75% {
+    transform: translate(0, -2px);
+  }
+}
+@keyframes eqc-escribe {
+  0%,
+  100% {
+    transform: translate(-2px, 0) rotate(-8deg);
+  }
+  50% {
+    transform: translate(2px, -1px) rotate(8deg);
+  }
+}
+@keyframes eqc-prueba {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  25% {
+    transform: rotate(16deg);
+  }
+  75% {
+    transform: rotate(-16deg);
+  }
+}
+@keyframes eqc-revisa {
+  0%,
+  80%,
+  100% {
+    transform: translate(-1.5px, 0);
+  }
+  40% {
+    transform: translate(1.5px, 0);
+  }
+  90% {
+    transform: translate(0, 0) scaleY(0.5);
+  }
+}
+@keyframes eqc-salta {
+  0%,
+  40%,
+  100% {
+    transform: translateY(0);
+  }
+  18% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes eqc-tilde {
+  50% {
+    transform: scale(1.25);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eqc[data-nueva],
+  .eqc-linea,
+  .eqc-uno[data-lugar] > .eqc-logo,
+  .eqc-uno[data-lugar] > .eqc-paso > svg,
+  .eqc-uno[data-vivo][data-lugar] > .eqc-paso > svg {
+    animation: none;
+  }
+  .eqc-linea[data-sale] {
+    display: none;
+  }
+  .eqc-logo,
+  .eqc-paso {
+    transition: none;
+  }
+}
