@@ -7,7 +7,10 @@
 // También las formas: paradas, acostadas y mezcladas, a 360, 412 (un renglón por opción) y PC, en español y en inglés; contestar en la caja pliega la bandeja; y sin medida el acomodo cambia una sola vez.
 // Y con foto sólo en algunas: ninguna opción se estira, y en la PC la foto va al costado de la que se mira.
 // El caso real (`laminas-3`): tres láminas 1:5,6 y foto general; las opciones se ven sin deslizar y un texto de 12 renglones se lee entero.
+// En la PC (1920, 1366 y 1100 de ancho) con 2 a 4 opciones, verticales, apaisadas, mezcladas y una sin foto: los nombres enteros, en orden
+// A, B, C, sin deslizar.
 //   SOLO=caso         sólo el caso real (con FOTOS deja celu-*.png y pc*.png)
+//   SOLO=pc           sólo las medidas de nombres (con VER=1 las imprime)
 //   PARTE=1/2         corre una de cada dos (las partes, a la vez)
 //   FOTOS=<carpeta>   además deja las capturas despues-*.png (con ANTES=1, sólo antes-*.png)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -67,7 +70,7 @@ function pintarLaminas() {
     }
     window.__fotosPrueba[ruta] = { tipo: "image/png", datos: c.toDataURL("image/png").split(",")[1] };
   };
-  for (const [titulo, tono] of [["B. Manta", 180], ["A. Aleta", 215], ["C. Zanco", 340]]) hoja(`/muestra/fotos/400x2240-${tono}.png`, 400, 2240, titulo, tono);
+  for (const [titulo, tono] of [["B. Manta", 180], ["A. Aleta", 215], ["C. Zanco", 340], ["D. Farol", 40]]) hoja(`/muestra/fotos/400x2240-${tono}.png`, 400, 2240, titulo, tono);
   hoja("/muestra/fotos/540x1160-220.png", 540, 1160, "¿Cuál es?", 220);
 }
 console.log(`fotos de verdad: ${Object.keys(deVerdad).length} de 7`);
@@ -691,6 +694,103 @@ const llegaron = () => {
   return m.length > 0 && m.every((e) => e.dataset.estado === "lista");
 };
 
+/** El nombre de cada opción, renglón por renglón, contra lo que de verdad se ve: entero, partido por un borde o fuera. También «sugerida» y
+ *  «Elegida», y las letras en el orden en que salen. */
+const nombresVistos = () => {
+  const rollo = document.querySelector(".lt-nec-zona .tp-rollo");
+  const corte = (e) => {
+    const c = { x: 0, y: 0, x2: innerWidth, y2: innerHeight };
+    for (let p = e; p; p = p.parentElement) {
+      if (getComputedStyle(p).overflowY === "visible" && getComputedStyle(p).overflowX === "visible") continue;
+      const r = p.getBoundingClientRect();
+      c.x = Math.max(c.x, r.left);
+      c.y = Math.max(c.y, r.top);
+      c.x2 = Math.min(c.x2, r.right);
+      c.y2 = Math.min(c.y2, r.bottom);
+    }
+    return c;
+  };
+  const fuera = [];
+  const partidos = [];
+  let renglones = 0;
+  const ops = [...document.querySelectorAll(".lt-nec-zona .tp-op")];
+  for (const [k, op] of ops.entries()) {
+    const nombre = op.querySelector(".tp-op-nombre");
+    const c = corte(nombre);
+    const textos = document.createTreeWalker(nombre, NodeFilter.SHOW_TEXT);
+    const altos = new Set();
+    for (let t = textos.nextNode(); t; t = textos.nextNode()) {
+      const rango = document.createRange();
+      rango.selectNodeContents(t);
+      for (const r of rango.getClientRects()) {
+        if (!r.width) continue;
+        altos.add(Math.round(r.top));
+        const entero = r.top >= c.y - 0.5 && r.bottom <= c.y2 + 0.5 && r.left >= c.x - 0.5 && r.right <= c.x2 + 0.5 && op.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        if (entero) continue;
+        fuera.push(`${k + 1} «${t.textContent.slice(0, 12)}»`);
+        if (r.top < c.y2 - 1 && r.bottom > c.y2 + 1) partidos.push(`${k + 1} «${t.textContent.slice(0, 12)}»`);
+      }
+    }
+    renglones = Math.max(renglones, altos.size);
+  }
+  return {
+    fuera: [...new Set(fuera)],
+    partidos: [...new Set(partidos)],
+    renglones,
+    sobra: rollo.scrollHeight - rollo.clientHeight,
+    letras: ops.map((o) => o.querySelector(".tp-letra")?.textContent ?? "").join(""),
+    sugeridas: document.querySelectorAll(".lt-nec-zona .tp-sug").length,
+    elegidas: document.querySelectorAll(".lt-nec-zona .tp-elegida").length,
+    fotos: [...document.querySelectorAll(".lt-nec-zona .fp-op .fp-ver")].map((e) => e.getBoundingClientRect()).map((r) => [Math.round(r.width), Math.round(r.height)]),
+    ancho: Math.round((document.querySelector(".lt-nec-zona .tp-ops").getBoundingClientRect().width / rollo.getBoundingClientRect().width) * 100),
+  };
+};
+
+const TAMANOS = [[1920, 1080], [1366, 768], [1100, 700]];
+/** En la PC, con 2 a 4 opciones: los nombres enteros al abrir, sin deslizar, en orden y con «sugerida» y «Elegida» a la vista. */
+async function nombresEnPc(variante, cuantas) {
+  const a = await abrir(variante, { ancho: 1920, alto: 1080, mobile: false });
+  try {
+    await a.hasta(llegaron);
+    for (const marcada of [false, true]) {
+      if (marcada) {
+        await a.en(() => [...document.querySelectorAll(".lt-nec-zona .tp-op")].at(-1).click());
+        await a.hasta(() => !!document.querySelector(".lt-nec-zona .tp-elegida"));
+      }
+      for (const [w, h] of TAMANOS) {
+        await a.pantalla(w, h, false);
+        await a.en(arriba);
+        const v = await a.en(nombresVistos);
+        const que = `${variante}, ${w}×${h}${marcada ? ", marcada" : ""}`;
+        if (process.env.VER) {
+          console.log(que, JSON.stringify(v));
+          await a.foto(`nombres-${variante}-${w}${marcada ? "-marcada" : ""}`);
+        }
+        // La única que puede no entrar entera: cuatro en la pantalla más baja. Se desliza, sin dejar un renglón por la mitad.
+        const justa = cuantas === 4 && h <= 700;
+        ok(justa ? !v.partidos.length : !v.fuera.length && v.sobra <= 1, `${que}: ${justa ? "ningún renglón cortado a la mitad" : "los nombres enteros, sin deslizar"}${v.fuera.length ? ` (se corta ${v.fuera.join(", ")})` : ""}${v.sobra > 1 ? ` (sobran ${v.sobra} px)` : ""}`);
+        ok(v.letras === "ABCD".slice(0, cuantas) && v.sugeridas === 1 && v.elegidas === (marcada ? 1 : 0), `${que}: en orden ${v.letras}, con «sugerida»${marcada ? " y «Elegida»" : ""}`);
+      }
+    }
+  } finally {
+    a.cerrar();
+  }
+}
+
+/** Cuatro en el celular: cada nombre entero a la vista, deslizando hasta él. */
+async function cuatroEnCelu() {
+  const a = await abrir("laminas-4", CELU);
+  try {
+    await a.hasta(llegaron);
+    await a.quieta();
+    const v = await a.en(nombresVistos);
+    ok(!v.fuera.length && v.letras === "ABCD", `4 en el celular, 412×915: los nombres enteros y en orden ${v.letras}${v.fuera.length ? ` (se corta ${v.fuera.join(", ")})` : ""}`);
+    await a.foto("celu-4");
+  } finally {
+    a.cerrar();
+  }
+}
+
 /** Tres láminas 1:5,6 y la foto general, en el celular. */
 async function casoReal(donde) {
   const a = await abrir("laminas-3", PANTALLAS[donde]);
@@ -705,11 +805,11 @@ async function casoReal(donde) {
     await tocarEn(a, ".lt-nec-zona .fp-op .fp-ver", 0);
     ok(!!(await a.hasta(() => !!document.querySelector(".fp-pie-visor"))) && (await a.en(marcadas)) === "" && (await a.en(sinMandar)), `${que}: tocar la foto sólo la agranda`);
     const pie = () => document.querySelector(".fp-pie-visor p")?.textContent;
-    ok((await a.en(pie)) === "B, Manta · 1 de 3", `${que}: en grande dice de qué opción es (${await a.en(pie)})`);
+    ok((await a.en(pie)) === "A, Aleta · 1 de 3", `${que}: en grande dice de qué opción es (${await a.en(pie)})`);
     await a.hasta(() => !document.querySelector('.visor-img[aria-busy="true"]'));
     await a.foto("celu-grande");
     await a.en(() => document.querySelector('.visor-img-nav[data-lado="siguiente"]').click());
-    ok(!!(await a.hasta(() => document.querySelector(".fp-pie-visor p")?.textContent.startsWith("A, Aleta"))), `${que}: se pasa a la siguiente`);
+    ok(!!(await a.hasta(() => document.querySelector(".fp-pie-visor p")?.textContent.startsWith("B, Manta"))), `${que}: se pasa a la siguiente`);
     await tocarEn(a, ".fp-pie-visor button");
     ok(!!(await a.hasta(() => !document.querySelector(".visor-img-escena"))) && (await a.en(marcadas)) === "2" && (await a.en(sinMandar)), `${que}: «Elegir ésta» cierra y la marca, sin mandar`);
     await tocarEn(a, ".lt-nec-zona .tp-op", 0);
@@ -718,7 +818,7 @@ async function casoReal(donde) {
     ok((await a.en(marcadas)) === "", `${que}: tocar la misma la saca`);
     await tocarEn(a, ".lt-nec-zona .tp-op", 0);
     const boton = () => document.querySelector(".lt-nec-zona .tp-enviar").textContent.trim();
-    ok((await a.en(boton)) === "Enviar: B, Manta", `${que}: el botón dice qué manda (${await a.en(boton)})`);
+    ok((await a.en(boton)) === "Enviar: A, Aleta", `${que}: el botón dice qué manda (${await a.en(boton)})`);
     await a.foto("celu-marcada");
 
     await escribirEnElCampo(a, DOCE);
@@ -742,7 +842,7 @@ async function casoReal(donde) {
     ok((await a.en(marcadas)) === "1" && (await a.en(sinMandar)), `${que}: borrado el texto, vuelve la marca`);
     await tocarEn(a, ".lt-nec-zona .tp-enviar");
     const dicho = await a.hasta(() => document.querySelector(".tp-enviado span")?.textContent);
-    ok(dicho === "Enviaste: B, Manta", `${que}: «Enviar» manda la marcada y lo dice (${dicho})`);
+    ok(dicho === "Enviaste: A, Aleta", `${que}: «Enviar» manda la marcada y lo dice (${dicho})`);
   } finally {
     a.cerrar();
   }
@@ -750,7 +850,8 @@ async function casoReal(donde) {
 
 /** El caso real con dos preguntas, en la PC, y opciones sólo de texto en las dos. */
 async function capturasRestantes(variante, donde, nombre) {
-  const a = await abrir(variante, donde === "pc" ? { ancho: 1920, alto: 1080, mobile: false } : PANTALLAS[donde]);
+  const enPc = donde.startsWith("pc");
+  const a = await abrir(variante, enPc ? { ancho: donde === "pc" ? 1920 : 1366, alto: donde === "pc" ? 1080 : 768, mobile: false } : PANTALLAS[donde]);
   try {
     await a.hasta(() => !!document.querySelector(".lt-nec-zona .tp-op"));
     if (variante.startsWith("laminas")) await a.hasta(llegaron);
@@ -758,7 +859,7 @@ async function capturasRestantes(variante, donde, nombre) {
     await a.foto(nombre);
     if (variante.startsWith("cortas")) {
       const marca = await a.en(() => !!document.querySelector(".lt-nec-zona .tp[data-marca]"));
-      ok(marca === (donde !== "pc"), `sólo texto, ${donde}: ${donde === "pc" ? "un clic contesta, como antes" : "tocar marca"}`);
+      ok(marca === !enPc, `sólo texto, ${donde}: ${enPc ? "un clic contesta, como antes" : "tocar marca"}`);
     } else ok((await a.en(() => !!document.querySelector(".lt-nec-zona .tp-enviar"))), `el caso real, ${donde}: está «Enviar»`);
   } finally {
     a.cerrar();
@@ -768,7 +869,7 @@ async function capturasRestantes(variante, donde, nombre) {
 /** Las formas, en las tres pantallas. Con `ANTES=1` sólo se sacan las fotos de cómo estaba. */
 const FORMAS = [
   ["paradas-3", { 360: 1, 412: 1, pc: 3 }],
-  ["paradas-4", { 360: 1, 412: 1, pc: 4 }],
+  ["paradas-4", { 360: 1, 412: 1, pc: 2 }],
   ["paradas-2", { 360: 1, 412: 1, pc: 2 }],
   ["acostadas-4", { 360: 1, 412: 1, pc: 4 }],
   ["mezcla-3", { 360: 1, 412: 1, pc: 3 }],
@@ -800,10 +901,14 @@ const casos = process.env.ANTES
       () => enElChat("412"),
       () => enElChat("pc"),
     ];
-const delCaso = [() => casoReal("412"), () => casoReal("360"), () => capturasRestantes("laminas-3", "pc", "pc"), () => capturasRestantes("cortas-4", "412", "celu-texto"), () => capturasRestantes("cortas-4", "pc", "pc-texto")];
+/** Las láminas de 2 a 4, una sin foto, las de nombre largo, apaisadas y mezcladas. */
+const PC_NOMBRES = [["laminas-2", 2], ["laminas-3", 3], ["laminas-4", 4], ["laminas-3-falta", 3], ["acostadas-3", 3], ["acostadas-4", 4], ["mezcla-2", 2], ["mezcla-4", 4], ["fotos-4", 4]];
+const delPc = PC_NOMBRES.map(([v, n]) => () => nombresEnPc(v, n));
+const delCaso = [() => casoReal("412"), () => casoReal("360"), cuatroEnCelu, () => capturasRestantes("laminas-3", "pc", "pc"), () => capturasRestantes("laminas-3", "pc-1366", "pc-1366"), () => capturasRestantes("laminas-4", "pc", "pc-4"), () => capturasRestantes("cortas-4", "412", "celu-texto"), () => capturasRestantes("cortas-4", "pc", "pc-texto")];
 if (process.env.SOLO === "caso") casos.splice(0, casos.length, ...delCaso);
-else if (!process.env.ANTES) casos.push(...delCaso);
-if (!process.env.ANTES && process.env.SOLO !== "caso" && !process.env.PARTE?.match(/^[^1]/)) for (const caso of [lentas, sinMedida]) await caso().catch((e) => ok(false, `se cortó: ${e?.message ?? e}`));
+else if (process.env.SOLO === "pc") casos.splice(0, casos.length, ...delPc);
+else if (!process.env.ANTES) casos.push(...delPc, ...delCaso);
+if (!process.env.ANTES && !process.env.SOLO && !process.env.PARTE?.match(/^[^1]/)) for (const caso of [lentas, sinMedida]) await caso().catch((e) => ok(false, `se cortó: ${e?.message ?? e}`));
 // De a cuatro ventanas: todas juntas no entran en la máquina.
 // `PARTE=1/3` corre sólo uno de cada tres casos: las partes se pueden correr a la vez.
 const [parte, partes] = (process.env.PARTE ?? "1/1").split("/").map(Number);
