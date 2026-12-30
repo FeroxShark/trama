@@ -77,7 +77,7 @@ function Renglon({ marca, texto, k, lang, punta }: { marca: "mas" | "menos" | "b
   );
 }
 
-function Contenido({ cajita, filas, comando, pensando }: { cajita: Cajita; filas: number; comando: string | null; pensando: string }) {
+function Contenido({ cajita, filas, comando, ahora, Icono }: { cajita: Cajita; filas: number; comando: string | null; ahora: string; Icono: LucideIcon }) {
   if (cajita.tipo === "imagen" && cajita.imagen)
     return (
       <span className="flujo-foto">
@@ -109,12 +109,12 @@ function Contenido({ cajita, filas, comando, pensando }: { cajita: Cajita; filas
       </>
     );
   }
-  // Todavía no trajo nada: el comando que acaba de salir o, pensando, se dice.
+  // Todavía no trajo nada: el comando que acaba de salir o en qué anda, con su ícono.
   if (comando) return <Renglon marca="pedido" k="pedido" texto={comando} lang={null} punta />;
   return (
     <span className="flujo-pensando">
-      <Brain size={20} strokeWidth={1.7} />
-      {pensando}
+      <Icono size={20} strokeWidth={1.7} />
+      <span>{ahora}</span>
     </span>
   );
 }
@@ -140,12 +140,12 @@ export const TarjetaViva = memo(function TarjetaViva({ n, vivos, modelo, ancho, 
   const escena = useMemo<Trabajando | null>(() => (vista ? { ...escenaDeWorker(vista.paso), desde: 0, workers: [], resumen: null } : null), [vista]);
   const cajita = useCajita(escena);
 
-  const frase = !vista ? n.subtitulo : vista.paso ? mayus(decir(dichoDe(vista.paso.nombre, vista.paso.entrada))) : tr("trabaja.pensando");
+  const frase = !vista ? n.subtitulo : vista.paso ? mayus(decir(escena?.dicho ?? dichoDe(vista.paso.nombre, vista.paso.entrada))) : tr("trabaja.pensando");
   const larga = ancho >= 400 * u;
   const corta = escena && escena.estado !== "pensando" ? escena.que : null;
   const hace = larga || !corta ? frase : corta;
   const Icono = (escena && ICONOS[escena.estado]) || Brain;
-  const grande = !celular && ancho >= 520 * u;
+  const grande = !celular && ancho >= 440 * u;
   // El renglón y el aire de la pantalla miden lo mismo que en `flujo-pantalla.css`.
   const filas = Math.max(1, Math.floor((alto - 16) / (grande ? 22 : 20)));
   const comando = cajita.tipo === "nada" && escena?.estado === "corriendo" ? escena.que : null;
@@ -168,7 +168,7 @@ export const TarjetaViva = memo(function TarjetaViva({ n, vivos, modelo, ancho, 
         <MaquinaDelChat.Provider value={n.hilo!.maquina ?? null}>
           <span className="flujo-pantalla" data-tipo={cajita.tipo} data-calma={cajita.calma ? "" : undefined} data-grande={grande ? "" : undefined} aria-hidden="true">
             <span key={`${cajita.tipo}:${cajita.clave}`} className="flujo-pantalla-c">
-              <Contenido cajita={cajita} filas={filas} comando={comando} pensando={tr("trabaja.pensando")} />
+              <Contenido cajita={cajita} filas={filas} comando={comando} ahora={frase} Icono={Icono} />
             </span>
           </span>
         </MaquinaDelChat.Provider>

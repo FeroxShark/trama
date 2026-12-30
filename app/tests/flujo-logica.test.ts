@@ -714,8 +714,8 @@ test("al costado: de a dos sólo si entran al ancho mínimo, y con seis o más s
   assert.ok(de(9, 620, 650).m.h > 650, "se desliza");
   assert.equal(de(9, 620, 650).m.altoCaja, M.cajaComoda, "al deslizar quedan cómodas, no al mínimo");
   // Cuatro que en una columna no entran se reparten el lugar en dos.
-  assert.equal(de(4, 620, 700).columnas, 2);
-  assert.ok(de(4, 620, 700).m.h <= 701);
+  assert.equal(de(4, 620, 600).columnas, 2);
+  assert.ok(de(4, 620, 600).m.h <= 601);
 });
 
 test("al costado con dos columnas, ninguna flecha cruza una tarjeta", () => {

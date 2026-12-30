@@ -55,8 +55,11 @@ export const M = {
   pantalla: 272,
   pantallaSola: 760,
   pantallaColumna: 420,
+  /** Con pantallitas el líder va en una barra de dos renglones, y su separación de los demás. */
+  liderCorto: 52,
+  salto: 14,
   /** Los aires del mapa de pantallitas: el borde, la calle de la flecha y el hueco del medio con dos columnas. */
-  aire: 10,
+  aire: 8,
   calleCerca: 22,
   espina: 32,
 } as const;
@@ -360,8 +363,8 @@ function ubicarMonitores(lista: ReturnType<typeof enArbol>, aristas: readonly Ar
   const deADos = Math.floor((w - aire * 2 - hueco) / 2);
   const hasta = bloques.length >= 2 && deADos >= M.pantalla * u + hondo * sangria ? 2 : 1;
   const ancho = (k: number) => (k === 2 ? deADos : Math.min(M.pantallaSola * u, w - aire * 2 - calle));
-  const sep = 10 * u;
-  const arriba = aire + (M.altoLiderBajo + 18) * u;
+  const sep = 8 * u;
+  const arriba = aire + (M.liderCorto + M.salto) * u;
   const pie = m.pie ? M.pie * u : aire;
   const medir = (k: number, caja: number) => {
     const altos = bloques.map((b) => b.map((x) => altoCarta(x.nodo, 0, false, m.celular, cajaDe(x.nodo.id, caja, m.caja)) * u));
@@ -377,7 +380,7 @@ function ubicarMonitores(lista: ReturnType<typeof enArbol>, aristas: readonly Ar
   // Con una columna y mucho lugar, centrada.
   const izquierda = k === 2 ? aire : Math.max(aire, (w - calle - carta) / 2);
   const cajas = new Map<string, Caja>();
-  cajas.set(lider, { x: izquierda, y: aire, w: k === 2 ? w - aire * 2 : calle + carta, h: M.altoLiderBajo * u });
+  cajas.set(lider, { x: izquierda, y: aire, w: k === 2 ? w - aire * 2 : calle + carta, h: M.liderCorto * u });
   let y = arriba;
   filas.forEach((alto, f) => {
     bloques.slice(f * k, (f + 1) * k).forEach((b, col) => {

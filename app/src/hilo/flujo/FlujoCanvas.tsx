@@ -901,6 +901,7 @@ export function FlujoCanvas({
                     tabIndex={0}
                     className={`flujo-nodo${dim ? " flujo-dim" : ""}`}
                     data-estado={n.estado}
+                    data-corto={n.tipo === "lider" && c.h < M.altoLiderBajo * tam.u ? "" : undefined}
                     data-tarjeta={n.tipo === "lider" ? (liderArriba ? "lider-baja" : "lider") : n.estado === "ok" ? "lista" : viva ? "pantalla" : "ayudante"}
                     data-sel={seleccionado === n.id ? "true" : undefined}
                     aria-label={[n.titulo, textoEstadoNodo(n.estado), viva ? null : n.tipo === "lider" ? espera || n.subtitulo : n.subtitulo, n.modelo, n.tiempo].filter(Boolean).join(", ")}
