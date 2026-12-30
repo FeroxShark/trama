@@ -10,7 +10,7 @@
 // del chat es siempre un mensaje: la interfaz nunca lo toma como respuesta (antes contestaba la primera y se guardaba una que nadie dio). Quien
 // decide es el líder que preguntó: recibe el mensaje con la lista de lo que sigue abierto y, si contesta alguna, la da por contestada citando las
 // palabras de la persona (electron/preguntas-chat.ts). Recién ahí la tarjeta se va y queda «Contestaste: …». Si no, sigue abierta, con lo marcado.
-import { createContext, Fragment, useContext, memo, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, Fragment, useContext, memo, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, useSyncExternalStore } from "react";
 import { ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleHelp, CircleSlash, Image as IcoFoto, PencilLine, Send } from "lucide-react";
 import type { DecisionMarca, Pregunta } from "../datos/contrato";
 import { armarAviso } from "../datos/avisar";
@@ -525,6 +525,15 @@ type PropsTarjeta = {
 /**
  * Tab entra al grupo por una sola opción; las flechas pasan de una a otra y Enter elige.
  */
+/** Ventana baja en la PC (una portátil con la escala de Windows al 150 %): ahí tampoco hay lugar para un título fijo. */
+const BAJA = "(max-height: 34rem)";
+const baja = typeof matchMedia === "function" ? matchMedia(BAJA) : null;
+const useBaja = () =>
+  useSyncExternalStore(
+    (f) => (baja?.addEventListener("change", f), () => baja?.removeEventListener("change", f)),
+    () => baja?.matches ?? false,
+  );
+
 export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, plegada, alPlegar, elegidas, otro, animar, navegacion, ocupada, alElegir, alEnviar, alSaltar, campo, borradorDe, compacta, sinTitulo, hoja = false, enEscena = false, marca = false, faltan = false, alSeguir }: PropsTarjeta) {
   useIdioma();
   const id = useId();
@@ -645,8 +654,9 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
       ) : null;
   /** La foto de la pregunta va chica, al lado del contexto, así las opciones se ven sin deslizar: siempre si ellas traen fotos; si no, sólo en el celular. */
   const chica = t.foto && t.opciones.length ? (fotos.hay ? "fotos" : "texto") : undefined;
-  // En el celular, un título que no entra en un par de renglones se desliza con las opciones (un solo rollo) y la navegación queda sola arriba.
-  const tituloEnRollo = enEscena && angosto && !sinTitulo && t.pregunta.length > 60;
+  const pocoAlto = useBaja();
+  // En el celular (o en una ventana baja), un título que no entra en un par de renglones se desliza con las opciones (un solo rollo) y la navegación queda sola arriba.
+  const tituloEnRollo = enEscena && (angosto || pocoAlto) && !sinTitulo && t.pregunta.length > 60;
   const titulo = (
     <h3 key={t.clave} className="tp-q" data-larga={t.pregunta.length > 120 || undefined} data-cambio={animar || undefined}>
             {plegada ? t.pregunta : <EnLinea texto={t.pregunta} />}

@@ -1031,7 +1031,7 @@ async function larga() {
     await a.quieta();
   };
   const volver = async () => {
-    for (let k = 4; k > 1; k--) await tocarEl(".lt-nec-zona .tp-nav-btn", 0);
+    for (let i = 0; i < 8 && !(await a.en(() => document.querySelector(".lt-nec-zona .tp-n")?.textContent.startsWith("1 "))); i++) await tocarEl(".lt-nec-zona .tp-nav-btn", 0);
   };
   try {
     await a.quieta();
@@ -1044,10 +1044,15 @@ async function larga() {
     await volver();
     await conTeclado();
     await tanda("412x915 con teclado", "larga-teclado", true);
+    // En la última, tocar de verdad la última opción la marca.
+    await hastaAbajo();
+    await tocarEl(".lt-nec-zona .tp-op", -1);
+    ok(await a.hasta(() => [...document.querySelectorAll(".lt-nec-zona .tp-op")].at(-1)?.getAttribute("aria-pressed") === "true"), "larga: tocar la última opción la marca");
+    await volver();
     await a.pantalla(412, 915, true);
     await a.pantalla(360, 640, true);
     await desplegada();
-    for (let k = 4; k > 1; k--) await tocarEl(".lt-nec-zona .tp-nav-btn", 0);
+    await volver();
     await tanda("360x640", "larga-640");
     await volver();
     // Escribiendo en la caja con el teclado abierto se pliega sola; de un toque se abre, y lo escrito queda.
@@ -1063,11 +1068,6 @@ async function larga() {
     ok(await a.en(() => document.querySelector(".compo .caja textarea").value === "un borrador" && document.activeElement !== document.querySelector(".compo .caja textarea")), "larga: la caja suelta el foco sin perder lo escrito");
     await conTeclado();
     await a.pantalla(412, 560, true);
-    // En la última, tocar de verdad la última opción la marca.
-    await hastaAbajo();
-    await tocarEl(".lt-nec-zona .tp-op", -1);
-    ok(await a.hasta(() => [...document.querySelectorAll(".lt-nec-zona .tp-op")].at(-1)?.getAttribute("aria-pressed") === "true"), "larga: tocar la última opción la marca");
-    await volver();
     await a.pantalla(1100, 700, false);
     await desplegada();
     await revisar(a, "larga, PC 1100x700");
@@ -1101,7 +1101,9 @@ async function largaPc() {
       if (!e) return false;
       const r = e.getBoundingClientRect();
       const en = (y) => e.contains(document.elementFromPoint(r.left + r.width / 2, y));
-      return r.bottom <= (dentro ? rr.bottom + 1 : tope + 1) && r.top >= (dentro ? rr.top - 1 : 0) && en(r.top + 3) && en(r.bottom - 3);
+      // Un botón apagado no toma el puntero: ahí vale que lo que haya encima sea su propio pie.
+      const libre = e.disabled ? e.parentElement.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) : en(r.top + 3) && en(r.bottom - 3);
+      return r.bottom <= (dentro ? rr.bottom + 1 : tope + 1) && r.top >= (dentro ? rr.top - 1 : 0) && libre;
     };
     const ops = [...document.querySelectorAll(".lt-nec-zona .tp-op")];
     const vistas = ops.reduce((s, o) => s + Math.max(0, Math.min(o.getBoundingClientRect().bottom, rr.bottom) - Math.max(o.getBoundingClientRect().top, rr.top)) / o.getBoundingClientRect().height, 0);
@@ -1140,7 +1142,6 @@ async function largaPc() {
         await a.en(arriba);
         await a.quieta();
         const e = await a.en(estado);
-        if (process.env.VER) console.log(que, JSON.stringify(e));
         ok(!e.anidado, `${que}: el título no tiene un deslizado propio`);
         ok(e.sobra < 1 || e.vistas >= Math.min(1.5, e.opciones) || e.alto >= 120, `${que}: queda lugar para las opciones (${e.vistas} a la vista, ${e.alto} px)`);
         if (e.sobra > 1)
