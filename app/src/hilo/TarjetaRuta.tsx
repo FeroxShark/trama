@@ -51,9 +51,12 @@ export function plataformaActual(): Plataforma {
   return "linux";
 }
 
-/** La plataforma del chat: si es remoto y conocemos su carpeta (`cwd`), se infiere de esa ruta; si no, la local. */
+/**
+ * La plataforma del chat: si es remoto, o se mira desde un navegador (el celular), y conocemos su carpeta (`cwd`), se infiere de esa
+ * ruta (las rutas son de la máquina que corre el chat, no del aparato que mira); si no, la local.
+ */
 export function plataformaDeChat(cwd: string | null, maquina: string | null): Plataforma {
-  if (maquina && cwd) {
+  if (cwd && (maquina || !esVentana())) {
     if (/^[A-Za-z]:[\\/]/.test(cwd)) return "win32";
     if (cwd.startsWith("/")) return "linux";
   }
@@ -395,7 +398,7 @@ export function TarjetasRuta({ texto }: { texto: string }) {
   useIdioma();
   const plat = plataformaDeChat(useContext(CarpetaDelChat), useContext(MaquinaDelChat));
   const imagenes = useMemo(() => rutasSinLugar(texto, plat), [texto, plat]);
-  if ((!esVentana() && !MODO.fixtures) || imagenes.length === 0) return null;
+  if (imagenes.length === 0) return null;
   return (
     <div
       className="tarjetas-img"

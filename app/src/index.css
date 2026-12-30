@@ -3058,6 +3058,64 @@ ol[data-cifras][data-cifras] {
 .tabla [data-al="r"] {
   text-align: right;
 }
+/* En angosto, una tabla con imágenes no desliza de costado: columnas iguales que achican las imágenes y, si quedarían de menos de
+   120 px (cada columna pide 138 px con su margen), las celdas van una debajo de la otra con el título de su columna. El umbral es
+   siempre 20em de la caja: su letra (la caja no tiene texto propio) dice cuántos px son según las columnas. Sin imágenes no cambia. */
+@media (max-width: 35rem) {
+  /* El globo propio se ajusta a lo que dice: con la tabla midiéndose por su caja, quedaría en nada. */
+  .yo:has(.tabla .img-local) {
+    align-self: stretch;
+    max-width: 100%;
+  }
+  .tabla:has(.img-local) {
+    container-type: inline-size;
+    font-size: 13.8px; /* dos columnas: 276 px */
+  }
+  .tabla:has(.img-local):has(th:nth-child(3)) {
+    font-size: 20.7px; /* tres: 414 px */
+  }
+  .tabla:has(.img-local):has(th:nth-child(4)) {
+    font-size: 27.6px; /* cuatro: 552 px */
+  }
+  .tabla:has(.img-local):has(th:nth-child(5)) {
+    font-size: 100px; /* cinco o más: nunca entran */
+  }
+  .tabla:has(.img-local) > :not(table) {
+    font-size: var(--letra-5);
+  }
+  .tabla:has(.img-local) table {
+    table-layout: fixed;
+  }
+  .tabla:has(.img-local) :is(th, td) {
+    max-width: none;
+    padding-inline: var(--esp-2);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  .tabla .img-local[data-estado="lista"] img {
+    min-width: 0;
+  }
+  @container (width < 20em) {
+    .tabla:has(.img-local) :is(table, tbody, tr, td),
+    .tabla:has(.img-local) thead:has(.img-local) :is(tr, th) {
+      display: block;
+    }
+    /* Los títulos pasan a cada celda; si la cabecera trae imágenes o no hay filas, se queda. */
+    .tabla:has(.img-local) table:has(tbody tr) thead:not(:has(.img-local)) {
+      display: none;
+    }
+    .tabla:has(.img-local) tbody tr + tr {
+      border-top: 1px solid var(--borde-3);
+    }
+    .tabla:has(.img-local) tbody td[data-titulo]:not([data-titulo=""])::before {
+      display: block;
+      color: var(--texto-3);
+      content: attr(data-titulo);
+      font-size: var(--letra-3);
+      font-weight: 600;
+    }
+  }
+}
 :is(.yo, .el, .pregunta, .term) a {
   color: var(--enlace);
   text-decoration: underline;

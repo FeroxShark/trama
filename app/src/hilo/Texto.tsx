@@ -48,6 +48,7 @@ import {
   esRuta,
   rutaCarpeta,
   sueltas,
+  textoPlano,
   trozos,
   type Bloque,
   type Lista,
@@ -476,7 +477,7 @@ const Pieza = memo(function Pieza({ b, vivo, cifras }: PropsBloque) {
             {b.filas.map((f, j) => (
               <tr key={j}>
                 {f.map((c, k) => (
-                  <td key={k} data-al={al(k)}>
+                  <td key={k} data-al={al(k)} data-titulo={textoPlano(b.cabeza[k] ?? "")}>
                     {enLinea(c, { plat, medios })}
                   </td>
                 ))}
