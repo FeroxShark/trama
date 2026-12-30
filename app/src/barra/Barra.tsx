@@ -650,12 +650,16 @@ export function Barra() {
     const medir = () => {
       const w = columna.getBoundingClientRect().width;
       setEstrecha(w <= ESTRECHA);
-      setApretada(w <= APRETADA);
+      // Con la letra agrandada el buscador necesita más lugar: el corte crece con ella.
+      setApretada(w <= APRETADA * Math.max(1, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16));
     };
     medir();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(medir);
     ro.observe(columna);
+    // La cabecera mide en `rem`: si cambia la letra, cambia su alto aunque la columna no.
+    const cab = columna.closest(".riel")?.querySelector(".riel-cab");
+    if (cab) ro.observe(cab);
     return () => ro.disconnect();
   }, [listaEl]);
 

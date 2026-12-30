@@ -110,7 +110,6 @@ function Demas({ p }: { p: Props }) {
   const senales = abierto ? [] : [...senalesDe(ocultoDe(frias, p)), ...(corriendo ? [{ k: "corre", I: null, n: corriendo, t: tr("barra.nCorriendo", { n: corriendo }) }] : [])];
   const mirando = !abierto && frias.some((e) => esLaAbierta(e.rama, p.activa));
   const titulo = tr(vivos.length || p.conFijados ? "grupo.demas" : "grupo.proyectos");
-  const nombres = demas.map((g) => p.nombreDe(g.proyecto)).join(", ");
   return (
     <section className="lista-plana gl" data-seccion="demas" data-abierto={abierto ? "" : undefined} aria-label={titulo}>
       <h3 className="cal-cab gl-dem-fila">
@@ -143,7 +142,9 @@ function Demas({ p }: { p: Props }) {
               ) : null}
             </span>
           ) : (
-            <span className="gl-dq">{abierto ? null : nombres}</span>
+            <span className="gl-dq">
+              {abierto ? null : demas.map((g, i) => <span key={g.proyecto} data-titulo="">{`${p.nombreDe(g.proyecto)}${i < demas.length - 1 ? "," : ""}`}</span>)}
+            </span>
           )}
           <ChevronRight className="gl-flecha" size={16} strokeWidth={2} aria-hidden="true" />
         </button>

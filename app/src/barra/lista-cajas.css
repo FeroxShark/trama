@@ -17,6 +17,14 @@
 .riel[data-cabeza] .buscar-caja:focus-within { box-shadow: inset 0 0 0 1.5px var(--acento); }
 .riel[data-cabeza] .buscar-caja .buscar { height: 100%; min-width: 0; flex: 1; margin: 0; padding: 0 0 0 var(--esp-2-5); border: 0; background: none; box-shadow: none; }
 .riel[data-cabeza] .buscar-caja .buscar kbd[data-atajo] { display: none; }
+/* Muy angosto, la lupa cede su lugar: el texto del buscador se lee entero. */
+.riel[data-cabeza] .buscar-caja { container: buscar-caja / inline-size; }
+@container buscar-caja (max-width: 8.5rem) {
+  .riel[data-cabeza] .buscar-caja .buscar > svg { display: none; }
+}
+@container buscar-caja (max-width: 13rem) {
+  .riel[data-celular] .buscar-caja .buscar > svg { display: none; }
+}
 .riel[data-cabeza] .buscar-caja :is(.orden-top, .memoria-abrir) { display: grid; width: 1.75rem; height: var(--alto-cab); flex: none; place-items: center; margin: 0; padding: 0; border: 0; border-radius: var(--r-md); background: none; color: var(--texto-3); }
 .riel[data-cabeza] .fila-top .nueva { width: var(--alto-cab); height: var(--alto-cab); flex: none; margin: 0; border: 0; border-radius: var(--r-md); background: var(--acento); color: var(--acento-texto); }
 /* El agarre y «⋯» del panel salen al pasar el mouse sobre el final del texto del buscador: nunca encima de un botón (el «+», el filtro o
@@ -75,6 +83,9 @@
 .riel .lista .cal-isla [aria-current="true"] .cal-tit-chat { font-weight: 700; }
 .riel .lista .cal-isla .cal-r1 .cal-queda { margin-left: 0; color: var(--texto-3); }
 .riel .lista .cal-isla .cal-r2 { gap: var(--esp-2); }
+@container cal-cuerpo (width < 12rem) {
+  .riel .lista .cal-isla .cal-r2:has(> .maq-e) { gap: var(--esp-0-5); }
+}
 .riel .lista .cal-isla .cal-r2 .cal-est.cal-est { margin: 0; padding: 0; background: none; font-size: var(--letra-4); }
 .riel .lista .cal-isla .cal-r2 > .marca-modelo { margin-left: auto; }
 
@@ -105,7 +116,18 @@
 .gl-dem .cal-n { color: var(--texto-3); }
 .gl-dq,
 .gl-dem-senales { display: flex; min-width: 0; flex: 1; justify-content: flex-end; gap: var(--esp-2); overflow: hidden; color: var(--texto-3); font-size: var(--letra-4); white-space: nowrap; }
-.gl-dq { display: block; text-align: right; text-overflow: ellipsis; }
+/* Asoman los nombres que entran enteros: el que no entra baja a un segundo renglón, que no se ve. El primer renglón arranca con algo
+   vacío, para que tampoco se corte uno solo. */
+.gl-dq { height: 1.5em; flex-wrap: wrap; align-content: flex-start; gap: 0 var(--esp-1); line-height: 1.5; }
+.gl-dq::before { width: 1px; height: 1.5em; content: ""; }
+.gl-dq > span { flex: none; }
+/* Angosto, con señales se va el número de proyectos (queda en el nombre accesible): la palabra de la señal se lee entera. */
+.riel .lista .gl-dem-fila { container: gl-dem / inline-size; }
+@container gl-dem (max-width: 20rem) {
+  .gl-dem:has(> .gl-dem-senales) > .cal-n { display: none; }
+  .riel .lista .gl-dem-senales > .gl-senal { font-size: var(--letra-3); }
+  .gl-dem-senales { gap: var(--esp-1); }
+}
 .riel .lista .gl-dem[aria-expanded="true"] > .gl-flecha { rotate: 90deg; }
 .riel .lista .gl-dem:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
 
