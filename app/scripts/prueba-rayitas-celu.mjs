@@ -102,6 +102,8 @@ async function abrir({ ancho, alto, mobile, idioma = "es", tema = "oscuro", vari
   await hasta(() => !!document.querySelector(".conv > .yo"), 120);
   await espera(900);
   await en(() => document.querySelector(".app")?.classList.remove("pointer-events-none"));
+  // FRENO=<n>: el procesador n veces más lento, para ver acá lo que pasa en un teléfono flojo o en la máquina de las pruebas.
+  if (Number(process.env.FRENO) > 1) await cdp("Emulation.setCPUThrottlingRate", { rate: Number(process.env.FRENO) });
 
   const t = (type, x, y) =>
     cdp("Input.dispatchTouchEvent", {
@@ -257,6 +259,30 @@ try {
     await a.hasta(() => !document.querySelector(".app")?.hasAttribute("data-mision"), 40);
     await espera(350);
   }
+  // Lo mismo con la ventana ocupada justo al apoyar (un teléfono lento): el dedo se movió enseguida, así que no estuvo quieto.
+  await a.dedo.apoyar(396, yScroll0);
+  const ocupada = a.en(() => {
+    const fin = performance.now() + 400;
+    while (performance.now() < fin);
+  });
+  const corrida = [];
+  for (let i = 1; i <= 8; i++) {
+    corrida.push(a.dedo.mover(396 - i * 18, yScroll0));
+    await espera(12);
+  }
+  await ocupada;
+  await Promise.all(corrida);
+  const dialOcupada = await a.en(() => !!document.querySelector(".ray-dial"));
+  await a.dedo.levantar();
+  await espera(350);
+  st = await a.en(info);
+  ok(!dialOcupada && !st.tarjeta, "celu 412: con la ventana ocupada, deslizar de costado tampoco abre el dial ni la tarjeta");
+  await a.hasta(() => !document.getAnimations().some((x) => x.playState === "running" && Number.isFinite(x.effect?.getComputedTiming().endTime)), 40);
+  if (await a.en(() => document.querySelector(".app")?.hasAttribute("data-mision"))) {
+    await a.en(() => history.back());
+    await a.hasta(() => !document.querySelector(".app")?.hasAttribute("data-mision"), 40);
+    await espera(350);
+  }
   // Volver al fondo para el resto de la prueba.
   await a.en(() => {
     const z = document.querySelector(".conv-zona");
@@ -327,8 +353,7 @@ try {
     });
   }, 100);
   ok(!!llegoPortada, "celu 412: «Ir al mensaje» en una decisión sin cargar la trae y cae justo en ella");
-  await espera(400);
-  const sigueAhi = await a.en(() => {
+  const enSuLugar = () => {
     const z = document.querySelector(".conv-zona");
     const zr = z.getBoundingClientRect();
     const fij = document.querySelector(".ray-fijada")?.getBoundingClientRect();
@@ -336,7 +361,11 @@ try {
       const r = el.getBoundingClientRect();
       return /portada/i.test(el.textContent) && r.top >= (fij ? fij.bottom : zr.top) && r.top - zr.top < 110;
     });
-  });
+  };
+  // Primero que termine de llegar (lento, tarda más) y recién ahí medir que no se mueva.
+  await a.hasta(enSuLugar, 60);
+  await espera(400);
+  const sigueAhi = await a.en(enSuLugar);
   ok(sigueAhi, "celu 412: a los 400 ms sigue quieta en esa decisión, sin saltos y sin que la tape el renglón fijado");
   await grabarCuadro(a, 6);
 
@@ -423,6 +452,12 @@ print(f"GIF {sys.argv[2]}: {len(imgs)} cuadros")
     { stdio: "inherit" },
   );
   rmSync(cuadrosDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+}
+
+// SOLO=1: nada más que el celular en español, para repetir rápido lo de los gestos.
+if (process.env.SOLO === "1") {
+  console.log(fallas ? `${fallas} fallas` : "todo bien");
+  process.exit(fallas ? 1 : 0);
 }
 
 // --- 2. Celular 412×915, claro, inglés ---

@@ -686,7 +686,11 @@ function Tira({ sid, clave, zona, datos, desde, cola, alPedirCola, alIr, enHoja 
       // Sobre la barra ganan las rayitas aunque abajo haya un renglón tocable de lado a lado (un comando); más adentro, gana él.
       tocable = adentro <= ANCHO_BARRA || (adentro <= FRANJA_TOQUE && !el?.closest("button, a, summary"));
       // Dejar el dedo quieto en el margen también dice dónde está; más adentro hay texto, y mantener apretado es del texto.
-      if (enMargen) timer = window.setTimeout(() => empezar(y0, true), QUIETO_DIAL);
+      if (!enMargen) return;
+      // Con la ventana ocupada la espera vence antes de que lleguen los movimientos que ya estaban en camino: esos entran
+      // justo antes del cuadro siguiente, así que recién ahí se sabe si el dedo estuvo quieto.
+      const mia = window.setTimeout(() => requestAnimationFrame(() => timer === mia && empezar(y0, true)), QUIETO_DIAL);
+      timer = mia;
     };
     const mover = (e: PointerEvent) => {
       if (e.pointerId !== pid) return;
