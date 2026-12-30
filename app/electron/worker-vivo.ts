@@ -46,6 +46,15 @@ function leido(texto: string): string {
   return colaDeTexto(primeros).join("\n");
 }
 
+/** Resuelve una ruta relativa contra la carpeta del worker (respeta el formato de `cwd`, Linux o Windows). */
+function resolverRuta(ruta: string, cwd: string): string {
+  const r = ruta.trim();
+  if (!r || !cwd || r.startsWith("/") || r.startsWith("\\") || r.startsWith("~") || /^[A-Za-z]:[\\/]/.test(r)) return ruta;
+  if (/^[A-Za-z]:[\\/]/.test(cwd)) return path.win32.resolve(cwd, r);
+  if (cwd.startsWith("/")) return path.posix.resolve(cwd, r);
+  return ruta;
+}
+
 /** El paso que la escena sabe dibujar, ya tapado; `null` si lo que hizo no es una herramienta (pensó o escribió texto). */
 export function pasoVivo(p: Paso, cwd: string, movidas: readonly string[] = clavesMovidas()): PasoVivo | null {
   const d = p.detalle;
@@ -53,8 +62,9 @@ export function pasoVivo(p: Paso, cwd: string, movidas: readonly string[] = clav
   const listo = p.estado !== "corriendo";
   const base = (nombre: string, detalle: string | null, entrada: Record<string, string>): PasoVivo => ({ id: p.id, nombre, detalle, entrada, resultado: listo ? { texto: "", error } : null, evento: null });
   const conRuta = (nombre: string, ruta: string) => {
-    const secreto = herramientaDeClaves(nombre, { file_path: ruta }, { cwd });
-    const vista = ocultarSecretosCortado(ruta);
+    const llena = resolverRuta(ruta, cwd);
+    const secreto = herramientaDeClaves(nombre, { file_path: llena }, { cwd });
+    const vista = ocultarSecretosCortado(llena);
     return { secreto, ...base(nombre, vista, { file_path: vista }) };
   };
   switch (d.clase) {
