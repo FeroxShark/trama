@@ -96,12 +96,11 @@ function animar(app: HTMLElement, origen: Origen, fila: HTMLElement | null, ida:
   const dura = parseFloat(escrito) * (escrito.endsWith("ms") ? 1 : 1000) || 260;
   const curva = raiz.getPropertyValue("--curva-abrir").trim() || "ease-out";
   const anims: Animation[] = [];
-  const tapados: HTMLElement[] = [];
+  const tapados: (HTMLElement | SVGElement)[] = [];
   const nodos: HTMLElement[] = [];
   const anda = (n: Element, k: Keyframe[], que: KeyframeAnimationOptions = {}) => anims.push(n.animate(k, { duration: dura, easing: "linear", fill: "both", ...que }));
   const conCurva = { easing: curva };
-  const tapar = (n: HTMLElement | null | undefined) => {
-    if (!n) return;
+  const tapar = (n: HTMLElement | SVGElement) => {
     n.style.opacity = "0";
     tapados.push(n);
   };
@@ -121,6 +120,18 @@ function animar(app: HTMLElement, origen: Origen, fila: HTMLElement | null, ida:
   const k = cuadros(marco, origen.fila, hasta, radios, ida);
   const colorChat = fondoDe(hilo.querySelector(".conv-zona") ?? hilo, "html");
   const colorFila = fondoDe(fila, ".lista");
+  const cabecera = hilo.querySelector(":scope > .migas")?.getBoundingClientRect();
+  const logoCab = hilo.querySelector<SVGElement>(".migas .cab-modelo .mm-logo svg");
+  const logoA = origen.logo && logoCab ? caja(logoCab) : null;
+  const titCab = hilo.querySelector<HTMLElement>(".migas .ruta-tit");
+  const titA = origen.titulo && titCab ? caja(titCab) : null;
+  const titEstilo = titA && titCab ? getComputedStyle(titCab) : null;
+  const letra = titEstilo && { fontFamily: titEstilo.fontFamily, fontSize: titEstilo.fontSize, fontWeight: titEstilo.fontWeight, fontStretch: titEstilo.fontStretch, letterSpacing: titEstilo.letterSpacing, lineHeight: titEstilo.lineHeight, color: titEstilo.color };
+  const barra = celu ? app.querySelector<HTMLElement>(":scope > .barra") : null;
+  const cuerpo = barra?.querySelector<HTMLElement>(":scope > .barra-cuerpo");
+  const lista = barra ? caja(barra) : null;
+  // Los vecinos le hacen lugar sólo a la ida: a la vuelta la lista ya se toca, y un renglón en movimiento se come el toque.
+  const lados = ida && fila && cuerpo ? vecinos(fila, cuerpo) : null;
 
   const poner = (clase: string) => {
     const n = document.createElement("div");
@@ -140,8 +151,7 @@ function animar(app: HTMLElement, origen: Origen, fila: HTMLElement | null, ida:
   // La franja de la cabecera: va pegada al borde de arriba (y de la izquierda) de lo que crece.
   const franja = document.createElement("i");
   franja.className = "abrir-franja";
-  const cabecera = hilo.querySelector(":scope > .migas");
-  Object.assign(franja.style, { left: `${chat.x - marco.x}px`, top: `${chat.y - marco.y}px`, width: `${chat.w}px`, height: `${cabecera ? cabecera.getBoundingClientRect().bottom - chat.y : 0}px` });
+  Object.assign(franja.style, { left: `${chat.x - marco.x}px`, top: `${chat.y - marco.y}px`, width: `${chat.w}px`, height: `${cabecera ? cabecera.bottom - chat.y : 0}px` });
   // El color del renglón va arriba de todo: la superficie sale con su cara.
   capa.append(fondo, franja, color);
   document.body.append(capa);
@@ -161,45 +171,31 @@ function animar(app: HTMLElement, origen: Origen, fila: HTMLElement | null, ida:
     anda(n, ida ? cuadrosDe : cuadrosDe.reverse(), conCurva);
   };
 
-  const logoCab = hilo.querySelector<HTMLElement>(".migas .cab-modelo .mm-logo svg");
-  if (origen.logo && logoCab) {
-    const a = caja(logoCab);
-    if (a.w > 0) {
-      const n = poner("abrir-logo");
-      n.append(origen.logo.dibujo);
-      viajar(n, origen.logo.caja, origen.logo.caja.h / a.h, a);
-      tapar(logoCab as unknown as HTMLElement);
-    }
+  if (origen.logo && logoCab && logoA && logoA.w > 0) {
+    const n = poner("abrir-logo");
+    n.append(origen.logo.dibujo);
+    viajar(n, origen.logo.caja, origen.logo.caja.h / logoA.h, logoA);
+    tapar(logoCab);
   }
-  const titCab = hilo.querySelector<HTMLElement>(".migas .ruta-tit");
-  if (origen.titulo && titCab) {
-    const a = caja(titCab);
-    if (a.w > 0) {
-      const s = getComputedStyle(titCab);
-      const n = poner("abrir-titulo");
-      n.textContent = titCab.textContent;
-      Object.assign(n.style, { fontFamily: s.fontFamily, fontSize: s.fontSize, fontWeight: s.fontWeight, fontStretch: s.fontStretch, letterSpacing: s.letterSpacing, lineHeight: s.lineHeight, color: s.color });
-      viajar(n, origen.titulo.caja, origen.titulo.letra / parseFloat(s.fontSize), a);
-      tapar(titCab);
-    }
+  if (origen.titulo && titCab && titA && letra && titA.w > 0) {
+    const n = poner("abrir-titulo");
+    n.textContent = titCab.textContent;
+    Object.assign(n.style, letra);
+    viajar(n, origen.titulo.caja, origen.titulo.letra / parseFloat(letra.fontSize), titA);
+    tapar(titCab);
   }
 
-  const barra = celu ? app.querySelector<HTMLElement>(":scope > .barra") : null;
-  const cuerpo = barra?.querySelector<HTMLElement>(":scope > .barra-cuerpo");
-  if (barra && cuerpo) {
+  if (barra && cuerpo && lista) {
     // La lista de siempre, quieta en su lugar (no se desliza), delante del chat y con un agujero del tamaño de lo que crece: por ahí se
     // ve el chat. A la ida deja libre desde el primer cuadro la caja de escribir.
     const enPantalla = { transform: "none", visibility: "visible" };
     anda(cuerpo, [enPantalla, enPantalla]);
     anda(cuerpo, k.piezas);
-    const lista = caja(barra);
     const libre = ida && hasta.h < chat.h ? hasta.y + hasta.h : lista.y + lista.h;
     anda(barra, agujeros(lista, origen.fila, hasta, radios, libre, ida), conCurva);
-    // Los vecinos le hacen lugar sólo a la ida: a la vuelta la lista ya se toca, y un renglón en movimiento se come el toque.
-    if (ida && fila) {
-      const { arriba, abajo } = vecinos(fila, cuerpo);
+    if (lados) {
       const d = empujes(origen.fila, chat);
-      for (const [lista, y] of [[arriba, d.arriba], [abajo, d.abajo]] as const) for (const n of lista) anda(n, [{ translate: "0 0" }, { translate: `0 ${y}px` }], conCurva);
+      for (const [grupo, y] of [[lados.arriba, d.arriba], [lados.abajo, d.abajo]] as const) for (const n of grupo) anda(n, [{ translate: "0 0" }, { translate: `0 ${y}px` }], conCurva);
     }
     for (const n of origen.nodos) tapar(n);
   }
