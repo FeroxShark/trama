@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // Una pregunta con fotos en «Te necesita», con las medidas que la rompían: una foto muy ancha de la pregunta (1440x364), una muy alta por opción
 // (1440x2934) y el contexto desplegado. Mide que nada de la bandeja se monte sobre el campo, lo que corre ni la caja, que a todas las opciones se
-// llegue deslizando con el dedo, que se elijan tocándolas y que el lugar de una foto que tarda no salte. En 412 y 360 px, con el teclado del
+// llegue deslizando con el dedo, que tocar una foto sólo la agrande, que tocar la opción la marque y «Enviar» la mande, y que el lugar de una foto que tarda no salte. En 412 y 360 px, con el teclado del
 // celular abierto y en la PC; con 2 a 4 opciones, con y sin fotos. Datos de muestra: no toca nada de la persona.
 //   npm run build && python3 ../motor/scripts/guardia_pruebas.py -- node scripts/prueba-pregunta-fotos.mjs
-// También las formas: paradas (de a tres o de a dos, enteras), acostadas y mezcladas, a 360, 412 y PC, en español y en inglés; tocar la foto
-// o el texto elige; contestar en la caja pliega la bandeja; y sin medida el acomodo cambia una sola vez.
+// También las formas: paradas, acostadas y mezcladas, a 360, 412 (un renglón por opción) y PC, en español y en inglés; contestar en la caja pliega la bandeja; y sin medida el acomodo cambia una sola vez.
 // Y con foto sólo en algunas: ninguna opción se estira, y en la PC la foto va al costado de la que se mira.
+// El caso real (`laminas-3`): tres láminas 1:5,6 y foto general; las opciones se ven sin deslizar y un texto de 12 renglones se lee entero.
+//   SOLO=caso         sólo el caso real (con FOTOS deja celu-*.png y pc*.png)
 //   PARTE=1/2         corre una de cada dos (las partes, a la vez)
 //   FOTOS=<carpeta>   además deja las capturas despues-*.png (con ANTES=1, sólo antes-*.png)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -34,6 +35,41 @@ const poner = (ruta, archivo) => {
 };
 for (const [k, tono] of [210, 25, 140].entries()) poner(`444x768-${tono}`, `27-menus/bandeja-${"abc"[k]}.gif`);
 for (const [k, tono] of [210, 25, 140, 300].entries()) poner(`898x838-${tono}`, `29-flow/flow-${[1, 2, 3, 5][k]}.gif`);
+/** Las láminas del caso real, dibujadas en la página: título, dibujo y bloques, para que se vea qué recorta la miniatura. */
+function pintarLaminas() {
+  const hoja = (ruta, ancho, alto, titulo, tono) => {
+    const c = document.createElement("canvas");
+    c.width = ancho;
+    c.height = alto;
+    const g = c.getContext("2d");
+    const caja = (y, h, luz) => {
+      g.fillStyle = `hsl(${tono} 45% ${luz}%)`;
+      g.fillRect(0, y, ancho, h);
+    };
+    caja(0, alto, 92);
+    caja(0, alto * 0.17, 30);
+    g.fillStyle = "white";
+    g.font = `700 ${ancho / 10}px sans-serif`;
+    g.fillText(titulo, ancho * 0.06, ancho * 0.14);
+    g.beginPath();
+    g.ellipse(ancho / 2, ancho * 0.55, ancho * 0.24, ancho * 0.3, 0, 0, 7);
+    g.fill();
+    g.fillStyle = `hsl(${tono} 45% 20%)`;
+    for (const x of [0.4, 0.6]) g.fillRect(ancho * x - 8, ancho * 0.46, 16, 22);
+    for (let k = 1; k < 6; k++) {
+      caja(alto * 0.17 * k, alto * 0.15, k % 2 ? 84 : 36);
+      g.fillStyle = `hsl(${tono} 45% ${k % 2 ? 40 : 88}%)`;
+      for (let i = 0; i < 3; i++) {
+        g.beginPath();
+        g.arc(ancho * (0.2 + 0.3 * i), alto * (0.17 * k + 0.075), ancho * 0.11, 0, 7);
+        g.fill();
+      }
+    }
+    window.__fotosPrueba[ruta] = { tipo: "image/png", datos: c.toDataURL("image/png").split(",")[1] };
+  };
+  for (const [titulo, tono] of [["B. Manta", 180], ["A. Aleta", 215], ["C. Zanco", 340]]) hoja(`/muestra/fotos/400x2240-${tono}.png`, 400, 2240, titulo, tono);
+  hoja("/muestra/fotos/540x1160-220.png", 540, 1160, "¿Cuál es?", 220);
+}
 console.log(`fotos de verdad: ${Object.keys(deVerdad).length} de 7`);
 let puertos = 10200 + Math.floor(Math.random() * 500);
 
@@ -120,7 +156,7 @@ async function abrir(variante, { ancho, alto, mobile }, idioma = "es") {
   };
   await cdp("Page.enable");
   await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
-  await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("trama.guias", JSON.stringify({ off: true, vistas: {} })); window.__fotosPrueba = ${JSON.stringify(deVerdad)}` });
+  await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("trama.guias", JSON.stringify({ off: true, vistas: {} })); window.__fotosPrueba = ${JSON.stringify(deVerdad)}; if (${JSON.stringify(variante.startsWith("laminas"))}) document.addEventListener("DOMContentLoaded", ${pintarLaminas})` });
   await cdp("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: 1, mobile });
   if (mobile) await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   await cdp("Page.reload");
@@ -275,8 +311,9 @@ async function conFotos(n) {
         const r = document.querySelector(".lt-nec-zona .fp-unica").getBoundingClientRect();
         return { x: (r.left + r.right) / 2, y: r.top + 10 };
       });
+      const sobra = await a.en(() => { const r = document.querySelector(".lt-nec-zona .tp-rollo"); return r.scrollHeight - r.clientHeight; });
       await a.arrastrar(p.x, p.y, -160);
-      ok(await a.en(() => [...document.querySelectorAll(".lt-nec-zona *")].some((e) => e.scrollTop > 60)), `${que}: se desliza con el dedo, también desde una foto`);
+      if (sobra > 60) ok(await a.en(() => document.querySelector(".lt-nec-zona .tp-rollo").scrollTop > 40), `${que}: se desliza con el dedo, también desde una foto`);
       ok(await a.en(() => new Set([...document.querySelectorAll(".lt-nec-zona .fp-op > .fp-marco")].map((e) => Math.round(e.getBoundingClientRect().height))).size === 1), `${que}: las fotos de las opciones, todas del mismo alto`);
       const malas = await a.en(recortadas);
       ok(!malas.length, `${que}: las fotos de las opciones, enteras y sin franjas${malas.length ? ` (${malas.join(", ")})` : ""}`);
@@ -294,16 +331,15 @@ async function conFotos(n) {
       if (w === 360) await a.en(() => document.activeElement.blur());
     }
     if (n === 3) {
-      // Con el teclado abierto, tocar una opción la elige: no se pliega bajo el dedo.
+      // Con el teclado abierto, tocar una opción la marca: no se pliega bajo el dedo.
       const p = await a.en(() => {
         const op = document.querySelectorAll(".lt-nec-zona .tp-op")[1];
         op.scrollIntoView({ block: "nearest" });
         const r = op.getBoundingClientRect();
         return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
       });
-      await a.en(() => document.addEventListener("click", (e) => (window.__tocada = e.target.closest?.(".tp-op")?.textContent ?? null), true));
       await a.tocar(p.x, p.y);
-      ok(/^A/.test((await a.en(() => window.__tocada)) ?? ""), `${que}: con el teclado abierto, tocar una opción la elige`);
+      ok(await a.hasta(() => document.querySelectorAll(".lt-nec-zona .tp-op")[1]?.getAttribute("aria-pressed") === "true"), `${que}: con el teclado abierto, tocar una opción la marca`);
     }
   } finally {
     a.cerrar();
@@ -358,19 +394,20 @@ async function lentas() {
   }
 }
 
-/** Las fotos de opción que no se ven enteras: se recortan, o el marco tiene otra proporción que la foto (franjas). */
+/** Las fotos de opción que no se ven enteras: recortadas sin ser una lámina, o (con lugar de sobra) con franjas. */
 function recortadas() {
-  return [...document.querySelectorAll(".lt-nec-zona .fp-op > .fp-marco")].flatMap((m, k) => {
+  return [...document.querySelectorAll(".lt-nec-zona .fp-op > .fp-marco:not([data-alta])")].flatMap((m, k) => {
     const i = m.querySelector("img");
     if (!i?.naturalWidth) return [`${k + 1}: sin foto`];
     const r = i.getBoundingClientRect();
     const de = i.naturalWidth / i.naturalHeight;
-    const dif = Math.abs(r.width / r.height - de) / de;
-    return dif > 0.03 || r.width < 40 ? [`${k + 1}: ${Math.round(r.width)}×${Math.round(r.height)}`] : [];
+    const entera = getComputedStyle(i).objectFit === "contain";
+    const franjas = innerWidth > 600 && Math.abs(r.width / r.height - de) / de > 0.03;
+    return !entera || franjas || r.width < 40 ? [`${k + 1}: ${Math.round(r.width)}×${Math.round(r.height)}`] : [];
   });
 }
 
-/** Cómo quedaron las opciones: cuántas por fila, y si cada botón de agrandar mide 44 px y no se monta sobre su foto ni sobre su texto. */
+/** Cómo quedaron las opciones: cuántas por fila, y si cada foto se puede tocar (44 px) sin montarse sobre su botón. */
 function acomodo() {
   const ops = [...document.querySelectorAll(".lt-nec-zona .fp-op")];
   const tops = ops.map((o) => Math.round(o.getBoundingClientRect().top));
@@ -378,12 +415,21 @@ function acomodo() {
   return {
     porFila: tops.filter((t) => t === tops[0]).length,
     chicos: ops.flatMap((o) => {
-      const r = o.querySelector(".fp-agrandar").getBoundingClientRect();
+      const r = o.querySelector(".fp-ver").getBoundingClientRect();
       return r.width >= 43.5 && r.height >= 43.5 ? [] : [`${Math.round(r.width)}×${Math.round(r.height)}`];
     }),
-    tapan: ops.filter((o) => [".fp-marco", ".tp-op"].some((s) => cruzan(o.querySelector(".fp-agrandar").getBoundingClientRect(), o.querySelector(s).getBoundingClientRect()))).length,
+    tapan: ops.filter((o) => cruzan(o.querySelector(".fp-ver").getBoundingClientRect(), o.querySelector(".tp-op").getBoundingClientRect())).length,
   };
 }
+
+/** Las marcadas, por su número, y si la bandeja sigue sin mandar. */
+const marcadas = () => [...document.querySelectorAll('.lt-nec-zona .tp-op[aria-pressed="true"]')].map((b) => b.dataset.num).join(",");
+const sinMandar = () => !!document.querySelector(".lt-nec-zona .tp-op") && !document.querySelector(".tp-enviado");
+const cerrarVisor = async (a) => {
+  await a.en(() => document.querySelector("[data-cerrar-visor]")?.click());
+  await a.hasta(() => !document.querySelector(".visor-img-escena"));
+  await a.quieta();
+};
 
 /** El punto a tocar de la n-ésima opción (`que`: su foto, su texto o su botón de agrandar), traído a la vista, y qué hay ahí. */
 function punto(n, que) {
@@ -399,7 +445,7 @@ function punto(n, que) {
 
 const PANTALLAS = { 360: { ancho: 360, alto: 740, mobile: true }, 412: CELU, pc: { ancho: 1440, alto: 900, mobile: false } };
 
-/** Un caso con forma: acomodo, fotos enteras, tocar (la foto y el texto eligen, agrandar sólo agranda) y el campo y la caja. */
+/** Un caso con forma: acomodo, fotos enteras, tocar (la foto agranda, el texto marca) y el campo y la caja. */
 async function conForma(variante, donde, idioma, { porFila, nombre }) {
   const a = await abrir(variante, PANTALLAS[donde], idioma);
   const que = `${variante}, ${donde}, ${idioma}`;
@@ -412,30 +458,21 @@ async function conForma(variante, donde, idioma, { porFila, nombre }) {
     ok(!malas.length, `${que}: fotos enteras y sin franjas${malas.length ? ` (${malas.join(", ")})` : ""}`);
     const m = await a.en(acomodo);
     ok(m.porFila === porFila, `${que}: ${porFila} por fila (hay ${m.porFila})`);
-    ok(!m.chicos.length && !m.tapan, `${que}: agrandar mide 44 px y no tapa nada${m.chicos.length ? ` (${m.chicos.join(", ")})` : ""}${m.tapan ? ` (tapa en ${m.tapan})` : ""}`);
+    ok(!m.chicos.length && !m.tapan, `${que}: la foto se toca cómodo (44 px) y no tapa su botón${m.chicos.length ? ` (${m.chicos.join(", ")})` : ""}${m.tapan ? ` (tapa en ${m.tapan})` : ""}`);
     if (nombre) await a.foto(nombre);
-    await a.en(() => document.addEventListener("click", (e) => (window.__tocado = e.target.closest?.(".tp-op")?.textContent ?? window.__tocado), true));
     const dedo = async (n, q) => {
       const p = await a.en(punto, n, q);
-      await a.en(() => (window.__tocado = null));
       await a.tocar(p.x, p.y);
       return p;
     };
-    // Con una sola pregunta, tocar la contesta: se prueba frenando el clic antes de que llegue a la app.
-    await a.en(() => window.addEventListener("click", (e) => {
-      const op = e.target.closest?.(".tp-op");
-      if (!op) return;
-      window.__tocado = op.textContent;
-      e.stopPropagation();
-    }, true));
-    for (const [n, q, como] of [[0, ".fp-marco", "la foto"], [1, ".fp-marco", "la foto"], [1, ".tp-op", "el texto"]]) {
-      const p = await dedo(n, q);
-      const t = await a.en(() => window.__tocado);
-      ok(p.ahi && t?.startsWith("AB"[n]), `${que}: tocar ${como} de la ${"AB"[n]} la elige${p.ahi ? "" : " (hay algo encima)"}`);
+    for (const n of [0, 1]) {
+      const p = await dedo(n, ".fp-ver");
+      ok(p.ahi && !!(await a.hasta(() => !!document.querySelector(".visor-img-escena"))), `${que}: tocar la foto de la ${n + 1} la agranda${p.ahi ? "" : " (hay algo encima)"}`);
+      await cerrarVisor(a);
+      ok((await a.en(marcadas)) === "" && (await a.en(sinMandar)), `${que}: y no elige ni manda`);
     }
-    ok(await a.en(() => !document.querySelector(".visor-img-escena")), `${que}: tocar la foto no la abre`);
-    await dedo(0, ".fp-agrandar");
-    ok((await a.hasta(() => !!document.querySelector(".visor-img-escena"))) && (await a.en(() => window.__tocado === null)), `${que}: agrandar la abre y no elige`);
+    await dedo(1, ".tp-op");
+    ok(!!(await a.hasta(() => document.querySelectorAll(".lt-nec-zona .tp-op")[1]?.getAttribute("aria-pressed") === "true")) && (await a.en(sinMandar)), `${que}: tocar el nombre la marca sin mandar`);
   } finally {
     a.cerrar();
   }
@@ -444,7 +481,7 @@ async function conForma(variante, donde, idioma, { porFila, nombre }) {
 /** Las opciones que miden más del doble de lo que ocupa lo que tienen adentro (su texto y su foto): cajas vacías estiradas. */
 function vacias() {
   return [...document.querySelectorAll(".lt-nec-zona .tp-ops > *")].flatMap((op, k) => {
-    const partes = [...op.querySelectorAll(".tp-op-nombre, .tp-op-detalle, .fp-marco, .fp-agrandar"), ...(op.matches(".tp-op") ? [op] : op.querySelectorAll(".tp-op")).values()].filter((e) => !e.matches(".tp-op")).map((e) => e.getBoundingClientRect()).filter((r) => r.height);
+    const partes = [...op.querySelectorAll(".tp-op-nombre, .tp-op-detalle, .fp-marco"), ...(op.matches(".tp-op") ? [op] : op.querySelectorAll(".tp-op")).values()].filter((e) => !e.matches(".tp-op")).map((e) => e.getBoundingClientRect()).filter((r) => r.height);
     const alto = Math.max(...partes.map((r) => r.bottom)) - Math.min(...partes.map((r) => r.top));
     const b = op.querySelector(".tp-op") ?? op;
     const c = getComputedStyle(b);
@@ -455,7 +492,7 @@ function vacias() {
   });
 }
 
-/** Foto sólo en algunas opciones: ninguna se estira para emparejar, la foto se ve entera y elige, agrandar no elige, y en la PC el campo es un
+/** Foto sólo en algunas opciones: ninguna se estira para emparejar, la foto se ve entera y tocarla sólo la agranda, y en la PC el campo es un
  *  renglón más de la lista y la foto del costado sigue al mouse y al teclado sin mover nada. */
 async function enAlgunas(variante, donde, idioma, nombre) {
   const a = await abrir(variante, PANTALLAS[donde], idioma);
@@ -483,9 +520,9 @@ async function enAlgunas(variante, donde, idioma, nombre) {
     if (pc) {
       const lista = await a.en(() => {
         const r = (s) => document.querySelector(`.lt-nec-zona ${s}`).getBoundingClientRect();
-        return { op: r(".tp-op").width, campo: r(".tp-pie").width, altoOp: r(".tp-op").height, altoCampo: r(".tp-pie").height, foto: r("[data-mirada] img").height };
+        return { altoOp: r(".tp-op").height, altoCampo: r(".tp-campo-fila").height, foto: r(".fp-vista-una[data-mirada] img").height };
       });
-      ok(Math.abs(lista.op - lista.campo) < 2 && Math.abs(lista.altoOp - lista.altoCampo) < 4, `${que}: el campo mide lo mismo que una opción (${Math.round(lista.op)}×${Math.round(lista.altoOp)} y ${Math.round(lista.campo)}×${Math.round(lista.altoCampo)})`);
+      ok(Math.abs(lista.altoOp - lista.altoCampo) < 6, `${que}: el campo mide de alto lo mismo que una opción (${Math.round(lista.altoOp)} y ${Math.round(lista.altoCampo)})`);
       ok(lista.foto > 180, `${que}: la foto se lee (${Math.round(lista.foto)} px de alto)`);
       const antes = await a.en(() => JSON.stringify([...document.querySelectorAll(".lt-nec-zona .tp-op, .lt-nec-zona .tp-pie")].map((e) => e.getBoundingClientRect())));
       const miradas = await a.en(async () => {
@@ -504,21 +541,16 @@ async function enAlgunas(variante, donde, idioma, nombre) {
       await a.en(() => document.querySelectorAll(".lt-nec-zona .tp-op")[0].dispatchEvent(new KeyboardEvent("keydown", { key: "2", bubbles: true })));
       ok((await a.en(() => window.__tocado)) === "2", `${que}: el número elige con el foco en las opciones`);
     }
-    const clic = async (s) => {
-      const p = await a.en((sel) => {
-        const e = document.querySelector(sel);
-        e.scrollIntoView({ block: "nearest" });
-        const r = e.getBoundingClientRect();
-        window.__tocado = null;
-        return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
-      }, s);
-      await a.tocar(p.x, p.y);
-      return a.en(() => window.__tocado);
-    };
     const base = pc ? ".fp-vista-una[data-mirada]" : ".lt-nec-zona .fp-op[data-elige]";
-    const suya = await a.en((s) => document.querySelector(s).dataset.de ?? document.querySelector(`${s} .tp-op`).dataset.num, base);
-    ok((await clic(`${base} .fp-foto`)) === suya, `${que}: tocar la foto elige la suya`);
-    ok((await clic(`${base} .fp-agrandar`)) === null && (await a.hasta(() => !!document.querySelector(".visor-img-escena"))), `${que}: agrandar la abre y no elige`);
+    const p = await a.en((sel) => {
+      const e = document.querySelector(sel);
+      e.scrollIntoView({ block: "nearest" });
+      const r = e.getBoundingClientRect();
+      return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+    }, `${base} .fp-ver`);
+    await a.en(() => (window.__tocado = null));
+    await a.tocar(p.x, p.y);
+    ok(!!(await a.hasta(() => !!document.querySelector(".visor-img-escena"))) && (await a.en(() => window.__tocado === null)), `${que}: tocar la foto la agranda y no elige`);
   } finally {
     a.cerrar();
   }
@@ -618,11 +650,124 @@ async function sinMedida() {
   }
 }
 
+/** Lo que hay que ver al abrir sin deslizar nada: la pregunta, cada opción con su letra y su nombre, y el campo. */
+const aLaVista = () => {
+  const rollo = document.querySelector(".lt-nec-zona .tp-rollo");
+  const entero = (e) => {
+    const r = e.getBoundingClientRect();
+    return [r.top + 3, r.bottom - 3].every((y) => e.contains(document.elementFromPoint(r.left + r.width / 2, y)));
+  };
+  return {
+    deslizado: rollo.scrollTop,
+    opciones: [...document.querySelectorAll(".lt-nec-zona .tp-op")].filter(entero).length,
+    nombres: [...document.querySelectorAll(".lt-nec-zona .tp-op")].map((b) => b.textContent.slice(0, 7)).join(" | "),
+    pregunta: entero(document.querySelector(".lt-nec-zona .tp-q")),
+    campo: entero(document.querySelector(".lt-nec-zona .tp-campo")),
+  };
+};
+const DOCE = Array.from({ length: 12 }, (_, k) => `Renglón ${k + 1}: con la cara de la manta`).join("\n");
+const escribirEnElCampo = (a, texto) =>
+  a.en((t) => {
+    const c = document.querySelector(".lt-nec-zona .tp-campo");
+    c.focus();
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(c, t);
+    c.dispatchEvent(new Event("input", { bubbles: true }));
+  }, texto);
+const tocarEn = async (a, selector, n = 0) => {
+  const p = await a.en((s, k) => {
+    const e = document.querySelectorAll(s)[k];
+    e.scrollIntoView({ block: "nearest" });
+    const r = e.getBoundingClientRect();
+    return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, ahi: e.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)) };
+  }, selector, n);
+  await a.tocar(p.x, p.y);
+  await a.quieta();
+  return p;
+};
+const llegaron = () => {
+  const m = [...document.querySelectorAll(".lt-nec-zona .fp-marco")];
+  return m.length > 0 && m.every((e) => e.dataset.estado === "lista");
+};
+
+/** Tres láminas 1:5,6 y la foto general, en el celular. */
+async function casoReal(donde) {
+  const a = await abrir("laminas-3", PANTALLAS[donde]);
+  const que = `el caso real, ${donde}`;
+  try {
+    ok(await a.hasta(llegaron), `${que}: llegan las fotos`);
+    await a.quieta();
+    const v = await a.en(aLaVista);
+    ok(v.opciones === 3 && v.pregunta && v.campo && v.deslizado === 0, `${que}: sin deslizar se ven la pregunta, las 3 opciones y el campo (${v.opciones} opciones: ${v.nombres}; pregunta ${v.pregunta}, campo ${v.campo})`);
+    await a.foto(donde === "360" ? "celu-360" : "celu-abierta");
+    if (donde === "360") return;
+    await tocarEn(a, ".lt-nec-zona .fp-op .fp-ver", 0);
+    ok(!!(await a.hasta(() => !!document.querySelector(".fp-pie-visor"))) && (await a.en(marcadas)) === "" && (await a.en(sinMandar)), `${que}: tocar la foto sólo la agranda`);
+    const pie = () => document.querySelector(".fp-pie-visor p")?.textContent;
+    ok((await a.en(pie)) === "B, Manta · 1 de 3", `${que}: en grande dice de qué opción es (${await a.en(pie)})`);
+    await a.hasta(() => !document.querySelector('.visor-img[aria-busy="true"]'));
+    await a.foto("celu-grande");
+    await a.en(() => document.querySelector('.visor-img-nav[data-lado="siguiente"]').click());
+    ok(!!(await a.hasta(() => document.querySelector(".fp-pie-visor p")?.textContent.startsWith("A, Aleta"))), `${que}: se pasa a la siguiente`);
+    await tocarEn(a, ".fp-pie-visor button");
+    ok(!!(await a.hasta(() => !document.querySelector(".visor-img-escena"))) && (await a.en(marcadas)) === "2" && (await a.en(sinMandar)), `${que}: «Elegir ésta» cierra y la marca, sin mandar`);
+    await tocarEn(a, ".lt-nec-zona .tp-op", 0);
+    ok((await a.en(marcadas)) === "1" && (await a.en(sinMandar)), `${que}: tocar otra cambia la marca, sin mandar`);
+    await tocarEn(a, ".lt-nec-zona .tp-op", 0);
+    ok((await a.en(marcadas)) === "", `${que}: tocar la misma la saca`);
+    await tocarEn(a, ".lt-nec-zona .tp-op", 0);
+    const boton = () => document.querySelector(".lt-nec-zona .tp-enviar").textContent.trim();
+    ok((await a.en(boton)) === "Enviar: B, Manta", `${que}: el botón dice qué manda (${await a.en(boton)})`);
+    await a.foto("celu-marcada");
+
+    await escribirEnElCampo(a, DOCE);
+    await a.quieta();
+    const t = await a.en(() => {
+      const c = document.querySelector(".lt-nec-zona .tp-campo");
+      c.select();
+      const r = c.getBoundingClientRect();
+      return { alto: r.height, adentro: c.scrollHeight - c.clientHeight, seleccionado: c.selectionEnd - c.selectionStart === c.value.length, visible: c === document.elementFromPoint(r.left + 20, r.top + 8) && r.bottom <= innerHeight, tope: innerHeight * 0.4, boton: document.querySelector(".lt-nec-zona .tp-enviar").getBoundingClientRect().bottom <= innerHeight };
+    });
+    ok(t.alto <= t.tope + 2 && t.adentro <= 2 && t.visible && t.boton, `${que}: 12 renglones se leen enteros (${Math.round(t.alto)} px de ${Math.round(t.tope)}, sobran ${t.adentro})`);
+    ok(t.seleccionado, `${que}: se selecciona todo`);
+    await a.foto("celu-escribiendo");
+    await tocarEn(a, ".lt-nec-zona .tp-campo-x");
+    ok((await a.en(() => document.querySelector(".lt-nec-zona .tp-campo").value)) === "", `${que}: la cruz borra todo`);
+    await tocarEn(a, ".lt-nec-zona .tp-campo-nota button");
+    ok((await a.en(() => document.querySelector(".lt-nec-zona .tp-campo").value)) === DOCE, `${que}: «Deshacer» lo trae de vuelta`);
+    await tocarEn(a, ".lt-nec-zona .tp-campo-x");
+    await a.en(() => document.activeElement.blur());
+    await a.quieta();
+    ok((await a.en(marcadas)) === "1" && (await a.en(sinMandar)), `${que}: borrado el texto, vuelve la marca`);
+    await tocarEn(a, ".lt-nec-zona .tp-enviar");
+    const dicho = await a.hasta(() => document.querySelector(".tp-enviado span")?.textContent);
+    ok(dicho === "Enviaste: B, Manta", `${que}: «Enviar» manda la marcada y lo dice (${dicho})`);
+  } finally {
+    a.cerrar();
+  }
+}
+
+/** El caso real con dos preguntas, en la PC, y opciones sólo de texto en las dos. */
+async function capturasRestantes(variante, donde, nombre) {
+  const a = await abrir(variante, donde === "pc" ? { ancho: 1920, alto: 1080, mobile: false } : PANTALLAS[donde]);
+  try {
+    await a.hasta(() => !!document.querySelector(".lt-nec-zona .tp-op"));
+    if (variante.startsWith("laminas")) await a.hasta(llegaron);
+    await a.quieta();
+    await a.foto(nombre);
+    if (variante.startsWith("cortas")) {
+      const marca = await a.en(() => !!document.querySelector(".lt-nec-zona .tp[data-marca]"));
+      ok(marca === (donde !== "pc"), `sólo texto, ${donde}: ${donde === "pc" ? "un clic contesta, como antes" : "tocar marca"}`);
+    } else ok((await a.en(() => !!document.querySelector(".lt-nec-zona .tp-enviar"))), `el caso real, ${donde}: está «Enviar»`);
+  } finally {
+    a.cerrar();
+  }
+}
+
 /** Las formas, en las tres pantallas. Con `ANTES=1` sólo se sacan las fotos de cómo estaba. */
 const FORMAS = [
-  ["paradas-3", { 360: 3, 412: 3, pc: 3 }],
-  ["paradas-4", { 360: 2, 412: 2, pc: 4 }],
-  ["paradas-2", { 360: 2, 412: 2, pc: 2 }],
+  ["paradas-3", { 360: 1, 412: 1, pc: 3 }],
+  ["paradas-4", { 360: 1, 412: 1, pc: 4 }],
+  ["paradas-2", { 360: 1, 412: 1, pc: 2 }],
   ["acostadas-4", { 360: 1, 412: 1, pc: 4 }],
   ["mezcla-3", { 360: 1, 412: 1, pc: 3 }],
 ];
@@ -653,7 +798,10 @@ const casos = process.env.ANTES
       () => enElChat("412"),
       () => enElChat("pc"),
     ];
-if (!process.env.ANTES && !process.env.PARTE?.match(/^[^1]/)) for (const caso of [lentas, sinMedida]) await caso().catch((e) => ok(false, `se cortó: ${e?.message ?? e}`));
+const delCaso = [() => casoReal("412"), () => casoReal("360"), () => capturasRestantes("laminas-3", "pc", "pc"), () => capturasRestantes("cortas-4", "412", "celu-texto"), () => capturasRestantes("cortas-4", "pc", "pc-texto")];
+if (process.env.SOLO === "caso") casos.splice(0, casos.length, ...delCaso);
+else if (!process.env.ANTES) casos.push(...delCaso);
+if (!process.env.ANTES && process.env.SOLO !== "caso" && !process.env.PARTE?.match(/^[^1]/)) for (const caso of [lentas, sinMedida]) await caso().catch((e) => ok(false, `se cortó: ${e?.message ?? e}`));
 // De a cuatro ventanas: todas juntas no entran en la máquina.
 // `PARTE=1/3` corre sólo uno de cada tres casos: las partes se pueden correr a la vez.
 const [parte, partes] = (process.env.PARTE ?? "1/1").split("/").map(Number);

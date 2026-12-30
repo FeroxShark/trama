@@ -11,21 +11,6 @@
   overflow: hidden;
   background: var(--control-relleno);
 }
-.fp-foto {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-.fp-foto img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  transition: opacity var(--t-snappy) ease-out;
-}
 .fp-ver {
   position: absolute;
   inset: 0;
@@ -42,7 +27,7 @@
   transition: opacity var(--t-snappy) ease-out;
 }
 @starting-style {
-  :is(.fp-ver, .fp-foto) img {
+  .fp-ver img {
     opacity: 0;
   }
 }
@@ -61,6 +46,12 @@
   border-radius: var(--radio-3);
   background: var(--sup-1);
   color: var(--texto-2);
+}
+.fp-ver:disabled {
+  cursor: default;
+}
+.fp-ver:disabled .fp-lupa {
+  opacity: 0.4;
 }
 .fp-ver:focus-visible {
   outline: 2px solid var(--acento);
@@ -167,14 +158,14 @@
   }
 }
 
-/* ---------- una opción que se toca: la foto elige y agrandar es su botón, afuera de la foto ---------- */
-/* Acostada (y la que no dice su forma): la foto a lo ancho y abajo su texto con el botón al costado. */
+/* ---------- una opción que se elige: tocar la foto la agranda, elegir es su botón ---------- */
+/* Con lugar de sobra, la acostada va a lo ancho y el texto abajo. */
 .fp-op[data-elige] {
   display: grid;
   grid-template:
-    "foto foto" auto
-    "op ver" 1fr
-    / minmax(0, 1fr) auto;
+    "foto" auto
+    "op" 1fr
+    / minmax(0, 1fr);
 }
 .fp-op[data-elige] > .fp-marco {
   grid-area: foto;
@@ -188,44 +179,18 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.fp-op[data-elige] > .fp-agrandar {
-  position: static;
-  display: flex;
-  min-width: 2.75rem;
-  min-height: 2.75rem;
-  grid-area: ver;
-  align-items: center;
-  justify-content: center;
-  gap: var(--esp-1-5);
-  border-top: 1px solid var(--contorno-isla);
-  border-left: 1px solid var(--contorno-isla);
-  color: var(--texto-2);
-  cursor: zoom-in;
-  font: inherit;
-  font-size: var(--letra-4);
-}
-.fp-op[data-elige] > .fp-agrandar > span {
-  display: none;
-}
-.fp-op[data-elige] > .fp-agrandar:disabled {
-  cursor: default;
-  opacity: 0.4;
-}
 @media (hover: hover) and (pointer: fine) {
-  .fp-op[data-elige] > .fp-agrandar:hover:not(:disabled) {
-    background: var(--control-relleno);
-    color: var(--texto-1);
-  }
-  .fp-op[data-elige]:has(> .fp-marco > .fp-foto:hover) {
+  .fp-op[data-elige]:has(> .fp-marco > .fp-ver:hover:not(:disabled)) {
     border-color: var(--borde-3);
   }
 }
-.fp-op[data-elige]:has(> .fp-marco > .fp-foto:active) {
-  border-color: var(--isla-borde-activo);
+.fp-op:has(> [aria-pressed="true"]) {
+  border-color: var(--acento);
+  box-shadow: inset 0 0 0 1px var(--acento);
 }
 
-/* Todas paradas: lado a lado, cada una entera y con su texto y su botón abajo. La columna no pasa del ancho con que la más alta mide
-   `--fp-alto`. Con tres entran las tres (salvo que no haya lugar); con dos o cuatro, de a dos. */
+/* Todas paradas: lado a lado, cada una entera y con su texto abajo. La columna no pasa del ancho con que la más alta mide `--fp-alto`. Con
+   tres entran las tres (salvo que no haya lugar); con dos o cuatro, de a dos. */
 [data-forma="paradas"][data-fotos]:is(.tp-ops, .pd-ops, .ptab-ops, .vd-ops) {
   --fp-col: minmax(0, max(8.5rem, calc(var(--fp-alto, 18rem) * var(--fp-forma))));
   display: grid;
@@ -237,13 +202,6 @@
   [data-forma="paradas"][data-fotos="3"]:is(.tp-ops, .pd-ops, .ptab-ops, .vd-ops) {
     grid-template-columns: repeat(3, var(--fp-col));
   }
-}
-[data-forma="paradas"] > .fp-op[data-elige] {
-  grid-template:
-    "foto" auto
-    "op" 1fr
-    "ver" auto
-    / minmax(0, 1fr);
 }
 [data-forma="paradas"] > .fp-op[data-elige] > .fp-marco {
   width: min(100%, calc(var(--fp-alto, 18rem) * var(--fp-propia)));
@@ -257,12 +215,6 @@
 [data-forma="paradas"] > .fp-op[data-elige] .tp-op-nombre {
   flex-wrap: wrap;
 }
-[data-forma="paradas"] > .fp-op[data-elige] > .fp-agrandar {
-  border-left: 0;
-}
-[data-forma="paradas"] > .fp-op > .fp-agrandar > span {
-  display: inline;
-}
 
 /* Mezcladas: una abajo de la otra, y la parada pone su texto al costado para no dejar franjas. */
 [data-forma="mezcla"][data-fotos]:is(.tp-ops, .pd-ops, .ptab-ops, .vd-ops) {
@@ -271,10 +223,7 @@
   gap: var(--esp-2-5);
 }
 .fp-op[data-elige][data-parada] {
-  grid-template:
-    "foto op" 1fr
-    "foto ver" auto
-    / auto minmax(0, 1fr);
+  grid-template: "foto op" auto / auto minmax(0, 1fr);
 }
 .fp-op[data-elige][data-parada] > .fp-marco {
   width: min(9rem, calc(var(--fp-tope-parada, 13rem) * var(--fp-propia)));
@@ -283,9 +232,6 @@
 .fp-op[data-elige][data-parada] > button:not(.fp-ver) {
   border-left: 1px solid var(--contorno-isla);
   border-top: 0;
-}
-.fp-op[data-elige][data-parada] > .fp-agrandar > span {
-  display: inline;
 }
 
 /* Foto sólo en algunas: renglones que miden lo suyo, y la que tiene foto la lleva chica al costado. Nadie se estira para emparejar. */
@@ -296,20 +242,193 @@
 }
 [data-forma="algunas"] > .fp-op[data-elige][data-elige] {
   min-height: 0;
-  grid-template:
-    "foto op ver" auto
-    / auto minmax(0, 1fr) auto;
+  grid-template: "foto op" auto / auto minmax(0, 1fr);
 }
 [data-forma="algunas"] > .fp-op[data-elige][data-elige] > .fp-marco {
   width: min(7rem, calc(var(--fp-tope-alguna, 7.5rem) * var(--fp-propia)));
   align-self: center;
 }
-[data-forma="algunas"] > .fp-op[data-elige] > button.fp-agrandar.fp-agrandar,
 [data-forma="algunas"] > .fp-op[data-elige] > .fp-marco + button:is(.tp-op, .pq-op, .ptab-op) {
   border-top: 0;
-}
-[data-forma="algunas"] > .fp-op[data-elige] > .fp-marco + button:is(.tp-op, .pq-op, .ptab-op) {
   border-left: 1px solid var(--contorno-isla);
+}
+
+/* Más alta que 1:2, en grande: se ve desde arriba y el desvanecido avisa que sigue. */
+.fp-op[data-elige] > .fp-marco[data-alta] {
+  width: 100%;
+  height: var(--fp-alto, 16rem);
+  aspect-ratio: auto;
+}
+.fp-marco[data-alta] > .fp-ver img {
+  object-fit: cover;
+  object-position: top;
+  mask-image: linear-gradient(to bottom, black 62%, transparent);
+}
+
+/* Sin lugar (el celular, el panel del costado): un renglón por opción, con la foto chica y el nombre al lado, para ver todas sin deslizar.
+   El alto del renglón no depende de la foto: nada salta cuando llega. */
+@container (max-width: 34rem) {
+  .fp-grupo [data-fotos][data-fotos]:is(.tp-ops, .pd-ops, .ptab-ops, .vd-ops) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--esp-1-5);
+  }
+  .fp-grupo .fp-op[data-elige][data-elige] {
+    min-height: var(--fp-fila, clamp(3.75rem, 9dvh, 6rem));
+    grid-template: "foto op" auto / var(--fp-mini, 5.5rem) minmax(0, 1fr);
+  }
+  .fp-grupo .fp-op[data-elige][data-elige] > .fp-marco {
+    width: var(--fp-mini, 5.5rem);
+    height: auto;
+    min-height: var(--fp-fila, clamp(3.75rem, 9dvh, 6rem));
+    align-self: stretch;
+    aspect-ratio: auto;
+  }
+  .fp-grupo .fp-op[data-elige][data-elige] > button:not(.fp-ver) {
+    height: auto;
+    min-height: 100%;
+    align-self: stretch;
+    align-items: center;
+    align-content: center;
+    padding: var(--esp-1-5) var(--esp-2-5);
+    border: 0;
+    border-left: 1px solid var(--contorno-isla);
+    font-size: var(--letra-5);
+    line-height: 1.3;
+  }
+  .fp-grupo .fp-op[data-elige] .fp-lupa {
+    top: var(--esp-0-5);
+    right: var(--esp-0-5);
+    width: 1.375rem;
+    height: 1.375rem;
+  }
+  .fp-grupo .fp-marco[data-alta] > .fp-ver img {
+    mask-image: linear-gradient(to bottom, black 55%, transparent);
+  }
+}
+
+/* La foto de la pregunta, chica al lado del contexto. */
+.tp-ctx-fila {
+  display: flex;
+  min-width: 0;
+  flex: none;
+  align-items: flex-start;
+  gap: var(--esp-2-5);
+}
+.tp-ctx-fila > .tp-ctx-bloque {
+  flex: 1 1 0;
+}
+.tp-ctx-fila[data-chica="fotos"] > .fp-unica.fp-unica {
+  width: 4rem;
+  flex: none;
+  margin: 0 0 0 auto;
+}
+.tp-ctx-fila[data-chica="fotos"] > .fp-unica.fp-unica > .fp-marco {
+  height: 4.5rem;
+  max-height: none;
+  aspect-ratio: auto;
+}
+.tp-ctx-fila[data-chica="fotos"] > .fp-unica img {
+  object-fit: cover;
+  object-position: top;
+}
+.tp-ctx-fila .fp-lupa {
+  top: var(--esp-0-5);
+  right: var(--esp-0-5);
+  width: 1.375rem;
+  height: 1.375rem;
+}
+@media (max-width: 35rem) {
+  .tp-ctx-fila[data-chica] > .fp-unica.fp-unica {
+    width: 4rem;
+    flex: none;
+    margin: 0 0 0 auto;
+  }
+  .tp-ctx-fila[data-chica] > .fp-unica.fp-unica > .fp-marco {
+    height: 4.5rem;
+    max-height: none;
+    aspect-ratio: auto;
+  }
+  .tp-ctx-fila[data-chica] > .fp-unica img {
+    object-fit: cover;
+    object-position: top;
+  }
+}
+
+/* Mientras se escribe, las fotos se achican para dejarle lugar al campo; al salir vuelven. */
+.tp[data-escribiendo] {
+  --fp-fila: 2.75rem;
+  --fp-mini: 2.75rem;
+  --fp-alto: 6rem;
+  --fp-tope: 6rem;
+}
+.tp[data-escribiendo] .tp-ctx-fila > .fp-unica.fp-unica > .fp-marco {
+  height: 2.75rem;
+}
+
+/* ---------- la foto en grande de una opción: de cuál es y «Elegir ésta» ---------- */
+.visor-img-pie:has(> .fp-pie-visor) {
+  position: absolute;
+  right: 0;
+  bottom: calc(var(--esp-3) + 3.5rem + env(safe-area-inset-bottom, 0px));
+  left: 0;
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--esp-3);
+  pointer-events: none;
+}
+.fp-pie-visor {
+  display: flex;
+  max-width: 34rem;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-2) var(--esp-3);
+  padding: var(--esp-2) var(--esp-2) var(--esp-2) var(--esp-3-5);
+  border: 1px solid var(--contorno-isla);
+  border-radius: var(--radio-isla);
+  background: var(--sup-1);
+  color: var(--texto-1);
+  pointer-events: auto;
+}
+.fp-pie-visor p {
+  min-width: 0;
+  flex: 1 1 10rem;
+  margin: 0;
+  color: var(--texto-2);
+  font-size: var(--letra-6);
+  overflow-wrap: anywhere;
+}
+.fp-pie-visor b {
+  color: var(--texto-1);
+}
+.fp-pie-visor button {
+  display: inline-flex;
+  min-height: 2.75rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-1-5);
+  margin-inline-start: auto;
+  padding: 0 var(--esp-4);
+  border: 1px solid var(--acento);
+  border-radius: var(--r-cap);
+  background: var(--acento);
+  color: var(--acento-texto);
+  font: inherit;
+  font-size: var(--letra-6);
+  font-weight: 600;
+  cursor: pointer;
+}
+.fp-pie-visor button[data-elegida] {
+  background: var(--isla-elegida);
+  color: var(--texto-1);
+}
+.fp-pie-visor button:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
 }
 
 /* La tarjeta del chat se ajusta a su texto; con fotos toma todo el ancho y va en columna. */

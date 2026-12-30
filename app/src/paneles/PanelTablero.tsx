@@ -10,6 +10,7 @@ import { useNombreProyecto } from "../datos/proyectos";
 import { numero, type Item, type ItemId, type Tablero } from "../datos/tablero";
 import { FotoDePregunta, FotosElegibles, OpcionConFoto, useGrupoConFotos } from "../hilo/FotosPregunta";
 import { rotuloDeOpcion, seMarca } from "../hilo/preguntas-logica";
+import "../hilo/tarjeta-pregunta.css";
 import { esTactil } from "../angosto";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";

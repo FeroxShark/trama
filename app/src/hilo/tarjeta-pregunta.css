@@ -289,27 +289,225 @@
   color: var(--texto-5);
   font-size: var(--letra-4);
 }
-.tp-campo {
-  width: 100%;
-  max-width: 28rem;
-  padding: 0 var(--esp-3);
-  text-align: left;
-}
-/* El campo propio de la pregunta con su botón de enviar (en el celular el teclado no siempre trae «Enter»). */
+/* El campo propio de la pregunta: crece con el texto hasta el 40 % del alto de la pantalla y ahí se desliza adentro (CampoPregunta.tsx).
+   Al lado van el micrófono y, sin marcar, la flecha de enviar (en el celular Enter hace un renglón). */
 .tp-campo-fila {
   display: flex;
   min-width: 0;
   flex: 1 1 100%;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--esp-1-5);
   max-width: 28rem;
 }
-.tp-campo-fila .tp-campo {
+.tp-campo-caja {
+  position: relative;
+  display: flex;
   min-width: 0;
   flex: 1 1 auto;
 }
-.tp-campo-fila[data-guardada] .tp-campo {
+.tp-campo {
+  width: 100%;
+  min-height: calc(var(--alto-boton) - 2px);
+  max-height: 40vh;
+  max-height: 40dvh;
+  padding: 0.4375rem var(--esp-3);
+  overflow-y: auto;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: var(--texto-1);
+  field-sizing: content;
+  font: inherit;
+  font-size: var(--letra-5);
+  line-height: 1.4;
+  overscroll-behavior: contain;
+  resize: none;
+  scrollbar-width: thin;
+}
+.tp-campo:focus-visible {
+  outline: none;
+}
+.tp-campo-caja:has(> .tp-campo:focus-visible) {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+.tp-campo-caja[data-con] > .tp-campo {
+  padding-inline-end: 2.75rem;
+}
+.tp-campo-x {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  max-height: 100%;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-cap);
+  background: none;
+  color: var(--texto-3);
+  cursor: pointer;
+}
+.tp-campo-x:hover {
+  color: var(--texto-1);
+}
+.tp-campo-x:focus-visible,
+.tp-campo-nota button:focus-visible,
+.tp-enviado button:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+.tp-campo-fila[data-guardada] .tp-campo-caja {
   border-color: var(--isla-borde-activo);
+}
+.tp-campo-fila .dic {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-1);
+}
+.tp-campo-fila .dic :is(.clip, .dic-b) {
+  display: inline-flex;
+  min-width: var(--alto-boton);
+  height: var(--alto-boton);
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-1-5);
+  padding: 0 var(--esp-1-5);
+  border: 0;
+  border-radius: var(--r-cap);
+  background: none;
+  color: var(--texto-3);
+  font: inherit;
+  font-size: var(--letra-4);
+  cursor: pointer;
+}
+.tp-campo-fila .dic .dic-b[aria-disabled] {
+  opacity: 0.45;
+}
+.tp-campo-fila .dic .dic-b[data-fase="grabando"] {
+  background: var(--control-relleno);
+  color: var(--texto-1);
+}
+.tp-campo-nota {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-2);
+  margin: 0;
+  padding-inline: var(--esp-2);
+  color: var(--texto-3);
+  font-size: var(--letra-4);
+}
+.tp-campo-nota button,
+.tp-enviado button {
+  min-height: 2.75rem;
+  flex: none;
+  padding: 0 var(--esp-2-5);
+  border: 0;
+  border-radius: var(--r-cap);
+  background: none;
+  color: var(--tinta-acento);
+  font: inherit;
+  font-size: var(--letra-5);
+  font-weight: 600;
+  cursor: pointer;
+}
+/* Lo que se mandó, con su vuelta. */
+.tp-enviado {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: 0 var(--esp-1) 0 var(--esp-3);
+  color: var(--texto-2);
+  font-size: var(--letra-5);
+}
+.tp-enviado > svg {
+  flex: none;
+  color: var(--ok);
+}
+.tp-enviado > span {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Marcando: la letra, el nombre y la palabra «Elegida»; el botón de abajo dice qué se manda. */
+.tp-letra {
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  place-items: center;
+  border-radius: var(--r-xs);
+  background: var(--control-realce);
+  color: var(--texto-2);
+  font-size: var(--letra-4);
+  font-weight: 700;
+}
+[aria-pressed="true"] > .tp-letra {
+  background: var(--acento);
+  color: var(--acento-texto);
+}
+.tp-elegida {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-1);
+  color: var(--texto-1);
+  font-size: var(--letra-4);
+  font-weight: 700;
+}
+.tp[data-marca] .tp-ops:not([data-fotos]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.tp[data-marca] .capsula.tp-op {
+  display: flex;
+  height: auto;
+  min-height: 2.75rem;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--esp-2);
+  border-radius: var(--radio-3);
+}
+.tp[data-marca] .capsula.tp-op[aria-pressed="true"] {
+  border-color: var(--acento);
+}
+.tp[data-marca] .tp-op:has(> .tp-op-detalle) {
+  flex-wrap: wrap;
+}
+.tp[data-marca] .tp-op > .tp-op-nombre {
+  flex: 1 1 0;
+}
+.tp[data-marca] .tp-op > .tp-op-detalle {
+  flex: 1 0 100%;
+}
+.capsula.tp-enviar[data-marca] {
+  height: auto;
+  min-height: 2.75rem;
+  flex: 1 1 11rem;
+  justify-content: center;
+  text-align: center;
+}
+.capsula.tp-enviar[data-marca]:not(:disabled) {
+  border-color: var(--acento);
+  background: var(--acento);
+  color: var(--acento-texto);
+  font-weight: 600;
+}
+.capsula.tp-enviar[data-marca]:disabled {
+  border-color: var(--contorno-isla);
+  background: var(--control-relleno);
+  color: var(--texto-3);
+  opacity: 1;
 }
 .capsula.tp-campo-env {
   flex: none;
@@ -385,8 +583,18 @@
   .tp-op-detalle {
     line-height: 1.3;
   }
-  .capsula.tp-enviar {
+  .capsula.tp-enviar:not([data-marca]) {
     min-height: var(--alto-capsula);
+  }
+  .tp-campo {
+    min-height: 2.625rem;
+    padding-block: 0.625rem;
+    font-size: var(--letra-7);
+  }
+  .tp-campo-fila .dic :is(.clip, .dic-b),
+  .tp-campo-fila .capsula.tp-campo-env {
+    min-width: 2.75rem;
+    height: 2.75rem;
   }
 }
 /* Contestada: un renglón que queda en el chat. Con ícono y palabra («Elegiste: …»), no sólo con el tono. */
@@ -647,7 +855,6 @@
   .tp[data-compacta] .tp-saltar {
     min-height: 2.75rem;
   }
-  .tp[data-compacta] .tp-campo,
   .tp[data-compacta] .tp-campo-env {
     height: 2.75rem;
   }

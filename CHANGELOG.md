@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Al contestar una pregunta, tocar una foto sólo la agranda: elegís con el botón de la opción y recién «Enviar» la manda. Lo que escribís se lee entero, y lo que mandaste tiene «Cambiar».
 - **Lo que hacen tus ayudantes se ve arriba del chat.** Una franja con cinco etapas: Busca, Escribe, Prueba, Revisa y Listo. El logo de cada ayudante va pasando de una a otra. Aparece sola y se va sola cuando terminan. Si la tocás, o en el celular la bajás con el dedo, se abre el mapa de Flujo.
 - **La lista de chats dice en qué anda cada equipo.** Debajo del nombre, cuántos ayudantes hay en cada etapa. Abajo, junto a la caja de escribir, queda sólo lo del líder.
 - **«Necesita tu respuesta» muestra la pregunta entera.** Antes podía mostrar un pedazo cortado del mensaje.
