@@ -141,11 +141,14 @@ function medir() {
   const renglones = [...document.querySelectorAll(".lista :is(.cal-wbtn, .fila[data-renglon])")].filter(visible);
   let minimo = { c: 99, que: "" };
   const altos = new Set();
+  const altoDe = new Map(); // el que está en cola suma su motivo: el alto se compara entre los del mismo tipo
   const conPuntos = [];
   for (const b of renglones) {
     const quien = b.textContent.trim().slice(0, 40);
     const caja = b.getBoundingClientRect();
     altos.add(Math.round(caja.height));
+    const tipo = b.dataset.tipo === "cola" ? "cola" : "resto";
+    altoDe.set(tipo, (altoDe.get(tipo) ?? new Set()).add(Math.round(caja.height)));
     if (caja.height < 23.9) fallas.push(`alto ${caja.height.toFixed(1)} < 24: ${quien}`);
     // Las piezas de cada línea, de izquierda a derecha: ninguna pisa a la siguiente ni se sale; y una línea no pisa a la otra.
     const fila = b.querySelector(".dw");
@@ -154,15 +157,16 @@ function medir() {
     if (lineas.length === 2 && lineas[0].getBoundingClientRect().bottom > lineas[1].getBoundingClientRect().top + 0.5) fallas.push(`se pisan las dos líneas de ${quien}`);
     for (const grupo of grupos) grupo.filter(visible).map((e) => ({ e, r: e.getBoundingClientRect() })).filter((p) => p.r.width > 0).sort((x, y) => x.r.left - y.r.left).forEach((p, i, piezas) => {
       if (p.r.left < caja.left - 0.5 || p.r.right > caja.right + 0.5 || p.r.top < caja.top - 0.5 || p.r.bottom > caja.bottom + 0.5) fallas.push(`se sale: ${p.e.className} de ${quien}`);
-      if (i && piezas[i - 1].r.right > p.r.left + 0.5) fallas.push(`se pisan: ${piezas[i - 1].e.className} y ${p.e.className} de ${quien}`);
+      if (i && piezas[i - 1].r.right > p.r.left + 0.5 && piezas[i - 1].r.bottom > p.r.top + 0.5 && p.r.bottom > piezas[i - 1].r.top + 0.5) fallas.push(`se pisan: ${piezas[i - 1].e.className} y ${p.e.className} de ${quien}`);
     });
     const nombre = b.querySelector(".dw-nombre, .l1 .t");
     if (nombre && nombre.getBoundingClientRect().width < 40) fallas.push(`nombre de ${Math.round(nombre.getBoundingClientRect().width)}px: ${quien}`);
     const tip = b.dataset.tip ?? "";
-    const modelo = b.querySelector(".dw-modelo .sr-only, .chip-mod .sr-only")?.textContent.split(" · ") ?? [];
+    // En dos líneas el modelo y el esfuerzo van escritos en la segunda; en una, sólo para el lector de pantalla.
+    const marca = b.querySelector(".dw-r2 .marca-modelo[data-parte='todo']");
+    const modelo = marca ? [...marca.querySelectorAll(":scope > :not(.mm-logo)")].map((e) => e.textContent.trim()).filter(Boolean) : (b.querySelector(".dw-modelo .sr-only, .chip-mod .sr-only")?.textContent.split(" · ") ?? []);
     // Escrito entero en el renglón, el globo no lo repite.
-    const marca = b.querySelector(".dw-modelo");
-    const escrito = marca ? [...marca.querySelectorAll("*")].filter((e) => !e.children.length && !e.closest(".sr-only") && visible(e) && e.scrollWidth <= e.clientWidth + 1).map((e) => e.textContent).join(" ") : "";
+    const escrito = marca ? [...marca.querySelectorAll(":scope > :not(.mm-logo)")].filter((e) => visible(e) && e.scrollWidth <= e.clientWidth + 1).map((e) => e.textContent).join(" ") : "";
     if (!modelo.length || !modelo.slice(0, 2).every((m) => tip.includes(m) || escrito.includes(m))) fallas.push(`el globo no dice modelo y esfuerzo: ${quien}`);
     if (nombre && !tip.includes(nombre.textContent.replace(/…$/, ""))) fallas.push(`el globo no dice el nombre entero: ${quien}`);
   }
@@ -184,7 +188,7 @@ function medir() {
     }
   }
   if (minimo.c < 4.5) fallas.push(`contraste ${minimo.c.toFixed(2)}: ${minimo.que}`);
-  if (altos.size > 1) fallas.push(`renglones de distinto alto: ${[...altos]}`);
+  for (const [tipo, hs] of altoDe) if (hs.size > 1) fallas.push(`renglones de distinto alto (${tipo}): ${[...hs]}`);
   // El ícono del modelo en una columna dentro de cada chat.
   for (const lista of document.querySelectorAll(".lista .cal-wlista")) {
     const x = [...lista.querySelectorAll(".dw-modelo")].map((e) => Math.round(e.getBoundingClientRect().left));
