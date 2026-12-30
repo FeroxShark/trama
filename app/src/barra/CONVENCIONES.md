@@ -12,6 +12,10 @@ Tres principios mandan sobre todos los demás:
 
 En escritorio, con Chats solo y desplegado a la izquierda, el riel lo enmarca en una columna de **416 px de fábrica**. La cabecera y el resumen van arriba, los proyectos en la lista de Chats y, al pie, Uso y los accesos a paneles.
 
+## Fijados
+
+- **Arriba de todo, en una sola pieza:** el título lleva la chinche, la palabra «Fijados» y la cuenta (pedido del dueño: que diga que están fijados). Un renglón fino por chat con la marca del proyecto, el nombre y el estado con ícono y palabra; el quieto dice hace cuánto, sin verse apagado. Sin workers y sin pastilla: el abierto lleva sólo contorno. Sin fijados no hay nada.
+
 ## Lo vivo, lo viejo y los workers (dirección A, 2026-12-28)
 
 En celular y computadora, sólo lo vivo (pide, pregunta, se cortó, corre, sigue solo, terminó hace poco, tibio) lleva tarjeta.

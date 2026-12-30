@@ -58,7 +58,7 @@
 }
 .fj-fila .lp-proy {
   width: 1.375rem;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-xs);
 }
 .fj-nom {
   min-width: 0;
@@ -82,10 +82,17 @@
 .fijados .fj-estado .cal-est {
   font-size: inherit;
 }
-/* Sin pastilla: en un renglón tan fino la mano, la palabra y el ámbar alcanzan. */
-.fijados .fj-estado .cal-est[data-estado="espera"] {
+/* Sin pastilla: en un renglón tan fino la mano, la palabra y el ámbar alcanzan. El abierto tampoco la lleva (riel-estilos.css la pone
+   sobre su fondo de acento, y acá el abierto es sólo un contorno): por eso el selector largo. */
+.lista .fijados .fj-abrir .fj-estado .cal-est[data-estado] {
   padding: 0;
   background: none;
+}
+.lista .fijados .fj-abrir .fj-estado .cal-est[data-estado="espera"] {
+  color: var(--decision-texto);
+}
+.lista .fijados .fj-abrir .fj-estado .cal-est[data-estado="corto"] {
+  color: var(--fallo-texto);
 }
 /* Quieto: hace cuánto, en la letra secundaria; no es un chat apagado. */
 .fj-hace {
