@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import path from "node:path";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { transformSync } from "esbuild";
 import type { Rama } from "../src/barra/arbol.ts";
@@ -60,6 +60,8 @@ const { fichasRiel, leerAperturas } = await import("../src/barra/riel-lista-logi
 const { pintorCache, pintorDura, pintorEdad, pintorHace } = await import("../src/tiempo.ts");
 cambiarIdioma("es");
 
+// El reloj, quieto al mediodía: pasada la medianoche, lo que empezó hace 4 minutos es de «ayer» y el tooltip lo dice.
+mock.timers.enable({ apis: ["Date"], now: new Date(2026, 9, 14, 12).getTime() });
 const AHORA = Math.floor(Date.now() / 1000);
 const CALIENTE = { cache_ttl_s: 3600, cache_vence: AHORA + 21 * 60 + 10 };
 
