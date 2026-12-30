@@ -23,10 +23,10 @@ const CODIGO = [
 ] as const;
 
 const PRUEBA = [
-  ["graba", Check],
-  ["habla", Check],
-  ["guarda", X],
-  ["reintenta", Check],
+  ["qc.e.pantallitas.graba", Check],
+  ["qc.e.pantallitas.habla", Check],
+  ["qc.e.pantallitas.guarda", X],
+  ["qc.e.pantallitas.reintenta", Check],
 ] as const;
 
 type Datos = { empresa: Empresa; titulo: string; Icono: LucideIcon; haciendo: string; modelo: string; children?: ReactNode };
@@ -87,7 +87,7 @@ function Dibujo(p: DibujoProps) {
                   <i>
                     <Marca size={13} />
                   </i>
-                  {t(`qc.e.pantallitas.${clave}`)}
+                  {t(clave)}
                 </p>
               ))}
             </Tarjeta>
