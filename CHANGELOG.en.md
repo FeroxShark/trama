@@ -271,6 +271,8 @@
 - **Cleaning up already merged branches** no longer touches the one of a worker that is still running.
 - **The phone list is tidy with quiet chats too:** each chat is its own piece with its workers inside, each folded project is a single edge-to-edge row with its details in columns, “Archived” is a short label and the last row no longer gets cut off against the bottom bar.
 - **Background transparency no longer touches messages:** on the phone, “Transparency” only changes how much of the drawing or photo shows between the pieces, with four clearly different steps. Bubbles, cards, the header, the message box, the list and a worker's conversation stay solid and look the same in all of them, in the Appearance sample too. On the computer, bubbles stay solid with the translucent window.
+- **The phone list is tidy with quiet chats too:** each chat is its own piece with its workers inside, each folded project is a single edge-to-edge row with its details in columns, “Archived” is a short label and the last row no longer gets cut off against the bottom bar.
+- **Background transparency no longer touches messages:** on the phone, “Transparency” only changes how much of the drawing or photo shows between the pieces, with four clearly different steps. Bubbles, cards, the header, the message box, the list and a worker's conversation stay solid and look the same in all of them, in the Appearance sample too. On the computer, bubbles stay solid with the translucent window.
 
 ## 0.3.94
 
