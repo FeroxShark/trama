@@ -1003,6 +1003,8 @@ async function larga() {
       if (k === 1 && foto) await a.foto(`${foto}-abajo`);
       if (k === 4) break;
       await tocarEl(".lt-nec-zona .tp-nav-btn:last-child");
+      // Lo recién aparecido ignora el toque un instante: si no pasó, se toca otra vez.
+      if (!(await a.hasta((k) => document.querySelector(".lt-nec-zona .tp-n")?.textContent.startsWith(`${k} `), k + 1))) await tocarEl(".lt-nec-zona .tp-nav-btn:last-child");
       // Al pasar de pregunta el foco se va del campo y el teléfono cierra el teclado: se lo vuelve a abrir.
       if (teclado) await conTeclado();
     }
