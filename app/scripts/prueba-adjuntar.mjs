@@ -201,7 +201,7 @@ await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: "oscuro" }, {}, async (a) => {
   const antes = await a.en(() => Math.round(document.querySelector(".caja").getBoundingClientRect().top));
   ok(await a.abrirMenu(), "tocar el clip abre el menú");
   const ops = await a.en(medidas);
-  ok(ops.map((x) => x.n).join() === "clip,Fotos,Cámara,Archivos" || ops.map((x) => x.n).join() === "Fotos,Cámara,Archivos,clip", `las tres opciones: ${ops.map((x) => `${x.n} ${x.w}×${x.h}`).join(", ")}`);
+  ok(ops.map((x) => x.n).join() === "clip,Fotos y videos,Cámara,Archivos" || ops.map((x) => x.n).join() === "Fotos y videos,Cámara,Archivos,clip", `las tres opciones: ${ops.map((x) => `${x.n} ${x.w}×${x.h}`).join(", ")}`);
   ok(ops.every((x) => x.w >= 48 && x.h >= 48 && x.dentro), "blancos de 48 px o más, enteros en la pantalla");
   const est = await a.en(() => ({ foco: document.activeElement.tagName, texto: document.querySelector(".caja textarea").value, caja: Math.round(document.querySelector(".caja").getBoundingClientRect().top), exp: document.querySelector(".caja .clip").getAttribute("aria-expanded"), nombre: document.querySelector(".caja .clip").getAttribute("aria-label") }));
   ok(est.foco === "TEXTAREA" && est.texto === "Mirá cómo quedó" && est.caja === antes, `el texto, el teclado y la caja quedan como estaban ${JSON.stringify(est)}`);
@@ -210,7 +210,7 @@ await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: "oscuro" }, {}, async (a) => {
 
   await a.tocarSel('.adj-op[data-op="fotos"]');
   let s = await a.abierto(0);
-  ok(s?.cual === "fotos" && s.accept === "image/*" && s.capture === null && s.modo === "selectMultiple", `Fotos abre en el mismo toque: ${JSON.stringify(s)}`);
+  ok(s?.cual === "fotos" && s.accept === "image/*,video/*" && s.capture === null && s.modo === "selectMultiple", `Fotos abre en el mismo toque: ${JSON.stringify(s)}`);
   ok(await a.menu(false), "el menú se cierra al elegir la opción (y por lo tanto queda cerrado si se cancela)");
   ok((await a.en(fichas)) === 0, "cancelar el selector no adjunta nada");
 
@@ -401,6 +401,8 @@ await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: "oscuro" }, {}, async (a) => {
   await a.hasta(() => !!document.querySelector('.adj-ficha[data-estado="falla"]') && document.querySelectorAll(".adj-ficha:not([data-estado])").length === 1);
   const falla = await a.en(() => ({ dice: document.querySelector(".adj-falla")?.textContent, motivo: document.querySelector(".adj-motivo")?.textContent, texto: document.querySelector(".caja textarea").value, alto: document.querySelector(".adj-otra")?.offsetHeight }));
   ok(falla.dice === "Falló" && /No se pudo leer/.test(falla.motivo) && falla.texto === "Mirá cómo quedó" && falla.alto >= 44, `la que falla lo dice («${falla.dice}», ${falla.motivo}) y el texto y la otra siguen`);
+  // La falla llega mientras la tira todavía entra creciendo (260 ms): tocar antes le erra al botón, que sigue subiendo.
+  await espera(400);
   await a.tocarSel(".adj-otra");
   ok(await a.hasta(hay, 2), "Reintentar la suma");
   await sacarTodo(a);
@@ -639,9 +641,11 @@ await con({ HILOS_CAPTURA: "lider-editar", HILOS_TEMA: "oscuro" }, escritorio, a
   ok((await a.en(() => !window.__editor.isConnected)) && !!(await a.en(sinSalir, texto)), "Enter en el editor con la foto a medias: se cierra y el mensaje espera en su globo");
   await a.en(soltar);
   ok(!!(await a.hasta((t) => ![...document.querySelectorAll(".conv .salida-globo")].some((e) => e.textContent.includes(t)), texto)), "al terminar se manda solo");
-  await espera(400);
-  const n = (await a.en(salio, texto))?.imagenes ?? null;
-  ok(n === antes + 1, `con la foto nueva (${antes} antes, ${n} ahora)`);
+  // Con el globo en el medio, el mensaje editado es un nodo nuevo y en esta captura todo pedido nace abierto para editar: se cuenta también así.
+  // Y se espera a que lo en vivo se suelte (2 s), para ver que entró una sola vez.
+  await espera(3000);
+  const dichos = await a.en((t) => [...document.querySelectorAll(".conv .yo:not(.salida-globo)")].filter((e) => e.textContent.includes(t)).map((e) => e.querySelectorAll("img").length), texto);
+  ok(dichos.length === 1 && dichos[0] === antes + 1, `con la foto nueva y una sola vez (${antes} antes, ${JSON.stringify(dichos)} ahora)`);
 });
 
 process.exit(fallas ? 1 : 0);

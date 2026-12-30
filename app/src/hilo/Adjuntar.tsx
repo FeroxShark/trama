@@ -1,5 +1,5 @@
 // Adjuntar, una sola pieza para la caja del líder y el editor de un mensaje (Privado no: sólo existe en la ventana de la PC y no importa de hilo/). En la computadora el clip abre el selector de siempre; en el
-// celular abre la caja hacia arriba (MenuClip.tsx) con Fotos, Cámara y Archivos, y lo elegido se ve al instante en una tira de miniaturas.
+// celular abre la caja hacia arriba (MenuClip.tsx) con Fotos y videos, Cámara y Archivos, y lo elegido se ve al instante en una tira de miniaturas.
 // Lo que decide, en adjuntar-logica.ts.
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { createPortal } from "react-dom";

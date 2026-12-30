@@ -9,6 +9,29 @@
 .yo .salida-mini[data-cargando] img {
   opacity: 0.6;
 }
+/* La foto que no se puede mostrar. */
+.yo .salida-rota {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-1-5);
+  padding: var(--esp-2);
+  background: var(--sup-3);
+  color: var(--texto);
+  cursor: default;
+}
+.salida-rota span:not(.salida-aro) {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--letra-4);
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
 .salida-aro {
   display: grid;
   width: 2.75rem;

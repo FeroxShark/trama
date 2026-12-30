@@ -1,7 +1,7 @@
 // Los mensajes que todavía no salieron (salida.ts), al final de la conversación: el mismo globo propio que van a ser, con cada adjunto
 // mostrando que sigue cargando y debajo, en palabras, en qué está. Con todo adentro, el globo de verdad ocupa su lugar sin entrar de nuevo.
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { FileText, TriangleAlert } from "lucide-react";
+import { FileText, Image, ImageOff, TriangleAlert } from "lucide-react";
 import { latir } from "../barra/latido";
 import { idioma, t } from "../i18n";
 import { useIdioma } from "../i18n/react";
@@ -98,6 +98,8 @@ const Globo = memo(function Globo({ m }: { m: PorSalir<Datos> }) {
   const subs = useSubidas(claveSubidas(m.id));
   const [grande, setGrande] = useState<{ src: string; desde: HTMLElement } | null>(null);
   const cerrar = useCallback(() => setGrande(null), []);
+  // Las vistas que el navegador no pudo dibujar (un archivo roto): sin esto quedan de alto cero, como una raya.
+  const [rotas, setRotas] = useState<ReadonlySet<string>>(new Set());
   const faltan = m.piezas.some((p) => p.perdida || (!p.listo && subs.some((s) => s.id === p.sub && s.estado !== "listo")));
   const falla = m.estado === "falla";
   const reintentable = falla && (!!m.falla || subs.some((s) => s.estado === "falla" && s.reintentable));
@@ -116,9 +118,17 @@ const Globo = memo(function Globo({ m }: { m: PorSalir<Datos> }) {
             {orden.map((p, i) => {
               const s = subs.find((x) => x.id === p.sub);
               const encima = marcaDe(m, p, s);
+              // Una foto sin vista (rota, HEIC o perdida al recargar): un recuadro con su nombre.
+              if (p.clase === "foto" && (!p.vista || rotas.has(p.vista)))
+                return (
+                  <div key={i} className="miniatura salida-rota">
+                    {p.perdida || s?.estado === "falla" ? <ImageOff size={22} strokeWidth={1.75} aria-hidden="true" /> : (encima ?? <Image size={22} strokeWidth={1.75} aria-hidden="true" />)}
+                    <span>{p.nombre}</span>
+                  </div>
+                );
               return p.clase === "foto" && p.vista ? (
                 <button key={i} type="button" className="miniatura salida-mini" data-foto="" data-cargando={encima ? "" : undefined} aria-label={t("adjunto.ver")} onClick={(e) => setGrande({ src: p.vista!, desde: e.currentTarget })}>
-                  <img src={p.vista} alt="" decoding="sync" />
+                  <img src={p.vista} alt="" decoding="sync" onError={() => setRotas((r) => new Set(r).add(p.vista!))} />
                   {encima}
                 </button>
               ) : (

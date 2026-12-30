@@ -69,7 +69,10 @@
     pointer-events: auto;
   }
   /* `data-hoja-caja` lo pone HojaCelular; repetido pesa lo mismo que el `:has` que había. */
-  .hilo[data-hoja-caja][data-hoja-caja][data-hoja-caja] .caja-zona > :not(.caja) {
+  /* La caja va adentro de `.compo`: se apaga lo que la rodea, también su marco, nunca la envoltura. */
+  .hilo[data-hoja-caja][data-hoja-caja][data-hoja-caja] .caja-zona > :not(.caja, .compo),
+  .hilo[data-hoja-caja][data-hoja-caja][data-hoja-caja] .caja-zona > .compo > :not(.caja),
+  .hilo[data-hoja-caja][data-hoja-caja][data-hoja-caja] .caja-zona > .compo::before {
     visibility: hidden;
   }
 

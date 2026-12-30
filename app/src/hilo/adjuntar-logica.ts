@@ -7,12 +7,13 @@ import type { Control } from "../datos/subir-por-partes.ts";
  * si no hay `capture` y TODOS los tipos aceptados son de imagen o video (`shouldUsePhotoPicker` e `isSupportedPhotoPickerTypes`):
  * https://chromium.googlesource.com/chromium/src/+/main/ui/android/java/src/org/chromium/ui/base/SelectFileDialog.java (leído el 2026-12-22).
  * Con `capture` y sólo imagen abre la cámara directo. Sin `accept` sale el menú de cámara, video y archivos: por eso «Archivos»
- * usa antes `elegirConSistema`. En iPhone, `image/*` abre Fototeca / Sacar foto y sin `accept` suma «Elegir archivo».
+ * usa antes `elegirConSistema`. En iPhone, un `accept` de imagen y video abre Fototeca / Sacar foto o video y sin `accept` suma «Elegir archivo».
+ * «Fotos y videos» acepta las dos cosas; la cámara queda sólo para fotos (con video en el `accept`, `capture` puede abrir la filmadora).
  */
 export const SELECTORES = {
   /** La computadora: igual que siempre. */
   escritorio: { multiple: true },
-  fotos: { accept: "image/*", multiple: true },
+  fotos: { accept: "image/*,video/*", multiple: true },
   camara: { accept: "image/*", capture: "environment" },
   archivos: { multiple: true },
 } as const satisfies Record<string, { accept?: string; capture?: "environment"; multiple?: boolean }>;

@@ -1997,7 +1997,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "compartir.muyGrande": "No se guardó nada: es demasiado grande. El tope son 100 MB.",
   "compartir.lleno": "No se guardó: hay demasiadas cosas compartidas sin ubicar. Abrí Trama, elegí un chat o descartalas, y compartí de nuevo.",
   "adjuntar.titulo": "Adjuntar",
-  "adjuntar.fotos": "Fotos",
+  "adjuntar.fotos": "Fotos y videos",
   "adjuntar.camara": "Cámara",
   "adjuntar.archivos": "Archivos",
   "adjuntar.pegar": "Pegar imagen",
