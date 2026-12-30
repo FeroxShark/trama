@@ -117,7 +117,7 @@ try {
   /** Una ventana del navegador, como celular. */
   const abrir = async (nueva) => {
     let destino = null;
-    for (let i = 0; i < 100 && !destino; i++) {
+    for (let i = 0; i < 300 && !destino; i++) {
       try {
         destino = nueva ? await ventanaNueva() : ((await destinos())[0] ?? null);
       } catch {}
