@@ -24,6 +24,7 @@
 }
 @container buscar-caja (max-width: 13rem) {
   .riel[data-celular] .buscar-caja .buscar > svg { display: none; }
+  .riel[data-celular][data-cabeza] .buscar-caja .buscar { padding-left: var(--esp-1-5); }
 }
 .riel[data-cabeza] .buscar-caja :is(.orden-top, .memoria-abrir) { display: grid; width: 1.75rem; height: var(--alto-cab); flex: none; place-items: center; margin: 0; padding: 0; border: 0; border-radius: var(--r-md); background: none; color: var(--texto-3); }
 .riel[data-cabeza] .fila-top .nueva { width: var(--alto-cab); height: var(--alto-cab); flex: none; margin: 0; border: 0; border-radius: var(--r-md); background: var(--acento); color: var(--acento-texto); }
