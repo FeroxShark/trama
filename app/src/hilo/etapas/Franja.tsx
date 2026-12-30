@@ -62,7 +62,8 @@ export function useViajes(raiz: RefObject<HTMLElement | null>, hilos: readonly H
     const corre = aLaDerecha ? c.offsetWidth : 0;
     const medir = (n: HTMLElement) => {
       const p = dentro(n, c);
-      return { x: p.x - corre, y: p.y };
+      // `data-borde`: lo que se estira se sigue por su borde derecho (el renglón de la cabecera).
+      return { x: p.x - corre + (n.dataset.borde === undefined ? 0 : n.offsetWidth / 2), y: p.y };
     };
     const ahora = new Map<string, Punto>();
     const nuevos: { n: HTMLElement; id: string }[] = [];

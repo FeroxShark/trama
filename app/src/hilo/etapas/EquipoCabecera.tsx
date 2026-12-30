@@ -67,7 +67,8 @@ function useIdos(hilos: readonly Hilo[], lugares: ReadonlyMap<string, Ubicado>) 
 
   useEffect(() => {
     if (!termino) return;
-    const r = window.setTimeout(() => setTermino(null), QUEDA_LISTO_MS);
+    // Se va un poco antes que su logo, para que el renglón no quede encima mientras los demás se corren.
+    const r = window.setTimeout(() => setTermino(null), QUEDA_LISTO_MS - SALIDA_MS);
     return () => window.clearTimeout(r);
   }, [termino]);
 
@@ -146,7 +147,8 @@ function Dice({ r }: { r: Renglon | null }) {
     </span>
   );
   return (
-    <span className="eqc-dice" aria-hidden="true">
+    // Se corre junto con los logos cuando se suma o se va uno (useViajes), así no los pisa en el camino.
+    <span className="eqc-dice" data-ay="renglon" data-borde="" aria-hidden="true">
       {dos.antes && dos.antes.clave !== dos.ahora?.clave ? linea(dos.antes, true) : null}
       {dos.ahora ? linea(dos.ahora, false) : null}
     </span>
