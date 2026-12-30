@@ -20,7 +20,6 @@
 import { olvidarEnvios } from "../datos/envio-unico";
 import { fotosSinGuardar } from "../datos/sin-mandar";
 import { editarPedido } from "./edicion";
-import { useEsperaAdjunto } from "./espera-adjunto";
 import { es } from "../atajos";
 import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { RefreshCw, ArrowUp, Check, CircleUserRound, Clock, Cpu, LoaderCircle, Minimize2, ScanSearch, Square, TriangleAlert, Undo2 } from "lucide-react";
@@ -167,9 +166,11 @@ import { cerrarEstado } from "./estado-chat-abierto";
 import { imagenFija } from "../datos/fixtures";
 import { Adjuntos, Miniaturas, type ImagenMostrable } from "./Imagenes";
 import { anclaAnterior, anteponerPagina, aplicarImagenes, combinarPagina, cubrirCopia, mismoEspacio, paginasLider, pedidorDeFotos, sigueSirviendo, tieneImagenesPendientes, type PaginaLider } from "./paginas-lider";
-import { FichasSubida, subidas, TiraAdjuntos, useAdjuntar, useCelular, useSubidas } from "./Adjuntar";
+import { atender, mandarPorSalida, salida, useSalida, type Datos, type VistaDeChat } from "./salida-app";
+import { EnSalida } from "./SalidaGlobos";
+import { FichasSubida, subidas, TiraAdjuntos, useAdjuntar, useSubidas } from "./Adjuntar";
 import { tareaDeCaja } from "./subidas";
-import { falta, medida, preparando } from "./adjuntar-logica";
+import { preparando } from "./adjuntar-logica";
 import { Dictar } from "./Dictar";
 import { DictadoEnCaja } from "./DictadoEnCaja";
 import { Logo } from "./Logos";
@@ -515,13 +516,12 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     () => leerAdjuntos(clave),
   );
   const pendientes = useSubidas(clave);
-  // En el celular, con algo en camino no se manda. En la computadora Enter sí vale: el mensaje espera y sale solo.
-  const celular = useCelular();
-  const subiendo = celular && preparando(pendientes);
+  // Con algo en camino se manda igual: el mensaje pasa a la salida y sale solo cuando termina (salida.ts).
+  const enCamino = preparando(pendientes);
+  const enSalida = useSalida(clave);
   // Lo adjunto que no se pudo guardar en el navegador (no entra, o no hay IndexedDB): se dice.
   const fotosSueltas = useSyncExternalStore(fotosSinGuardar.escuchar, () => fotosSinGuardar.cuantas(clave));
   const sinCopia = fotosSueltas > 0 || pendientes.some((x) => x.sinCopia);
-  const preparandoAqui = !celular && preparando(pendientes);
   useEffect(() => {
     if (!borradorLargo || leerAdjuntos(clave).length) return;
     agregarAdjuntos(clave, [265, 193, 331, 45, 140].map((tono) => imagenFija(320, 200, tono)));
@@ -1046,11 +1046,17 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     [mensajes, mostrar, transcript],
   );
   // Volver acá: lo de después de ese mensaje sale de la vista hasta que se escriba (o se deshaga).
+  // Un mensaje editado que todavía no salió: lo que iba a reemplazar ya no se ve (vuelve si se cancela).
+  const corte = enSalida.find((m) => m.datos.volver)?.datos.volver?.hasta ?? null;
   const items = useMemo(() => {
+    if (corte) {
+      const k = todos.findIndex((x) => x.key === corte);
+      if (k >= 0) return todos.slice(0, k + 1);
+    }
     if (!volver) return todos;
     const k = todos.findIndex((x) => (x.tipo === "yo" || x.tipo === "turno") && x.punto?.uuid === volver.uuid);
     return k < 0 ? todos : todos.slice(0, k + 1);
-  }, [todos, volver]);
+  }, [todos, volver, corte]);
   const llegan = useLlegadas(sid, items, mensajes, zona);
   // Lo que el chat dejó en el tablero para la persona: sus preguntas se contestan en la tarjeta sobre la caja (sin nada dejado no se lee el tablero).
   const refsChat = useMemo(() => refsDelChat(items), [items]);
@@ -1225,7 +1231,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       if (pag && pag.desde > 0 && (noLlena(z, MARGEN_PAGINA) || (aLaVista(z) && faltaLlegar(clave)))) anterior();
     };
     rellenar.current();
-  }, [pag, mensajes.length, vivo.parcial, vivo.pensando, anterior, seg]);
+  }, [pag, mensajes.length, vivo.parcial, vivo.pensando, anterior, seg, enSalida.length]);
 
   // La solapa de la cola (o la caja) crece, se pliega o se va: la zona cambia de alto. Pegado al fondo, sigue pegado;
   // si el lector subió a leer arriba, la llegada de una pregunta tampoco le corre lo que está leyendo (`anclarFondo`).
@@ -1331,14 +1337,14 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
    * `previa`: el mensaje es anterior a la última compactación; ahí el main sigue en un líder nuevo (una copia de la cadena),
    * así que este queda como estaba y se abre el nuevo.
    */
-  const rebobinarA = (uuid: string, n: number, t: string, imagenes: Imagen[] | undefined, alFallar?: (msg: string) => void, previa = false, alLlegar?: () => void) => {
+  const rebobinarA = (uuid: string, n: number, t: string, imagenes: Imagen[] | undefined, alFallar?: (msg: string) => void, previa = false, alLlegar?: () => void, propia?: string) => {
     if (!l) return;
     if (enviando) return void alFallar?.(tr("acciones.ocupado"));
     // Volver/Editar no cambia de motor: con otro motor elegido en la caja sigue con el modelo del líder.
     const mismoMotor = !l || familiaDe(modelo) === familiaDe(l.modelo);
     const mod = mismoMotor ? modelo : (modeloDe(l.modelo) ?? modelo);
     const ef = mismoMotor ? effort : (effortDe(l.effort, mod) ?? effort);
-    const e: EnvioLider = { texto: t, modelo: mod, effort: ef, ...(imagenes ? { imagenes } : {}) };
+    const e: EnvioLider = { texto: t, modelo: mod, effort: ef, ...(imagenes ? { imagenes } : {}), ...(propia ? { clave: propia } : {}) };
     const antesPag = pag;
     const antesVolver = volver;
     setEnviando(true);
@@ -1410,7 +1416,18 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   /** Editar un pedido: sigue desde el mensaje de antes con el texto nuevo (las rutas de archivos que traía se conservan). */
   const rebobinarUlt = useRef(rebobinarA);
   rebobinarUlt.current = rebobinarA;
-  const editar = useCallback((x: Extract<Item, { tipo: "yo" }>, nuevo: string, adjuntos: readonly Adjunto[]) => {
+  const editarPorSalida = useRef<(x: Extract<Item, { tipo: "yo" }>, nuevo: string, adjuntos: readonly Adjunto[], desde: string) => void>(() => {});
+  editarPorSalida.current = (x, nuevo, adjuntos, desde) => {
+    const previo = x.punto?.previo;
+    if (!l || !previo) return;
+    const k = items.findIndex((y) => y.key === x.key);
+    const volverA = { uuid: previo, n: x.punto!.antes, ...(x.punto!.previa ? { previa: true } : {}), hasta: items[k - 1]?.key ?? null };
+    mandarPorSalida({ clave, desde, texto: nuevo.trim(), listos: adjuntos, datos: { sid: l.id, modelo, effort, app, extra: {}, maquina: maquinaDe, volver: volverA } });
+    scroll.current = { tipo: "fondo" };
+  };
+  const editar = useCallback((x: Extract<Item, { tipo: "yo" }>, nuevo: string, adjuntos: readonly Adjunto[], desde: string) => {
+    // Con algo a medio preparar, el mensaje nuevo espera en la salida.
+    if (preparando(subidas.leer(desde))) return editarPorSalida.current(x, nuevo, adjuntos, desde);
     editarPedido(x, nuevo, adjuntos, { clave, linea: (ruta) => tr("adjunto.linea", { ruta }), rebobinar: (...a) => rebobinarUlt.current(...a) });
   }, [clave]);
   // Un archivo nuevo de un mensaje que se edita sale por la misma máquina que el líder (como los de la caja).
@@ -1513,19 +1530,19 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clave, items, encolados, camino, texto]);
 
-  const enviar = (crudo = texto, modoNuevoYa?: Modo, eleccion?: EleccionCache) => {
+  /** `respuesta`: contesta una pregunta; con lo de la caja ya listo va por el camino de siempre. */
+  const enviar = (crudo = texto, modoNuevoYa?: Modo, eleccion?: EleccionCache, respuesta = false) => {
     const archivos = archivosDe(adjuntos);
     // Los archivos que no son imágenes van como rutas al final del texto: Claude los lee con Read.
     const t = textoConArchivos(crudo.trim(), archivos, (ruta) => tr("adjunto.linea", { ruta }));
     const imgs = imagenesDe(adjuntos);
     const imagenes = imgs.length ? imgs : undefined;
-    if (enviando || !puede || subiendo) return;
-    // Algo se está preparando todavía: este envío espera, y sale con eso adentro (el efecto de más abajo).
-    if (preparando(subidas.leer(clave))) {
-      setErrorCaja(null);
-      return setEsperaAdjunto({ crudo, modoNuevoYa, eleccion, caja: leerBorrador(clave).texto, fallas: subidas.fallas(clave).n });
-    }
-    if (!t && !imagenes) return;
+    if (enviando || !puede) return;
+    const algoEnCamino = preparando(subidas.leer(clave));
+    if (!t && !imagenes && !algoEnCamino) return;
+    // Con adjuntos, o detrás de un mensaje que todavía no salió, va por la salida. Un comando (`/compact`) no espera a nadie.
+    const comando = t.startsWith("/") && !adjuntos.length && !algoEnCamino;
+    const porSalida = !comando && (algoEnCamino || (!respuesta && (adjuntos.length > 0 || salida.hay(clave))));
     /**
      * Vacía la caja; hasta que se confirme, lo mandado queda guardado (envios-borrador.ts). `tarde`: hubo una espera desde el Enter (la
      * caché, traerlo de la terminal), y lo que se haya cambiado mientras tanto se queda en la caja.
@@ -1560,7 +1577,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     if (l && cambioQue) aceptarCambio(l.id);
     if (cambioCompacto.fase !== "compactando" && cambioCompacto.fase !== "reposo") dispatchCambio({ tipo: "reiniciar" });
     // Volver acá: lo que se escribe sigue desde ese mensaje.
-    if (l && volver) {
+    if (l && volver && !porSalida) {
       const viaje = soltarCaja();
       anunciarEnvio(l.id, t, caja.current);
       return rebobinarA(volver.uuid, volver.n, t, imagenes, viaje.volvio, volver.previa, viaje.llego);
@@ -1568,6 +1585,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     // Los pedidos del tablero que siguen abiertos en este chat: el líder recibe cuáles son y decide si el mensaje contesta alguno.
     const abiertasTablero = preguntas.flatMap((p) => (typeof p.item?.id === "number" ? [p.item.id] : []));
     const conPreguntas = abiertasTablero.length ? { preguntas: abiertasTablero } : {};
+    /** Lo de un chat nuevo: dónde y con qué nace. */
+    const delNuevo = l ? {} : { modo: modoNuevoYa ?? modoNuevo, ...(maquinaDe ? { maquina: maquinaDe } : {}), ...(cuentaNueva && familiaDe(modelo) === "claude" && !esLocal(modelo) ? { cuenta: cuentaNueva } : {}), ...(ultracode && esClaudeOficial(modelo) ? { ultracode: true } : {}), ...(fast && admiteFast(modelo) ? { fast: true } : {}), ...carpetaDeEnvio(carpeta, carpetaAMano) };
     /**
      * A mitad de un turno: a la cola. Todo lo encolado sale junto, en un solo mensaje, en la próxima pausa (el próximo límite de
      * herramienta, sin interrumpir; sin ese canal, al terminar el turno). Al de la terminal, con lo que hace falta para traerlo.
@@ -1581,10 +1600,64 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       setErrorCaja(null);
       setEnviando(false);
     };
+    if (porSalida) {
+      /** El texto y lo adjunto pasan de la caja a la salida; la caja queda lista para escribir. */
+      const aLaSalida = (empezar?: "resumen") => {
+        const ahora = leerBorrador(clave).texto;
+        const listos = leerAdjuntos(clave);
+        const volverA = l && volver ? { uuid: volver.uuid, n: volver.n, ...(volver.previa ? { previa: true } : {}), hasta: items.at(-1)?.key ?? null } : undefined;
+        const datos: Datos = {
+          sid: l?.id ?? null, modelo, effort, app, extra: { ...conPreguntas, ...delNuevo }, maquina: maquinaDe,
+          ...(l ? { nombre: l.nombre, modo: modoNuevoYa ?? modo } : {}), ...(empezar ? { empezar } : {}), ...(volverA ? { volver: volverA } : {}),
+        };
+        anotarUso({ modelo, effort });
+        if (!mandarPorSalida({ clave, desde: clave, texto: crudo.trim(), listos, datos })) return;
+        for (const a of listos) quitarAdjunto(clave, a.id);
+        // Lo que se haya cambiado mientras se decidía qué hacer con la caché se queda en la caja.
+        if (eleccion && ahora !== crudo) escribir(ahora);
+        else {
+          ponerBorrador(clave, { texto: "", error: null });
+          setTexto("");
+          setCaret(0);
+          if (sid) olvidarEnvios(sid);
+        }
+        plegarBandeja();
+        scroll.current = { tipo: "fondo" };
+        if (volverA) setVolver(null);
+        if (!l) {
+          // La caja baja ya; el líder creado se abre cuando terminó de bajar.
+          setPartio(true);
+          bajada.current = new Promise<void>((ok) => {
+            bajo.current = ok;
+            setTimeout(ok, quieto ? 0 : BAJAR_MS);
+          });
+        }
+        setErrorCaja(null);
+        setNota(null);
+        setEnviando(false);
+      };
+      // La caché venció: se pregunta ahora, al tocar Enviar, no cuando terminen de subir.
+      if (l && app && !ocupado && !volver && !salida.hay(clave)) {
+        if (eleccion) return aLaSalida(eleccion === "resumen" ? "resumen" : undefined);
+        const aplicar = ({ veredicto }: { veredicto: VeredictoCache }) => {
+          if (veredicto.accion !== "preguntar") return aLaSalida(veredicto.accion === "resumen" ? "resumen" : undefined);
+          setEnviando(false);
+          setPreguntaCache({ veredicto, crudo, modoNuevoYa });
+        };
+        const decision = veredictoCache();
+        if (!(decision instanceof Promise)) return aplicar(decision);
+        setEnviando(true);
+        return void decision.then(aplicar, (e) => {
+          setEnviando(false);
+          setErrorCaja(mensaje(e));
+        });
+      }
+      return aLaSalida();
+    }
     // El de la terminal: también si ya hay algo esperando (no se le adelanta a lo que está en la cola).
     if (l && (ocupado || (!app && encolados.length > 0))) return aLaCola(l.id, l.nombre, !!eleccion);
     anotarUso({ modelo, effort });
-    const e: EnvioLider = { texto: t, modelo, effort, ...conPreguntas, ...(imagenes ? { imagenes } : {}), ...(l ? {} : { modo: modoNuevoYa ?? modoNuevo, ...(maquinaDe ? { maquina: maquinaDe } : {}), ...(cuentaNueva && familiaDe(modelo) === "claude" && !esLocal(modelo) ? { cuenta: cuentaNueva } : {}), ...(ultracode && esClaudeOficial(modelo) ? { ultracode: true } : {}), ...(fast && admiteFast(modelo) ? { fast: true } : {}), ...carpetaDeEnvio(carpeta, carpetaAMano) }) };
+    const e: EnvioLider = { texto: t, modelo, effort, ...conPreguntas, ...(imagenes ? { imagenes } : {}), ...delNuevo };
     setEnviando(true);
     setErrorCaja(null);
     // Al elegir qué hacer con la caché, la caja pudo haber cambiado desde el Enter: eso se queda.
@@ -1695,14 +1768,32 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     }, mal);
   };
 
-  // Enter con un adjunto a medio preparar: cuando termina sale todo junto; si falla, se dice y no sale. Si se sigue escribiendo, ese Enter no vale más.
-  // La espera es de esta vista: si se cambia de chat antes, el mensaje queda en la caja del suyo, con aviso (espera-adjunto.ts).
-  const [esperaAdjunto, setEsperaAdjunto] = useEsperaAdjunto<{ crudo: string; modoNuevoYa?: Modo; eleccion?: EleccionCache; caja: string; fallas: number }>(clave, texto, preparandoAqui, {
-    fallas: () => subidas.fallas(clave),
-    fallo: (motivo) => setErrorCaja(tr("adjunto.noSalio", { motivo })),
-    salir: (q) => enviar(q.crudo, q.modoNuevoYa, q.eleccion),
-    aviso: () => tr("adjunto.noSalioCambio"),
-  });
+  // Lo que la salida necesita del chat a la vista para mandar como manda él.
+  const bajada = useRef<Promise<void> | null>(null);
+  const vistaSalida = useRef<VistaDeChat | null>(null);
+  vistaSalida.current = {
+    ocupado,
+    total: pag?.total ?? null,
+    enCola: encolados.length,
+    dichos,
+    alCreado: (nuevo, e) => {
+      if (l) return alCreado(nuevo, e);
+      void (bajada.current ?? Promise.resolve()).then(() => {
+        setMaquinaNueva(null);
+        setCuentaNueva(null);
+        setCarpetaAMano(false);
+        setOtraAbierta(false);
+        alCreado(nuevo, e);
+      });
+    },
+    alAbrirLider,
+    alSalir: (id, t) => {
+      anunciarEnvio(id, t, caja.current);
+      scroll.current = { tipo: "fondo" };
+    },
+    rebobinar: (v, e) => new Promise<void>((ok, mal) => rebobinarUlt.current(v.uuid, v.n, e.texto, e.imagenes, (msg) => mal(new Error(msg)), v.previa, ok, e.clave)),
+  };
+  useLayoutEffect(() => atender(clave, () => vistaSalida.current!), [clave]);
 
   /** Archivos pegados, soltados o elegidos: las imágenes se achican si hace falta; el resto lo guarda el main. Quedan en la caja. */
   const adjuntar = (fs: readonly File[]) => {
@@ -2184,13 +2275,13 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const escenaSigue = Boolean(datosTrabajando && datosTrabajando.estado === "sigue");
   const puedeDetalleEscena = escenaTrabajando && techoEscena.workers.length === 0 && techoEscena.fondo.length === 0;
 
-  const alMedio = !l && !items.length && !partio;
+  const alMedio = !l && !items.length && !partio && !enSalida.length;
   // La cabecera de la vista ya lleva el anillo de contexto y el «⚡» de este líder (flujo/ResumenLiderCab): acá no se repiten.
   // Sin cabecera (un líder nuevo, el analista de Ramas) siguen en la caja y en la línea.
   const enCabecera = conCabecera && !!l;
 
   const ctx = useCuentaContexto(sid, modelo);
-  const conAlgo = !!texto.trim() || adjuntos.length > 0;
+  const conAlgo = !!texto.trim() || adjuntos.length > 0 || enCamino;
   // Una cuenta de Claude que no es la que usan los chats nuevos se lee escrita arriba del texto.
   const otraCuenta = (() => {
     const cs = cuentasDeClaude(listaCuentas);
@@ -2240,7 +2331,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       <div
         className="conv-zona"
         ref={zona}
-        data-vacia={!l && !items.length ? "" : undefined}
+        data-vacia={!l && !items.length && !enSalida.length ? "" : undefined}
         onWheel={() => soltarScroll(clave)}
         onPointerDown={() => soltarScroll(clave)}
         onKeyDown={() => soltarScroll(clave)}
@@ -2296,7 +2387,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
               </button>
             </div>
           ) : null}
-          {!l && !items.length ? (
+          <EnSalida lista={enSalida} dichos={dichos} />
+          {!l && !items.length && !enSalida.length ? (
             <div className="conv-vacia" data-ido={partio ? "" : undefined}>
               {tr("lider.vacio")}
             </div>
@@ -2445,7 +2537,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
             alAbrirLider?.(nuevo);
           }}
           esEnvio={(crudo) => {
-            if (cajaSoloLectura || subiendo || (!crudo.trim() && !adjuntos.length && !preparandoAqui)) return false;
+            if (cajaSoloLectura || (!crudo.trim() && !adjuntos.length && !enCamino)) return false;
             const a = parsearComando(crudo, MODELOS, effortsDe(modelo), listaEstilos, modelo);
             return a.tipo === "texto" || (a.tipo === "modo" && !!a.resto);
           }}
@@ -2690,7 +2782,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                     sid={l.id}
                     nombre={l.nombre}
                     texto={texto}
-                    conAdjuntos={adjuntos.length > 0 || preparandoAqui}
+                    conAdjuntos={adjuntos.length > 0 || enCamino}
                     modelo={modelo}
                     effort={effort}
                     modo={modo}
@@ -2723,7 +2815,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                     className="prim"
                     aria-label={tr("lider.mandar")}
                     data-tip="Enter"
-                    disabled={!conAlgo || cajaSoloLectura || subiendo}
+                    disabled={!conAlgo || cajaSoloLectura}
                     onClick={() => {
                       if (frenarEnvio(texto)) return;
                       mandoConClic.current = performance.now();
@@ -2794,7 +2886,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
           />
         ) : null}
         {mcpAbierto ? <PanelMcp modelo={modelo} alCerrar={() => setMcpAbierto(false)} /> : null}
-        {(nota || esperaAdjunto) && !errorCaja ? <div className="caja-nota" role="status">{esperaAdjunto ? textoEspera(falta(pendientes)) : nota}</div> : null}
+        {nota && !errorCaja ? <div className="caja-nota" role="status">{nota}</div> : null}
         {sinCopia ? <div className="caja-nota" role="status">{tr("adjunto.sinCopia")}</div> : null}
         {/* Las imágenes pegadas vuelven tras un reinicio sólo hasta el tope del guardado: se avisa de las que no. */}
         {esVentana() && imagenesSinGuardar(adjuntos) > 0 && !errorCaja ? (
@@ -2891,7 +2983,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   );
   return app && sid ? (
     <PreguntasDelChat sid={sid} tandas={tandas} abiertas={preguntas} posiciones={posicionesPreguntas} enEscena={mostrarEscenaPregunta}
-      alMandar={(x) => enviar(x)}>
+      alMandar={(x) => enviar(x, undefined, undefined, true)}>
       {vista}
     </PreguntasDelChat>
   ) : vista(null, () => null);
@@ -2931,7 +3023,7 @@ type PropsMensajes = {
   integrar: IntegrarAviso | undefined;
   /** Las acciones por mensaje (Copiar, Editar, Volver acá, Ramificar); `null`: sólo Copiar. */
   acciones: Acciones | null;
-  editar: (x: Extract<Item, { tipo: "yo" }>, texto: string, adjuntos: readonly Adjunto[]) => void;
+  editar: (x: Extract<Item, { tipo: "yo" }>, texto: string, adjuntos: readonly Adjunto[], desde: string) => void;
   /** Guarda un archivo nuevo de un mensaje que se edita (el de la caja, con la máquina del líder). */
   guardar: (nombre: string, datos: Uint8Array) => Promise<string>;
   /** Puntos de control por turno (src/hilo/Punto.tsx): los de la conversación `sid`, y qué hacer tras volver atrás. */
@@ -3057,9 +3149,9 @@ const YoEditable = memo(function YoEditable({ x, acciones, editar, guardar, alAb
             previos={[...(x.imagenes ?? []).filter((im) => !im.pendiente && !!im.datos), ...archivos]}
             guardar={guardar}
             alCancelar={() => setEditando(false)}
-            alEnviar={(v, adjuntos) => {
+            alEnviar={(v, adjuntos, desde) => {
               setEditando(false);
-              editar(x, v, adjuntos);
+              editar(x, v, adjuntos, desde);
             }}
           />
         ) : (
@@ -3267,11 +3359,4 @@ export function PedidoPermiso({ sid, p, revisado = false, llamada }: { sid: stri
       ) : null}
     </div>
   );
-}
-
-/** Lo que dice la caja con un mensaje esperando a sus adjuntos: cuánto falta subir, si se sabe. */
-function textoEspera(bytes: number): string {
-  if (!bytes) return tr("adjunto.esperando");
-  const m = medida(bytes, bytes, idioma());
-  return tr("adjunto.faltan", { n: m.total, unidad: m.unidad });
 }

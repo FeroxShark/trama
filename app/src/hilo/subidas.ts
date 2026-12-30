@@ -8,6 +8,7 @@ import { mensaje } from "../puente";
 import { colaDeSubidas, type Fallo, type Tarea } from "./adjuntar-logica";
 import { agregarAdjuntos, ErrorAdjunto, leerAdjuntos, origenesDe, prepararAdjunto, type Archivo } from "./adjuntos";
 import { leerBorrador, llenarBorrador } from "./borradores";
+import { esClaveDeSalida } from "./salida";
 
 export const subidas = colaDeSubidas(undefined, copiasDeSubidas);
 
@@ -33,6 +34,7 @@ export const tareaDeCaja = (clave: string, maquina?: string): Tarea<Imagen | Arc
 
 /** Al abrir la página: lo que quedó a medio subir vuelve a su caja. */
 export async function restaurarSubidas(): Promise<void> {
-  for (const c of (await copiasDeSubidas.quedadas()).sort((a, b) => a.ts - b.ts))
+  // Lo de un mensaje ya mandado vuelve con su mensaje (salida-app.ts), no a la caja.
+  for (const c of (await copiasDeSubidas.quedadas()).filter((c) => !esClaveDeSalida(c.clave)).sort((a, b) => a.ts - b.ts))
     subidas.restaurar(c.clave, new File([c.datos], c.nombre, { type: c.tipo }), c.id, t("adjuntar.quedo"), tareaDeCaja(c.clave, c.maquina));
 }

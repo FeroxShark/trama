@@ -3,7 +3,7 @@
 // pide algo, el rayito de caché y el tiempo. Lo que corre se mueve con `latido.ts`, no con una animación CSS infinita.
 // Qué dice cada señal y por qué existe: CONVENCIONES.md, en esta carpeta. Lo controla `tests/barra-convenciones.test.ts`.
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
-import { ChevronDown, CircleQuestionMark, Crown, X } from "lucide-react";
+import { ArrowUpFromLine, ChevronDown, CircleQuestionMark, Crown, X } from "lucide-react";
 import { comoSettle, type Estado, type Hilo, type Lider } from "../datos/contrato";
 import { MODO } from "../modo";
 import { cuando as cuandoEpoch, pintorCache, pintorDura, pintorEdad } from "../tiempo";
@@ -20,6 +20,7 @@ import { t as tr } from "../i18n";
 import { IcCelular } from "../ui/iconos";
 import { useIdioma } from "../i18n/react";
 import { useCompactando } from "../hilo/compactando";
+import { useSinSalir } from "../hilo/salida-marca";
 import { adelanto } from "../hilo/adelanto";
 import { FraseFila, TiempoFila } from "../hilo/Hace";
 import { PrensaEnLugar } from "../hilo/cerebro/LogoPrensa";
@@ -526,6 +527,7 @@ export const FilaLider = memo(function FilaLider({
   );
   // Codex (ChatGPT) y Gemini (agy) no informan vencimiento del caché: muestran `⚡ ?` informativo sin marcar frío por reloj.
   const cacheSinTtl = !cache && !l.caido && !l.subagentes && l.actividad > 0 && cacheSinTtlDe(l.modelo) !== null;
+  const sinSalir = useSinSalir(`lider:${l.id}`);
   // Uno de terminal no cuenta qué hace: que compacta lo dice la marca del hook (uno de la app, su stream).
   const compacta = useCompactando(l.caido ? null : l.id);
   const duraCompacta = useMemo(() => (compacta !== null ? pintorDura(compacta) : null), [compacta]);
@@ -574,6 +576,12 @@ export const FilaLider = memo(function FilaLider({
           <CacheSinTtl modelo={l.modelo} />
         ) : null}
         {l.subagentes ? <ChipSubagentes n={l.subagentes} clave={l.id} corto /> : null}
+        {sinSalir ? (
+          <span className="pal" data-sin-salir="">
+            <ArrowUpFromLine size={12} strokeWidth={2.2} aria-hidden="true" />
+            {tr("salida.marca")}
+          </span>
+        ) : null}
         {Icono && (espera === "espera" || espera === "corto") ? (
           <span className="chip-at" data-at={espera === "espera" ? "decision" : "fallo"} data-tip={tr(AYUDA_ESPERA[espera === "corto" ? "corto" : (l.espera?.motivo ?? "pide")])}>
             <Icono size={12} strokeWidth={2.4} aria-hidden="true" />

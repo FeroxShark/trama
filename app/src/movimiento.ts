@@ -119,8 +119,9 @@ export function useEntradas(ref: RefObject<HTMLElement | null>, activo: boolean)
     const el = ref.current;
     if (!activo || !el || typeof MutationObserver !== "function") return;
     const obs = new MutationObserver((cambios) => {
-      // Los mismos mensajes con otro número (`data-renumera`, hilo/Lider.tsx): se arman de nuevo, pero no son nuevos.
-      if (el.dataset.renumera !== undefined) return;
+      // Los mismos mensajes con otro número (`data-renumera`, hilo/Lider.tsx): se arman de nuevo, pero no son nuevos. Y el que ya estaba a
+      // la vista como mensaje sin salir (`data-releva`, hilo/SalidaGlobos.tsx) tampoco.
+      if (el.dataset.renumera !== undefined || el.dataset.releva !== undefined) return;
       for (const c of cambios) for (const n of c.addedNodes) if (n instanceof HTMLElement) n.setAttribute("data-entra", "");
     });
     obs.observe(el, { childList: true });

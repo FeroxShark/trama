@@ -8,7 +8,7 @@ import { esTactil, useAngosto } from "../angosto";
 import { latir } from "../barra/latido";
 import { idioma, t } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import { colaDePreparaciones, conHoja, elegirConSistema, imagenesDelPortapapeles, medida, SELECTORES, type Selector, type Subida } from "./adjuntar-logica";
+import { conHoja, elegirConSistema, imagenesDelPortapapeles, medida, SELECTORES, type Selector, type Subida } from "./adjuntar-logica";
 import { explicarAdjunto, restaurarSubidas, subidas } from "./subidas";
 import { marcarAdjuntando } from "./hoja-celular-logica";
 import { MODO } from "../modo";
@@ -22,8 +22,6 @@ import "./adjuntar-subida.css";
 export { explicarAdjunto, subidas };
 // En el celular, lo que una recarga dejó a medio subir vuelve con su «Reintentar».
 if (!esVentana() && !MODO.datosFijos) void restaurarSubidas();
-export const preparaciones = colaDePreparaciones();
-export const usePreparando = (clave: string): boolean => useSyncExternalStore(preparaciones.escuchar, () => preparaciones.preparando(clave));
 
 export const useSubidas = (clave: string): readonly Subida[] => useSyncExternalStore(subidas.escuchar, () => subidas.leer(clave));
 

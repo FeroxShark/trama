@@ -96,7 +96,12 @@ export type Subida = {
 };
 
 /** Dónde queda la copia de lo que se sube, para que una recarga no lo pierda (datos/sin-mandar.ts). `null`: no se pudo. */
-export type Copias = { poner: (clave: string, f: File, maquina?: string) => Promise<string | null>; soltar: (id: string) => void };
+export type Copias = {
+  poner: (clave: string, f: File, maquina?: string) => Promise<string | null>;
+  soltar: (id: string) => void;
+  /** La copia pasa a ser de otra caja (el mensaje se mandó con la subida a medias: salida.ts). */
+  mudar?: (id: string, clave: string) => void;
+};
 
 export type AlSubir = {
   /** Guardar copia: sólo las cajas de un chat (el editor de un mensaje no vuelve tras recargar). */
@@ -107,14 +112,17 @@ export type AlSubir = {
 
 export type Fallo = { motivo: string; reintentable: boolean };
 
+/** ¿Falló por la red (se puede volver a probar solo) y no porque lo rechazaron? */
+export const deRed = (motivo: string): boolean => /failed to fetch|fetch failed|networkerror|network error|load failed|subida-sin-avance|^HTTP 50[234]$|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH/i.test(motivo);
+
 export type Tarea<T> = {
   preparar: (f: File, control: Control) => Promise<T>;
   /** Lo que ya está en la caja: el mismo archivo no entra dos veces. */
   adjuntas?: () => readonly File[];
   /** Se soltó algo que ya estaba. */
   repetido?: (nombre: string) => void;
-  /** Lo que salió bien de una tanda, en el orden elegido. */
-  entregar: (listos: T[]) => void;
+  /** Lo que salió bien de una tanda, en el orden elegido; `ids`, el de cada uno. */
+  entregar: (listos: T[], ids: number[]) => void;
   explicar: (e: unknown) => Fallo;
 };
 
@@ -152,6 +160,8 @@ export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
   const cortes = new Map<number, () => void>();
   const cajas = new Map<string, readonly Item[]>();
   const tareas = new Map<number, Tarea<unknown>>();
+  /** A qué caja pasó cada una que se mudó a mitad de camino (`mover`). */
+  const mudadas = new Map<number, string>();
   const oyentes = new Set<() => void>();
   const VACIO: readonly Item[] = [];
   let n = 0;
@@ -174,6 +184,7 @@ export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
       if (ids.includes(x.id)) {
         if (x.vista) vistas.soltar(x.vista);
         tareas.delete(x.id);
+        mudadas.delete(x.id);
         cortes.get(x.id)?.();
         soltarCopia(x);
       }
@@ -199,6 +210,8 @@ export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
     // Contra qué se compara cada uno, visto antes de esperar nada: lo de la caja, lo que viene en camino y los de su tanda.
     const enCaja = nuevos ? (tarea.adjuntas?.() ?? []) : [];
     const antes = nuevos ? (cajas.get(clave) ?? VACIO) : [];
+    // La caja de cada uno puede cambiar mientras se prepara.
+    const de = (x: Item) => mudadas.get(x.id) ?? clave;
     const salidas = await Promise.all(
       items.map(async (x) => {
         const sacada = new Promise<null>((ok) => cortes.set(x.id, () => ok(null)));
@@ -207,22 +220,22 @@ export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
           const gemelos = [...enCaja, ...previos.filter((y) => y.estado !== "falla").map((y) => y.archivo)];
           if ((await Promise.all(gemelos.map((g) => mismo(g, x.archivo)))).includes(true)) {
             tarea.repetido?.(x.nombre);
-            sacar(clave, [x.id]);
+            sacar(de(x), [x.id]);
             return null;
           }
           // Uno igual que había fallado: lo reemplaza éste.
           for (const y of previos) if (y.estado === "falla" && (await mismo(y.archivo, x.archivo))) sacar(clave, [y.id]);
-          if (!esta(clave, x.id)) return null;
-          const control: Control = { avance: (hecho, total) => cambiar(clave, x.id, { hecho, total }), cortado: () => !esta(clave, x.id) };
-          const salio = await Promise.race([tarea.preparar(x.archivo, control).then((ok) => ({ id: x.id, ok })), sacada]);
-          if (salio) cambiar(clave, x.id, { estado: "listo" });
+          if (!esta(de(x), x.id)) return null;
+          const control: Control = { avance: (hecho, total) => cambiar(de(x), x.id, { hecho, total }), cortado: () => !esta(de(x), x.id) };
+          const salio = await Promise.race([tarea.preparar(x.archivo, control).then((ok) => ({ x, ok })), sacada]);
+          if (salio) cambiar(de(x), x.id, { estado: "listo" });
           return salio;
         } catch (e) {
           // Sacado mientras subía: no es una falla.
-          if (!esta(clave, x.id)) return null;
+          if (!esta(de(x), x.id)) return null;
           const fallo = tarea.explicar(e);
-          fallas.set(clave, { n: (fallas.get(clave)?.n ?? 0) + 1, motivo: fallo.motivo });
-          cambiar(clave, x.id, { estado: "falla", hecho: undefined, ...fallo });
+          fallas.set(de(x), { n: (fallas.get(de(x))?.n ?? 0) + 1, motivo: fallo.motivo });
+          cambiar(de(x), x.id, { estado: "falla", hecho: undefined, ...fallo });
           if (!fallo.reintentable) soltarCopia(x);
           return null;
         } finally {
@@ -230,11 +243,18 @@ export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
         }
       }),
     );
-    const vivas = salidas.flatMap((s) => (s && esta(clave, s.id) ? [s] : []));
+    const vivas = salidas.flatMap((s) => (s && esta(de(s.x), s.x.id) ? [s] : []));
     if (!vivas.length) return;
-    // Primero a la caja y después se van de acá: así la miniatura no desaparece ni un cuadro.
-    tarea.entregar(vivas.map((s) => s.ok));
-    sacar(clave, vivas.map((s) => s.id));
+    // Los de una misma caja van juntos, a quien la atiende hoy.
+    const porCaja = new Map<string, typeof vivas>();
+    for (const s of vivas) porCaja.set(de(s.x), [...(porCaja.get(de(s.x)) ?? []), s]);
+    for (const [donde, l] of porCaja) {
+      const quien = (tareas.get(l[0]!.x.id) as Tarea<T> | undefined) ?? tarea;
+      const ids = l.map((s) => s.x.id);
+      // Primero a destino y después se van de acá: así la miniatura no desaparece ni un cuadro.
+      quien.entregar(l.map((s) => s.ok), ids);
+      sacar(donde, ids);
+    }
   }
 
   return {
@@ -267,10 +287,11 @@ export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
       return correr(clave, items, tarea, true);
     },
     /** Lo que una recarga dejó a medio subir: aparece fallado, con su «Reintentar». `copia`: el id de la suya. */
-    restaurar<T>(clave: string, archivo: File, copia: string, motivo: string, tarea: Tarea<T>) {
+    restaurar<T>(clave: string, archivo: File, copia: string, motivo: string, tarea: Tarea<T>): number {
       const x = item(archivo, { estado: "falla", motivo, reintentable: true, copia: Promise.resolve(copia) });
       tareas.set(x.id, tarea as Tarea<unknown>);
       poner(clave, [...(cajas.get(clave) ?? VACIO), x]);
+      return x.id;
     },
     reintentar(clave: string, id: number): Promise<void> {
       const x = (cajas.get(clave) ?? VACIO).find((y) => y.id === id);
@@ -279,48 +300,32 @@ export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
       cambiar(clave, id, { estado: "preparando", motivo: "" });
       return correr(clave, [x], tarea);
     },
+    /**
+     * Lo que sigue en camino pasa de una caja a otra sin frenarse: lo que termine se le entrega a `tarea`. Con `copiar`, se le guarda una
+     * copia a lo que no la tenía; con `conFallas`, también va lo que falló. Devuelve lo que se mudó.
+     */
+    mover<T>(de: string, a: string, tarea: Tarea<T>, { copiar, conFallas }: { copiar?: { maquina?: string }; conFallas?: boolean } = {}): { id: number; archivo: File; nombre: string; esImagen: boolean }[] {
+      const l = cajas.get(de) ?? VACIO;
+      const va = (x: Item) => conFallas || x.estado !== "falla";
+      const van = l.filter(va).map((x) => ({ ...x }));
+      if (!van.length) return [];
+      for (const x of van) {
+        mudadas.set(x.id, a);
+        tareas.set(x.id, tarea as Tarea<unknown>);
+        if (x.copia) void x.copia.then((id) => id && copias?.mudar?.(id, a));
+        else if (copiar) {
+          x.copia = copias?.poner(a, x.archivo, copiar.maquina);
+          void x.copia?.then((id) => id === null && cambiar(a, x.id, { sinCopia: true }));
+        }
+      }
+      poner(a, [...(cajas.get(a) ?? VACIO), ...van]);
+      poner(de, l.filter((x) => !va(x)));
+      return van.map((x) => ({ id: x.id, archivo: x.archivo, nombre: x.nombre, esImagen: x.esImagen }));
+    },
     quitar: (clave: string, id: number) => sacar(clave, [id]),
     vaciar: (clave: string) => sacar(clave, (cajas.get(clave) ?? VACIO).map((x) => x.id)),
   };
 }
 
-/**
- * Lo que se está preparando en la computadora, por caja (en el celular lo lleva `colaDeSubidas`, con su tira). Vive fuera de la vista: salir del
- * chat y volver no lo olvida. `fallas`: cuántas tandas fallaron, y el motivo de la última, para saber si falló algo mientras se esperaba.
- */
-export function colaDePreparaciones() {
-  const enCurso = new Map<string, number>();
-  const fallas = new Map<string, { n: number; motivo: string }>();
-  const SIN_FALLAS = { n: 0, motivo: "" };
-  const oyentes = new Set<() => void>();
-  const contar = (clave: string, d: number) => {
-    const n = (enCurso.get(clave) ?? 0) + d;
-    if (n) enCurso.set(clave, n);
-    else enCurso.delete(clave);
-    oyentes.forEach((f) => f());
-  };
-  const deClave = (clave: string) => fallas.get(clave) ?? SIN_FALLAS;
-  return {
-    escuchar(fn: () => void) {
-      oyentes.add(fn);
-      return () => void oyentes.delete(fn);
-    },
-    preparando: (clave: string) => enCurso.has(clave),
-    fallas: deClave,
-    /** Prepara una tanda. Deja de contarla recién con lo que salió bien ya entregado: quien espera encuentra la caja completa. */
-    async correr<T>(clave: string, archivos: readonly File[], tarea: Tarea<T>): Promise<void> {
-      contar(clave, 1);
-      try {
-        const rs = await Promise.allSettled(archivos.map((f) => tarea.preparar(f, {})));
-        tarea.entregar(rs.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])));
-        const mal = rs.find((r): r is PromiseRejectedResult => r.status === "rejected");
-        if (mal) fallas.set(clave, { n: deClave(clave).n + 1, motivo: tarea.explicar(mal.reason).motivo });
-      } finally {
-        contar(clave, -1);
-      }
-    },
-  };
-}
-
-/** Mientras algo se prepara no se manda: saldría el mensaje sin esa foto. Lo que falló no traba el resto. */
+/** ¿Queda algo en camino? Lo que falló no cuenta. */
 export const preparando = (l: readonly Subida[]): boolean => l.some((x) => x.estado !== "falla");

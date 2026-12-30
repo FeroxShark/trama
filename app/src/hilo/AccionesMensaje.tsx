@@ -12,7 +12,7 @@ import { esVentana, main, mensaje } from "../puente";
 import { IMAGENES_MAX, type Imagen } from "../../electron/imagenes";
 import { archivosDeDatos, type Adjunto, type Archivo, esArchivo, urlDe, pegadoSinTexto, prepararAdjunto, sumarAdjuntos } from "./adjuntos";
 import { Adjuntos } from "./Imagenes";
-import { explicarAdjunto as explicar, preparaciones, subidas, TiraAdjuntos, useAdjuntar, usePreparando, useSubidas } from "./Adjuntar";
+import { explicarAdjunto as explicar, FichasSubida, subidas, TiraAdjuntos, useAdjuntar, useSubidas } from "./Adjuntar";
 import { preparando } from "./adjuntar-logica";
 import type { Punto } from "./turnos";
 import "./acciones.css";
@@ -108,7 +108,8 @@ export function EditorMensaje({
   previos: readonly (Imagen | Archivo)[];
   /** Guarda un archivo nuevo y da su ruta (el mismo que usa la caja). */
   guardar: (nombre: string, datos: Uint8Array) => Promise<string>;
-  alEnviar: (texto: string, adjuntos: readonly Adjunto[]) => void;
+  /** `desde`: la caja donde quedó lo que todavía se prepara (hay que llevárselo en el mismo toque: el editor la vacía al irse). */
+  alEnviar: (texto: string, adjuntos: readonly Adjunto[], desde: string) => void;
   alCancelar: () => void;
 }) {
   useIdioma();
@@ -139,17 +140,14 @@ export function EditorMensaje({
       cursor.current = null;
     }
   }, [v]);
-  const puede = v.trim().length > 0 || lista.length > 0;
-  // Enter con un adjunto a medio preparar: se espera y sale todo junto. Si se sigue escribiendo, ese Enter no vale más.
-  const [espera, setEspera] = useState<{ v: string; fallas: number } | null>(null);
+  // Archivos pegados o elegidos: las imágenes se achican si hace falta; el resto lo guarda `guardar`. Enviar no los espera: lo que
+  // siga en camino se va con el mensaje (salida.ts).
+  const cajaId = useId();
+  const enCamino = preparando(useSubidas(cajaId));
+  const puede = v.trim().length > 0 || lista.length > 0 || enCamino;
   const enviar = () => {
-    if (preparando(subidas.leer(cajaId))) return;
-    if (preparaciones.preparando(cajaId)) {
-      setError(null);
-      return setEspera({ v, fallas: preparaciones.fallas(cajaId).n });
-    }
     // `ahora`: lo recién preparado puede no haberse pintado todavía.
-    if (v.trim().length > 0 || ahora.current.length > 0) alEnviar(v, ahora.current);
+    if (v.trim().length > 0 || ahora.current.length > 0 || preparando(subidas.leer(cajaId))) alEnviar(v, ahora.current, cajaId);
   };
   const tecla = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Escape") {
@@ -161,21 +159,7 @@ export function EditorMensaje({
       enviar();
     }
   };
-  // Archivos pegados o elegidos: las imágenes se achican si hace falta; el resto lo guarda `guardar`.
-  const cajaId = useId();
-  const subiendo = preparando(useSubidas(cajaId));
-  const preparandoAqui = usePreparando(cajaId);
-  useEffect(() => {
-    if (!espera) return;
-    if (v !== espera.v) return setEspera(null);
-    if (preparandoAqui) return;
-    setEspera(null);
-    const f = preparaciones.fallas(cajaId);
-    if (f.n !== espera.fallas) return setError(t("adjunto.noSalio", { motivo: f.motivo }));
-    enviar();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [espera, preparandoAqui, v]);
-  // Lo que se preparaba no sobrevive al editor.
+  // Lo que se preparaba y no se mandó no sobrevive al editor.
   useEffect(() => () => subidas.vaciar(cajaId), [cajaId]);
   const adjuntar = (fs: readonly File[]) => {
     if (!fs.length) return;
@@ -186,13 +170,8 @@ export function EditorMensaje({
       cambiar(nueva);
       if (sobran) setError(t("adjunto.muchas", { n: IMAGENES_MAX }));
     };
-    if (clip.celular) return void subidas.subir(cajaId, fs, { preparar, entregar: sumar, explicar });
-    void preparaciones.correr(cajaId, fs, { preparar, entregar: sumar, explicar: (e) => {
-      const f = explicar(e);
-      setError(f.motivo);
-      return f;
-    } });
-    campo.current?.focus();
+    void subidas.subir(cajaId, fs, { preparar, entregar: sumar, explicar });
+    if (!clip.celular) campo.current?.focus();
   };
   const clip = useAdjuntar({ alElegir: adjuntar });
   const quitar = (id: number) => cambiar(ahora.current.filter((a) => a.id !== id));
@@ -222,19 +201,21 @@ export function EditorMensaje({
       {clip.menu}
       {clip.celular ? (
         <TiraAdjuntos clave={cajaId} fichas={lista.map((a) => (esArchivo(a) ? { id: a.id, nombre: a.nombre, vista: null } : { id: a.id, nombre: t("adjunto.imagen"), vista: urlDe(a) }))} alQuitar={quitar} />
-      ) : lista.length ? (
-        <Adjuntos lista={lista} alQuitar={quitar} />
-      ) : null}
+      ) : (
+        <>
+          {lista.length ? <Adjuntos lista={lista} alQuitar={quitar} /> : null}
+          <FichasSubida clave={cajaId} />
+        </>
+      )}
       <textarea ref={campo} value={v} rows={1} aria-label={t("acciones.editar")} spellCheck={false} onChange={(e) => setV(e.target.value)} onKeyDown={tecla} onPaste={pegar} />
       {error ? <div className="caja-error" role="alert">{error}</div> : null}
-      {espera ? <div className="caja-nota" role="status">{t("adjunto.esperando")}</div> : null}
       <div className="am-editor-b">
         {clip.piezas}
         {clip.boton(13, 2)}
         <button type="button" className="am-cancelar" onClick={alCancelar}>
           {t("acciones.cancelar")}
         </button>
-        <button type="button" className="am-enviar" disabled={!puede || subiendo} onClick={enviar}>
+        <button type="button" className="am-enviar" disabled={!puede} onClick={enviar}>
           {t("acciones.enviar")}
         </button>
       </div>
