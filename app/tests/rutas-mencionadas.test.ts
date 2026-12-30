@@ -180,6 +180,11 @@ test("rutasSinLugar: al pie sólo quedan las imágenes; carpetas y archivos se t
   assert.equal(rutaDeCodigo("npm test", "linux"), null);
 });
 
+test("rutasSinLugar: una imagen de Windows con espacios en el nombre, en código o entre comillas", () => {
+  const ruta = "C:\\Users\\x\\Desktop\\captura final.png";
+  for (const texto of [`Quedó en \`${ruta}\`.`, `Quedó en "${ruta}".`]) assert.deepEqual(rutasSinLugar(texto, "win32"), [{ tipo: "archivo", ruta }]);
+});
+
 test("partirProsa: corta la prosa en texto y rutas, en su lugar y sin la puntuación de al lado", () => {
   assert.deepEqual(partirProsa("Dejé el reporte en /home/ana/salida/, y armé /home/ana/x/e-taller.html para revisar.", "linux"), [
     "Dejé el reporte en ",

@@ -4,7 +4,8 @@
 // mira que no pase del ancho, que ningún antecesor deslice de costado y que cargue al tenerla a la altura de la vista.
 // Aparte, con los pedidos de imagen colgados, lo mismo mientras cargan (con la medida conocida y sin ella).
 //   npm run build && python3 ../motor/scripts/guardia_pruebas.py -- node scripts/prueba-imagenes-ancho.mjs [carpeta de otra app compilada]
-// `FOTOS=<carpeta>`: una captura de cada caso.
+// Y en la PC (sin táctil, tres anchos) las tablas con imágenes y las tarjetas.
+// `FOTOS=<carpeta>`: una captura de cada caso. `SOLO=pc`: sólo la parte de la PC.
 import "./electron-aislado.mjs"; // primero: Chrome y el motor quedan sin la sesión de la persona
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -14,6 +15,9 @@ import { pathToFileURL } from "node:url";
 import { carpetaTemporal } from "./temporales.mjs";
 
 const TAMAÑOS = [[412, 915], [360, 640]];
+/** La PC, sin táctil: la pantalla entera y la misma con el sistema al 125 % y al 150 %. */
+const TAMAÑOS_PC = [[1366, 768], [1093, 614], [911, 512]];
+const EN_PC = ["tabla-chica", "tabla-2", "tabla-2-celu", "tabla-3", "tabla-4", "tarjeta", "tarjetas"];
 /** En una tabla, una imagen que se ve más angosta que esto (y que de verdad es más ancha) no sirve. */
 const MINIMO_EN_TABLA = 120;
 const args = process.argv;
@@ -67,6 +71,7 @@ async function probar() {
     ["tabla-2-celu", tabla(["Antes de la corrección de la cabecera", "Después de la corrección de la cabecera"], [v(celuA), v(celuB)]), 2],
     ["tabla-3", tabla(["Pantalla", "Antes", "Después"], ["Inicio", v(antes), v(despues)], ["Ajustes", v(celuA), v(celuB)]), 4],
     ["tabla-4", tabla(["Pantalla", "Antes", "Después", "Qué cambió"], ["Inicio de la aplicación", v(antes), v(despues), "La cabecera ya no tapa el primer mensaje de la conversación"], ["Ajustes", v(celuA), v(chica), "Igual"]), 4],
+    ["tabla-chica", tabla(["Ícono", "Nombre"], [v(chica), "El de la barra"]), 1],
     ["tabla-ruta", tabla(["Archivo", "Vista"], [`\`${RUTA_WIN}\``, v(antes)]), 1],
     ["lista", `- Primero\n  - Segundo nivel\n    - Tercero ${v(antes)}\n\n      ${v(alta)}`, 2],
     ["cita", `> Así quedó:\n> ${v(ancha)}\n>\n> > ${v(antes)} ${v(despues)}`, 3],
@@ -134,7 +139,7 @@ async function probar() {
     const mandar = (method, params = {}, sessionId) => new Promise((r) => (pend.set(++n, r), ws.send(JSON.stringify({ id: n, method, params, sessionId }))));
 
     /** Un celular aparte, con su guardado vacío. `modo`: "" (todo llega), "colgado" (las imágenes no llegan) o "sin-medida" (y sin saber cuánto miden). */
-    async function celular(ancho, alto, modo) {
+    async function celular(ancho, alto, modo, dedo = true) {
       const { browserContextId } = await mandar("Target.createBrowserContext");
       const { targetId } = await mandar("Target.createTarget", { url: "about:blank", browserContextId });
       const { sessionId } = await mandar("Target.attachToTarget", { targetId, flatten: true });
@@ -145,8 +150,8 @@ async function probar() {
         return r?.result?.value;
       };
       await cdp("Page.enable");
-      await cdp("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: 2, mobile: true });
-      await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+      await cdp("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: dedo ? 2 : 1, mobile: dedo });
+      if (dedo) await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
       if (modo)
         await cdp("Page.addScriptToEvaluateOnNewDocument", {
           source: `{ const real = fetch.bind(window); window.fetch = async (u, o) => {
@@ -204,7 +209,41 @@ async function probar() {
     const TITULOS = `[...document.querySelectorAll('.hilo .conv .tabla td')].filter((td) => getComputedStyle(td).display !== 'table-cell' && td.textContent !== '' || getComputedStyle(td).display !== 'table-cell' && td.querySelector('.img-local'))
       .filter((td) => { const a = getComputedStyle(td, '::before').content; return !a || a === 'none' || a === '""'; }).length`;
 
-    for (const [ancho, alto] of TAMAÑOS) {
+    for (const [ancho, alto] of TAMAÑOS_PC) {
+      const c = await celular(ancho, alto, "", false);
+      for (const [nombre, , cuantas] of casos.filter(([n]) => EN_PC.includes(n))) {
+        await c.en(`document.querySelector('[data-lider="${sids["sin-imagenes"]}"]').click()`);
+        await c.hasta(`!!document.querySelector('.hilo .conv .tabla') && !${IMAGENES}.length`);
+        await c.en(`document.querySelector('[data-lider="${sids[nombre]}"]').click()`);
+        await c.hasta(`${IMAGENES}.length >= ${cuantas}`);
+        await espera(500);
+        const med = await c.en(MEDIR);
+        const t = await c.en(`(() => { const t = document.querySelector('.hilo .conv .tabla'); return t && { caja: t.clientWidth, pide: t.scrollWidth, columnas: [...t.querySelectorAll('th')].map((x) => Math.round(x.getBoundingClientRect().width)) }; })()`);
+        const problemas = [];
+        if (med.length !== cuantas) problemas.push(`hay ${med.length} de ${cuantas} imágenes`);
+        med.forEach((m, k) => {
+          const p = [];
+          if (m.der > ancho || m.izq < 0) p.push(`se sale de la pantalla: de ${m.izq} a ${m.der}`);
+          if (m.deslizan.length) p.push(`desliza: ${m.deslizan.join(", ")}`);
+          if (!m.cargada) p.push(`sin cargar (${m.estado || "sin estado"})`);
+          if (m.enTabla && m.cargada && m.ancho < Math.min(MINIMO_EN_TABLA, m.natural) - 2) p.push(`queda de ${m.ancho} px en la tabla`);
+          if (p.length) problemas.push(`img ${k + 1}: ${p.join("; ")}`);
+        });
+        const sinTitulo = await c.en(TITULOS);
+        if (sinTitulo) problemas.push(`${sinTitulo} celdas apiladas sin el título de su columna`);
+        const que = `${ancho}×${alto} pc ${nombre} [${med.map((m) => m.ancho).join(" ")}]${t ? ` tabla ${t.pide}/${t.caja} columnas ${t.columnas.join(" ")}` : ""}`;
+        console.log(problemas.length ? `FALLA ${que}: ${problemas.join(" | ")}` : `ok    ${que}`);
+        if (problemas.length) fallas++;
+        if (fotos) {
+          await c.en(`document.querySelector('.hilo .conv').closest('.conv-zona').scrollTop = 0`);
+          await espera(300);
+          writeFileSync(path.join(fotos, `${nombre}-${ancho}x${alto}-pc.png`), Buffer.from((await c.cdp("Page.captureScreenshot")).data, "base64"));
+        }
+      }
+      await c.cerrar();
+    }
+
+    for (const [ancho, alto] of process.env.SOLO === "pc" ? [] : TAMAÑOS) {
       for (const modo of ["", "colgado", "sin-medida"]) {
         const c = await celular(ancho, alto, modo);
         const lista = modo ? casos.filter(([nombre]) => nombre !== "globo-propio") : casos;

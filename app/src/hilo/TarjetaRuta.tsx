@@ -55,8 +55,8 @@ export function plataformaActual(): Plataforma {
  * La plataforma del chat: si es remoto, o se mira desde un navegador (el celular), y conocemos su carpeta (`cwd`), se infiere de esa
  * ruta (las rutas son de la máquina que corre el chat, no del aparato que mira); si no, la local.
  */
-export function plataformaDeChat(cwd: string | null, maquina: string | null): Plataforma {
-  if (cwd && (maquina || !esVentana())) {
+export function plataformaDeChat(cwd: string | null, maquina: string | null, enVentana: boolean = esVentana()): Plataforma {
+  if (cwd && (maquina || !enVentana)) {
     if (/^[A-Za-z]:[\\/]/.test(cwd)) return "win32";
     if (cwd.startsWith("/")) return "linux";
   }

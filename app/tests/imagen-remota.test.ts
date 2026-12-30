@@ -453,4 +453,14 @@ test("renderer: un chat remoto pide la imagen al host (Markdown y tarjeta) y dic
   cambiarIdioma("es");
   const htmlFaltaEs = renderToStaticMarkup(h(Figura, { img: faltante, nombre: "falta.png", ruta: falta }));
   assert.ok(htmlFaltaEs.includes("falta.png: no está más"), htmlFaltaEs);
+
+  // Desde un navegador (el celular) las rutas son de la máquina del chat: manda su carpeta, no el aparato que mira.
+  const { plataformaDeChat } = await import("../src/hilo/TarjetaRuta.tsx");
+  Object.assign(globalThis, { location: { search: "?plataforma=win32", hash: "" } });
+  assert.equal(plataformaDeChat("C:\\Users\\x\\proy", null, false), "win32");
+  assert.equal(plataformaDeChat("D:/x", null, false), "win32");
+  assert.equal(plataformaDeChat("/home/x", null, false), "linux");
+  // Sin carpeta, o en la ventana de esta máquina, la local (acá, forzada a win32).
+  assert.equal(plataformaDeChat(null, null, false), "win32");
+  assert.equal(plataformaDeChat("/home/x", null, true), "win32");
 });

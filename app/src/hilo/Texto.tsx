@@ -55,6 +55,7 @@ import {
   type Trozo,
 } from "./markdown";
 import { rutaEnCwd } from "./worker-datos";
+import { useTablaJusta } from "./tabla-justa";
 import { resaltar } from "./resaltar";
 import { huella, partir, type Corte } from "./respuesta-larga";
 import { VerTodo } from "./VerTodo";
@@ -386,6 +387,45 @@ function Items({ l, vivo, plat, cifras = 0 }: { l: Lista; vivo: boolean; plat: P
   );
 }
 
+function Tabla({ b, vivo }: { b: Extract<Bloque, { tipo: "tabla" }>; vivo: boolean }) {
+  const plat = usePlataformaChat();
+  const medios = useContext(MediosNombrados) !== null;
+  const caja = useRef<HTMLDivElement>(null);
+  useTablaJusta(caja);
+  const al = (k: number) => b.alinea[k] ?? undefined;
+  return (
+    <div ref={caja} className="tabla">
+      <table>
+        <thead>
+          <tr>
+            {b.cabeza.map((c, k) => (
+              <th key={k} data-al={al(k)}>
+                {enLinea(c, {
+                  vivo: vivo && !b.filas.length && k === b.cabeza.length - 1,
+                  plat,
+                  medios,
+                })}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {b.filas.map((f, j) => (
+            <tr key={j}>
+              {f.map((c, k) => (
+                <td key={k} data-al={al(k)} data-titulo={textoPlano(b.cabeza[k] ?? "")}>
+                  {enLinea(c, { plat, medios })}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <Medios de={b} />
+    </div>
+  );
+}
+
 /** `cifras`: las del número más largo entre las listas del mensaje (`cifrasDelMensaje`); sólo la lleva lo que está suelto en él. */
 type PropsBloque = { b: Bloque; vivo: boolean; cifras?: number };
 
@@ -455,40 +495,7 @@ const Pieza = memo(function Pieza({ b, vivo, cifras }: PropsBloque) {
         ))}
       </div>
     );
-  if (b.tipo === "tabla") {
-    const al = (k: number) => b.alinea[k] ?? undefined;
-    return (
-      <div className="tabla">
-        <table>
-          <thead>
-            <tr>
-              {b.cabeza.map((c, k) => (
-                <th key={k} data-al={al(k)}>
-                  {enLinea(c, {
-                    vivo: vivo && !b.filas.length && k === b.cabeza.length - 1,
-                    plat,
-                    medios,
-                  })}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {b.filas.map((f, j) => (
-              <tr key={j}>
-                {f.map((c, k) => (
-                  <td key={k} data-al={al(k)} data-titulo={textoPlano(b.cabeza[k] ?? "")}>
-                    {enLinea(c, { plat, medios })}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <Medios de={b} />
-      </div>
-    );
-  }
+  if (b.tipo === "tabla") return <Tabla b={b} vivo={vivo} />;
   return <Items l={b} vivo={vivo} plat={plat} cifras={cifras} />;
 }, igual);
 
