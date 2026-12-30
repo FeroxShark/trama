@@ -655,8 +655,9 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
   /** La foto de la pregunta va chica, al lado del contexto, así las opciones se ven sin deslizar: siempre si ellas traen fotos; si no, sólo en el celular. */
   const chica = t.foto && t.opciones.length ? (fotos.hay ? "fotos" : "texto") : undefined;
   const pocoAlto = useBaja();
+  // Con la navegación al lado el título pierde la mitad del ancho; sin ella sólo gana algo yendo al rollo si es largo de verdad.
   // En el celular (o en una ventana baja), un título que no entra en un par de renglones se desliza con las opciones (un solo rollo) y la navegación queda sola arriba.
-  const tituloEnRollo = enEscena && (angosto || pocoAlto) && !sinTitulo && t.pregunta.length > 60;
+  const tituloEnRollo = enEscena && (angosto || pocoAlto) && !sinTitulo && t.pregunta.length > (total > 1 ? 60 : 120);
   const titulo = (
     <h3 key={t.clave} className="tp-q" data-larga={t.pregunta.length > 120 || undefined} data-cambio={animar || undefined}>
             {plegada ? t.pregunta : <EnLinea texto={t.pregunta} />}
