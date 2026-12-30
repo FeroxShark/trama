@@ -413,6 +413,11 @@ export class Lista {
   private escapa = false;
   private palabra = "";
   private previo = "";
+  /** El último que no es un espacio: después de `[` o `,`, una barra empieza una expresión regular. */
+  private firme = "";
+  private recien = false;
+  /** Adentro de una expresión: `/`, o `[` en una de sus clases (ahí la barra no la termina). */
+  private expresion: "" | "/" | "[" = "";
   private leido = 0;
   private desdeTexto = false;
 
@@ -434,6 +439,8 @@ export class Lista {
   private uno(c: string): void {
     const previo = this.previo;
     const palabra = this.palabra;
+    const firme = this.firme;
+    if (/\S/.test(c)) this.firme = c;
     this.previo = c;
     this.palabra = LETRA.test(c) ? (palabra + c).slice(0, 3) : "";
     if (this.comentario) {
@@ -442,15 +449,25 @@ export class Lista {
     }
     if (this.escapa) this.escapa = false;
     else if (c === "\\") this.escapa = true;
-    else if (this.comilla) {
+    else if (this.expresion && !(this.recien && (c === "/" || c === "*"))) {
+      this.recien = false;
+      if (c === "[") this.expresion = "[";
+      else if (c === "]") this.expresion = "/";
+      else if (c === "/" && this.expresion === "/") this.expresion = "";
+    } else if (this.comilla) {
       if (c === this.comilla) this.comilla = "";
     } else if (c === this.afuera) this.fin = this.leido;
     else if (COMILLAS.includes(c)) {
       if (!palabra || PREFIJO.test(palabra)) this.comilla = c;
-    } else if (!this.comentada && ((c === "#" && /^\s?$/.test(previo)) || (c === "/" && previo === "/"))) this.comentario = "renglon";
-    else if (c === "*" && previo === "/") {
+    } else if (!this.comentada && ((c === "#" && /^\s?$/.test(previo)) || (c === "/" && previo === "/"))) {
+      this.comentario = "renglon";
+      this.expresion = "";
+    } else if (c === "*" && previo === "/") {
       this.comentario = "bloque";
-      this.previo = "";
+      this.previo = this.expresion = "";
+    } else if (c === "/" && /^[[,(]?$/.test(firme)) {
+      this.expresion = "/";
+      this.recien = true;
     } else if (c === "[" || c === "{" || c === "(") {
       this.pila.push(c);
       this.cuantos[c]!++;
@@ -468,7 +485,7 @@ export class Lista {
   otroRenglon(): void {
     if (this.comentario === "renglon") this.comentario = "";
     this.escapa = false;
-    this.previo = this.palabra = "";
+    this.previo = this.palabra = this.firme = this.expresion = "";
     this.leido = 0;
     this.renglones++;
     this.desdeTexto = this.comilla !== "" || this.comentario !== "";

@@ -995,6 +995,8 @@ test("una lista con nombre de clave se tapa entera, en JS y en Python", () => {
   listaTapada(`API_KEYS = (\n    "hunter1",\n    b'hunter2',\n)\nfin()`, ")", "fin()");
   listaTapada(`const tokens = new Set([\n  "hunter1",\n  "hunter2",\n]);\nfin()`, "]);", "fin()");
   listaTapada(`tokens := []string{\n\t"hunter1",\n\t"hunter2",\n}\nfin()`, "}", "fin()");
+  // Las comillas y los corchetes de una expresión regular no cuentan; los comentarios tampoco.
+  listaTapada(`const SECRETOS = [\n  /["'/]+\\]/g, // don't\n  [/[^\\s"]+@/, "hunter1"], /* it's ] */\n  // it's ]\n  "hunter2",\n];\nfin()`, "];", "fin()");
   listaTapada(`API_KEYS =\n[\n  "hunter1",\n  "hunter2",\n]\nfin()`, "]", "fin()");
 });
 
