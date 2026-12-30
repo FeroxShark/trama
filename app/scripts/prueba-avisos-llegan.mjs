@@ -78,7 +78,7 @@ const cargar = async () => {
   const u = await en(() => location.href);
   await en(() => (window.__vieja = true));
   await cdp("Page.navigate", { url: u });
-  await hasta("el chat con el logo", () => !window.__vieja && typeof window.__llega === "function" && !!document.querySelector('.compo .lt[data-fase="fuera"] [data-lt-agarra]'));
+  await hasta("el chat con el logo", () => !window.__vieja && typeof window.__llega === "function" && !!document.querySelector('.compo .lt[data-fase="fuera"] [data-lt-agarra], .compo .lt[data-plegada]'));
   await en(() => document.querySelector(".app").classList.remove("pointer-events-none"));
   await espera(1200);
   await en(() => {
