@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Watch what each helper is doing, live.** In Flow, on your computer and on your phone, each one has its own small screen and shows the model it works with. If they don't all fit, the list scrolls instead of shrinking them.
+- **The chat list is tidier.** Each project has its own box, search and “+” sit at the very top, and “Other projects” is a single row that opens.
+- **Pinning a chat on one device pins it on all of them**, once they all have this version.
 - **The picture a helper is looking at now shows large.** When you open it, you see it whole from the moment it starts looking, and also in what it already did.
 - In Flow, each helper has a short title, the same one you see when you open it.
 - In a new chat, the writing box no longer jumps around.

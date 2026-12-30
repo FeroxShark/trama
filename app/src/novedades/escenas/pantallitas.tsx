@@ -10,7 +10,7 @@ import "./nuevas.css";
 import "./pantallitas-escena.css";
 
 const ANCHO = 360;
-const ALTO = 480;
+const ALTO = 520;
 /** Cuándo se desliza la lista y cuándo salen las pruebas y el cartel. */
 const [DESLIZA, PRUEBAS, HAY_MAS] = [2, 2.5, 3.5];
 

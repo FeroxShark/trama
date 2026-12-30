@@ -1,6 +1,6 @@
 /* «Pantallitas» (pantallitas.tsx). Cuadro final: la lista ya deslizada, con las pruebas a la vista y más abajo. */
 .qce-pv-vista { left: 0; right: 0; top: 66px; bottom: 0; overflow: hidden; }
-.qce-pv-lista { display: flex; flex-direction: column; gap: 8px; padding: 0 12px; transform: translateY(-118px); }
+.qce-pv-lista { display: flex; flex-direction: column; gap: 8px; padding: 0 12px; transform: translateY(-124px); }
 .qce-pv-tarjeta { flex: none; overflow: hidden; border-radius: 20px; background: var(--fondo); }
 .qce-pv-cabeza { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; grid-template-rows: 18px 18px; align-content: center; align-items: center; column-gap: 10px; height: 48px; padding: 0 12px; background: var(--sup-1); }
 .qce-pv-cabeza b { grid-column: 2 / -1; white-space: nowrap; font-size: 14px; }
