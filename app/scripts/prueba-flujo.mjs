@@ -90,7 +90,7 @@ async function abrir(captura, variante, ancho, alto, extra = {}, celular = false
   await cdp("Page.enable");
   await cdp("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: 1, mobile: celular });
   if (celular) await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
-  for (let i = 0; i < 100 && !(await en((c) => !!document.querySelector(c ? ".migas-chat .ruta-tit" : ".flujo-toggle:not([data-estado-chat]):not([data-boton-dormir])"), celular)); i++) await espera(100);
+  for (let i = 0; i < 100 && !(await en((c) => !!document.querySelector(c ? ".migas-chat .ruta-tit" : ".migas [data-flujo]"), celular)); i++) await espera(100);
   // Las capturas apagan el puntero en toda la app (para que no salga un hover de casualidad): acá el mouse es la prueba.
   await en(() => document.querySelector(".app").classList.remove("pointer-events-none"));
   const raton = (type, x, y, mas = {}) => cdp("Input.dispatchMouseEvent", { type, x, y, button: "none", ...mas });
@@ -203,7 +203,7 @@ async function corrida(tema) {
   };
   const son = (n) => hasta((x) => document.querySelectorAll(".flujo-nodo").length === x, n + 1);
   try {
-    await a.en(() => document.querySelector(".flujo-toggle:not([data-estado-chat]):not([data-boton-dormir])").click());
+    await a.en(() => document.querySelector(".migas [data-flujo]").click());
     await hasta(() => !!document.querySelector(".flujo-nodo"));
     let esta = false;
     for (const sid of ["s-fix-c7"]) {
@@ -213,7 +213,7 @@ async function corrida(tema) {
       if ((esta = (await a.en(cartas)) === 2 && (await a.en(() => document.querySelectorAll(".flujo-cable").length)) === 1)) break;
     }
     ok(esta, `${tema}: un ayudante con su flecha`);
-    if (!esta) return void (await a.foto(`fallo${suf}`), console.log(await a.en(() => [document.querySelectorAll(".flujo-nodo").length, document.querySelector(".flujo-panel")?.textContent.slice(0, 300), !!document.querySelector(".flujo-toggle")])));
+    if (!esta) return void (await a.foto(`fallo${suf}`), console.log(await a.en(() => [document.querySelectorAll(".flujo-nodo").length, document.querySelector(".flujo-panel")?.textContent.slice(0, 300), !!document.querySelector(".migas [data-flujo]")])));
     await a.en(ancho, 284);
     // Dos pasos ya hechos antes del de ahora.
     for (const p of [["Grep", { pattern: "se corta" }], ["Read", { file_path: "/srv/dictado.ts" }], null]) {
