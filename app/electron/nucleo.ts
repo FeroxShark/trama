@@ -115,6 +115,7 @@ import { dueno, nombreDueno } from "./dueno.ts";
 import { entornoLider } from "./lider-arma.js";
 import { crearCola, dichosDe, entroDesde } from "./cola.js";
 import { limpiarRemitente, sacarRotulo } from "./mensaje-lider.ts";
+import { aparatoDe, porRed, relevado, type Aparato, type QuienEs } from "./desde-donde.ts";
 import { loEscribio, mensajeDeRespuesta, notaDePreguntas, opcionesDe, Rechazo, type Dicho } from "./preguntas-chat.js";
 import { crearLecturaCola } from "./cola-lectura.ts";
 import { respaldarCola } from "./cola-respaldo.ts";
@@ -220,6 +221,17 @@ const tailnet = (e: Origen) => {
 };
 /** ¿Es la PC la que pide (la ventana, o el navegador del modo local con su token)? Sólo así se lee y se guarda el acceso desde el celular. */
 const esPc = (e: Origen) => !("remoto" in e) || ("navegador" in e && modoLocal() && !tailnet(e));
+/**
+ * Desde qué aparato manda la persona este mensaje (desde-donde.ts), para contárselo al agente. `dicho`: el que manda junto la Trama de
+ * otra máquina. `undefined`: no es una persona. Informa: no decide ningún permiso.
+ */
+async function aparatoDelPedido(e: Origen, dicho?: unknown): Promise<Aparato | undefined> {
+  const quienEs = porRed(e) && "quienEs" in e ? await (e.quienEs as () => Promise<QuienEs | null>)().catch(() => null) : null;
+  return relevado(aparatoDe(e, quienEs, lider.casa()), dicho) ?? undefined;
+}
+/** Los canales que llevan un mensaje de la persona: a un chat de otra máquina van con el aparato desde el que se escribió. */
+const CON_DESDE: ReadonlySet<string> = new Set(["lider:nuevo", "lider:mandar", "lider:mandarYa", "lider:encolar", "lider:rebobinar", "lider:permiso"]);
+
 /** Qué archivos puede ver quien pide (zona-remota.ts): la PC, todo lo de siempre (`undefined`); desde lejos, sólo lo permitido (con caché por firma de archivos). */
 const cacheZona = crearCacheZona({
   chats: () => lider.carpetasDeChats().catch(() => []),
@@ -303,12 +315,12 @@ export const SOLO_VENTANA_LOCAL: ReadonlySet<string> = new Set(SOLO_VENTANA_LOCA
  * `local` = el servidor del modo local (modo-local.ts), no la tailnet: usa `SOLO_VENTANA_LOCAL`. `tailnet` = el servidor de la tailnet (el celular),
  * también cuando el motor está en modo local.
  */
-export async function llamarRemoto(canal: string, args: unknown[], cliente: string, ip?: string, opts?: { local?: boolean; tailnet?: boolean }): Promise<unknown> {
+export async function llamarRemoto(canal: string, args: unknown[], cliente: string, ip?: string, opts?: { local?: boolean; tailnet?: boolean; quienEs?: () => Promise<QuienEs | null> }): Promise<unknown> {
   // El canal entre máquinas no es un manejador: sólo entra por el servidor de la tailnet, y quién es lo dice Tailscale por la IP.
   if (canal === CANAL_WORKERS && cableadoWorkers && opts?.tailnet) return cableadoWorkers.deOtraMaquina(ip, args[0]);
   const fn = (opts?.local ? SOLO_VENTANA_LOCAL : SOLO_VENTANA).has(canal) ? undefined : manejadores.get(canal);
   if (!fn) throw new Error(`canal desconocido: ${canal}`);
-  return fn({ remoto: cliente, ...(ip !== undefined ? { ip } : {}), ...(opts?.local ? { navegador: true } : {}), ...(opts?.tailnet ? { tailnet: true } : {}) }, ...args);
+  return fn({ remoto: cliente, ...(ip !== undefined ? { ip } : {}), ...(opts?.local ? { navegador: true } : {}), ...(opts?.tailnet ? { tailnet: true } : {}), ...(opts?.quienEs ? { quienEs: opts.quienEs } : {}) }, ...args);
 }
 
 /**
@@ -722,11 +734,11 @@ function escribioEnChat(x: { sid?: unknown; texto?: unknown; preguntas?: unknown
 const cola = crearCola({
   disponible: async (sid) => (saliendo ? "ocupado" : lider.disponible(sid)),
   traer: (sid, x, cortar) => lider.traer({ sid, modelo: x.modelo, effort: x.effort, nombre: x.nombre, modo: x.modo, cortar }),
-  mandar: async (sid, x) => void (await lider.mandar({ sid, texto: x.texto, imagenes: x.imagenes, modelo: x.modelo, effort: x.effort, remitente: x.remitente, ...(await notaDeChat(sid, x.texto, dichosDe(x))) })),
+  mandar: async (sid, x) => void (await lider.mandar({ sid, texto: x.texto, imagenes: x.imagenes, modelo: x.modelo, effort: x.effort, remitente: x.remitente, desde: x.desde, ...(await notaDeChat(sid, x.texto, dichosDe(x))) })),
   total: async (sid) => (await lider.conversacionLider({ sid, n: 1, completa: true })).total,
   // A mitad de un turno todo lo encolado entra junto en el próximo límite de herramienta (sin interrumpir); sin canal, al terminar el turno.
   puedeEnTurno: (sid) => !saliendo && lider.puedeEnTurno(sid),
-  enTurno: async (sid, x) => lider.mandarDirecto({ sid, texto: x.texto, imagenes: x.imagenes, modelo: x.modelo, effort: x.effort, remitente: x.remitente, ...(await notaDeChat(sid, x.texto, dichosDe(x))) }),
+  enTurno: async (sid, x) => lider.mandarDirecto({ sid, texto: x.texto, imagenes: x.imagenes, modelo: x.modelo, effort: x.effort, remitente: x.remitente, desde: x.desde, ...(await notaDeChat(sid, x.texto, dichosDe(x))) }),
   frenado: (sid) => !saliendo && lider.frenadoPorPregunta(sid),
   // El «Volvió el cupo» se vuelve a mirar al salir: mientras esperaba, la persona pudo escribir, apagar «Seguir solo» o cerrar el chat.
   vale: (sid, x) => !x.cupo || cierreChats.vale(sid),
@@ -3069,34 +3081,34 @@ export function armarNucleo() {
     fallo: silencio("envios-nuevos"),
   });
   // Todavía no hay líder: la clave de un chat nuevo vale en un casillero propio.
-  manejar("lider:nuevo", (_e, x: { modelo: string; effort: string; texto: string; imagenes?: unknown; modo?: string; rol?: string; carpeta?: unknown; auto?: unknown; cuenta?: unknown; ultracode?: unknown; fast?: unknown; clave?: unknown }) =>
+  manejar("lider:nuevo", (e, x: { modelo: string; effort: string; texto: string; imagenes?: unknown; modo?: string; rol?: string; carpeta?: unknown; auto?: unknown; cuenta?: unknown; ultracode?: unknown; fast?: unknown; clave?: unknown; desde?: unknown }) =>
     unaVez({ sid: "nuevo", clave: x?.clave }, async () => {
       const antes = await chatsNuevos.buscar(x?.clave);
       if (antes) {
         cerrarRepetido(antes);
         return antes;
       }
-      const sid = await lider.nuevo({ modelo: x?.modelo, effort: x?.effort, texto: x?.texto, imagenes: x?.imagenes, modo: x?.modo, rol: x?.rol, carpeta: x?.carpeta, auto: x?.auto, cuenta: x?.cuenta, ultracode: x?.ultracode, fast: x?.fast });
+      const sid = await lider.nuevo({ modelo: x?.modelo, effort: x?.effort, texto: x?.texto, imagenes: x?.imagenes, modo: x?.modo, rol: x?.rol, carpeta: x?.carpeta, auto: x?.auto, cuenta: x?.cuenta, ultracode: x?.ultracode, fast: x?.fast, desde: await aparatoDelPedido(e, x?.desde) });
       await chatsNuevos.anotar(x?.clave, sid);
       return sid;
     }),
   );
-  manejar("lider:mandar", (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; empezar?: unknown; preguntas?: unknown; clave?: unknown }) => unaVez(x, async () => {
+  manejar("lider:mandar", (e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; empezar?: unknown; preguntas?: unknown; clave?: unknown; desde?: unknown }) => unaVez(x, async () => {
     sinContestar.cancelar(String(x?.sid));
     escribioPersona(String(x?.sid));
     contestarEspera(String(x?.sid));
     const nota = await notaDeChat(String(x?.sid), String(x?.texto ?? ""), escribioEnChat(x));
-    return lider.mandar({ sid: x?.sid, texto: x?.texto, imagenes: x?.imagenes, modelo: x?.modelo, effort: x?.effort, empezar: x?.empezar, ...nota });
+    return lider.mandar({ sid: x?.sid, texto: x?.texto, imagenes: x?.imagenes, modelo: x?.modelo, effort: x?.effort, empezar: x?.empezar, ...nota, desde: await aparatoDelPedido(e, x?.desde) });
   }));
   // "Mandar ya" (lo que la cola hace por defecto, sin agrupar): a mitad de un turno (`lider.mandarDirecto`); sin turno en curso es un `mandar` normal.
-  manejar("lider:mandarYa", (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; preguntas?: unknown; clave?: unknown }) => unaVez(x, async () => {
+  manejar("lider:mandarYa", (e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; preguntas?: unknown; clave?: unknown; desde?: unknown }) => unaVez(x, async () => {
     escribioPersona(String(x?.sid));
     contestarEspera(String(x?.sid));
     const nota = await notaDeChat(String(x?.sid), String(x?.texto ?? ""), escribioEnChat(x));
-    return lider.mandarDirecto({ sid: x?.sid, texto: x?.texto, imagenes: x?.imagenes, modelo: x?.modelo, effort: x?.effort, ...nota });
+    return lider.mandarDirecto({ sid: x?.sid, texto: x?.texto, imagenes: x?.imagenes, modelo: x?.modelo, effort: x?.effort, ...nota, desde: await aparatoDelPedido(e, x?.desde) });
   }));
   // Editar y Volver acá: seguir desde un mensaje anterior de la conversación (`lider.rebobinar`); Ramificar: un líder nuevo hasta ese mensaje.
-  manejar("lider:rebobinar", (_e, x: { sid: string; uuid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; previa?: boolean; clave?: unknown }) => unaVez(x, async () => {
+  manejar("lider:rebobinar", (e, x: { sid: string; uuid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; previa?: boolean; clave?: unknown; desde?: unknown }) => unaVez(x, async () => {
     sinContestar.cancelar(String(x?.sid));
     escribioPersona(String(x?.sid));
     contestarEspera(String(x?.sid));
@@ -3106,7 +3118,7 @@ export function armarNucleo() {
       const k = ms.findIndex((m) => m.uuid === x?.uuid);
       if (k >= 0) lider.preguntasChat.quitar(String(x?.sid), new Set(ms.slice(k + 1).flatMap((m) => (m.det ?? []).flatMap((q) => q.id ?? []))));
     }
-    return lider.rebobinar({ sid: x?.sid, uuid: x?.uuid, texto: x?.texto, imagenes: x?.imagenes, modelo: x?.modelo, effort: x?.effort, previa: x?.previa });
+    return lider.rebobinar({ sid: x?.sid, uuid: x?.uuid, texto: x?.texto, imagenes: x?.imagenes, modelo: x?.modelo, effort: x?.effort, previa: x?.previa, desde: await aparatoDelPedido(e, x?.desde) });
   }));
   manejar("lider:ramificar", (_e, x: { sid: string; uuid: string; modelo: string; effort: string }) =>
     lider.ramificar({ sid: x?.sid, uuid: x?.uuid, modelo: x?.modelo, effort: x?.effort }),
@@ -3243,7 +3255,7 @@ export function armarNucleo() {
   });
   manejar("lider:ausencia", (_e, x: { sid: string; ausencia?: unknown }) => lider.cambiarAusencia(String(x?.sid), x?.ausencia ?? null).then((r) => (mirarQuieto(String(x?.sid)), r)));
   manejar("lider:extras", (_e, x: { sid: string; ultracode?: unknown; fast?: unknown }) => lider.cambiarExtras(String(x?.sid), { ultracode: x?.ultracode, fast: x?.fast }));
-  manejar("lider:permiso", async (_e, x: { sid: string; id: string; ok: boolean; mensaje?: string; respuestas?: unknown }) => {
+  manejar("lider:permiso", async (e, x: { sid: string; id: string; ok: boolean; mensaje?: string; respuestas?: unknown; desde?: unknown }) => {
     const sid = String(x?.sid);
     // La respuesta a una suelta viaja como mensaje: sin a quién mandárselo no se la da por contestada.
     const sel = x?.ok === true && lider.esPreguntaSuelta(sid, String(x?.id)) ? await lider.seleccionGuardadaDe(sid) : null;
@@ -3258,8 +3270,9 @@ export function armarNucleo() {
     // Una pregunta suelta (se le había escrito otra cosa en el chat): ya nadie espera el resultado, la respuesta le llega como un mensaje.
     if (!nuevas || !sel) return;
     const { item } = lider.paraCola({ sid, texto: mensajeDeRespuesta(nuevas), modelo: sel.modelo, effort: sel.effort || "medium" });
+    const desde = await aparatoDelPedido(e, x?.desde);
     await leerCola();
-    cola.encolar(sid, item);
+    cola.encolar(sid, { ...item, ...(desde ? { desde } : {}) });
   });
   manejar("lider:pendientes", (_e, sid: string) => lider.pendientes(String(sid)));
   manejar("lider:foto", (_e, sid: string) => lider.foto(String(sid)));
@@ -3317,14 +3330,15 @@ export function armarNucleo() {
     return lider.traer({ sid: x?.sid, modelo: x?.modelo, effort: x?.effort, nombre: x?.nombre, modo: x?.modo, cortar: x?.cortar === true });
   });
   // La cola: encolar, sacar, editar, ordenar, frenar su salida un rato, lo que hay (una vista que recién abre) y "ahora" (reintentar, o cortar el turno y que siga).
-  manejar("lider:encolar", (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; modo?: string; nombre?: string; preguntas?: unknown; clave?: unknown }) => unaVez(x, async () => {
+  manejar("lider:encolar", (e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; modo?: string; nombre?: string; preguntas?: unknown; clave?: unknown; desde?: unknown }) => unaVez(x, async () => {
     sinContestar.cancelar(String(x?.sid));
     const { sid, item } = lider.paraCola(x ?? {});
     const [dicho] = escribioEnChat(x);
     escribioPersona(sid);
     contestarEspera(sid);
+    const desde = dicho ? await aparatoDelPedido(e, x?.desde) : undefined;
     await leerCola();
-    cola.encolar(sid, { ...item, ...(dicho ? { persona: dicho.ts } : {}) });
+    cola.encolar(sid, { ...item, ...(dicho ? { persona: dicho.ts } : {}), ...(desde ? { desde } : {}) });
   }));
   // Lo elegido en la caja (modelo y esfuerzo) de un líder de la app: el mensaje de la cola sale con lo vigente al desencolarse (cola.ts), y
   // el proceso vivo lo toma ya si se puede (`cambiarEnTurno`, también a mitad de un turno; si no, va con el próximo mensaje).
@@ -3816,11 +3830,17 @@ function juntarMaquinas(m: Maquinas) {
   for (const [canal, ruta] of Object.entries(RUTAS))
     if (ruta === "maquina")
       envolver(canal, (fn) => (e, ...a) => {
-        const remoto = m.enrutar(canal, a, quien(e), async (b) => fn(e, ...b));
-        if (!remoto) return fn(e, ...a);
-        // Mirar un líder de allá suelta el transcript de acá que miraba esta vista.
-        if (canal === "lider:mirar") void mirarTranscript(quien(e), null);
-        return remoto;
+        const seguir = (args: unknown[]) => {
+          const remoto = m.enrutar(canal, args, quien(e), async (b) => fn(e, ...b));
+          if (!remoto) return fn(e, ...args);
+          // Mirar un líder de allá suelta el transcript de acá que miraba esta vista.
+          if (canal === "lider:mirar") void mirarTranscript(quien(e), null);
+          return remoto;
+        };
+        // Quien escribe por la red (el celular) a un chat de otra máquina: allá sólo se ve esta computadora, así que se lo decimos.
+        const x = a[0];
+        if (!CON_DESDE.has(canal) || !porRed(e) || !x || typeof x !== "object") return seguir(a);
+        return aparatoDelPedido(e, (x as { desde?: unknown }).desde).then((desde) => seguir([{ ...x, desde }, ...a.slice(1)]));
       });
 }
 

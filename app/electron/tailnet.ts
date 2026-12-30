@@ -28,6 +28,8 @@ export type Nodo = {
   usuario: number;
   etiquetado: boolean;
   sistema?: string | null;
+  /** El modelo del equipo (`Hostinfo.DeviceModel`: «iPad13,4»), si es un celular o una tablet. */
+  modelo?: string;
   ip?: string | null;
   /** Identidad estable del nodo en Tailscale (`Node.StableID`), sensible a mayúsculas. */
   nodo?: string;
@@ -55,6 +57,7 @@ export function nodoDe(json: unknown): Nodo | null {
   const n = obj(obj(json)?.Node);
   if (!n || typeof n.Name !== "string" || typeof n.User !== "number") return null;
   const os = obj(n.Hostinfo)?.OS;
+  const modelo = obj(n.Hostinfo)?.DeviceModel;
   const dir = Array.isArray(n.Addresses) ? n.Addresses.find((a): a is string => typeof a === "string") : undefined;
   const nodo = esNodoEstable(n.StableID) ? n.StableID : undefined;
   return {
@@ -63,6 +66,7 @@ export function nodoDe(json: unknown): Nodo | null {
     etiquetado: Array.isArray(n.Tags) && n.Tags.length > 0,
     sistema: typeof os === "string" && os ? os.slice(0, 20) : null,
     ip: dir ? ipLimpia(dir.replace(/\/\d+$/, "")) || null : null,
+    ...(typeof modelo === "string" && modelo ? { modelo: modelo.slice(0, 40) } : {}),
     ...(nodo ? { nodo } : {}),
     ...(n.MachineAuthorized === false ? { autorizado: false } : {}),
   };

@@ -1249,15 +1249,20 @@ export const avisoTraido = (workers: number, origen: "terminal" | "murio" = "ter
     ? `${MARCA_AVISO}${origen === "murio" ? "Te retomaron en Trama después de que murió tu proceso" : "Te trajeron de una terminal a Trama"} y se cortaron tus esperas: ${workers === 1 ? "tenés 1 worker corriendo" : `tenés ${workers} workers corriendo`}. Recogé ${workers === 1 ? "su resultado" : "sus resultados"} con pa --esperar-todos antes de seguir con lo demás.\n\n`
     : "";
 
+/** Lo que los puentes (agy, dsh) ponen delante de un mensaje mandado a mitad de un turno, antes del aviso de Trama. */
+const DIRECTO = /^\[Mensaje [^\n\]]*mientras trabajabas[^\n\]]*\]\n/;
+
 /** El texto de un mensaje del usuario sin el aviso que le antepuso Trama (`avisoTraido`). */
 export const sinAviso = (texto: string) => {
-  // Pueden ir dos seguidos: el de traerlo de una terminal y la nota de las preguntas abiertas (preguntas-chat.ts).
-  while (texto.startsWith(MARCA_AVISO)) {
-    const i = texto.indexOf("\n\n");
-    if (i < 0) return texto;
-    texto = texto.slice(i + 2);
+  const directo = DIRECTO.exec(texto)?.[0] ?? "";
+  let resto = texto.slice(directo.length);
+  // Pueden ir dos seguidos: el de traerlo de una terminal y la nota interna (preguntas-chat.ts, desde-donde.ts).
+  while (resto.startsWith(MARCA_AVISO)) {
+    const i = resto.indexOf("\n\n");
+    if (i < 0) break;
+    resto = resto.slice(i + 2);
   }
-  return texto;
+  return directo + resto;
 };
 
 export const escribirGuardados = (ls: Guardado[]) => JSON.stringify({ version: VERSION_LIDERES, lideres: ls }, null, 1) + "\n";
@@ -1470,7 +1475,8 @@ export function sumarAConv(est: EstadoConv, o: any): void {
     // Lo que ReadNotifications trajo de otro chat: una tarjeta por nota, en el lugar de la lectura.
     const notas = notasDeOtroChat(o, ts);
     if (notas.length) ocultarColaRemota(todos);
-    const t = textoDeContenido(c);
+    // Bloque por bloque: lo que llegó mientras compactaba viene junto, y cada uno con su aviso.
+    const t = textoDeContenido(Array.isArray(c) ? c.map((b: any) => (b?.type === "text" && typeof b.text === "string" ? { ...b, text: sinAviso(b.text) } : b)) : c);
     const imagenes = imagenesDeContenido(c);
     if (!t && !imagenes.length) {
       // Sólo resultados de herramientas: son parte del mensaje del asistente que las pidió (volver a él las incluye).

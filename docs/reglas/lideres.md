@@ -84,6 +84,11 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Entera siempre:** la entrada y las respuestas de `AskUserQuestion` no pasan por los recortes de herramientas (`detDe`, `colaDe`); título, opciones y aclaraciones van completos y el contexto largo se pliega con «ver más». Lo cubre `tests/preguntas-reportes.test.ts`; captura `HILOS_VARIANTE=larga scripts/captura.sh lider-preguntas`.
 - **Estado en `preguntas-chat.json`:** sobrevive a reinicios y a la compactación. Lo cubren `tests/preguntas-chat.test.ts`, `tests/preguntas-chat-nucleo.test.ts` y, de punta a punta, `app/scripts/prueba-preguntas.mjs` (requiere build).
 
+## Desde qué aparato escribe la persona
+
+- El aparato se toma al mandar (`app/electron/desde-donde.ts`), viaja con el mensaje (también por la cola y desde otra máquina) y va en la misma nota interna que las preguntas, sólo la primera vez, al cambiar de aparato y tras compactar (`desde-donde.json`). Sólo lo que escribió la persona; nunca en Privado ni delante de un comando.
+- Informa, no autoriza. Sin IP, usuario ni id de Tailscale; lo que no se sabe es «desconocido». Lo cubre `tests/desde-donde.test.ts`.
+
 ## Aviso al celular de un líder sin contestar
 
 - **`app/electron/sin-contestar.ts`** (cableado en `nucleo.ts`, corre en el motor): un reloj y texto que ya existe, sin ningún modelo. Arranca al terminar un turno (`fin`) o al quedar una pregunta o un permiso abierto (`permiso`). Lo cancela cualquier mensaje a ese líder (mandar, rebobinar, la cola, contestar el pedido), otro turno o cerrarlo / archivarlo; «visto» no. No avisa con workers vivos (también los encargados a otra máquina), tareas de fondo, subagentes o mensajes en cola (con una pregunta abierta sólo cuenta la cola: el turno está frenado por el dueño).

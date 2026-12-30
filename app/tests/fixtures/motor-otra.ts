@@ -27,7 +27,14 @@ const r = crearRemoto({
   propias: [],
   // En la tailnet lo dice `tailscale whois`; acá entra quien venga de 127.x.
   entra: async (ip) => ip.startsWith("127."),
-  llamar: nucleo.llamarRemoto,
+  // Con `OTRA_POR_TAILNET`, quien entra llega como por la tailnet desde una computadora con ese nombre (desde-donde.test.ts).
+  llamar: process.env.OTRA_POR_TAILNET
+    ? (canal, args, cliente, ip) =>
+        nucleo.llamarRemoto(canal, args, cliente, ip, {
+          tailnet: true,
+          quienEs: async () => ({ propia: false, nodo: { nombre: `${process.env.OTRA_POR_TAILNET}.cola.ts.net`, usuario: 1, etiquetado: false, sistema: "linux" } }),
+        })
+    : nucleo.llamarRemoto,
   consulta: () => ({}),
   seFue: nucleo.soltarRemoto,
   changelog: "",
