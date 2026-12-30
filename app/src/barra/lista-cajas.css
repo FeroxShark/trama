@@ -19,10 +19,13 @@
 .riel[data-cabeza] .buscar-caja .buscar kbd[data-atajo] { display: none; }
 .riel[data-cabeza] .buscar-caja :is(.orden-top, .memoria-abrir) { display: grid; width: 1.75rem; height: var(--alto-cab); flex: none; place-items: center; margin: 0; padding: 0; border: 0; border-radius: var(--r-md); background: none; color: var(--texto-3); }
 .riel[data-cabeza] .fila-top .nueva { width: var(--alto-cab); height: var(--alto-cab); flex: none; margin: 0; border: 0; border-radius: var(--r-md); background: var(--acento); color: var(--acento-texto); }
-/* El agarre y «⋯» del panel salen sobre el final del buscador al pasar el mouse. */
-.app[data-acople] .acople-panel[data-marco] .riel[data-cabeza] .acople-marco-controles { top: var(--esp-1); border-radius: var(--r-md); background: var(--sup-2); pointer-events: none; }
+/* El agarre y «⋯» del panel salen al pasar el mouse sobre el final del texto del buscador: nunca encima de un botón (el «+», el filtro o
+   «buscar en todo»). Escribiendo en el buscador no salen. */
+.app[data-acople] .acople-panel[data-marco] .riel[data-cabeza] .acople-marco-controles { top: var(--esp-1); right: calc(var(--lado) + 1.625rem + var(--alto-cab) + 2 * var(--esp-1-5)); border-radius: var(--r-md); background: var(--sup-2); pointer-events: none; }
 .app[data-acople] .acople-panel[data-marco] .riel[data-cabeza] .riel-arriba:is(:hover, :has(:focus-visible)) .acople-marco-controles,
 .app[data-acople] .acople-panel[data-marco] .riel[data-cabeza] .acople-marco-controles:has([aria-expanded="true"]) { pointer-events: auto; }
+.app[data-acople] .acople-panel[data-marco] .riel[data-cabeza]:has(.buscar-caja .orden-top) .acople-marco-controles { right: calc(var(--lado) + 1.625rem + var(--alto-cab) + 2 * var(--esp-1-5) + 3.5rem); }
+.app[data-acople] .acople-panel[data-marco] .riel[data-cabeza] .riel-arriba:has(.buscar input:focus) .acople-marco-controles:not(:has([aria-expanded="true"])) { opacity: 0; pointer-events: none; }
 .app[data-acople] .acople-panel[data-marco] .riel[data-cabeza] .ra-pas { padding-right: var(--esp-2); }
 
 /* --- Contadores e historial: sueltos, sin cápsula. */
@@ -141,6 +144,10 @@
 }
 @container contadores-celu (max-width: 20rem) {
   .riel.riel.riel[data-cabeza][data-celular] .riel-res > .riel-r > .riel-r-t { display: none; }
+}
+/* Con la letra agrandada en la columna angosta, el estado de un worker queda en su palabra (sin el ícono): si no, se sale de la caja. */
+@container gl (max-width: 15rem) {
+  .riel .lista .dw-a .dw-est-g .dw-ico { display: none; }
 }
 /* En la columna angosta quedan ícono y número (la palabra sigue en el nombre accesible y en el globo). */
 .riel[data-marco] .riel-res { container: contadores / inline-size; }
