@@ -249,6 +249,8 @@ button.franja:hover {
   .fr-paso.fr-varios {
     flex: none;
     align-items: flex-start;
+    /* La esquina redonda de la franja: el número no la toca. */
+    padding-inline-end: var(--esp-2);
   }
   .fr-renglon b {
     font-size: min(var(--letra-2), 11px);

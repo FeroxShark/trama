@@ -1,5 +1,11 @@
 # Cambios
 
+## Sin publicar
+
+- **Lo que hacen tus ayudantes se ve arriba del chat.** Una franja con cinco etapas: Busca, Escribe, Prueba, Revisa y Listo. El logo de cada ayudante va pasando de una a otra. Aparece sola y se va sola cuando terminan. Si la tocás, o en el celular la bajás con el dedo, se abre el mapa de Flujo.
+- **La lista de chats dice en qué anda cada equipo.** Debajo del nombre, cuántos ayudantes hay en cada etapa. Abajo, junto a la caja de escribir, queda sólo lo del líder.
+- **«Necesita tu respuesta» muestra la pregunta entera.** Antes podía mostrar un pedazo cortado del mensaje.
+
 ## 0.4.21
 
 - **En Windows, los chats y los ayudantes respetan mejor la cuenta de Claude que elegiste.** La elección ya no se pierde si el antivirus tiene tomado el archivo, y un ayudante ya no sigue con la cuenta anterior.

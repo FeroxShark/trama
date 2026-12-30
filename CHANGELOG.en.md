@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- **What your helpers are doing shows at the top of the chat.** A strip with five stages: each helper's logo moves from one to the next, from searching to done. It appears by itself and leaves by itself when they finish. Tap it, or pull it down on your phone, to open the Flow map.
+- **The chat list tells you what each team is up to.** Under the name, how many helpers are at each stage. Down by the message box there is only what the leader is doing.
+- **“Needs your reply” shows the whole question.** It could show a cut-off piece of the message before.
+
 ## 0.4.21
 
 - **On Windows, chats and helpers respect the Claude account you chose better.** The choice is no longer lost if the antivirus is holding the file, and a helper no longer carries on with the previous account.
