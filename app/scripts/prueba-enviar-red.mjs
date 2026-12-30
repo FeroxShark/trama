@@ -184,16 +184,22 @@ async function celular(navegador) {
   /** En el celular el chat tapa la lista: con uno adelante (la caja está abajo de la pantalla), Atrás vuelve. */
   const aLaLista = async () => {
     const enUnChat = () => !!document.elementFromPoint(innerWidth / 2, innerHeight - 40)?.closest(".caja");
-    if (await en(enUnChat)) await en(() => history.back());
+    // En una máquina lenta el chat puede estar todavía entrando: si sigue adelante, se vuelve a pedir.
+    for (let i = 0; i < 4 && (await en(enUnChat)); i++) {
+      await en(() => history.back());
+      await llega(async () => !(await en(enUnChat)), "que el chat se vaya", 2).catch(() => null);
+    }
     await hasta(() => !document.elementFromPoint(innerWidth / 2, innerHeight - 40)?.closest(".caja") && !!document.querySelector('.gl-cab[data-carpeta="general"]'), "la lista de chats", 10);
   };
   /** Como en el teléfono: en la lista se abre el grupo de los chats sin proyecto y se toca el chat. */
-  const abrirChat = async (sid) => {
-    await aLaLista();
-    await en((sid) => {
+  const desplegar = (sid) =>
+    en((sid) => {
       const grupo = document.querySelector('.gl-cab[data-carpeta="general"]');
       if (!document.querySelector(`[data-lider="${sid}"]`) && grupo.getAttribute("aria-expanded") === "false") grupo.click();
     }, sid);
+  const abrirChat = async (sid) => {
+    await aLaLista();
+    await desplegar(sid);
     await hasta((sid) => { const f = document.querySelector(`[data-lider="${sid}"]`); f?.click(); return !!f; }, `el chat ${sid} en la lista`, 10, sid);
     await hasta(() => !!document.elementFromPoint(innerWidth / 2, innerHeight - 40)?.closest(".caja"), "el chat abierto", 10);
     await hasta((sid) => document.querySelector(`[data-lider="${sid}"]`)?.getAttribute("aria-current") === "true", "el chat abierto", 10, sid);
@@ -238,7 +244,7 @@ async function celular(navegador) {
     await hasta(() => !window.__vieja, "la recarga");
     await cargada();
   };
-  return { cdp, en, hasta, red, abrir, recargar, chatNuevo, aLaLista, abrirChat, poner, escribir, enviar, mandarConAdjuntos, globos, aMitad, salio, enElChat, foto, partes };
+  return { cdp, en, hasta, red, abrir, recargar, chatNuevo, aLaLista, desplegar, abrirChat, poner, escribir, enviar, mandarConAdjuntos, globos, aMitad, salio, enElChat, foto, partes };
 }
 
 /** Lo que la app hace con la foto antes de mandarla (src/hilo/adjuntos.ts, `prepararImagen`): a 2000 px de lado y JPEG 0,85. */
@@ -295,6 +301,8 @@ const casos = {
     ok((await c.globos()).length === 0, "(b) en otro chat no se ve el globo");
     // La fila se lee en la lista.
     await c.aLaLista();
+    // Plegado, el grupo sólo muestra el chat abierto: la fila que se busca puede no estar.
+    await c.desplegar(sid);
     ok(await c.hasta((sid) => document.querySelector(`[data-lider="${sid}"] [data-sin-salir]`)?.textContent === "sin salir", "(b) la marca «sin salir»", 5, sid).catch(() => false), "(b) la lista marca «sin salir» en su chat");
     await c.foto("b-lista.png");
     await c.abrirChat(otro);

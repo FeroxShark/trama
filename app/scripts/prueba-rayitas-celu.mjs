@@ -231,9 +231,13 @@ try {
   // Apoyar en el borde derecho y correr, sin esperar: la barra lleva el chat desde el primer movimiento y dice dónde estás.
   const scrollAntes = st.scrollTop;
   const yScroll0 = Math.round(st.zona.top + st.zona.height * 0.4);
+  // Se suelta lejos de toda decisión: encima de una se abre su tarjeta, y unos pocos píxeles de diferencia alcanzan para caer ahí.
+  const lejosDeTodas = (y) => Math.min(...st.decs.map((d) => Math.abs(d.y - y)));
+  const recorrido = Array.from({ length: 21 }, (_, i) => 140 + i * 5).reduce((m, d) => (lejosDeTodas(yScroll0 + d) > lejosDeTodas(yScroll0 + m) ? d : m));
+  ok(lejosDeTodas(yScroll0 + recorrido) > 20, `celu 412: hay dónde soltar lejos de las decisiones (a ${Math.round(lejosDeTodas(yScroll0 + recorrido))} px)`);
   await a.dedo.apoyar(398, yScroll0);
   for (let i = 1; i <= 10; i++) {
-    await a.dedo.mover(398, yScroll0 + i * 20);
+    await a.dedo.mover(398, yScroll0 + (i * recorrido) / 10);
     await espera(16);
   }
   await espera(60);
