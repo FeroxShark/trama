@@ -1145,6 +1145,15 @@ async function largaPc() {
         await a.quieta();
         const e = await a.en(estado);
         ok(!e.anidado, `${que}: el título no tiene un deslizado propio`);
+        const cortadas = await a.en(() =>
+          [...document.querySelectorAll(".lt-nec-zona .tp-op")]
+            .filter((o) => {
+              const caja = o.getBoundingClientRect().bottom;
+              return o.scrollHeight > o.clientHeight + 1 || [...o.children].some((h) => h.getBoundingClientRect().bottom > caja + 0.5);
+            })
+            .map((o) => `${o.textContent.trim().slice(0, 20)}: ${o.scrollHeight} de ${o.clientHeight}`),
+        );
+        ok(!cortadas.length, `${que}: el texto de cada opción entra en su caja${cortadas.length ? ` (${cortadas.join("; ")})` : ""}`);
         ok(e.sobra < 1 || e.vistas >= Math.min(1.5, e.opciones) || e.alto >= 120, `${que}: queda lugar para las opciones (${e.vistas} a la vista, ${e.alto} px)`);
         if (e.sobra > 1)
           for (const [nombre, sel] of [["el título", ".lt-nec-zona .tp-q"], ["una opción", ".lt-nec-zona .tp-op"]]) {

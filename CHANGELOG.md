@@ -1,5 +1,13 @@
 # Cambios
 
+## Sin publicar
+
+- **Una pregunta siempre se puede abrir y contestar.** En una pantalla o una ventana baja, «Te necesita» quedaba cerrada y no se llegaba a las opciones ni a escribir tu respuesta. Ahora se abre de un toque.
+- **Una pregunta larga ya no tapa las opciones.** En el celular y en ventanas bajas se desliza todo junto, y el campo para escribir queda a la vista.
+- En la PC, el texto de cada opción se lee entero. Antes se cortaba en el segundo renglón.
+- **Las imágenes de una tabla entran en la pantalla.** Se achican o van una debajo de la otra, sin deslizar de costado, en el celular y en la PC.
+- En el celular también se ven las imágenes que un mensaje nombra sólo por su ruta.
+
 ## 0.4.25
 
 - **Mirá en vivo lo que hace cada ayudante.** En Flujo, en la computadora y en el celular, cada uno tiene su pantallita y dice con qué modelo trabaja. Si no entran todas, la lista se desliza en vez de achicarlas.

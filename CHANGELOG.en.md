@@ -1,5 +1,13 @@
 # Changes
 
+## Unreleased
+
+- **You can always open and answer a question.** On a short screen or window, “Needs you” stayed closed and you couldn't reach the options or write your answer. Now one tap opens it.
+- **A long question no longer covers the options.** On your phone and in short windows everything scrolls together, and the writing field stays in view.
+- On your computer, the text of each option shows in full. It used to be cut off at the second line.
+- **Pictures in a table fit the screen.** They shrink or go one below the other, with no sideways scrolling, on your phone and on your computer.
+- On your phone you also see pictures that a message only names by their path.
+
 ## 0.4.25
 
 - **Watch what each helper is doing, live.** In Flow, on your computer and on your phone, each one has its own small screen and shows the model it works with. If they don't all fit, the list scrolls instead of shrinking them.

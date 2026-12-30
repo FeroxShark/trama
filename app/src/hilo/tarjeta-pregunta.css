@@ -234,6 +234,11 @@
   overflow-wrap: anywhere;
   text-align: left;
 }
+/* `.capsula[data-alto="boton"]` (index.css) pesa lo mismo que la regla de arriba y le ganaba por orden: cortaba el segundo renglón. */
+.capsula.tp-op[data-alto],
+.capsula.tp-enviar[data-alto] {
+  height: auto;
+}
 .tp-ops[data-detalladas] .tp-op {
   flex-direction: column;
   align-items: flex-start;
