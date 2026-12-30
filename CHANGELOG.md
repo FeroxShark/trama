@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.26
 
 - **Una pregunta siempre se puede abrir y contestar.** En una pantalla o una ventana baja, «Te necesita» quedaba cerrada y no se llegaba a las opciones ni a escribir tu respuesta. Ahora se abre de un toque.
 - **Una pregunta larga ya no tapa las opciones.** En el celular y en ventanas bajas se desliza todo junto, y el campo para escribir queda a la vista.

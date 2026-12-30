@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.26
 
 - **You can always open and answer a question.** On a short screen or window, “Needs you” stayed closed and you couldn't reach the options or write your answer. Now one tap opens it.
 - **A long question no longer covers the options.** On your phone and in short windows everything scrolls together, and the writing field stays in view.
