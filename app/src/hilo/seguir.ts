@@ -97,6 +97,16 @@ function margen(z: Zona, s: Seguidor) {
   s.sostenido = true;
 }
 
+/**
+ * Venía pegado y quedó más arriba porque algo se achicó o la zona creció: el navegador recorta el scroll y, si en el mismo cuadro vuelve a
+ * crecer algo, queda a unos píxeles del final. No fue la persona. Más de media pantalla ya es un salto a propósito.
+ */
+function recortado(z: Zona, s: Seguidor): boolean {
+  if (!s.pegado || s.agarrado) return false;
+  const vista = s.vista ?? z.clientHeight;
+  return s.top - z.scrollTop < vista / 2 && (z.scrollHeight < s.alto || z.clientHeight > vista);
+}
+
 /** Al fondo sí o sí (mandó un mensaje, abrió la vista) y, desde ahí, siguiendo. */
 export function bajar(z: Zona, s: Seguidor) {
   soltar(s);
@@ -129,7 +139,7 @@ export function seguir(z: Zona, s: Seguidor) {
     s.vista = z.clientHeight;
     return;
   }
-  if (z.scrollTop + 1 < s.top && lejos(z) >= UMBRAL) {
+  if (z.scrollTop + 1 < s.top && lejos(z) >= UMBRAL && !recortado(z, s)) {
     s.pegado = false;
     s.top = z.scrollTop;
     s.alto = z.scrollHeight;
@@ -145,6 +155,7 @@ export function seguir(z: Zona, s: Seguidor) {
  */
 export function alScroll(z: Zona, s: Seguidor) {
   if (escondida(z) || sostener(z, s)) return;
+  if (z.scrollTop + 1 < s.top && recortado(z, s)) return bajar(z, s);
   if (!quieto(z, s)) s.leyendo = lejos(z) >= UMBRAL_ANCLA;
   if (lejos(z) < UMBRAL && !(s.leyendo && quieto(z, s))) {
     s.pegado = true;

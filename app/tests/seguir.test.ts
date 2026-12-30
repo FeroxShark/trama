@@ -110,6 +110,61 @@ test("el contenido se achica (el navegador recorta el scroll): sigue pegado", ()
   assert.equal(s.pegado, true);
 });
 
+/** Un scroll que recorta como el navegador: nunca queda más allá del final. */
+function recorta(alto: number, vista: number) {
+  let top = 0;
+  const z = {
+    scrollHeight: alto,
+    clientHeight: vista,
+    get scrollTop() {
+      return (top = Math.min(top, z.scrollHeight - z.clientHeight));
+    },
+    set scrollTop(v: number) {
+      top = Math.max(0, Math.min(v, z.scrollHeight - z.clientHeight));
+    },
+  };
+  return z;
+}
+
+test("termina la respuesta: algo se achica y vuelve a crecer en el mismo cuadro, y sigue pegado", () => {
+  for (const avisa of [seguir, alScroll]) {
+    // Se cierra el trabajo (el navegador recorta el scroll) y enseguida entra la hora: queda a unos píxeles del final.
+    const z = recorta(1700, 316);
+    const s = seguidor();
+    bajar(z, s);
+    z.scrollHeight = 1660;
+    assert.equal(z.scrollTop, 1344);
+    z.scrollHeight = 1686;
+    avisa(z, s);
+    assert.equal(s.pegado, true);
+    assert.equal(z.scrollTop, 1370);
+    // Lo mismo con más alto que antes al final, porque a la vez creció la zona (se va la escena de abajo).
+    const y = recorta(677, 316);
+    const t = seguidor();
+    bajar(y, t);
+    y.clientHeight = 317;
+    y.scrollHeight = 657;
+    assert.equal(y.scrollTop, 340);
+    y.scrollHeight = 683;
+    avisa(y, t);
+    assert.equal(t.pegado, true);
+    y.scrollHeight = 1686;
+    seguir(y, t);
+    assert.equal(y.scrollTop, 1369);
+  }
+});
+
+test("un salto a propósito para arriba suelta aunque algo se achique a la vez", () => {
+  const z = recorta(3000, 400);
+  const s = seguidor();
+  bajar(z, s);
+  z.scrollHeight = 2980;
+  z.scrollTop = 900;
+  alScroll(z, s);
+  assert.equal(s.pegado, false);
+  assert.equal(z.scrollTop, 900);
+});
+
 test("anteponer una página mueve el scroll a propósito: ni suelta ni pega", () => {
   const z = zona(1000);
   const s = seguidor();
