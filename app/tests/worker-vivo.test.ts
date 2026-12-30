@@ -2,10 +2,15 @@
 // del líder. Con transcripts, streams y `.sid` inventados en un tmp.
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, lstatSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { herramientaDeClaves } from "../electron/claves-herramienta.ts";
 import { crearWorkerVivo, OLVIDO_MS } from "../electron/worker-vivo.ts";
+import { textoDelDisco } from "../electron/worker-vivo-disco.ts";
+import { zonaRemota } from "../electron/zona-remota.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
+import { testPosix } from "./plataforma.ts";
 
 const tmp = carpetaTemporal("hilos-worker-vivo-");
 const proyectos = path.join(tmp, "claude", "projects");
@@ -235,4 +240,104 @@ test("agy: ni un archivo de claves ni un enlace a uno se abren, y el resumen no 
       assert.doesNotMatch(JSON.stringify(p), /muysecreta|19 bytes/);
       if (p.evento?.tipo === "escribe") assert.deepEqual(p.evento.nuevo, []);
     }
+});
+
+test("agy: una clave privada y un `token: |` no se ven aunque el tramo empiece adentro, tampoco en una edición", async () => {
+  const w = nuevoAgy("20260310-100700-504");
+  const f = path.join(obra, "pegado.yaml");
+  const pem = ["-----BEGIN RSA PRIVATE KEY-----", ...Array.from({ length: 6 }, (_, i) => `MIIcuerpo${i}`), "-----END RSA PRIVATE KEY-----"];
+  // La segunda clave empieza pasado lo que se guarda de un renglón.
+  const antes = ["uno", ...pem, "token: |", "  valorabajo1", "  valorabajo2", "sigue: si", "x".repeat(1500) + pem[0], "MIIlejos", pem.at(-1)!, "fin"];
+  writeFileSync(f, antes.join("\n"));
+  const secreto = /MII|valorabajo/;
+  for (const [i, desde] of [1, 4, 11, 14].entries()) {
+    w.sumar(agy(i + 1, "DONE", "read_file", { Path: f, StartLine: desde, EndLine: 90 }, "16 lines, 400 bytes"));
+    const t = (await v.leer(w.id))!.paso!.resultado!.texto.split("\n");
+    assert.doesNotMatch(t.join("\n"), secreto);
+    // Los renglones no se corren.
+    assert.equal(t.length, antes.length - desde + 1);
+    assert.equal(t[antes.indexOf("sigue: si") - desde + 1], desde <= 13 ? "sigue: si" : undefined);
+    assert.equal(t.at(-1), "fin");
+  }
+  w.sumar(agy(8, "ACTIVE", "edit_file", { Path: f }));
+  await v.leer(w.id);
+  writeFileSync(f, antes.with(5, "MIInuevo").with(10, "  valorabajo3").with(12, "sigue: no").join("\n"));
+  w.sumar(agy(8, "DONE", "edit_file", { Path: f }));
+  const e = (await v.leer(w.id))!.paso!.evento!;
+  assert.ok(e.tipo === "escribe");
+  assert.ok(e.viejo.includes("sigue: si") && e.nuevo.includes("sigue: no"));
+  assert.doesNotMatch(JSON.stringify(e), secreto);
+});
+
+test("agy: una ruta de red o de dispositivo no se toca, en ninguna de las dos plataformas, ni por un enlace", async () => {
+  const enlace = { isSymbolicLink: () => true, isFile: () => false } as ReturnType<typeof lstatSync> & object;
+  for (const plat of ["linux", "win32"] as const) {
+    const cwd = plat === "win32" ? "C:\\obra" : "/obra";
+    const tocadas: string[] = [];
+    const nada = { lstat: (r: string) => (tocadas.push(r), enlace), readlink: (r: string) => (tocadas.push(r), "x") } as const;
+    for (const r of ["\\\\servidor\\c\\a.ts", "//servidor/c/a.ts", "\\\\.\\PhysicalDrive0", "\\\\?\\UNC\\servidor\\c\\a.ts", "\\??\\UNC\\servidor\\c\\a.ts"])
+      assert.equal(await textoDelDisco(r, cwd, { plat, disco: nada as never }), null, r);
+    assert.deepEqual(tocadas, []);
+    for (const destino of ["\\\\servidor\\c", "//servidor/c", "\\\\?\\UNC\\servidor\\c"]) {
+      const vistas: string[] = [];
+      const disco = { lstat: (r: string) => (vistas.push(r), enlace), readlink: () => destino };
+      assert.equal(await textoDelDisco("a.ts", cwd, { plat, disco: disco as never }), null, destino);
+      assert.ok(vistas.length === 1 && !vistas[0]!.includes("servidor"), vistas.join());
+    }
+  }
+  // Un nombre corto en una ruta de red: saber si es de claves pediría resolverla.
+  assert.equal(herramientaDeClaves("Read", { file_path: "\\\\servidor\\CLAVES~1\\a.ts" }, { plat: "win32" }), true);
+});
+
+testPosix("agy: con dos barras adelante no se lee ni en Linux, directa o por un enlace", async () => {
+  const w = nuevoAgy("20260310-100800-505");
+  const f = path.join(obra, "doble.ts");
+  writeFileSync(f, "contenido a la vista");
+  symlinkSync(`/${f}`, path.join(obra, "a-doble.ts"));
+  for (const [i, r] of [`/${f}`, path.join(obra, "a-doble.ts")].entries()) {
+    w.sumar(agy(i + 1, "DONE", "read_file", { Path: r }, "1 lines, 20 bytes"));
+    assert.equal((await v.leer(w.id))!.paso!.resultado!.texto, "", r);
+  }
+});
+
+test("agy: un renglón enorme no traba", async () => {
+  const f = path.join(obra, "minificado.js");
+  // Con 500 KB así, lo de antes tardaba minutos: con 60 KB la prueba falla igual y termina.
+  for (const kb of [60, 500]) {
+    writeFileSync(f, "token: x " + "a-".repeat(kb * 500));
+    const t0 = performance.now();
+    assert.ok(await textoDelDisco(f, obra));
+    const ms = performance.now() - t0;
+    assert.ok(ms < 50, `${kb} KB: ${ms.toFixed(0)} ms`);
+  }
+});
+
+testPosix("agy: un FIFO puesto en lugar del archivo no cuelga la lectura", async () => {
+  const f = path.join(realpathSync(obra), "fifo");
+  execFileSync("mkfifo", [f]);
+  // Cuando se miró era un archivo común; al abrirlo ya es el FIFO.
+  const comun = lstatSync(path.join(obra, "nuevo.ts"));
+  assert.equal(await textoDelDisco(f, obra, { disco: { lstat: (r) => (r === f ? comun : lstatSync(r)), readlink: () => "" } }), null);
+});
+
+test("agy: desde lejos, lo de afuera de la zona no se muestra aunque la PC ya lo haya visto", async () => {
+  const w = nuevoAgy("20260310-100900-506");
+  const casa = path.join(tmp, "casa");
+  const afuera = path.join(tmp, "afuera");
+  for (const c of [casa, afuera]) mkdirSync(c, { recursive: true });
+  const zona = await zonaRemota({ env: {}, home: casa, registry: path.join(tmp, "no-hay.json"), tmps: [] });
+  let i = 0;
+  for (const [carpeta, seVe] of [[casa, true], [afuera, false]] as const) {
+    const f = path.join(carpeta, "nota.ts");
+    writeFileSync(f, "a la vista");
+    w.sumar(agy(++i, "DONE", "read_file", { Path: f }, "1 lines, 10 bytes"));
+    assert.equal((await v.leer(w.id))!.paso!.resultado!.texto, "a la vista");
+    assert.equal((await v.leer(w.id, zona))!.paso!.resultado!.texto, seVe ? "a la vista" : "");
+    w.sumar(agy(++i, "DONE", "write_file", { Path: f }));
+    // Primero desde lejos: lo que se le niega al celular no se le niega después a la PC.
+    for (const [z, ve] of [[zona, seVe], [undefined, true]] as const) {
+      const e = (await v.leer(w.id, z))!.paso!.evento!;
+      assert.deepEqual(e.tipo === "escribe" && e.nuevo, ve ? ["a la vista"] : []);
+    }
+  }
 });

@@ -16,8 +16,9 @@ import { ArmadorPasos, ColaDeLineas, type Paso } from "./pasos.ts";
 import { leerSalidaTarea } from "./tarea-salida.ts";
 import { colaDeTexto, paginasDe, renglonesDeSalida } from "./trabajo-stream.ts";
 import { TOPE_RENGLONES } from "./trabajo-tipos.ts";
-import { esResumenDeLectura, textoDelDisco, tramoLeido, ultimoCambio } from "./worker-vivo-disco.ts";
+import { esResumenDeLectura, textoDelDisco, tramoLeido, ultimoCambio, type DelDisco } from "./worker-vivo-disco.ts";
 import type { PasoVivo, PedidoFondo, VistaWorkerVivo } from "./worker-vivo-tipos.ts";
+import { enZona, seVeDeLejos, type Zona } from "./zona-remota.ts";
 
 /** Lo que se lee como mucho de una vez, desde el final. */
 export const MAXIMO_BYTES = 1024 * 1024;
@@ -34,8 +35,8 @@ type Abierto = {
   cwd: string;
   usado: number;
   /** El archivo como estaba cuando empezó el paso `id` que lo escribe, y el paso ya completado con el disco. */
-  foto?: { id: string; texto: string | null };
-  completo?: { id: string; paso: PasoVivo };
+  foto?: { id: string; texto: DelDisco | null };
+  completo?: { id: string; paso: PasoVivo; reales: string[] };
 };
 
 /** Primero se tapa y después se corta: cortada antes, el principio de una clave quedaba a la vista. */
@@ -122,34 +123,49 @@ export function pasoVivo(p: Paso, cwd: string, movidas: readonly string[] = clav
   }
 }
 
-/** Un paso de archivo cuyo registro no trae el texto (Antigravity), completado con el disco (worker-vivo-disco.ts). */
-async function conDisco(a: Abierto, p: Paso, paso: PasoVivo): Promise<PasoVivo> {
+/**
+ * Un paso de archivo cuyo registro no trae el texto (Antigravity), completado con el disco (worker-vivo-disco.ts). Con `zona` (quien pide
+ * desde lejos), sólo si `archivo:ver` también le mostraría ese archivo: por la ruta pedida y por la real de cada vez que se leyó.
+ */
+async function conDisco(a: Abierto, p: Paso, paso: PasoVivo, zona?: Zona): Promise<PasoVivo> {
   const d = p.detalle;
-  if (p.estado === "fallo") return paso;
-  if (d.clase === "leer") {
-    if (p.estado !== "ok" || !d.texto || !esResumenDeLectura(d.texto.t) || !paso.detalle) return paso;
-    if (a.completo?.id === p.id) return a.completo.paso;
-    const texto = await textoDelDisco(resolverRuta(d.ruta, a.cwd), a.cwd);
-    if (texto) paso.resultado = { texto: tramoLeido(texto, d.desde), error: false };
-  } else if (d.clase === "editar" || d.clase === "escribir") {
-    const ev = paso.evento;
-    const trae = d.clase === "editar" ? d.cambios.some((c) => c.viejo.t || c.nuevo.t) : !!d.contenido.t;
-    if (trae || ev?.tipo !== "escribe") return paso;
-    const ruta = resolverRuta(d.ruta, a.cwd);
-    if (p.estado === "corriendo") {
-      if (a.foto?.id !== p.id) a.foto = { id: p.id, texto: await textoDelDisco(ruta, a.cwd) };
-      return paso;
+  if (p.estado === "fallo" || (d.clase !== "leer" && d.clase !== "editar" && d.clase !== "escribir")) return paso;
+  const ruta = resolverRuta(d.ruta, a.cwd);
+  if (a.completo?.id !== p.id) {
+    let lleno = paso;
+    const reales: string[] = [];
+    if (d.clase === "leer") {
+      if (p.estado !== "ok" || !d.texto || !esResumenDeLectura(d.texto.t) || !paso.detalle) return paso;
+      const leido = await textoDelDisco(ruta, a.cwd);
+      if (leido?.renglones.length) {
+        lleno = { ...paso, resultado: { texto: tramoLeido(leido.renglones, d.desde), error: false } };
+        reales.push(leido.real);
+      }
+    } else {
+      const ev = paso.evento;
+      const trae = d.clase === "editar" ? d.cambios.some((c) => c.viejo.t || c.nuevo.t) : !!d.contenido.t;
+      if (trae || ev?.tipo !== "escribe") return paso;
+      if (p.estado === "corriendo") {
+        // La foto se saca la pida quien la pida: todavía no se le muestra a nadie.
+        if (a.foto?.id !== p.id) a.foto = { id: p.id, texto: await textoDelDisco(ruta, a.cwd) };
+        return paso;
+      }
+      // Sin la foto de antes no se sabe qué cambió en una edición; un archivo escrito entero es todo suyo.
+      const antes = a.foto?.id === p.id ? a.foto.texto : d.clase === "escribir" ? { renglones: [], real: null } : null;
+      const despues = antes && (await textoDelDisco(ruta, a.cwd));
+      const cambio = antes && despues ? ultimoCambio(antes.renglones, despues.renglones) : null;
+      if (cambio) {
+        lleno = { ...paso, evento: { ...ev, ...cambio } };
+        reales.push(...[antes?.real, despues?.real].filter((r) => typeof r === "string"));
+      }
+      a.foto = undefined;
     }
-    if (a.completo?.id === p.id) return a.completo.paso;
-    // Sin la foto de antes no se sabe qué cambió en una edición; un archivo escrito entero es todo suyo.
-    const antes = a.foto?.id === p.id ? a.foto.texto : d.clase === "escribir" ? "" : null;
-    const despues = antes === null ? null : await textoDelDisco(ruta, a.cwd);
-    const cambio = antes === null || despues === null ? null : ultimoCambio(antes, despues);
-    if (cambio) paso.evento = { ...ev, ...cambio };
-    a.foto = undefined;
-  } else return paso;
-  a.completo = { id: p.id, paso };
-  return paso;
+    a.completo = { id: p.id, paso: lleno, reales };
+  }
+  const { paso: lleno, reales } = a.completo;
+  // Sin nada del disco no hay qué negar (y la ruta, que puede ser de red, ni se mira).
+  if (!zona || !reales.length) return lleno;
+  return reales.every((r) => enZona(r, zona)) && (await seVeDeLejos(ruta, zona)) ? lleno : paso;
 }
 
 /** El final de lo que escribe una tarea de fondo, como la salida de un comando del líder: si el comando lee claves, sin nada. */
@@ -239,7 +255,7 @@ export function crearWorkerVivo(o: { proyectos: string; paState: string; ahora?:
     return { armador, cwd, usado: ahora() };
   }
 
-  async function leerUno(id: string): Promise<VistaWorkerVivo | null> {
+  async function leerUno(id: string, zona?: Zona): Promise<VistaWorkerVivo | null> {
     const t = ahora();
     podar();
     const a = abiertos.get(id) ?? (await abrir(id));
@@ -252,16 +268,16 @@ export function crearWorkerVivo(o: { proyectos: string; paState: string; ahora?:
     await a.armador.leer();
     const p = a.armador.pasos.findLast((x) => x.detalle.clase !== "pensar" && x.detalle.clase !== "texto");
     const visto = p ? pasoVivo(p, a.cwd) : null;
-    const paso = p && visto && a.armador instanceof ArmadorStream ? await conDisco(a, p, visto) : visto;
+    const paso = p && visto && a.armador instanceof ArmadorStream ? await conDisco(a, p, visto, zona) : visto;
     return { id, sello: p ? `${p.id}:${p.estado}:${p.v}` : "", t: p?.t ?? 0, paso };
   }
 
   return {
-    /** Lo último que hizo el worker `id` (o el final de una tarea de fondo); `null` si no es ninguno o no hay nada que leer. */
-    leer(id: unknown): Promise<VistaWorkerVivo | null> {
+    /** Lo último que hizo el worker `id` (o el final de una tarea de fondo); `null` si no es ninguno o no hay nada que leer. `zona`: quien pide desde lejos. */
+    leer(id: unknown, zona?: Zona): Promise<VistaWorkerVivo | null> {
       if (id && typeof id === "object") return leerFondo(id as PedidoFondo, carpetaDeTarea, o.tmp).catch(() => null);
       if (typeof id !== "string" || !ID.test(id)) return Promise.resolve(null);
-      const r = cola.then(() => leerUno(id));
+      const r = cola.then(() => leerUno(id, zona));
       cola = r.catch(() => null);
       return r.catch(() => null);
     },

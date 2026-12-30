@@ -2994,7 +2994,7 @@ export function armarNucleo() {
   // `adelantar`: sólo dejarlo leído (el puntero sobre su fila), sin pasar a mirarlo.
   manejar("pasos:mirar", (e, id: unknown, adelantar?: unknown) => (adelantar === true ? pasos.adelantar(id) : pasos.mirar(quien(e), id)));
   manejar("pasos:soltar", (e) => pasos.soltar(quien(e)));
-  manejar("worker:vivo", (_e, id: unknown) => workerVivo.leer(id));
+  manejar("worker:vivo", async (e, id: unknown) => workerVivo.leer(id, await zonaDe(e)));
 
   // Sólo los campos que hacen falta: el resto del hilo no cruza.
   manejar("pa:cerrar", (_e, h: Cerrable) =>
