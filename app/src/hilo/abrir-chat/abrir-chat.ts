@@ -6,13 +6,11 @@
 // La capa no recibe toques, no tapa la caja de escribir, y un toque o una tecla la cortan.
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { esAngosto } from "../../angosto";
-import { aLaVista, cuadros, empujes, hueco, puesto, sinCaja, unir, type Caja } from "./geometria";
+import { aLaVista, agujeros, cuadros, empujes, puesto, sinCaja, unir, type Caja } from "./geometria";
 import "./abrir-chat-estilos.css";
 
 /** El renglón de un chat en la lista (la de islas, la de un renglón o la clásica). */
 const FILA = ".lista button[data-lider]";
-/** La pieza que se ve como «el renglón»: de ella salen el color y las esquinas. */
-const PIEZA = ".cal-isla, .lp-chat, .lw";
 const TITULO = ".cal-tit-chat, [data-titulo], .nom";
 const CHAT = "main.hilo:not(.rc-centro)";
 
@@ -43,6 +41,15 @@ function fondoDe(n: Element | null, hasta: string): string | null {
   return null;
 }
 
+/** Las esquinas de lo que se ve como «el renglón»: las del botón o las de la pieza que lo envuelve. */
+function esquinas(fila: HTMLElement): number {
+  for (let p: Element | null = fila; p && !p.matches(".lista"); p = p.parentElement) {
+    const r = parseFloat(getComputedStyle(p).borderTopLeftRadius);
+    if (r) return r;
+  }
+  return 0;
+}
+
 /** Del renglón: dónde está, cómo se ve y lo que viaja (el logo y el título). Se mide antes de abrir. */
 type Origen = { sid: string; fila: Caja; radio: number; logo: { caja: Caja; dibujo: Node } | null; titulo: { caja: Caja; letra: number } | null; nodos: HTMLElement[] };
 
@@ -53,7 +60,7 @@ function leerFila(fila: HTMLElement): Origen {
   return {
     sid: fila.dataset.lider!,
     fila: caja(fila),
-    radio: parseFloat(getComputedStyle(fila.closest(PIEZA) ?? fila).borderTopLeftRadius) || 0,
+    radio: esquinas(fila),
     logo: hueco && svg ? { caja: caja(hueco), dibujo: svg.cloneNode(true) } : null,
     titulo: titulo ? { caja: caja(titulo), letra: parseFloat(getComputedStyle(titulo).fontSize) } : null,
     nodos: [hueco, titulo].filter((n): n is HTMLElement => !!n),
@@ -110,7 +117,8 @@ function animar(app: HTMLElement, origen: Origen, fila: HTMLElement | null, ida:
   const hasta = sinCaja(chat, cajaEscribir ? cajaEscribir.getBoundingClientRect().top : null);
   const marco = unir(origen.fila, hasta);
   const radioChat = parseFloat(getComputedStyle(hilo).borderTopLeftRadius) || 0;
-  const k = cuadros(marco, origen.fila, hasta, { fila: origen.radio, chat: radioChat }, ida);
+  const radios = { fila: origen.radio, chat: radioChat };
+  const k = cuadros(marco, origen.fila, hasta, radios, ida);
   const colorChat = fondoDe(hilo.querySelector(".conv-zona") ?? hilo, "html");
   const colorFila = fondoDe(fila, ".lista");
 
@@ -134,7 +142,8 @@ function animar(app: HTMLElement, origen: Origen, fila: HTMLElement | null, ida:
   franja.className = "abrir-franja";
   const cabecera = hilo.querySelector(":scope > .migas");
   Object.assign(franja.style, { left: `${chat.x - marco.x}px`, top: `${chat.y - marco.y}px`, width: `${chat.w}px`, height: `${cabecera ? cabecera.getBoundingClientRect().bottom - chat.y : 0}px` });
-  capa.append(fondo, color, franja);
+  // El color del renglón va arriba de todo: la superficie sale con su cara.
+  capa.append(fondo, franja, color);
   document.body.append(capa);
   anda(capa, k.forma, conCurva);
   anda(capa, k.vidrio);
@@ -185,8 +194,7 @@ function animar(app: HTMLElement, origen: Origen, fila: HTMLElement | null, ida:
     anda(cuerpo, k.piezas);
     const lista = caja(barra);
     const libre = ida && hasta.h < chat.h ? hasta.y + hasta.h : lista.y + lista.h;
-    const agujeros = [{ clipPath: hueco(lista, origen.fila, libre) }, { clipPath: hueco(lista, hasta, libre) }];
-    anda(barra, ida ? agujeros : agujeros.reverse(), conCurva);
+    anda(barra, agujeros(lista, origen.fila, hasta, radios, libre, ida), conCurva);
     // Los vecinos le hacen lugar sólo a la ida: a la vuelta la lista ya se toca, y un renglón en movimiento se come el toque.
     if (ida && fila) {
       const { arriba, abajo } = vecinos(fila, cuerpo);

@@ -1,7 +1,7 @@
 // La cuenta de «se abre» (hilo/abrir-chat/geometria.ts): el renglón de la lista que crece hasta ser el chat, y de vuelta.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aLaVista, cuadros, empujes, hueco, puesto, recorte, sinCaja, unir } from "../src/hilo/abrir-chat/geometria.ts";
+import { aLaVista, agujeros, cuadros, empujes, entre, hueco, puesto, recorte, sinCaja, unir } from "../src/hilo/abrir-chat/geometria.ts";
 
 const fila = { x: 14, y: 362, w: 384, h: 62 };
 const chat = { x: 0, y: 0, w: 412, h: 915 };
@@ -40,11 +40,23 @@ test("a la vuelta son los mismos lugares al revés, y la lista y el color del re
   assert.equal(vuelta.vidrio.at(-1)!.opacity, 0);
 });
 
-test("la lista se recorta alrededor de lo que crece, con los mismos vértices del principio al fin", () => {
+const ordenes = (v: unknown) => String(v).replace(/[^A-Z]/g, "");
+
+test("la lista se recorta alrededor de lo que crece, con las mismas órdenes del principio al fin", () => {
   const lista = { x: 0, y: 0, w: 412, h: 915 };
-  const enFila = hueco(lista, fila, 840);
-  assert.equal(enFila, "polygon(evenodd, 0px 0px, 412px 0px, 412px 840px, 0px 840px, 0px 0px, 14px 362px, 14px 424px, 398px 424px, 398px 362px, 14px 362px)");
-  assert.equal(hueco(lista, chat, 2000).split(",").length, enFila.split(",").length);
+  const enFila = hueco(lista, fila, 840, 18);
+  assert.equal(enFila, 'path(evenodd, "M0 0L412 0L412 840L0 840ZM32 362L380 362Q398 362 398 380L398 406Q398 424 380 424L32 424Q14 424 14 406L14 380Q14 362 32 362Z")');
+  assert.equal(ordenes(hueco(lista, chat, 2000, 0)), ordenes(enFila));
+});
+
+test("a la vuelta el agujero se cierra antes de llegar: abajo de la superficie queda el renglón y no el chat", () => {
+  const lista = { x: 0, y: 0, w: 412, h: 915 };
+  const k = agujeros(lista, fila, chat, radios, 915, false);
+  assert.equal(k.at(-1)!.clipPath, hueco(lista, { ...fila, w: 0, h: 0 }, 915, 0));
+  assert.ok((k[1]!.offset as number) > 0.9);
+  assert.equal(new Set(k.map((q) => ordenes(q.clipPath))).size, 1);
+  assert.deepEqual(entre(fila, chat, 0), fila);
+  assert.deepEqual(entre(fila, chat, 1), chat);
 });
 
 test("sólo transform, opacity y clip-path", () => {

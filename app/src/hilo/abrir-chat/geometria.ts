@@ -44,17 +44,39 @@ export function puesto(en: Caja, final: { w: number; h: number }, escala: number
   return `translate(${px(en.x)}, ${px(en.y + en.h / 2 - (final.h * escala) / 2)}) scale(${Math.round(escala * 1000) / 1000})`;
 }
 
+/** La caja que está a `p` (0 a 1) del camino de `a` a `b`. */
+export function entre(a: Caja, b: Caja, p: number): Caja {
+  const v = (x: number, y: number) => x + (y - x) * p;
+  return { x: v(a.x, b.x), y: v(a.y, b.y), w: v(a.w, b.w), h: v(a.h, b.h) };
+}
+
 /**
- * El `clip-path` de la lista del celular: toda ella hasta `hasta` (un alto de la pantalla) menos el agujero `c`, por donde se ve el chat.
- * Siempre con los mismos vértices y en el mismo orden, así se interpola a la par de la superficie.
+ * El `clip-path` de la lista del celular: toda ella hasta `hasta` (un alto de la pantalla) menos el agujero `c`, de esquinas `r`, por donde
+ * se ve el chat. Siempre con las mismas órdenes en el mismo orden, así se interpola a la par de la superficie.
  */
-export function hueco(lista: Caja, c: Caja, hasta: number): string {
-  const punto = (x: number, y: number) => `${px(x - lista.x)} ${px(y - lista.y)}`;
-  const [izq, der, arriba, abajo] = [c.x, c.x + c.w, c.y, c.y + c.h];
-  const [a, b, fin] = [lista.x, lista.x + lista.w, Math.min(hasta, lista.y + lista.h)];
-  const fuera = [punto(a, lista.y), punto(b, lista.y), punto(b, fin), punto(a, fin), punto(a, lista.y)];
-  const dentro = [punto(izq, arriba), punto(izq, abajo), punto(der, abajo), punto(der, arriba), punto(izq, arriba)];
-  return `polygon(evenodd, ${[...fuera, ...dentro].join(", ")})`;
+export function hueco(lista: Caja, c: Caja, hasta: number, r: number): string {
+  const n = (v: number) => Math.round(v * 10) / 10;
+  const radio = Math.max(0, Math.min(r, c.w / 2, c.h / 2));
+  const [x1, y1, x2, y2] = [c.x - lista.x, c.y - lista.y, c.x - lista.x + c.w, c.y - lista.y + c.h].map(n) as [number, number, number, number];
+  const fin = n(Math.min(hasta - lista.y, lista.h));
+  const fuera = `M0 0L${n(lista.w)} 0L${n(lista.w)} ${fin}L0 ${fin}Z`;
+  const [i, d, t, b] = [n(x1 + radio), n(x2 - radio), n(y1 + radio), n(y2 - radio)];
+  const dentro = `M${i} ${y1}L${d} ${y1}Q${x2} ${y1} ${x2} ${t}L${x2} ${b}Q${x2} ${y2} ${d} ${y2}L${i} ${y2}Q${x1} ${y2} ${x1} ${b}L${x1} ${t}Q${x1} ${y1} ${i} ${y1}Z`;
+  return `path(evenodd, "${fuera}${dentro}")`;
+}
+
+/** Cuánto del camino de vuelta se ve por el agujero: cerca del final se cierra, así lo que queda bajo la superficie es el renglón. */
+const CIERRA = 0.97;
+
+/**
+ * Los cuadros del agujero de la lista, a la par de la superficie (mismos tiempos): se abre del renglón al chat o, a la vuelta, se achica
+ * hasta casi el renglón y se cierra.
+ */
+export function agujeros(lista: Caja, fila: Caja, chat: Caja, radios: { fila: number; chat: number }, hasta: number, ida: boolean): Keyframe[] {
+  if (ida) return [{ clipPath: hueco(lista, fila, hasta, radios.fila) }, { clipPath: hueco(lista, chat, hasta, radios.chat) }];
+  const casi = { clipPath: hueco(lista, entre(chat, fila, CIERRA), hasta, radios.chat + (radios.fila - radios.chat) * CIERRA) };
+  const cerrado = { clipPath: hueco(lista, { ...fila, w: 0, h: 0 }, hasta, 0) };
+  return [{ clipPath: hueco(lista, chat, hasta, radios.chat) }, { ...casi, offset: CIERRA }, { ...cerrado, offset: CIERRA + 0.001 }, cerrado];
 }
 
 export type Cuadros = {
