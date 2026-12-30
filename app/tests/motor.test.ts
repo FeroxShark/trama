@@ -130,10 +130,11 @@ test("el motor contesta por el socket, retoma eventos con desde y SIGTERM guarda
   uno.cortar();
   const orden = { carpetas: ["alfa", "beta"], lideres: {} };
   assert.equal((await rpc("nombres:orden", [orden])).ok, true);
-  // Mover un chat de proyecto, renombrarlo u ocultar terminados en una ventana les llega a las demás.
+  // Mover un chat de proyecto, renombrarlo, fijarlo arriba u ocultar terminados en una ventana les llega a las demás.
   assert.equal((await rpc("nombres:proyecto", ["sesion-a", "venta"])).ok, true);
   assert.equal((await rpc("nombres:titulo", ["sesion-a", "Tienda"])).ok, true);
   assert.equal((await rpc("nombres:oculto", ["atlas", true])).ok, true);
+  assert.equal((await rpc("nombres:anclar", ["sesion-a", true])).ok, true);
   const dos = await oir(`/eventos?c=c0ffee01&desde=${id}`, (t) => t.includes("event: hola"));
   dos.cortar();
   const datos = [...dos.texto.matchAll(/^data: (\{.*\})$/gm)].map((m) => JSON.parse(m[1]));
@@ -142,7 +143,7 @@ test("el motor contesta por el socket, retoma eventos con desde y SIGTERM guarda
     [["alfa", "beta"]],
   );
   const ultimo = datos.filter((d) => d.c === "nombres:cambio").at(-1)?.d;
-  assert.deepEqual(ultimo, { titulos: { "sesion-a": "Tienda" }, proyectos: { "sesion-a": "venta" }, fijadas: {}, ocultos: ["atlas"] });
+  assert.deepEqual(ultimo, { titulos: { "sesion-a": "Tienda" }, proyectos: { "sesion-a": "venta" }, fijadas: {}, ocultos: ["atlas"], anclados: ["sesion-a"] });
 
   // Un leído recién marcado espera su debounce (300 ms): SIGTERM lo escribe antes de salir.
   const ts = Math.floor(Date.now() / 1000);
