@@ -131,11 +131,11 @@ test("compartir: topes de cantidad, peso y texto, y nombres saneados", async () 
   let c = ultimo(s);
   assert.equal(c.archivos.length, IMAGENES_MAX);
   assert.deepEqual(propio(c.rechazados.map((x: any) => x.motivo)), ["muchos", "muchos"]);
-  await compartir(s, forma({ texto: "x".repeat(100_001) }, [pesado("grande.pdf", ARCHIVO_MAX + 1), pesado("../../.ssh/clave‮fdp.exe", 1), pesado("foto.jpg", ARCHIVO_MAX + 1, "image/jpeg")]));
+  await compartir(s, forma({ texto: "x".repeat(100_001) }, [pesado("grande.pdf", ARCHIVO_MAX + 1), pesado("../../.ssh/clave‮fdp.exe", 1), pesado("foto.jpg", ARCHIVO_MAX + 1, "image/jpeg"), pesado("obra.mp4", ARCHIVO_MAX + 1, "video/mp4")]));
   c = ultimo(s);
   assert.equal(c.texto.length, 100_000);
   assert.equal(c.cortado, true);
-  assert.deepEqual(propio(c.archivos.map((a: any) => a.nombre)), ["clavefdp.exe", "foto.jpg"], "una foto pasa el tope de los archivos: la app la achica");
+  assert.deepEqual(propio(c.archivos.map((a: any) => a.nombre)), ["clavefdp.exe", "foto.jpg", "obra.mp4"], "una foto y un video pasan el tope de los archivos: la app los achica");
   assert.deepEqual(propio(c.rechazados.map((x: any) => `${x.nombre} ${x.motivo}`)), ["grande.pdf grande"]);
 });
 
