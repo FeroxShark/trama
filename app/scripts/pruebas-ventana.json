@@ -198,6 +198,11 @@
    "motivo": "sólo cuando el cambio la toca",
    "mira": ["src/estilos-ventana.css", "src/vidrio.ts", "src/popovers-vidrio.css", "src/paneles/AjustesApariencia.tsx", "src/paneles/apariencia.css", "src/paneles/paneles-vidrio.css", "src/paneles/ajustes-vidrio.css", "src/apariencia.ts", "electron/vidrio.ts"]
   },
+  "etapas": {
+   "s": 60,
+   "ci": "linux-ventana",
+   "mira": ["src/hilo/etapas/", "src/hilo/Vista.tsx", "src/hilo/flujo/FlujoCelular.tsx"]
+  },
   "filos": {
    "s": 15,
    "ci": false,

@@ -304,9 +304,9 @@ async function piezas() {
     await a.cerrar();
   }
 
-  a = await abrir("lider-estado", "doce", 1400, 800);
+  a = await abrir("lider-trabaja", "pensando-junto", 1400, 800);
   try {
-    await sobre(a, ".caja-zona .techo-linea", "«Esperando N workers»");
+    await sobre(a, ".caja-zona .techo-linea", "la línea de lo que corre de fondo");
   } finally {
     await a.cerrar();
   }

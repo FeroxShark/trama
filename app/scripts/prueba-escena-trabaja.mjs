@@ -198,7 +198,7 @@ async function probar(vista, combo) {
       titulo: parseFloat(getComputedStyle(document.querySelector(".lt-t")).fontSize),
     }));
     ok(partes.enChat === 0 && partes.orden === (junto ? "lt-panel techo band-marco caja" : "lt-panel caja"), `${q} es una sola pieza con la caja y nada queda en el chat (${partes.orden})`);
-    ok(junto ? /^Esperando 2 workers/.test(partes.linea) && /\+1 de fondo/.test(partes.linea) : partes.linea === null, `${q} la línea del techo no repite el paso propio (${partes.linea ?? "no está"})`);
+    ok(junto ? /^Corriendo de fondo/.test(partes.linea) && !/worker/i.test(partes.linea) : partes.linea === null, `${q} la línea del techo no repite el paso propio (${partes.linea ?? "no está"})`);
     ok(!partes.desborda && (celu ? partes.logo === 24 && partes.titulo === 15 : partes.logo === 32), `${q} logo de ${partes.logo} px, título de ${partes.titulo} px, sin desborde`);
 
     if (junto) {
@@ -207,7 +207,9 @@ async function probar(vista, combo) {
         const n = document.querySelector(".techo-cuerpo");
         return n && { workers: [...n.querySelectorAll(".techo-f-n")].map((x) => x.textContent), parar: n.querySelectorAll(".techo-parar").length, cola: document.querySelector(".band-marco").textContent };
       });
-      ok(["Buscador de mapas", "Textos en inglés"].every((w) => abierto.workers.some((x) => x.includes(w))) && abierto.workers.length >= 4 && abierto.parar >= 3, `${q} el techo abre como siempre: ${abierto.workers.join(" / ")}, ${abierto.parar} Parar`);
+      const equipo = await en(() => document.querySelectorAll(".franja .fr-logo").length);
+      ok(!["Buscador de mapas", "Textos en inglés"].some((w) => abierto.workers.some((x) => x.includes(w))) && abierto.workers.length >= 2 && abierto.parar >= 2, `${q} el techo abre con lo del líder y sin ayudantes: ${abierto.workers.join(" / ")}, ${abierto.parar} Parar`);
+      ok(equipo >= 2, `${q} los ayudantes están arriba, en la franja (${equipo})`);
       ok(/mirá también los audios/.test(abierto.cola), `${q} el mensaje en espera sigue ahí`);
       ok((await en(() => window.__medir())).escena === altos[0], `${q} con el techo abierto la escena mide lo mismo`);
       await a.tocar(".techo-linea");

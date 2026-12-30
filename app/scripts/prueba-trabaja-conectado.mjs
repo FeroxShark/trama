@@ -981,7 +981,7 @@ async function correrComandos(celu) {
     while (Date.now() - t0 < 30_000) {
       const m = await a.en(() => {
         const lt = document.querySelector(".compo .lt");
-        return { estado: lt?.dataset.estado ?? null, texto: lt?.textContent ?? "", equipo: document.querySelectorAll("[data-equipo] *").length > 0 };
+        return { estado: lt?.dataset.estado ?? null, texto: lt?.textContent ?? "", equipo: document.querySelectorAll(".franja .fr-logo").length > 0 };
       });
       if (m.estado) {
         if (m.estado !== desde.estado) (desde = { estado: m.estado, t: Date.now() }), vistos.push({ estado: m.estado, texto: m.texto });
@@ -999,7 +999,7 @@ async function correrComandos(celu) {
     ok(con("leyendo", "carrito.ts"), `${tag}: \`sed -n\` se ve leyendo el archivo (${orden.join(" → ")})`);
     ok(con("escribiendo", "guardado.ts") && con("escribiendo", "leerGuardado"), `${tag}: \`cat > f <<'E'\` se ve escribiendo, con sus renglones`);
     ok(con("delegando", "demo-tienda"), `${tag}: el heredoc seguido de \`pa\` se ve repartiendo`);
-    ok(equipo, `${tag}: el equipo sale del logo`);
+    ok(equipo, `${tag}: el equipo se ve arriba, en la franja`);
     // El primer comando puede verse «corriendo» mientras el modelo lo escribe (todavía no hay texto ni nada antes que sostener).
     ok(orden.includes("leyendo") && !orden.slice(orden.indexOf("leyendo")).includes("corriendo"), `${tag}: desde la primera lectura nada se ve como «corriendo un comando»`);
   } finally {
