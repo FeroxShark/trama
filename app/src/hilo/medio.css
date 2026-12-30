@@ -181,6 +181,9 @@
     width: min(100%, max(17rem, calc(var(--alto) * var(--forma))));
   }
 }
+.medio-video[data-bajo] {
+  --alto: 11rem;
+}
 .medio-video:fullscreen {
   width: 100%;
   height: 100%;

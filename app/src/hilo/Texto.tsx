@@ -26,10 +26,11 @@ import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { esVentana } from "../puente";
 import type { Plataforma } from "../../electron/rutas";
-import { esComodin, rutaImagen } from "../../electron/imagen-ruta";
+import { esComodin, nombreDe, rutaImagen } from "../../electron/imagen-ruta";
 import { ImagenInsertada, ImagenLocal, VerImagenLocal } from "./Imagenes";
 import { Medio } from "./Medio";
 import { rutaMedio } from "../../electron/medio-ruta";
+import { mencionesDeMedio, type Menciones } from "./medio-menciones";
 import { CarpetaDelChat, MaquinaDelChat, TextoVivo } from "./maquina-chat";
 import {
   ArchivoEnLinea,
@@ -152,6 +153,14 @@ function Carpeta({ texto }: { texto: string }) {
  */
 const SIN_NOMBRES: Resueltos = { porNombre: new Map(), existen: new Set() };
 const NombresResueltos = createContext<Resueltos>(SIN_NOMBRES);
+/** Los audios y videos que un agente nombró como ruta (medio-menciones.ts); `null` en lo que escribió la persona: ahí la ruta queda igual. */
+const MediosNombrados = createContext<Menciones | null>(null);
+
+/** Los reproductores que van debajo de un renglón. */
+function Medios({ de }: { de: object }) {
+  return useContext(MediosNombrados)?.get(de)?.map((m) => <Medio key={m.ruta} ruta={m.ruta} alt={m.alt} bajo />);
+}
+
 /** La carpeta nombrada último antes de donde se está pintando: decide entre dos archivos del mismo nombre. */
 const CarpetaCercana = createContext<string | null>(null);
 
@@ -199,11 +208,17 @@ function archivoDeCodigo(texto: string, plat: Plataforma) {
 
 function enLinea(
   texto: string,
-  op: { vivo?: boolean; enlaces?: boolean; plat?: Plataforma } = {},
+  op: { vivo?: boolean; enlaces?: boolean; plat?: Plataforma; medios?: boolean } = {},
 ): ReactNode[] {
   const plat = op.plat ?? plataformaActual();
-  const adentro = (s: string) => enLinea(s, { enlaces: op.enlaces, plat });
+  const adentro = (s: string) => enLinea(s, { enlaces: op.enlaces, plat, medios: op.medios });
   return trozos(texto, op).map((x, i) =>
+    // Un audio o video nombrado por su ruta: el nombre corto (el reproductor va debajo del renglón).
+    x.tipo === "code" && op.medios && rutaMedio(x.texto) ? (
+      <code key={i} data-ruta="" data-tip={rutaMedio(x.texto)!.ruta}>
+        {nombreDe(rutaMedio(x.texto)!.ruta)}
+      </code>
+    ) :
     x.tipo === "code" &&
     op.enlaces !== false &&
     esVentana() &&
@@ -327,6 +342,7 @@ const Codigo = memo(function Codigo({
 function Items({ l, vivo, plat, cifras = 0 }: { l: Lista; vivo: boolean; plat: Plataforma; cifras?: number }) {
   const L = l.tipo;
   let cercana = useContext(CarpetaCercana);
+  const medios = useContext(MediosNombrados) !== null;
   return (
     <L start={l.desde} {...(L === "ol" ? margenNumeros(Math.max(cifras, cifrasDe(l))) : {})}>
       {l.items.map((x, k) => {
@@ -340,7 +356,8 @@ function Items({ l, vivo, plat, cifras = 0 }: { l: Lista; vivo: boolean; plat: P
             }
           >
             <CarpetaCercana.Provider value={cercana}>
-            {enLinea(x.texto, { vivo: ultimo && !x.sub && !x.bloques, plat })}
+            {enLinea(x.texto, { vivo: ultimo && !x.sub && !x.bloques, plat, medios })}
+            <Medios de={x} />
             {x.bloques?.map((b, j) => (
               <Pieza
                 key={j}
@@ -372,10 +389,22 @@ const igual = (a: PropsBloque, b: PropsBloque) =>
 
 const Pieza = memo(function Pieza({ b, vivo, cifras }: PropsBloque) {
   const plat = usePlataformaChat();
-  if (b.tipo === "p") return <p>{enLinea(b.texto, { vivo, plat })}</p>;
+  const medios = useContext(MediosNombrados) !== null;
+  if (b.tipo === "p")
+    return (
+      <>
+        <p>{enLinea(b.texto, { vivo, plat, medios })}</p>
+        <Medios de={b} />
+      </>
+    );
   if (b.tipo === "pre") return <Codigo texto={b.texto} lang={b.lang} />;
   if (b.tipo === "h")
-    return <h4 data-n={Math.min(b.nivel, 4)}>{enLinea(b.texto, { vivo, plat })}</h4>;
+    return (
+      <>
+        <h4 data-n={Math.min(b.nivel, 4)}>{enLinea(b.texto, { vivo, plat, medios })}</h4>
+        <Medios de={b} />
+      </>
+    );
   if (b.tipo === "hr") return <hr />;
   if (b.tipo === "cita")
     return (
@@ -423,6 +452,7 @@ const Pieza = memo(function Pieza({ b, vivo, cifras }: PropsBloque) {
                   {enLinea(c, {
                     vivo: vivo && !b.filas.length && k === b.cabeza.length - 1,
                     plat,
+                    medios,
                   })}
                 </th>
               ))}
@@ -433,13 +463,14 @@ const Pieza = memo(function Pieza({ b, vivo, cifras }: PropsBloque) {
               <tr key={j}>
                 {f.map((c, k) => (
                   <td key={k} data-al={al(k)}>
-                    {enLinea(c, { plat })}
+                    {enLinea(c, { plat, medios })}
                   </td>
                 ))}
               </tr>
             ))}
           </tbody>
         </table>
+        <Medios de={b} />
       </div>
     );
   }
@@ -474,6 +505,7 @@ export const Texto = memo(function Texto({
     [texto, vivo, propio],
   );
   const cifras = useMemo(() => cifrasDelMensaje(bs), [bs]);
+  const nombrados = useMemo(() => (propio ? null : mencionesDeMedio(bs)), [bs, propio]);
   const nombres = useNombresResueltos(texto, vivo || propio);
   const plat = usePlataformaChat();
   // La carpeta vigente al empezar cada bloque (y adentro de él, salvo en las listas, que la llevan ítem por ítem).
@@ -498,9 +530,11 @@ export const Texto = memo(function Texto({
   return (
     <NombresResueltos.Provider value={nombres}>
     <TextoVivo.Provider value={vivo}>
+    <MediosNombrados.Provider value={nombrados}>
       {pintar(partes ? partes.visibles : bs)}
       {partes ? <VerTodo clave={huella(texto)}>{pintar(partes.resto)}</VerTodo> : null}
       {!propio && !vivo ? <TarjetasRuta texto={texto} /> : null}
+    </MediosNombrados.Provider>
     </TextoVivo.Provider>
     </NombresResueltos.Provider>
   );

@@ -9,6 +9,7 @@ import { fuente } from "../datos/fuente";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { esVentana } from "../puente";
+import { useCerca } from "./imagenes-pedir";
 import { MaquinaDelChat, SidDelChat } from "./maquina-chat";
 import { tomarSonido } from "./medio-sonando";
 import "./medio.css";
@@ -31,7 +32,8 @@ function reloj(s: number | null): string {
   return h ? `${h}:${dos(Math.floor(n / 60) % 60)}:${dos(n % 60)}` : `${Math.floor(n / 60)}:${dos(n % 60)}`;
 }
 
-export const Medio = memo(function Medio({ ruta, alt }: { ruta: string; alt?: string }) {
+/** `bajo`: el de una ruta nombrada en un renglón, que suele venir de a varios. */
+export const Medio = memo(function Medio({ ruta, alt, bajo = false }: { ruta: string; alt?: string; bajo?: boolean }) {
   useIdioma();
   const sid = useContext(SidDelChat);
   const maquina = useContext(MaquinaDelChat);
@@ -49,6 +51,15 @@ export const Medio = memo(function Medio({ ruta, alt }: { ruta: string; alt?: st
   const [intento, setIntento] = useState(0);
   const direccion = direccionDeMedio(ruta, sid, location.protocol === "file:");
   const estado: Falla | null = maquina ? "maquina" : falla;
+  // Recién cuando está por verse se le pide algo al disco (la tapa y la duración).
+  const [lugar, setLugar] = useState<Element | null>(null);
+  const cerca = useCerca(lugar);
+  const [pedido, setPedido] = useState(false);
+  if (cerca && lugar && !pedido) setPedido(true);
+  const marco = (e: HTMLSpanElement | null) => {
+    caja.current = e;
+    if (e) setLugar(e);
+  };
 
   // Al irse del chat se corta, y se deja de bajar.
   useEffect(() => {
@@ -190,8 +201,8 @@ export const Medio = memo(function Medio({ ruta, alt }: { ruta: string; alt?: st
 
   if (!video)
     return (
-      <span className="medio medio-audio" data-estado={suena ? "suena" : "quieto"} data-tip={ruta}>
-        <audio key={intento} src={direccion} {...comunes} />
+      <span ref={marco} className="medio medio-audio" data-estado={suena ? "suena" : "quieto"} data-tip={ruta}>
+        <audio key={intento} src={pedido ? direccion : undefined} {...comunes} />
         {tocar}
         <span className="medio-nombre">{nombre}</span>
         {barra}
@@ -199,9 +210,9 @@ export const Medio = memo(function Medio({ ruta, alt }: { ruta: string; alt?: st
       </span>
     );
   return (
-    <span ref={caja} className="medio medio-video" data-estado={suena ? "suena" : "quieto"} style={{ "--forma": forma } as CSSProperties}>
+    <span ref={marco} className="medio medio-video" data-estado={suena ? "suena" : "quieto"} data-bajo={bajo ? "" : undefined} style={{ "--forma": forma } as CSSProperties}>
       <span className="medio-cuadro">
-        <video key={intento} src={`${direccion}#t=0.001`} playsInline aria-label={nombre} onClick={alternar} {...comunes} />
+        <video key={intento} src={pedido ? `${direccion}#t=0.001` : undefined} playsInline aria-label={nombre} onClick={alternar} {...comunes} />
         {!empezo ? (
           <button type="button" className="medio-tapa" aria-label={t("medio.reproducir", { nombre })} onClick={alternar}>
             <Play size={24} strokeWidth={2.2} aria-hidden="true" />
