@@ -274,11 +274,12 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "leidos:leer": "local",
   "leidos:marcar": "local",
   "presencia:tocar": "local",
-  "nombres:leer": "local",
+  "nombres:leer": "juntar",
   "nombres:titulo": "maquina",
   "nombres:proyecto": "local",
   "nombres:oculto": "local",
-  "nombres:anclar": "local",
+  // El fijado vive en la máquina del chat; si no se puede ahora, queda pendiente acá (nombres.ts).
+  "nombres:anclar": "maquina",
   "nombres:orden": "local",
   // Los proyectos de la máquina que se elige en el chat nuevo (selector `maquina` en el 1.er argumento; sin él, los de acá).
   "proyectos:carpetas": "maquina",
@@ -475,7 +476,7 @@ export const EVENTOS: Readonly<Record<string, "reenviar" | "local">> = {
   "orquestacion:cambio": "local",
   "reparto:tablaNueva": "local",
   "nombres:orden": "local",
-  "nombres:cambio": "local",
+  "nombres:cambio": "reenviar",
   "reinicio:cambio": "local",
   "pc:cambio": "local",
   "workers:aviso": "local",
@@ -528,13 +529,19 @@ export type Encargo = {
 export type MotivoWorkers = Motivo | "no-autorizado" | "incompatible" | "maquina-desconocida" | "no-es-lider";
 
 /**
+ * Lo que cruza y no cuenta para la huella: los fijados. Un motor anterior ya contesta estos canales igual (ignora la hora), así que
+ * juntarlos no puede dejar en sólo lectura a dos máquinas con versiones distintas. Acá sólo va lo que cumple eso.
+ */
+const SIN_HUELLA: ReadonlySet<string> = new Set(["nombres:leer", "nombres:anclar", "nombres:cambio"]);
+
+/**
  * 12 hex del sha256 de lo que cruza entre máquinas: los canales "juntar" y "maquina", los eventos "reenviar" y el canal
  * interno. Lo "local" no entra: una versión que sólo agrega un canal propio de cada máquina sigue hablando con la anterior.
  */
 export function huellaDe(rutas: Readonly<Record<string, Ruta>>, eventos: Readonly<Record<string, "reenviar" | "local">>): string {
   const cruzan = (t: Readonly<Record<string, string>>) =>
     Object.entries(t)
-      .filter(([, que]) => que !== "local")
+      .filter(([canal, que]) => que !== "local" && !SIN_HUELLA.has(canal))
       .sort();
   return createHash("sha256")
     .update(JSON.stringify([cruzan(rutas), cruzan(eventos), CANAL_WORKERS]))

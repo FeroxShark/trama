@@ -59,3 +59,21 @@ test("nombres: versión desconocida o JSON roto → vacío, sin romper", async (
   writeFileSync(f, "{roto");
   assert.deepEqual((await almacenNombres(f, writeFile).leer()).ocultos, []);
 });
+
+test("nombres: con otra máquina, lo conocido, lo pendiente y lo soltado sobreviven a un arranque nuevo, y otra versión lee `anclados` igual", async () => {
+  const f = tmp();
+  const otras = { esta: "laptop", ids: ["pc"], mandar: () => {} };
+  const a = almacenNombres(f, writeFile);
+  a.conMaquinas(otras);
+  await a.conocer("pc", [{ id: "x", ts: 10 }, { id: "y", ts: 20 }]);
+  await a.anclar("propio", true);
+  await a.anclar("pc:z", true);
+  await a.anclar("pc:x", false);
+  const b = almacenNombres(f, writeFile);
+  b.conMaquinas(otras);
+  assert.deepEqual((await b.leer()).anclados, ["pc:y", "propio", "pc:z"]);
+  assert.deepEqual((await b.pendientes("pc")).map((p) => [p.id, p.si]), [["x", false], ["z", true]]);
+  // Lo de adentro no sale, y en el archivo `anclados` sigue siendo una lista de ids.
+  assert.deepEqual(Object.keys(await b.leer()).sort(), ["anclados", "anclados_ts", "fijadas", "ocultos", "orden", "proyectos", "titulos"]);
+  assert.deepEqual(JSON.parse(readFileSync(f, "utf8")).anclados, ["propio", "pc:z"]);
+});

@@ -21,6 +21,7 @@ import { crearCacheImagenesRemotas } from "./imagen-remota.ts";
 import type { PedidoRemoto } from "./workers-remotos.ts";
 import { aplicarDif, type Dif, type Hilo } from "./hilos-dif.ts";
 import type { TableroCrudo } from "./tablero.ts";
+import { fijadosDe, type Fijado, type FijadoPendiente } from "./nombres.ts";
 import type { ResultadoMemoria } from "./memoria-hibrida.ts";
 import { esperanJuntas, esPropia, juntarTableros, propias } from "./tablero-junto.ts";
 import { errorT } from "./errores.ts";
@@ -63,6 +64,12 @@ export type OpcionesMaquinas = {
   alEstado?(): void;
   /** Un chat de allá sigue en otro (ids con prefijo): para pasarle lo que acá se guarda de él. */
   alSeguir?(de: string, a: string): void;
+  /** Los chats fijados arriba (nombres.ts): lo que dice cada máquina de los suyos y lo que falta mandarle. */
+  fijados?: {
+    conocer(maquina: string, lista: Fijado[]): Promise<void>;
+    pendientes(maquina: string): Promise<FijadoPendiente[]>;
+    cumplir(maquina: string, hechos: readonly FijadoPendiente[]): Promise<void>;
+  };
   /** Para probar: cómo se arma el cliente de cada máquina. */
   cliente?: (o: OpcionesMaquina) => ClienteMaquina;
 };
@@ -91,6 +98,11 @@ type Otra = {
   /** Cuántas lecturas de su lista pidió esta trama y cuántos empujes (`hilos:cambio`) llegaron de su motor: ver `pedirHilos`. */
   pedido: number;
   empuje: number;
+  /** Cuántas veces dijo sola qué tiene fijado (`nombres:cambio`): ver `leerFijados`. */
+  dijoFijados: number;
+  /** Se le están mandando los fijados pendientes; `otroEnvio`: hay más desde que empezó. */
+  mandando: boolean;
+  otroEnvio: boolean;
 };
 
 export type EstadoOtra = { id: string; nombre: string; color?: string; fase: EstadoMaquina["fase"]; acceso: EstadoMaquina["acceso"] };
@@ -200,6 +212,7 @@ export function crearMaquinas(o: OpcionesMaquinas) {
         x.c.pedir("compactando:leer"),
         x.c.pedir("lider:colas"),
         leerTablero(x),
+        leerFijados(x),
       ]);
       if (s.status === "fulfilled") x.sl = esSl(s.value) ? s.value : null;
       if (c.status === "fulfilled") x.comp = esObjeto(c.value) ? (c.value as Record<string, number>) : null;
@@ -217,6 +230,52 @@ export function crearMaquinas(o: OpcionesMaquinas) {
     });
     await x.cargando;
     for (const q of TODOS) cambio(q);
+  }
+
+  /**
+   * Lo que tiene fijado. Si mientras volvía la respuesta lo dijo sola, no se sabe cuál es más nueva: se vuelve a pedir.
+   * `false`: no se pudo saber (caída, o una versión que no lo tiene) y queda lo que ya se conocía.
+   */
+  async function leerFijados(x: Otra): Promise<boolean> {
+    if (!o.fijados) return false;
+    try {
+      for (let i = 0; i < 4; i++) {
+        const dijo = x.dijoFijados;
+        const lista = fijadosDe(await x.c.pedir("nombres:leer"));
+        if (!lista) return false;
+        if (dijo !== x.dijoFijados) continue;
+        await o.fijados.conocer(x.m.id, lista);
+        return true;
+      }
+    } catch (e) {
+      silencio("maquinas")(e);
+    }
+    return false;
+  }
+
+  /**
+   * Le manda lo que se fijó o soltó acá de sus chats. Cada cosa deja de estar pendiente recién cuando se releyó lo de allá con
+   * eso hecho: así no parpadea. Lo que no se pudo queda para la próxima conexión.
+   */
+  async function mandarFijados(x: Otra): Promise<void> {
+    if (!o.fijados) return;
+    if (x.mandando) return void (x.otroEnvio = true);
+    x.mandando = true;
+    try {
+      do {
+        x.otroEnvio = false;
+        const hechos: FijadoPendiente[] = [];
+        for (const p of await o.fijados.pendientes(x.m.id)) {
+          if (x.e.fase !== "conectada" || x.e.acceso !== "si") return;
+          await pasar(x, "nombres:anclar", [p.id, p.si, p.ts]).then(() => hechos.push(p), silencio("maquinas"));
+        }
+        if (hechos.length && (await leerFijados(x))) await o.fijados.cumplir(x.m.id, hechos);
+      } while (x.otroEnvio);
+    } catch (e) {
+      silencio("maquinas")(e);
+    } finally {
+      x.mandando = false;
+    }
   }
 
   /** Su tablero, que su motor lee del CLI de allá. Sin vista (no hay tablero allá) queda en null. */
@@ -325,6 +384,13 @@ export function crearMaquinas(o: OpcionesMaquinas) {
       case "tablero:cambio":
         releerTablero(x);
         return;
+      case "nombres:cambio": {
+        const lista = fijadosDe(d);
+        if (!lista) return;
+        x.dijoFijados++;
+        void o.fijados?.conocer(m, lista).catch(silencio("maquinas"));
+        return;
+      }
     }
   }
 
@@ -356,6 +422,9 @@ export function crearMaquinas(o: OpcionesMaquinas) {
       otraVez: false,
       pedido: 0,
       empuje: 0,
+      dijoFijados: 0,
+      mandando: false,
+      otroEnvio: false,
     };
     x.c = armar({
       ip: u.hostname.replace(/^\[|\]$/g, ""),
@@ -369,6 +438,7 @@ export function crearMaquinas(o: OpcionesMaquinas) {
         if (e.saludo) x.color = typeof e.saludo.color === "string" && /^#[0-9a-f]{6}$/i.test(e.saludo.color) ? e.saludo.color : undefined;
         o.alEstado?.();
         const ahora = visible(x);
+        if (e.fase === "conectada" && e.acceso === "si") void mandarFijados(x);
         if (ahora && (!antes || !x.hilos)) void cargar(x);
         if (antes && !ahora) {
           // Se cayó (o dejó de entenderse): sus filas se van y la barra queda como hoy (los encargos de acá, aparte).
@@ -660,6 +730,8 @@ export function crearMaquinas(o: OpcionesMaquinas) {
         return mirar(vista, q.x.m.id, q.id);
       }
       if (canal === "ramas:brief") return briefs(args, hacerLocal);
+      // Fijar o soltar uno de allá lo resuelve nombres.ts, que lo deja pendiente y lo manda (`mandarFijados`).
+      if (canal === "nombres:anclar") return null;
       const d = POR_SELECTOR.has(canal) ? porSelector(canal, args) : canal === "contexto:desglose" || canal === "contexto:subagentes" ? porContexto(args) : porId(canal, args);
       if (!d) return null;
       if (canal === "nombres:titulo" && hacerLocal) return titular(d, args, hacerLocal);
@@ -671,6 +743,11 @@ export function crearMaquinas(o: OpcionesMaquinas) {
         }
         return ABREN.has(canal) && typeof r === "string" ? pre(d.x.m.id, r) : r;
       });
+    },
+    /** Hay fijados pendientes para esa máquina. Si ahora no se puede, van al reconectar. */
+    mandarFijados(id: string) {
+      const x = otras.get(id);
+      if (x) void mandarFijados(x);
     },
     /** Una vista que se fue: deja de mirar lo de allá. */
     soltar: (vista: string) => void (mirando.has(vista) && mirar(vista, null, null)),

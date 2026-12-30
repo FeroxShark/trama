@@ -1985,14 +1985,17 @@ function armarMaquinas() {
   // Una máquina con `prender` es sólo para prenderla: nunca se conecta a su motor (la otra máquina no manda en la PC).
   const prendible = cfg.maquinas.find((m) => m.prender);
   if (prendible) pc = crearPc({ maquina: prendible, alCambio: (e) => enviar("pc:cambio", e) });
+  const conMotor = cfg.maquinas.filter((m) => !m.prender);
+  nombresChats.conMaquinas(conMotor.length ? { esta: cfg.esta, ids: conMotor.map((m) => m.id), mandar: (m) => maquinas?.mandarFijados(m) } : null);
   maquinas = crearMaquinas({
-    config: { ...cfg, maquinas: cfg.maquinas.filter((m) => !m.prender) },
+    config: { ...cfg, maquinas: conMotor },
+    fijados: nombresChats,
     // En el estado de Trama, que no está en la zona que ve otra máquina (`~/.cache` sí).
     dirImagenes: path.join(estadoHilos(), "imagenes-remotas"),
     // Todo lo que nace de allá sale `junto`: a otro motor no vuelve (si no, ida y vuelta sin fin entre las dos).
     alEvento: enviarJunto,
     alEstado: avisarMaquinas,
-    // Un chat de allá que sigue en otro: lo fijado arriba es de acá.
+    // Un chat de allá que sigue en otro: allá se releva lo fijado; acá, lo que todavía no se le mandó.
     alSeguir: (de, a) => void nombresChats.relevarAnclado(de, a).catch(silencio("nombres")),
     alCambio(que) {
       const m = maquinas!;
@@ -2947,13 +2950,19 @@ export function armarNucleo() {
   // B20: títulos, carpetas de líderes y carpetas con los terminados ocultos (nombres.json).
   const nombres = nombresChats;
   // Mover, renombrar u ocultar en una ventana se ve en las demás y en el celular sin recargar.
-  nombres.alCambiar((c) => enviar("nombres:cambio", c));
+  nombres.alCambiar((c, junto) => (junto ? enviarJunto : enviar)("nombres:cambio", c));
   manejar("nombres:leer", () => nombres.leer());
   // El título sale del motor ya puesto en el líder (statusline.ts): se vuelve a mandar para que también lo vea quien mira desde otra máquina.
   manejar("nombres:titulo", (_e, id: unknown, titulo: unknown) => nombres.titulo(id, titulo).then(() => void avisarSl().catch(silencio("nombres"))));
   manejar("nombres:proyecto", (_e, sid: unknown, slug: unknown, fijada?: unknown) => nombres.proyecto(sid, slug, fijada));
   manejar("nombres:oculto", (_e, slug: unknown, si: unknown) => nombres.oculto(slug, si));
-  manejar("nombres:anclar", (_e, sid: unknown, si: unknown) => nombres.anclar(sid, si));
+  manejar("nombres:anclar", async (_e, sid: unknown, si: unknown, ts?: unknown) => {
+    let chat = sid;
+    // Con hora viene de otra máquina, que pudo no enterarse de que ese chat siguió en uno limpio: va al que sigue.
+    if (typeof ts === "number" && (si || !(await nombres.leer()).anclados.includes(String(sid))))
+      for (const s of leerSigue(ESTADO)) if (s.de === chat && (!si || ts <= s.ts * 1000)) chat = s.a;
+    return nombres.anclar(chat, si, ts);
+  });
   // El orden que se puso arrastrando: se le avisa a la ventana y al celular, así ninguno pisa al otro con uno viejo.
   manejar("nombres:orden", async (_e, orden: unknown) => enviar("nombres:orden", (await nombres.orden(orden)).orden));
   // Las carpetas a las que se puede mover un líder: los proyectos del registry.
