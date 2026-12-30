@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.22
 
 - **Los audios y los videos se escuchan en el mismo chat.** En el celular y en la computadora, aunque pesen mucho. Por el celular también se abren las rutas de documentos que antes no se podían tocar.
 - Al contestar una pregunta, tocar una foto sólo la agranda: elegís con el botón de la opción y recién «Enviar» la manda. Lo que escribís se lee entero, y lo que mandaste tiene «Cambiar».

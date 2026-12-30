@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.22
 
 - **Audio and video play right inside the chat.** On your phone and on your computer, even when the files are large. On your phone you can also open document paths that couldn’t be tapped before.
 - When answering a question, tapping a photo only enlarges it: you pick with the option’s button and only “Send” sends it. What you type stays fully readable, and what you sent has “Change”.
