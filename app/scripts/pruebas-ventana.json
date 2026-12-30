@@ -31,7 +31,7 @@
  ],
  "pruebas": {
   "abrir-chat": {
-   "s": 100,
+   "s": 45,
    "ci": "linux-ventana",
    "mira": ["src/hilo/abrir-chat/", "src/barra/ListaGrupos.tsx"]
   },
