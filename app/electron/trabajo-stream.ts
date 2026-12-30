@@ -87,7 +87,7 @@ export class Cola {
     if (cabe > 0) this.actual += texto.slice(desde, Math.min(hasta, desde + cabe));
     if (this.lista) this.lista.leer(texto, desde, hasta);
     else if (hasta - desde > cabe) {
-      if (this.delLargo === undefined) this.delLargo = listaAbierta(this.actual);
+      if (this.delLargo === undefined) this.delLargo = listaAbierta(this.actual, true);
       this.delLargo?.leer(texto, desde + Math.max(cabe, 0), hasta);
     }
   }
@@ -167,7 +167,7 @@ export class Cola {
       }
       this.abierto = c && comillas(s, c) % 2 ? c : null;
       if (this.abierto) return;
-      this.lista = listaSuelta(this.actual);
+      this.lista = listaSuelta(this.actual, this.actual.length >= MARGEN);
       if (this.lista) {
         this.lista.otroRenglon();
         this.porAbrir = null;
@@ -183,6 +183,8 @@ export class Cola {
   }
 
   private cerrar(): void {
+    this.lista?.terminoRenglon();
+    this.delLargo?.terminoRenglon();
     this.lineas.push(this.entera ? mostrable(this.tapado()) : this.tapado());
     if (!this.entera && this.lineas.length > TOPE_RENGLONES) this.lineas.shift();
     if (INICIO_PEM.test(this.actual)) this.pem = true;

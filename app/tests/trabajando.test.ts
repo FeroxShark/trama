@@ -1084,3 +1084,46 @@ test("un nombre corto de Windows no se resuelve si un enlace del camino lleva a 
   assert.deepEqual([...new Set(pedidos)].filter((r) => r.includes("ajeno")), []);
   assert.ok(pedidos.includes("C:\\p\\ENLACE~1"));
 });
+
+test("una lista de números no saca a `tokens` de los nombres de clave para el resto del renglón", () => {
+  listaTapada(`{"tokens": [3, 5], "valor": "hunter2"}\nfin()`, "fin()");
+  sinVer(ocultarSecretos(`{"tokens": [3, 5], "valor": "hunter2"}`));
+});
+
+test("la salvedad de los números vale hasta 4 cifras", () => {
+  for (const l of ["tokens = [482913, 771204]", "tokens: [482913, 771204]", "tokens = [\n  482913,\n  771204\n]", "tokens = [\n  12345\n]"]) {
+    const salen = colaDeTexto(l).join("\n");
+    assert.doesNotMatch(salen, /482913|771204|12345/, `${l} → ${salen}`);
+  }
+  assert.equal(ocultarSecretosCortado("tokens = [1, 4096]"), "tokens = [1, 4096]");
+});
+
+test("los números de una lista se ven sólo en `tokens` y con corchete", () => {
+  for (const l of ["auth_token = (\n  4829\n)", "token = (\n  4829\n)", "token = [\n  4829\n]", "tokens = (\n  4829\n)", "auth_token = (\n  482913\n)"]) {
+    const salen = colaDeTexto(l);
+    assert.equal(salen[1], "••••", l);
+  }
+  assert.equal(colaDeTexto("tokens = [\n  4829\n]")[1], "  4829");
+});
+
+test("el corchete de un comentario pegado a un valor no cierra la lista", () => {
+  for (const pegado of [`"hunter1",# vieja ]`, `"hunter1"# vieja ]`, `CLAVE# vieja ]`, `"hunter1",// vieja ]`])
+    listaTapada(`API_KEYS = [\n  ${pegado}\n  "hunter2",\n]\nfin()`, "]", "fin()");
+});
+
+test("una dirección o una ruta sin comillas no se comen el corchete que cierra", () => {
+  for (const l of ["cookies: [https://x.com]", "cookies: [/api]", "cookies: [/api, /v1, /otra]", "cookies: [/api/v1/x]", "cookies: [\n  https://x.com]", "cookies: [\n  /api]", "cookies:\n  [/api]"])
+    assert.deepEqual(colaDeTexto(`${l}\nancho: 3\nalto: 2`).slice(-2), ["ancho: 3", "alto: 2"], l);
+  assert.deepEqual(colaDeTexto(`cookies: [${"x".repeat(1500)}, /api]\nancho: 3`).at(-1), "ancho: 3");
+});
+
+test("cien mil espacios adentro de una lista no traban", () => {
+  const espacios = " ".repeat(100_000);
+  for (const l of [`tokens = [1${espacios}x`, `tokens: x = set${espacios}x [`]) {
+    const t = performance.now();
+    ocultarSecretos(l);
+    const ms = performance.now() - t;
+    console.log(`  100.000 espacios, ${l.slice(0, 12)}: ${ms.toFixed(0)} ms`);
+    assert.ok(ms < 500, `${l.slice(0, 12)}: ${ms.toFixed(0)} ms`);
+  }
+});
