@@ -6,6 +6,7 @@ import type { EstadoPregunta, Herramienta, Pregunta } from "../datos/contrato";
 import { desdeItem, type Pend } from "../datos/pendientes.ts";
 import type { Foto, Item } from "../datos/tablero.ts";
 import type { Tocada } from "../datos/pendientes.ts";
+import { CON_LETRA, porLetra } from "../../electron/letra-opcion.ts";
 
 export const HERRAMIENTA_PREGUNTAS = "AskUserQuestion";
 
@@ -210,7 +211,7 @@ export function preguntasDeLlamada(det: Pick<Herramienta, "nombre" | "entrada" |
       const m = sinMarca(o.label);
       return { id: o.label, etiqueta: m.texto, sugerida: m.sugerida, elegida: analisis ? analisis.elegidas.has(o.label) : false };
     });
-    const ordenadas = [...ops.filter((o) => o.sugerida), ...ops.filter((o) => !o.sugerida)].map(({ id, etiqueta, elegida }): OpcionHilo => ({ id, etiqueta, elegida }));
+    const ordenadas = porLetra(ops, (o) => o.etiqueta).map(({ id, etiqueta, elegida }): OpcionHilo => ({ id, etiqueta, elegida }));
     return {
       header: q.header,
       question: q.question,
@@ -233,7 +234,7 @@ function tandaPorChat(id: string, qs: readonly PreguntaEntrada[], chat: EstadoPr
       {
         header: q.header,
         question: q.question,
-        opciones: [...ops.filter((o) => o.sugerida), ...ops.filter((o) => !o.sugerida)].map((o) => ({ id: o.id, etiqueta: o.texto, elegida: !!r?.opciones?.includes(o.id) })),
+        opciones: porLetra(ops, (o) => o.texto).map((o) => ({ id: o.id, etiqueta: o.texto, elegida: !!r?.opciones?.includes(o.id) })),
         respuesta: r ? (tocada ? r.opciones!.map((o) => sinMarca(o).texto).join(", ") : r.texto) : null,
         descartada: !r,
         ...(r && !tocada ? { porChat: true as const } : {}),
@@ -301,8 +302,7 @@ function sinMarca(texto: string): { texto: string; sugerida: boolean } {
   return { texto: sugerida ? texto.replace(SUGERIDA, " ").replace(/\s+/g, " ").trim() : texto, sugerida };
 }
 
-/** La sugerida primero (las demás conservan su orden). */
-const sugeridaPrimero = (ops: OpcionTarjeta[]): OpcionTarjeta[] => [...ops.filter((o) => o.sugerida), ...ops.filter((o) => !o.sugerida)];
+const enOrden = (ops: OpcionTarjeta[]): OpcionTarjeta[] => porLetra(ops, (o) => o.etiqueta);
 
 /** Una pregunta de AskUserQuestion como tarjeta. Su `header` es la etiqueta corta de la pregunta: va de contexto. */
 export function tarjetaDePregunta(pedido: string, q: Pregunta, n: number): Tarjeta {
@@ -310,13 +310,13 @@ export function tarjetaDePregunta(pedido: string, q: Pregunta, n: number): Tarje
     const m = sinMarca(o.label);
     return { id: o.label, etiqueta: m.texto, detalle: o.description ?? "", sugerida: m.sugerida, ...(o.foto ? { foto: o.foto } : {}) };
   });
-  return { clave: `${pedido}#${n}`, origen: "modelo", pedido, q: n, pregunta: q.question, contexto: q.header ?? "", opciones: sugeridaPrimero(opciones), varias: q.multiSelect, ...(q.foto ? { foto: q.foto } : {}) };
+  return { clave: `${pedido}#${n}`, origen: "modelo", pedido, q: n, pregunta: q.question, contexto: q.header ?? "", opciones: enOrden(opciones), varias: q.multiSelect, ...(q.foto ? { foto: q.foto } : {}) };
 }
 
-/** Un pedido del tablero (`desdeItem`) como tarjeta: su opción por defecto va primera y marcada. */
+/** Un pedido del tablero (`desdeItem`) como tarjeta: su opción por defecto va marcada como sugerida. */
 export function tarjetaDeItem(p: Pend): Tarjeta {
   const opciones = p.opciones.map((o): OpcionTarjeta => ({ id: o.id, etiqueta: o.texto, detalle: "", sugerida: o.id === p.porDefecto, ...(o.foto ? { foto: o.foto } : {}) }));
-  return { clave: `i${p.id}`, origen: "tablero", item: p, pregunta: p.titulo, contexto: p.contexto, opciones: sugeridaPrimero(opciones), varias: false, ...(p.foto ? { foto: p.foto } : {}) };
+  return { clave: `i${p.id}`, origen: "tablero", item: p, pregunta: p.titulo, contexto: p.contexto, opciones: enOrden(opciones), varias: false, ...(p.foto ? { foto: p.foto } : {}) };
 }
 
 const sinMd = (s: string) => s.replace(/\*\*|__/g, "").replace(/`/g, "").trim();
@@ -344,7 +344,7 @@ export function tarjetaDeDecision(clave: string, texto: string): Tarjeta | null 
   const f = /^(.{12,}?[.?!])\s+(\S.*)$/.exec(cabeza);
   const pregunta = f ? f[1] : cabeza || sinMd(crudas[0] ?? "");
   const contexto = f ? f[2] : "";
-  const opciones = sugeridaPrimero(
+  const opciones = enOrden(
     crudas.map((c, k): OpcionTarjeta => {
       const m = sinMarca(sinMd(c));
       const par = SEPARA.exec(m.texto);
@@ -372,8 +372,6 @@ export const seMarca = (opciones: readonly { foto?: unknown }[], tactil: boolean
 
 /** La letra y el nombre que se leen en el botón de una opción, y el nombre corto de «Enviar: B, Manta». */
 export type RotuloOpcion = { letra: string; nombre: string; corto: string };
-
-const CON_LETRA = /^\s*([A-Z])(?:\s*[,.:)]|\s+[—–-])\s*(\S[\s\S]*)$/;
 
 /** Si el texto ya trae su letra («B, Manta: …»), es ésa y no se repite; si no, la del tablero (a, b, c) o la del lugar. */
 export function rotuloDeOpcion(etiqueta: string, id: string, k: number): RotuloOpcion {

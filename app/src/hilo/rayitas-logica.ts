@@ -5,6 +5,7 @@ import type { Item as ItemTablero, Tablero } from "../datos/tablero.ts";
 import { separarAdjuntos } from "../../electron/adjunto.ts";
 import { decisionesDeHerramienta, decisionesDeMensajes, loMandoLaApp, tableroRefsDeMensajes } from "../../electron/marcas-chat.ts";
 import { HERRAMIENTA_PREGUNTAS } from "../../electron/preguntas.ts";
+import { porLetra } from "../../electron/letra-opcion.ts";
 import { pideRespuesta } from "../../electron/sin-contestar.ts";
 import type { Tarjeta } from "./preguntas-logica.ts";
 import { sistemaDe } from "./sistema-logica.ts";
@@ -76,7 +77,7 @@ export function decisionDeTablero(
     ...(o.id === item.porDefecto ? { sugerida: true as const } : {}),
     ...(o.foto ? { foto: o.foto } : {}),
   }));
-  const opciones = [...ops.filter((o) => o.sugerida), ...ops.filter((o) => !o.sugerida)];
+  const opciones = porLetra(ops, (o) => o.etiqueta);
   const resp = item.respuesta;
   const elegidas = resp?.opcion && opciones.some((o) => o.id === resp.opcion) ? [resp.opcion] : [];
   const elegida = resp ? (resp.opcionTexto?.trim() || resp.texto.trim() || null) : null;

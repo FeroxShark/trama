@@ -1987,13 +1987,15 @@ export function escenaTecho(sid: string) {
 /** Captura `lider-preguntas` con `HILOS_VARIANTE` (scripts/prueba-pregunta-fotos.mjs), con N de 2 a 4: `fotos-N` una foto muy ancha de la
  *  pregunta y una altísima por opción, con el contexto largo; `sinfotos-N`, la misma sin fotos; `paradas-N`, `acostadas-N` y `mezcla-N`, una
  *  foto por opción con esa forma; `una-N`, opciones cortas y sólo la última con foto (parada), y `cortas-N`, las mismas sin fotos (N hasta 6;
- *  `alguna-N`, dos con foto, una de cada forma; `laminas-3`, tres láminas 1:5,6 y la foto de la pregunta). Sufijos: `-dos` (dos preguntas a la vez), `-sinmedida` (no dicen su tamaño) y `-lentas` (tardan). */
-const FOTOS_PEDIDAS = /^(?:(sin)?fotos|(paradas|acostadas|mezcla|una|alguna|cortas|laminas))-([2-6])(-dos)?(-sinmedida)?(-lentas)?$/;
+ *  `alguna-N`, dos con foto, una de cada forma; `laminas-N`, láminas 1:5,6 y la foto de la pregunta, con la sugerida (B) primera como la manda
+ *  quien pregunta, N hasta 4). Sufijos: `-dos` (dos preguntas a la vez), `-sinmedida` (no dicen su tamaño), `-lentas` (tardan) y `-falta` (en
+ *  `laminas`, la última sin foto). */
+const FOTOS_PEDIDAS = /^(?:(sin)?fotos|(paradas|acostadas|mezcla|una|alguna|cortas|laminas))-([2-6])(-dos)?(-sinmedida)?(-lentas)?(-falta)?$/;
 function preguntasConForma(variante: string): Pregunta[] {
-  const [, , forma, n, dos, sinMedida] = FOTOS_PEDIDAS.exec(variante)!;
+  const [, , forma, n, dos, sinMedida, , falta] = FOTOS_PEDIDAS.exec(variante)!;
   if (!forma) return [preguntaConFotosAltas(variante)];
   const parada: [number, number] = [444, 768];
-  if (forma === "laminas") return dos ? [preguntaLaminas(), { question: "¿Y el nombre?", header: "Puede cambiar después.", multiSelect: false, options: [{ label: "Que siga siendo Shark", description: "" }, { label: "Otro", description: "" }] }] : [preguntaLaminas()];
+  if (forma === "laminas") return dos ? [preguntaLaminas(Number(n), !!falta), { question: "¿Y el nombre?", header: "Puede cambiar después.", multiSelect: false, options: [{ label: "Que siga siendo Shark", description: "" }, { label: "Otro", description: "" }] }] : [preguntaLaminas(Number(n), !!falta)];
   if (forma === "una" || forma === "alguna" || forma === "cortas") return [preguntaCorta(forma, Number(n), !!sinMedida)];
   const acostada: [number, number] = [898, 838];
   const medidas = forma === "paradas" ? Array<[number, number]>(6).fill(parada) : forma === "acostadas" ? Array<[number, number]>(6).fill(acostada) : [parada, [960, 600] as [number, number], acostada, parada, acostada, parada];
@@ -2009,7 +2011,7 @@ function preguntasConForma(variante: string): Pregunta[] {
   return dos ? [una, { question: "¿Y el logo?", header: "Se puede quedar o irse.", multiSelect: false, options: [{ label: "Que se quede", description: "" }, { label: "Que se vaya", description: "" }] }] : [una];
 }
 /** El caso de las láminas altísimas (1 de ancho por 5,6 de alto) con una foto general arriba. */
-function preguntaLaminas(): Pregunta {
+function preguntaLaminas(n: number, falta: boolean): Pregunta {
   const foto = (ancho: number, alto: number, tono: number) => ({ foto: { ruta: `/muestra/fotos/${ancho}x${alto}-${tono}.png`, ancho, alto } });
   return {
     question: "¿Cuál de estos tres querés que sea el cuerpo nuevo del personaje?",
@@ -2020,7 +2022,10 @@ function preguntaLaminas(): Pregunta {
       { label: "B, Manta: un manto que flota, con ojos de luz en la sombra (Recommended)", description: "", ...foto(400, 2240, 180) },
       { label: "A, Aleta: alto, con cabeza de aleta y cola de tiburón", description: "", ...foto(400, 2240, 215) },
       { label: "C, Zanco: patas larguísimas y orejas que usa como brazos", description: "", ...foto(400, 2240, 340) },
-    ],
+      { label: "D, Farol: una panza de luz que cambia de color según el humor", description: "", ...foto(400, 2240, 40) },
+    ]
+      .slice(0, n)
+      .map(({ foto: suya, ...o }, k) => (falta && k === n - 1 ? o : { ...o, foto: suya })),
   };
 }
 /** Opciones de pocas palabras, con foto en ninguna, en la última o en dos. */

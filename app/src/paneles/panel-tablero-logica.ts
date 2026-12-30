@@ -2,6 +2,7 @@
 // grupo van (preguntas, esperas, pendientes), en qué orden y cuántos esperan a la persona (el contador de la pestaña).
 // Sin React ni DOM, con extensión en los imports: lo prueba `node --test` (tests/panel-tablero.test.ts).
 import type { Abierta, Foto, Item, Tablero } from "../datos/tablero.ts";
+import { porLetra } from "../../electron/letra-opcion.ts";
 
 /** El nombre de la carpeta sin proyecto (el de `GENERAL` en datos/contrato.ts). */
 const SIN_PROYECTO = "general";
@@ -70,7 +71,7 @@ export function avanceRenglones(i: Pick<Item, "renglones">): { hechos: number; t
 /** Los botones de una pregunta, con su foto si trae, y cuál viene sugerida; una pregunta sin botones se contesta escribiendo. */
 export function opcionesDe(i: Item): { id: string; texto: string; sugerida: boolean; foto?: Foto }[] {
   const def = i.opciones.some((o) => o.id === i.porDefecto) ? i.porDefecto : null;
-  return i.opciones.map((o) => ({ id: o.id, texto: o.texto, sugerida: o.id === def, ...(o.foto ? { foto: o.foto } : {}) }));
+  return porLetra(i.opciones, (o) => o.texto).map((o) => ({ id: o.id, texto: o.texto, sugerida: o.id === def, ...(o.foto ? { foto: o.foto } : {}) }));
 }
 
 /** Lo que contestó la persona, en una línea (el texto del botón o lo que escribió); vacío si no contestó. */
