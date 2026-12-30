@@ -95,6 +95,11 @@ test("algo que toca todo: lo dice, va el juego corto y el completo queda para el
   assert.ok(elegir(null).todo.length, "sin base de comparación");
 });
 
+test("la bandeja de salida corre sus dos pruebas, la de la ventana y la de la web con red frenada", () => {
+  const r = ordenadas(elegir(["app/src/hilo/salida.ts"]));
+  assert.ok(r.includes("enviar-ya") && r.includes("enviar-red"), r.join(", "));
+});
+
 test("lo que no es de la app no corre nada, y una prueba cambiada se corre", () => {
   assert.deepEqual(elegir(["docs/reglas/tests.md", "app/tests/cola.test.ts", "windows/src/x.ts", "CHANGELOG.md"]).pruebas, []);
   assert.deepEqual(elegir(["app/scripts/prueba-vigia.mjs"]).pruebas, ["vigia"]);
