@@ -12,6 +12,13 @@ Tres principios mandan sobre todos los demás:
 
 En escritorio, con Chats solo y desplegado a la izquierda, el riel lo enmarca en una columna de **416 px de fábrica**. La cabecera y el resumen van arriba, los proyectos en la lista de Chats y, al pie, Uso y los accesos a paneles.
 
+## Caja por proyecto (opción B, 2026-12-30)
+
+- **Arriba:** logo, buscador (con orden y «buscar en todo» adentro), «+» y plegar; debajo los proyectos (celular) y, en un renglón, los contadores y el historial. La palabra «Trama» no va.
+- **Una caja por proyecto** (y una de Fijados), con línea fina entre chats; nada de cápsulas ni tarjetas por chat. Poco espacio entre chats, más entre proyectos, más entre secciones.
+- **Renglón:** título y caché arriba; abajo, el ícono del estado al lado de su palabra (el logo sólo lleva el dibujito del gesto). Los workers se pliegan a la derecha de ese renglón.
+- **«Demás proyectos»** es un renglón que se despliega y recuerda cómo quedó; cerrado dice con ícono y palabra lo que adentro necesita algo. Sin nada caliente ni fijado arranca abierto. Reemplaza a «N proyectos más».
+
 ## Fijados
 
 - **Arriba de todo, en una sola pieza:** el título lleva la chinche, la palabra «Fijados» y la cuenta (pedido del dueño: que diga que están fijados). Un renglón fino por chat con la marca del proyecto, el nombre y el estado con ícono y palabra; el quieto dice hace cuánto, sin verse apagado. Sin workers y sin pastilla: el abierto lleva sólo contorno. Sin fijados no hay nada.

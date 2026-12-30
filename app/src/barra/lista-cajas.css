@@ -99,3 +99,20 @@
   .riel[data-celular] .lista :is(.cal-isla, .lp-fila, .fj-fila + .fj-fila)::before { left: 3.25rem; }
   .riel[data-celular] .lista .cal-isla > .cal-workers > .cal-wtog { min-height: 2.75rem; }
 }
+
+/* Cada contador mide lo suyo, con su palabra al lado: ninguno se estira ni se corta. */
+.riel.riel.riel[data-cabeza] .riel-res > .riel-r { display: flex; flex: 0 0 auto; align-items: center; gap: var(--esp-1); width: auto; min-width: 0; padding: 0 2px; }
+.riel.riel.riel[data-cabeza] .riel-res > .riel-r > .riel-r-t { position: static; display: inline; width: auto; height: auto; overflow: visible; clip-path: none; font-size: var(--letra-3); opacity: 1; pointer-events: none; }
+.riel.riel.riel[data-cabeza] .riel-res > .riel-r > b { position: static; margin: 0; translate: none; }
+@media (max-width: 35rem) {
+  .riel.riel.riel[data-cabeza][data-celular] .riel-res { gap: var(--esp-3); }
+  .riel.riel.riel[data-cabeza][data-celular] .riel-res > .riel-r { min-width: var(--alto-cab); }
+  .riel.riel.riel[data-cabeza][data-celular] .riel-res > .riel-r > .riel-r-t { font-size: var(--letra-4); }
+}
+/* En la columna angosta quedan ícono y número (la palabra sigue en el nombre accesible y en el globo). */
+.riel[data-marco] .riel-res { container: contadores / inline-size; }
+@container contadores (max-width: 17.5rem) {
+  .riel.riel.riel[data-marco] .riel-res > .riel-r > .riel-r-t { display: none; }
+}
+.riel.riel.riel[data-cabeza] .riel-res > .riel-r > .riel-r-t { visibility: visible; }
+.riel.riel .lista .gl-dem-fila.cal-cab { border: 0; border-radius: 0; margin: 0; padding: 0; background: none; box-shadow: none; }
