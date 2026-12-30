@@ -68,6 +68,7 @@ const { aparatoDe, crearDichoDesde, ipDeVerdad, juntarNota, limpiarAparato, limp
 const { sinAviso } = await import("../electron/lider-arma.ts");
 const { juntar } = await import("../electron/cola.ts");
 const { nodoDe } = await import("../electron/tailnet.ts");
+const { leerConv } = await import("../electron/claude-code.ts");
 
 const CASA = { sistema: "linux" as const, nombre: "mi-pc" };
 const nodo = (nombre: string, sistema: string | null, modelo?: string) => ({ nodo: { nombre, usuario: 1, etiquetado: false, sistema, ...(modelo ? { modelo } : {}) }, propia: false });
@@ -152,6 +153,14 @@ nodeTest("la nota: una vez, de nuevo al cambiar de aparato o tras compactar, una
   // Con lo que ponen delante agy y dsh a mitad de un turno, la nota tampoco queda a la vista.
   const directo = "[Mensaje de la persona a mitad del turno, mientras trabajabas: tenelo en cuenta.]\n";
   assert.equal(sinAviso(directo + junta + "hola"), directo + "hola");
+});
+
+nodeTest("la lista de conversaciones para retomar no titula con la nota", () => {
+  const texto = juntarNota(undefined, parrafoDesde(de("android"), CASA)) + "arreglá el login";
+  const linea = JSON.stringify({ type: "user", cwd: "/p", message: { role: "user", content: texto } });
+  assert.equal(leerConv("s", 1, linea, null)!.titulo, "arreglá el login");
+  const cortada = JSON.stringify({ type: "last-prompt", lastPrompt: texto.slice(0, 60) });
+  assert.equal(leerConv("s", 1, `${linea}\n${cortada}`, null)!.titulo, "arreglá el login");
 });
 
 nodeTest("un lote de la cola lleva el aparato de lo último que mandó; uno guardado de antes sigue valiendo", () => {
