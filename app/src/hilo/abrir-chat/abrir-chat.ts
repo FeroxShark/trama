@@ -6,7 +6,7 @@
 // La capa no recibe toques, no tapa la caja de escribir, y un toque o una tecla la cortan.
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { esAngosto } from "../../angosto";
-import { aLaVista, cuadros, empujes, puesto, sinCaja, unir, type Caja } from "./geometria";
+import { aLaVista, cuadros, empujes, hueco, puesto, sinCaja, unir, type Caja } from "./geometria";
 import "./abrir-chat-estilos.css";
 
 /** El renglón de un chat en la lista (la de islas, la de un renglón o la clásica). */
@@ -100,8 +100,9 @@ function animar(app: HTMLElement, origen: Origen, fila: HTMLElement | null, ida:
   };
 
   app.setAttribute("data-abre", ida ? "ida" : "vuelta");
-  // A la vuelta lo de siempre ya sacó el chat de la pantalla: se lo deja un momento donde estaba, debajo de lo que se achica.
-  if (!ida) anda(hilo, [{ transform: "none", visibility: "visible" }, { transform: "none", visibility: "visible" }], { duration: dura * 0.6 });
+  // A la vuelta lo de siempre ya sacó el chat de la pantalla: se lo deja donde estaba hasta que termine de achicarse.
+  const enSuLugar = { transform: "none", visibility: "visible" };
+  if (!ida) for (const n of app.querySelectorAll(":scope > .ctx-boton, main.hilo:not(.rc-centro)")) anda(n, [enSuLugar, enSuLugar]);
 
   const chat = caja(hilo);
   // La caja y no su zona: lo que la acompaña arriba (una pregunta, un aviso) puede llegar después.
@@ -124,13 +125,24 @@ function animar(app: HTMLElement, origen: Origen, fila: HTMLElement | null, ida:
   const capa = poner("abrir-capa");
   Object.assign(capa.style, { left: `${marco.x}px`, top: `${marco.y}px`, width: `${marco.w}px`, height: `${marco.h}px` });
   if (colorChat) capa.style.setProperty("--abrir-chat", colorChat);
+  const fondo = document.createElement("i");
   const color = document.createElement("i");
+  color.className = "abrir-fila";
   if (colorFila) color.style.background = colorFila;
-  capa.append(color);
+  // La franja de la cabecera: va pegada al borde de arriba (y de la izquierda) de lo que crece.
+  const franja = document.createElement("i");
+  franja.className = "abrir-franja";
+  const cabecera = hilo.querySelector(":scope > .migas");
+  Object.assign(franja.style, { left: `${chat.x - marco.x}px`, top: `${chat.y - marco.y}px`, width: `${chat.w}px`, height: `${cabecera ? cabecera.getBoundingClientRect().bottom - chat.y : 0}px` });
+  capa.append(fondo, color, franja);
   document.body.append(capa);
   anda(capa, k.forma, conCurva);
   anda(capa, k.vidrio);
+  anda(fondo, k.fondo);
   anda(color, k.color);
+  anda(franja, k.franja);
+  const enLaFila = { translate: `${origen.fila.x - chat.x}px ${origen.fila.y - chat.y}px` };
+  anda(franja, ida ? [enLaFila, { translate: "0px 0px" }] : [{ translate: "0px 0px" }, enLaFila], conCurva);
 
   /** Una copia que va del renglón (`de`, con escala `e`) a su lugar en la cabecera (`a`, sin escala), o al revés. */
   const viajar = (n: HTMLElement, de: Caja, e: number, a: Caja) => {
@@ -166,16 +178,15 @@ function animar(app: HTMLElement, origen: Origen, fila: HTMLElement | null, ida:
   const barra = celu ? app.querySelector<HTMLElement>(":scope > .barra") : null;
   const cuerpo = barra?.querySelector<HTMLElement>(":scope > .barra-cuerpo");
   if (barra && cuerpo) {
-    // La lista de siempre, quieta en su lugar (no se desliza): a la ida termina escondida y a la vuelta ya está.
-    const aLaVista = { transform: "none", visibility: "visible" };
-    anda(cuerpo, [aLaVista, aLaVista]);
+    // La lista de siempre, quieta en su lugar (no se desliza), delante del chat y con un agujero del tamaño de lo que crece: por ahí se
+    // ve el chat. A la ida deja libre desde el primer cuadro la caja de escribir.
+    const enPantalla = { transform: "none", visibility: "visible" };
+    anda(cuerpo, [enPantalla, enPantalla]);
     anda(cuerpo, k.piezas);
-    anda(barra, k.lista);
-    // La caja de escribir se ve desde el primer cuadro: la lista no la cubre.
-    if (ida && hasta.h < chat.h) {
-      const recorte = { clipPath: `inset(0 0 ${Math.max(0, innerHeight - (hasta.y + hasta.h))}px 0)` };
-      anda(barra, [recorte, recorte]);
-    }
+    const lista = caja(barra);
+    const libre = ida && hasta.h < chat.h ? hasta.y + hasta.h : lista.y + lista.h;
+    const agujeros = [{ clipPath: hueco(lista, origen.fila, libre) }, { clipPath: hueco(lista, hasta, libre) }];
+    anda(barra, ida ? agujeros : agujeros.reverse(), conCurva);
     // Los vecinos le hacen lugar sólo a la ida: a la vuelta la lista ya se toca, y un renglón en movimiento se come el toque.
     if (ida && fila) {
       const { arriba, abajo } = vecinos(fila, cuerpo);
@@ -200,7 +211,7 @@ function animar(app: HTMLElement, origen: Origen, fila: HTMLElement | null, ida:
   enCurso = cortar;
   for (const e of CORTAN) addEventListener(e, cortar, { capture: true, passive: true });
   visualViewport?.addEventListener("resize", cortar);
-  // Todas duran lo mismo (menos la que sostiene el chat, que dura menos); el reloj cubre una ventana que dejó de dibujar.
+  // Todas duran lo mismo; el reloj cubre una ventana que dejó de dibujar.
   void anims.at(-1)?.finished.then(() => requestAnimationFrame(cortar)).catch(() => {});
   reloj = setTimeout(cortar, dura + 150);
 }

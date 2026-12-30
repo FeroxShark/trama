@@ -44,20 +44,34 @@ export function puesto(en: Caja, final: { w: number; h: number }, escala: number
   return `translate(${px(en.x)}, ${px(en.y + en.h / 2 - (final.h * escala) / 2)}) scale(${Math.round(escala * 1000) / 1000})`;
 }
 
+/**
+ * El `clip-path` de la lista del celular: toda ella hasta `hasta` (un alto de la pantalla) menos el agujero `c`, por donde se ve el chat.
+ * Siempre con los mismos vértices y en el mismo orden, así se interpola a la par de la superficie.
+ */
+export function hueco(lista: Caja, c: Caja, hasta: number): string {
+  const punto = (x: number, y: number) => `${px(x - lista.x)} ${px(y - lista.y)}`;
+  const [izq, der, arriba, abajo] = [c.x, c.x + c.w, c.y, c.y + c.h];
+  const [a, b, fin] = [lista.x, lista.x + lista.w, Math.min(hasta, lista.y + lista.h)];
+  const fuera = [punto(a, lista.y), punto(b, lista.y), punto(b, fin), punto(a, fin), punto(a, lista.y)];
+  const dentro = [punto(izq, arriba), punto(izq, abajo), punto(der, abajo), punto(der, arriba), punto(izq, arriba)];
+  return `polygon(evenodd, ${[...fuera, ...dentro].join(", ")})`;
+}
+
 export type Cuadros = {
-  /** La superficie que crece: su forma y lo que se ve. */
+  /** La superficie que crece: su forma y lo que se ve de toda ella. */
   forma: Keyframe[];
   vidrio: Keyframe[];
-  /** La capa con el color del renglón, encima del color del chat. */
+  /** Sus capas: el color del chat, el del renglón encima y la franja de la cabecera, que va pegada a su borde de arriba. */
+  fondo: Keyframe[];
   color: Keyframe[];
-  /** Sólo en el celular: la lista entera (su fondo también) y lo que tiene adentro, que se apaga mientras el renglón crece. */
-  lista: Keyframe[];
+  franja: Keyframe[];
+  /** Sólo en el celular: lo que tiene adentro la lista, que se apaga mientras el renglón crece. */
   piezas: Keyframe[];
 };
 
 /**
- * Los cuadros de ida (del renglón `fila` al chat `chat`) o de vuelta. A la ida la superficie tapa mientras crece y se funde en el último
- * tramo, cuando ya casi llegó; a la vuelta aparece enseguida, se achica y se funde arriba del renglón, que así no salta.
+ * Los cuadros de ida (del renglón `fila` al chat `chat`) o de vuelta. La superficie sale con la cara del renglón y enseguida deja ver el
+ * chat, menos la franja de la cabecera, donde viajan el logo y el título; a la vuelta lo tapa, se achica y se funde arriba del renglón.
  */
 export function cuadros(marco: Caja, fila: Caja, chat: Caja, radios: { fila: number; chat: number }, ida: boolean): Cuadros {
   const enFila = { clipPath: recorte(marco, fila, radios.fila) };
@@ -65,16 +79,18 @@ export function cuadros(marco: Caja, fila: Caja, chat: Caja, radios: { fila: num
   if (ida)
     return {
       forma: [enFila, enChat],
-      vidrio: [{ opacity: 1 }, { opacity: 1, offset: 0.45 }, { opacity: 0 }],
-      color: [{ opacity: 1 }, { opacity: 0, offset: 0.55 }, { opacity: 0 }],
-      lista: [{ opacity: 1 }, { opacity: 1, offset: 0.4 }, { opacity: 0, offset: 0.7 }, { opacity: 0 }],
-      piezas: [{ opacity: 1 }, { opacity: 0.2, offset: 0.45 }, { opacity: 0 }],
+      vidrio: [{ opacity: 1 }, { opacity: 1 }],
+      fondo: [{ opacity: 1 }, { opacity: 1, offset: 0.15 }, { opacity: 0, offset: 0.75 }, { opacity: 0 }],
+      color: [{ opacity: 1 }, { opacity: 0, offset: 0.45 }, { opacity: 0 }],
+      franja: [{ opacity: 1 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }],
+      piezas: [{ opacity: 1 }, { opacity: 0.3, offset: 0.6 }, { opacity: 0.3 }],
     };
   return {
     forma: [enChat, enFila],
-    vidrio: [{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }],
-    color: [{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }],
-    lista: [{ opacity: 0 }, { opacity: 0, offset: 0.2 }, { opacity: 1, offset: 0.6 }, { opacity: 1 }],
-    piezas: [{ opacity: 0.2 }, { opacity: 0.2, offset: 0.2 }, { opacity: 1 }],
+    vidrio: [{ opacity: 1 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }],
+    fondo: [{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 1 }],
+    color: [{ opacity: 0 }, { opacity: 0, offset: 0.35 }, { opacity: 1, offset: 0.75 }, { opacity: 1 }],
+    franja: [{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 1 }],
+    piezas: [{ opacity: 0.3 }, { opacity: 0.3, offset: 0.2 }, { opacity: 1 }],
   };
 }

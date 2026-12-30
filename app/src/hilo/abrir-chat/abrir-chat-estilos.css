@@ -7,7 +7,14 @@ html .app[data-abre][data-abre] > :where(.hilo, .ctx-boton),
 html .app[data-abre][data-abre] .barra-cuerpo {
   transition: none;
 }
-/* En el celular la lista queda entera (fondo incluido) delante del chat, y es ella la que se apaga. */
+/* A la vuelta el chat se sostiene un momento tal como estaba (con su flecha, que se esconde con la lista a la vista) y no recibe toques. */
+html .app[data-abre="vuelta"][data-abre] > .hilo {
+  pointer-events: none;
+}
+html .app[data-abre="vuelta"][data-abre] > .hilo .lado[data-desliza] {
+  display: grid;
+}
+/* En el celular la lista queda delante del chat, con su fondo, y se recorta alrededor de lo que crece. */
 .app[data-abre] > .barra {
   background: var(--lienzo);
 }
@@ -25,20 +32,18 @@ html[data-fondo] .app[data-abre] > .barra {
 }
 .abrir-capa {
   isolation: isolate;
-  background: var(--lienzo);
 }
-/* El color del chat va encima del lienzo (puede ser translúcido) y el del renglón, encima de los dos. */
-.abrir-capa::before,
+/* Sus tres capas: el color del chat (sobre lienzo, por si es translúcido), el del renglón y la franja de la cabecera. */
 .abrir-capa > i {
   position: absolute;
   inset: 0;
-  content: "";
+  background: linear-gradient(var(--abrir-chat, transparent), var(--abrir-chat, transparent)), var(--lienzo);
 }
-.abrir-capa::before {
-  background: var(--abrir-chat, var(--lienzo));
-}
-.abrir-capa > i {
+.abrir-capa > .abrir-fila {
   background: var(--sup-2);
+}
+.abrir-capa > .abrir-franja {
+  inset: auto;
 }
 .abrir-logo,
 .abrir-titulo {

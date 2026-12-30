@@ -1,7 +1,7 @@
 // La cuenta de «se abre» (hilo/abrir-chat/geometria.ts): el renglón de la lista que crece hasta ser el chat, y de vuelta.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aLaVista, cuadros, empujes, puesto, recorte, sinCaja, unir } from "../src/hilo/abrir-chat/geometria.ts";
+import { aLaVista, cuadros, empujes, hueco, puesto, recorte, sinCaja, unir } from "../src/hilo/abrir-chat/geometria.ts";
 
 const fila = { x: 14, y: 362, w: 384, h: 62 };
 const chat = { x: 0, y: 0, w: 412, h: 915 };
@@ -14,8 +14,7 @@ test("la superficie sale del renglón exacto y llega al chat entero menos la caj
   assert.equal(k.forma[0]!.clipPath, "inset(362px 14px 416px 14px round 18px)");
   assert.equal(k.forma.at(-1)!.clipPath, "inset(0px 0px 0px 0px round 0px)");
   // Termina transparente: el chat de abajo, dibujado desde el primer cuadro, queda como es.
-  assert.equal(k.vidrio.at(-1)!.opacity, 0);
-  assert.equal(k.lista.at(-1)!.opacity, 0);
+  for (const capa of [k.fondo, k.color, k.franja]) assert.equal(capa.at(-1)!.opacity, 0);
 });
 
 test("sin caja de escribir (o si no se la ve) llega al chat entero", () => {
@@ -36,10 +35,16 @@ test("a la vuelta son los mismos lugares al revés, y la lista y el color del re
   const ida = cuadros(unir(fila, chat), fila, chat, radios, true);
   const vuelta = cuadros(unir(fila, chat), fila, chat, radios, false);
   assert.deepEqual(vuelta.forma, [...ida.forma].reverse());
-  assert.equal(vuelta.lista.at(-1)!.opacity, 1);
   assert.equal(vuelta.piezas.at(-1)!.opacity, 1);
   assert.equal(vuelta.color.at(-1)!.opacity, 1);
   assert.equal(vuelta.vidrio.at(-1)!.opacity, 0);
+});
+
+test("la lista se recorta alrededor de lo que crece, con los mismos vértices del principio al fin", () => {
+  const lista = { x: 0, y: 0, w: 412, h: 915 };
+  const enFila = hueco(lista, fila, 840);
+  assert.equal(enFila, "polygon(evenodd, 0px 0px, 412px 0px, 412px 840px, 0px 840px, 0px 0px, 14px 362px, 14px 424px, 398px 424px, 398px 362px, 14px 362px)");
+  assert.equal(hueco(lista, chat, 2000).split(",").length, enFila.split(",").length);
 });
 
 test("sólo transform, opacity y clip-path", () => {
