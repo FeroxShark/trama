@@ -2421,6 +2421,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         data-salto={salto || undefined}
         data-desliza
         layout={l ? false : "position"}
+        // Sólo el viaje del medio al pie: lo que crece al escribir lo desliza `useCajaSuave`, y los dos juntos la hacían saltar.
+        layoutDependency={alMedio}
         transition={quieto ? { duration: 0 } : BAJAR}
         onLayoutAnimationComplete={() => bajo.current?.()}
         {...soltable}
