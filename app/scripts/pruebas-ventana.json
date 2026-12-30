@@ -183,6 +183,11 @@
    "ci": "textos-cortados",
    "mira": ["src/modo.ts", "src/paneles/ajustes-nav.ts"]
   },
+  "caja-crece": {
+   "s": 11,
+   "ci": "linux-ventana",
+   "mira": ["src/hilo/caja-suave.ts", "src/hilo/compositor.css", "src/hilo/cabecera-composer.css", "src/hilo/Lider.tsx"]
+  },
   "dictado-caja": {
    "s": 14,
    "ci": "linux-ventana",

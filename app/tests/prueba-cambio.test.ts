@@ -55,7 +55,7 @@ test("el CI y el json dicen lo mismo", () => {
   const repartidas = partes(conf, "linux-ventana", n);
   assert.deepEqual(
     [...new Set(repartidas.flatMap((p) => p.pruebas))].sort(),
-    ["abrir-chat", "achicar-video", "ajustes", "avisos-llegan", "cabecera-pisa", "caja-teclado", "celular", "cerebro", "consola-logo", "dictado-caja", "dormias", "enviar-red", "escena-trabaja", "etapas", "formato", "medio", "modelos-celu", "modos-logo", "pasos", "pregunta-fotos", "rayitas-celu", "recorrido", "recorrido-real", "repeticion", "rueda-chat", "trabaja-conectado", "worker-escenario"],
+    ["abrir-chat", "achicar-video", "ajustes", "avisos-llegan", "cabecera-pisa", "caja-crece", "caja-teclado", "celular", "cerebro", "consola-logo", "dictado-caja", "dormias", "enviar-red", "escena-trabaja", "etapas", "formato", "medio", "modelos-celu", "modos-logo", "pasos", "pregunta-fotos", "rayitas-celu", "recorrido", "recorrido-real", "repeticion", "rueda-chat", "trabaja-conectado", "worker-escenario"],
   );
   for (const p of repartidas) assert.ok(p.s < 300, `una parte suma ${p.s} s en la PC: en el CI pasaría los 6 min`);
 });
