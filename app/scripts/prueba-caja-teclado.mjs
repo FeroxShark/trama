@@ -84,7 +84,8 @@ async function abrir(letra) {
   if (!(await hasta(() => !!document.querySelector(".app")))) throw new Error("la app no pintó");
   await cargar("lider-permiso", "pildora", ".caja-zona .hoja-lugar");
   const pide = await en(() => document.querySelector(".caja-zona .hoja-lugar").outerHTML);
-  await cargar("lider-cierre", "cerrada", ".caja-zona .cq");
+  // El cartel sale sólo con el chat frenado: el cupo en cero.
+  await cargar("lider-cierre", "google-agotado", '.caja-zona .cq[data-cupo="sin"]');
   const aviso = await en(() => document.querySelector(".caja-zona .cq").outerHTML);
 
   /** La pantalla de base con todo arriba de la caja y el texto largo con el foco puesto. */
