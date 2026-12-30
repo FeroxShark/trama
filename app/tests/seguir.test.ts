@@ -171,6 +171,19 @@ test("si termina midiendo más que antes, lo que se movió solo tampoco suelta; 
   }
 });
 
+test("sin rueda ni dedo, un scroll chico con todo del mismo tamaño también suelta (lector de pantalla, búsqueda)", () => {
+  const z = recorta(1000, 400);
+  const s = seguidor();
+  s.gesto = -Infinity;
+  bajar(z, s);
+  z.scrollTop = 500;
+  alScroll(z, s);
+  assert.equal(s.pegado, false);
+  z.scrollHeight = 1100;
+  seguir(z, s);
+  assert.equal(z.scrollTop, 500);
+});
+
 test("un salto a propósito para arriba suelta aunque algo se achique a la vez", () => {
   const z = recorta(3000, 400);
   const s = seguidor();

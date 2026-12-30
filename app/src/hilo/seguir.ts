@@ -105,13 +105,16 @@ const GESTO_MS = 1000;
 /**
  * Venía pegado y quedó más arriba sin que fuera la persona: algo se achicó (o la zona creció), el navegador recortó el scroll y, en el mismo
  * cuadro, algo volvió a crecer: queda a unos píxeles del final. El alto de antes y el de ahora no alcanzan para saberlo (puede terminar
- * midiendo más que antes): también lo es si nadie tocó la rueda, la pantalla ni el teclado. Más de media pantalla ya es un salto a propósito.
+ * midiendo más que antes): también lo es si algo cambió de medida y nadie tocó la rueda, la pantalla ni el teclado. Más de media pantalla ya es un salto a propósito.
  */
 function recortado(z: Zona, s: Seguidor): boolean {
   if (!s.pegado || s.agarrado) return false;
   const vista = s.vista ?? z.clientHeight;
   if (s.top - z.scrollTop >= vista / 2) return false;
-  return z.scrollHeight < s.alto || z.clientHeight > vista || (s.gesto !== undefined && performance.now() - s.gesto > GESTO_MS);
+  if (z.scrollHeight < s.alto || z.clientHeight > vista) return true;
+  // Sin nada que haya cambiado de medida, el scroll lo movió alguien (un lector de pantalla, la búsqueda): eso suelta.
+  if (z.scrollHeight === s.alto && z.clientHeight === vista) return false;
+  return s.gesto !== undefined && performance.now() - s.gesto > GESTO_MS;
 }
 
 /** Al fondo sí o sí (mandó un mensaje, abrió la vista) y, desde ahí, siguiendo. */
