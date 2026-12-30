@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
-  CONFIG_SIN_CONTESTAR, configSinContestar, crearSinContestar, direccionPanel, enviarAlPanel, finalDe, fondoAbierto, mirarLider, motivoDeTexto, origenDe,
+  CONFIG_SIN_CONTESTAR, configSinContestar, crearSinContestar, direccionPanel, enviarAlPanel, fondoAbierto, mirarLider, motivoDeTexto, origenDe,
   pideRespuesta, preguntaDe, principioDe, proximaHora, textoPlano, VENCIDO_MS, type Aviso, type ConfigSinContestar, type DepsSinContestar, type Fuentes, type Mirado,
 } from "../electron/sin-contestar.ts";
 import { tareasDeFondo } from "../src/hilo/fondo-logica.ts";
@@ -235,6 +235,23 @@ test("el aviso incluye el pedido aunque quede fuera de las últimas 300 letras",
   }
 });
 
+test("el aviso lleva la pregunta sola y desde el principio; si es larga, se corta al final y en una palabra", async () => {
+  const larga = "¿Hago " + "esto y ".repeat(100) + "lo otro?";
+  const avisar = async (texto: string, pregunta?: string | null) => {
+    const m = mundo({ mirado: { ultimo: { rol: "assistant", texto } } });
+    pregunta === undefined ? m.sc.termino("s1") : m.sc.pregunto("s1", pregunta);
+    await m.pasar(30 * MIN);
+    return m.enviados[0].texto;
+  };
+  // Terminó el turno preguntando: sin lo que contó antes.
+  assert.equal(await avisar("Las pruebas pasaron. ".repeat(40) + "\n\n¿**Sigo** con esto?"), "¿Sigo con esto?");
+  // Una pregunta abierta, un permiso (el último mensaje) y el cierre de un turno: las tres largas.
+  for (const texto of [await avisar("Va.", larga), await avisar("Quedó. " + larga, null), await avisar("Quedó. " + larga)]) {
+    assert.ok([...texto].length <= 300);
+    assert.ok(texto.startsWith("¿Hago esto y") && /(?:esto|y)…$/.test(texto), texto);
+  }
+});
+
 test("un nombre largo o con saltos de línea va como lo acepta el panel (una línea, hasta 80 letras)", async () => {
   const m = mundo({ mirado: { lider: `Dejar\nlisto ${"x".repeat(100)}`, proyecto: "p".repeat(90) } });
   m.sc.termino("s1");
@@ -432,11 +449,8 @@ test("el envío pega en /api/trama/sin-contestar con X-Panel, y un 500 o un pane
   }
 });
 
-test("el texto: plano, el final y hasta 300 letras", () => {
+test("el texto plano, sin Markdown ni código", () => {
   assert.equal(textoPlano("## Listo\n\n- **uno** y [el enlace](http://x.test)\n```js\nx()\n```\n¿Sigo?"), "Listo uno y el enlace ¿Sigo?");
-  const t = finalDe("palabra ".repeat(100) + "final");
-  assert.ok([...t].length <= 300);
-  assert.ok(t.startsWith("…palabra") && t.endsWith("final"));
 });
 
 /** El cierre de un mensaje de verdad: el panel mostraba el medio de la viñeta en vez de la pregunta. */

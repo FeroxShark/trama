@@ -59,15 +59,6 @@ export function textoPlano(md: string): string {
     .trim();
 }
 
-/** El final del texto, hasta `tope` letras, cortado en una palabra. */
-export function finalDe(texto: string, tope = TOPE_TEXTO): string {
-  const letras = [...texto];
-  if (letras.length <= tope) return texto;
-  const cola = letras.slice(-(tope - 1)).join("");
-  const espacio = cola.indexOf(" ");
-  return "…" + (espacio >= 0 && espacio < 40 ? cola.slice(espacio + 1) : cola);
-}
-
 // Conservamos las posiciones y los saltos de línea para poder recuperar el pedido original, incluso si tiene Markdown.
 const ocultar = (s: string) => s.replace(/[^\n]/g, " ");
 function ocultarCodigo(s: string): string {
@@ -146,25 +137,6 @@ export function pideRespuesta(md: string): boolean {
 /** "pregunta": su cierre pide algo; "listo": terminó y no necesita respuesta. */
 export function motivoDeTexto(md: string): "pregunta" | "listo" {
   return pideRespuesta(md) ? "pregunta" : "listo";
-}
-
-/** El final habitual si incluye el pedido; si quedó atrás, el fragmento donde se lo hizo. */
-export function textoDePedido(md: string): string {
-  const pedido = pedidoEn(md);
-  if (!pedido) return "";
-  const { indice, largo, visible } = pedido;
-  const antes = [...visible.slice(0, indice).matchAll(/\n|[.!?]\s+/g)].at(-1);
-  const inicio = antes ? antes.index + antes[0].length : 0;
-  const resto = visible.slice(indice + largo);
-  const corte = resto.search(/\n|[.!?](?=\s|$)/);
-  const fin = visible[indice] === "?" ? indice + 1 : corte < 0 ? md.length : indice + largo + corte + (resto[corte] === "\n" ? 0 : 1);
-  const fragmento = textoPlano(md.slice(inicio, fin));
-  const final = finalDe(textoPlano(md));
-  if (fragmento && final.includes(fragmento)) return final;
-  if ([...fragmento].length <= TOPE_TEXTO) return fragmento;
-  if (visible[indice] === "?") return finalDe(textoPlano(md.slice(inicio, indice + 1)));
-  const letras = [...textoPlano(md.slice(indice, fin))];
-  return letras.length <= TOPE_TEXTO ? letras.join("") : letras.slice(0, TOPE_TEXTO - 1).join("") + "…";
 }
 
 /** El principio del texto, hasta `tope` letras, cortado en una palabra: lo que falta es siempre el final. */
@@ -266,6 +238,9 @@ export function preguntaDe(md: string): string {
   const parrafos = md.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[ \t]*$|(?![\s\S]))/gm, "\n\n").split(/\n[ \t]*\n/);
   return parrafos.map(textoPlano).findLast(Boolean) ?? "";
 }
+
+/** Lo que va en el aviso: la pregunta desde el principio, como en el panel del chat, con lo que sobra cortado al final. */
+const textoDeAviso = (md: string) => principioDe(preguntaDe(md));
 
 const nombreDePanel = (s: string) => [...s.replace(/[\x00-\x1f\x7f]+/g, " ").trim()].slice(0, TOPE_NOMBRE).join("").trim();
 
@@ -523,13 +498,13 @@ export function crearSinContestar(d: DepsSinContestar) {
     let texto: string;
     if (!e.pide) {
       if (m.ocupado || m.fondo || (m.workers ?? 0) > 0 || m.ultimo?.rol === "user") return quitar(sid);
-      texto = m.ultimo?.rol === "assistant" ? textoDePedido(m.ultimo.texto) : "";
+      texto = m.ultimo?.rol === "assistant" && pedidoEn(m.ultimo.texto) ? textoDeAviso(m.ultimo.texto) : "";
       if (!texto) return quitar(sid);
       if (m.workers === null) {
         e.proximo = d.ahora() + LUEGO_MS;
         return programar(sid);
       }
-    } else texto = finalDe(textoPlano(e.pregunta ?? m.ultimo?.texto ?? ""));
+    } else texto = e.pregunta ?? textoDeAviso(m.ultimo?.texto ?? "");
     if (!texto) return quitar(sid);
     try {
       await d.enviar(cfg.panel, {
@@ -570,7 +545,7 @@ export function crearSinContestar(d: DepsSinContestar) {
     /** Terminó un turno. */
     termino: (sid: string) => empezar(sid, {}),
     /** Quedó una pregunta o un permiso sin contestar (el turno sigue abierto). `pregunta`: su texto, si es una pregunta. */
-    pregunto: (sid: string, pregunta: string | null) => empezar(sid, { pide: true, ...(pregunta ? { pregunta: finalDe(textoPlano(pregunta)) } : {}) }),
+    pregunto: (sid: string, pregunta: string | null) => empezar(sid, { pide: true, ...(pregunta ? { pregunta: principioDe(textoPlano(pregunta)) } : {}) }),
     /** Entró un mensaje, arrancó otro turno, contestó lo que se le pedía, o se cerró o archivó. */
     cancelar: quitar,
     /** Cambiaron los minutos. */
