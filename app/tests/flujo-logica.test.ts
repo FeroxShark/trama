@@ -660,14 +660,18 @@ const FORMAS: Record<string, (n: number, alto: number, caja?: ReadonlyMap<string
   peine: (n, alto, caja) => ubicarMapa(ramas(n).nodos, ramas(n).aristas, { ancho: 700, alto, caja }),
   baja: (n, alto, caja) => ubicarMapa(ramas(n).nodos, ramas(n).aristas, { ancho: 300, alto, caja }),
   celular: (n, alto, caja) => ubicarMapa(ramas(n).nodos, ramas(n).aristas, { ancho: 390, alto, celular: true, caja }),
-  columnas: (n, alto, caja) => encajarEnColumnas(ramas(n).nodos, ramas(n).aristas, { ancho: 1056, alto, caja }, { modo: "baja" }).mapa,
+  // El alto, ya achicado como se ve.
+  columnas: (n, alto, caja) => {
+    const { mapa, z } = encajarEnColumnas(ramas(n).nodos, ramas(n).aristas, { ancho: 1056, alto, caja }, { modo: "baja" });
+    return { ...mapa, h: mapa.h * z };
+  },
 };
 
 test("con cajitas: enteras si entran, más bajas si no y ninguna si tampoco; nadie se pisa", () => {
   for (const [forma, hacer] of Object.entries(FORMAS)) {
     const n = forma === "recta" ? 1 : 4;
     const vistos = new Set<string>();
-    for (let alto = 200; alto <= 1600; alto += 20) {
+    for (let alto = 120; alto <= 1600; alto += 20) {
       const sin = hacer(n, alto);
       const m = hacer(n, alto, conCajas(n, 140));
       const donde = `${forma}, ${alto}`;
