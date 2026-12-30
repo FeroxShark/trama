@@ -11,7 +11,7 @@ export type Cajita = {
   punta: number | null;
   imagen: string | null;
   titulo: string | null;
-  /** Verdadero cuando quedó lo del paso anterior (ahora piensa o el paso nuevo todavía no trajo contenido). */
+  /** Verdadero cuando quedó lo del paso anterior (ahora piensa, el paso nuevo todavía no trajo contenido o la imagen no cumplió su mínimo). */
   calma: boolean;
   clave: string;
   /** Cuándo empezó a mostrarse esta escena en la cajita (epoch ms), para sostener las imágenes al menos `MINIMO_IMAGEN_MS`. */
@@ -44,6 +44,12 @@ function puntaDeCodigo(renglones: readonly RenglonTrabajo[], punta: number | nul
   const menos = renglones.findLastIndex((r) => r.k === "menos");
   return menos >= 0 ? menos : null;
 }
+
+const NUMERO = /^\s*\d+(?:\t|→)/;
+
+/** Claude lee con el número adelante (`12⇥texto`): en la cajita va el texto solo, y sólo si todos lo traen. */
+const sinNumeros = (renglones: readonly RenglonTrabajo[]): readonly RenglonTrabajo[] =>
+  renglones.every((r) => NUMERO.test(r.texto)) ? renglones.map((r) => ({ ...r, texto: r.texto.replace(NUMERO, "") })) : renglones;
 
 /** Lo nuevo que trae `escena`, o `null` si está pensando o el paso todavía no trajo contenido mostrable. */
 function deEscena(escena: Trabajando | null, ahora: number): Cajita | null {
@@ -87,11 +93,12 @@ function deEscena(escena: Trabajando | null, ahora: number): Cajita | null {
         desde: ahora,
       };
     }
-    if (!hayTexto(escena.renglones)) return null;
+    const renglones = sinNumeros(escena.renglones);
+    if (!hayTexto(renglones)) return null;
     const punta = escena.punta !== null && escena.punta >= 0 && escena.punta < escena.renglones.length ? escena.punta : null;
     return {
       tipo: "codigo",
-      renglones: escena.renglones,
+      renglones,
       punta,
       imagen: null,
       titulo: escena.que,
@@ -138,7 +145,7 @@ export function cajitaDe(anterior: Cajita | null, escena: Trabajando | null, aho
 
   // Una imagen se sostiene al menos 2,5 s aunque ya haya empezado otro paso.
   if (anterior.tipo === "imagen" && ahora >= anterior.desde && ahora - anterior.desde < MINIMO_IMAGEN_MS) {
-    return anterior;
+    return anterior.calma ? anterior : { ...anterior, calma: true };
   }
 
   return nueva;

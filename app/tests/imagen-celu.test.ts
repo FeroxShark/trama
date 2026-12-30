@@ -166,6 +166,7 @@ fila("mensaje de otro agente (aviso de un worker o de otro líder)", LIDER, (r) 
   lider: marcarDeAgente(mensajesDe(deLaPersona(sobre({ worker: {} }, md(r), "0123456789abcdef"))), (id) => id === "0123456789abcdef"),
 }));
 fila("escena de un worker único bajo el chat del líder", LIDER, (r) => ({ vivos: [WORKER], pasoVivo: { nombre: "Read", detalle: r, entrada: { file_path: r } } }));
+fila("cajita de Flow: la imagen que el worker miró hace un paso, bajo el chat del líder", LIDER, (r) => ({ vivos: [WORKER], pasoVivo: { nombre: "Bash", detalle: "ls", entrada: { command: "ls" } }, worker: [deLaPersona("mirá la foto"), usa("Read", { file_path: r })] }));
 fila("escena de la pantalla de un worker", WORKER, (r) => ({ pasoVivo: { nombre: "view_file", detalle: r, entrada: { AbsolutePath: r } } }));
 fila("pantalla de un worker de Claude", WORKER, (r) => ({ worker: [deLaPersona("mirá la foto"), usa("Read", { file_path: r })] }));
 fila("respuesta de un worker de Claude", WORKER, (r) => ({ worker: [deLaPersona("x"), dice(md(r))] }));

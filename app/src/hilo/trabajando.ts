@@ -454,6 +454,8 @@ export function escenaDeWorker(paso: PasoVivo | null): Omit<Trabajando, "desde" 
     const memoria = evento ? aplicarTrabajo(sinTrabajo, evento) : sinTrabajo;
     x = deLaHerramienta({ que: "herramienta", nombre, detalle, ...(desc ? { desc } : {}) }, { pasos: [h], memoria } as unknown as DatosTrabajando);
   }
+  // Una imagen que no se pudo leer no está para mostrar.
+  if (paso?.resultado?.error) x = { ...x, imagen: null };
   const { id, ...resto } = x;
   const cierre = paso ? cierreDe([{ nombre: paso.nombre, entrada: paso.entrada, id: paso.id, resultado: paso.resultado }], paso.evento ? aplicarTrabajo(sinTrabajo, paso.evento) : sinTrabajo) : undefined;
   return { ...resto, clave: `${x.estado}:${paso?.id ?? id}`, ...(cierre ? { cierre } : {}) };
