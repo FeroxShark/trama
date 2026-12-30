@@ -355,6 +355,20 @@ const sigueLoUltimo = (hace: Extract<HaceLider, { que: "herramienta" }>, pasos: 
   return !!cmd && !esEspera(p.nombre, cmd) && ["lee", "busca", "escribe"].includes(queHaceComando(cmd).que);
 };
 
+/**
+ * El comando terminado de escribir llega en dos avisos: primero el mensaje (ya está en los pasos, sin resultado) y después lo que hace,
+ * con el detalle. Dibujada entre los dos (pasa con la máquina cargada o por la red), la herramienta todavía «sin detalle» es ese
+ * paso: sin esto se veía un instante «Corriendo un comando», y la escena lo sostenía su mínimo en pantalla.
+ */
+const completa = (hace: HaceLider | null, pasos: readonly Herramienta[]): HaceLider | null => {
+  if (hace?.que !== "herramienta" || hace.detalle !== null || !COMANDOS.has(hace.nombre)) return hace;
+  const p = pasos.at(-1);
+  const cmd = p?.nombre === hace.nombre && !p.resultado ? texto(p.entrada.command) : "";
+  if (!cmd) return hace;
+  const desc = texto(p!.entrada.description);
+  return { ...hace, detalle: cmd, ...(desc ? { desc } : {}) };
+};
+
 function deLaHerramienta(hace: Extract<HaceLider, { que: "herramienta" }>, d: DatosTrabajando): Escena {
   const ultima = d.pasos.at(-1);
   const esta = esLaDeAhora(ultima, hace) ? ultima : undefined;
@@ -554,6 +568,7 @@ export function armarTrabajando(d: DatosTrabajando): Trabajando | null {
   }
 
   let x: Escena;
+  const hace = completa(d.hace, d.pasos);
   if (d.pedido && !d.pedido.suelta) {
     if (d.conTarjetaPregunta) return null;
     const p = clasificarPedido(d.pedido);
@@ -563,7 +578,7 @@ export function armarTrabajando(d: DatosTrabajando): Trabajando | null {
       ...(preg ? { renglones: [{ k: "salida", texto: preg }] } : {}),
       ...(opciones ? { opciones } : {}),
     });
-  } else if (d.hace?.que === "herramienta" && !sigueLoUltimo(d.hace, d.pasos)) x = deLaHerramienta(d.hace, d);
+  } else if (hace?.que === "herramienta" && !sigueLoUltimo(hace, d.pasos)) x = deLaHerramienta(hace, d);
   else if (d.hace?.que === "escribiendo") x = escena("escribiendo");
   else if (d.hace?.que === "pensando" && d.pensando?.trim()) {
     x = escena("pensando", null, { renglones: [{ k: "salida", texto: ocultarSecretos(d.pensando.trim()).slice(-TOPE_LARGO) }], id: "piensa" });

@@ -124,8 +124,23 @@ try {
       const r = b.getBoundingClientRect();
       return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
     }, sel, texto ?? null);
+  /**
+   * El centro cuando dejó de moverse, que es cuando lo aprieta una persona: la caja que creció se desliza 240 ms (caja-suave.ts) y los
+   * avisos de la barra aparecen después de la ventana y corren el «+». Apretado antes, se soltaba sobre otra cosa y no había clic.
+   */
+  const quieto = async (sel, texto) => {
+    let antes = null;
+    for (let i = 0; i < 40; i++) {
+      const p = await centro(sel, texto);
+      const anima = await en(() => document.getAnimations().some((a) => a.playState === "running" && a.effect?.getTiming().iterations !== Infinity && a.effect?.target?.matches(".compo")));
+      if (p && !anima && p.x === antes?.x && p.y === antes.y) return p;
+      antes = p;
+      await espera(250);
+    }
+    return null;
+  };
   const clic = async (sel, texto) => {
-    const p = await hasta((s, t) => [...document.querySelectorAll(s)].some((x) => x.getClientRects().length && (t == null || x.textContent.includes(t))), 10, sel, texto ?? null) && (await centro(sel, texto));
+    const p = await hasta((s, t) => [...document.querySelectorAll(s)].some((x) => x.getClientRects().length && (t == null || x.textContent.includes(t))), 10, sel, texto ?? null) && (await quieto(sel, texto));
     if (!p) return false;
     for (const type of ["mousePressed", "mouseReleased"]) await cdp("Input.dispatchMouseEvent", { type, ...p, button: "left", clickCount: 1 });
     await espera(150);
@@ -161,6 +176,8 @@ try {
 
   await cdp("Page.enable");
   await cdp("Runtime.enable");
+  // FRENO=4: la página cuatro veces más lenta, para repetir acá lo que pasa en el CI.
+  if (process.env.FRENO) await cdp("Emulation.setCPUThrottlingRate", { rate: Number(process.env.FRENO) });
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1360, height: 860, deviceScaleFactor: 1, mobile: false });
   ok(await cargar(), "la app carga");
   ok(!(await en(() => !!document.querySelector(".rc"))), "sin nada nuevo no se abre");
