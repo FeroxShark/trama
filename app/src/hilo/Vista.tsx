@@ -36,6 +36,8 @@ import { Contexto } from "./Contexto";
 import { ChatLider } from "./Lider";
 import { BotonDormir } from "./Dormir";
 import { BotonEstado } from "./EstadoChat";
+import { Franja } from "./etapas/Franja";
+import { useFranja } from "./etapas/useFranja";
 import { CabeceraModelo } from "./CabeceraModelo";
 import { EscenaWorker } from "./EscenaWorker";
 import { MaquinaDelChat, SidDelChat } from "./maquina-chat";
@@ -212,6 +214,10 @@ export function Vista({
     if (!flujoEntra) setChatPlegado(true);
     if (!flujo.abierto) flujo.alAlternar();
   };
+  // La franja de etapas de los ayudantes (etapas/Franja.tsx): en el celular, además, se tira de ella para bajar el mapa.
+  const franja = useFranja(chatLider && !sub && lider ? lider.id : null, corridas);
+  const [tirador, setTirador] = useState<HTMLElement | null>(null);
+  const abrirDesdeFranja = !flujo?.disponible ? undefined : angosto ? abrirFlujoCel : alternarFlujo;
   const grafoFlujo = flujo?.grafo;
   const justoFlujo = useCallback((u: number) => (grafoFlujo ? justoDe(grafoFlujo, u) : 0), [grafoFlujo]);
   const tipFlujo = mostrarFlujo ? tr("flujo.ocultar") : flujo?.guardado ? tr("flujoLugar.guardado") : tr("flujo.mostrar");
@@ -387,6 +393,7 @@ export function Vista({
         ) : null}
       </header>
       <MaquinaDelChat.Provider value={maquinaVista}>
+      {franja && !mostrarFlujo ? <Franja key={lider!.id} hilos={franja.hilos} abiertoMs={franja.abiertoMs} alAbrir={abrirDesdeFranja} refTirador={conFlujoCel ? setTirador : undefined} /> : null}
       {h && estado && pasos === undefined ? (
         <Leyendo key={h.id} espera />
       ) : h && estado && enEscena ? (
@@ -426,6 +433,7 @@ export function Vista({
               key={lider?.id ?? "nuevo"}
               l={lider}
               corridas={corridas}
+              conFranja={Boolean(franja)}
               conCabecera
               alCreado={alLiderCreado}
               alNuevo={alLiderNuevo}
@@ -451,7 +459,7 @@ export function Vista({
         </div>
       )}
       </MaquinaDelChat.Provider>
-      {conFlujoCel ? <FlujoCelular key={lider!.id} abierto={flujoCelDe === lider!.id} alAbrir={abrirFlujoCel} alCerrar={cerrarFlujoCel} mapa={(alVolver) => pintarMapa({ celular: { alVolver } })} /> : null}
+      {conFlujoCel ? <FlujoCelular key={lider!.id} tirador={tirador} abierto={flujoCelDe === lider!.id} alAbrir={abrirFlujoCel} alCerrar={cerrarFlujoCel} mapa={(alVolver) => pintarMapa({ celular: { alVolver } })} /> : null}
     </main>
   );
 }

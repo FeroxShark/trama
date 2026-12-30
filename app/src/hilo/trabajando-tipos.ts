@@ -71,6 +71,8 @@ export type Trabajando = {
   vivo?: { id: string | null; nombre: string; modelo: string | null } | null;
   /** En `sigue` por hora programada o cupo: cuándo retoma (epoch ms). */
   sigueCuando?: number | null;
+  /** Los ayudantes se ven en la franja de etapas, arriba: abajo queda el renglón del líder, sin ellos (etapas/etapas-logica.ts). */
+  equipoArriba?: boolean;
   /** El último comando que terminó: cómo le fue según la herramienta (`null`: no se sabe). Lo marca la consola del logo. */
   cierre?: { id: string; como: "bien" | "falla" | null };
   /** Trabajando: el paso que falló y sigue sin salir, o el que por fin salió. */

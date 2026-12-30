@@ -1802,3 +1802,14 @@ div.lt-ayudante[data-recien] > .lt-como > * {
   object-position: 50% 0;
   transform-origin: 0 0;
 }
+
+/* El renglón del líder con su equipo en la franja de arriba (RenglonEquipo, LogoTrabaja.tsx). */
+.lt-equipo .lt-cab {
+  min-height: 2.5rem;
+}
+.lt-equipo-logo {
+  position: relative;
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+}

@@ -1,0 +1,280 @@
+/* La franja de etapas arriba del chat (Franja.tsx) y la filita de la lista (Filita.tsx). Las medidas van en px donde hay un alto máximo
+   que no puede crecer con la letra: 52 en la computadora y 64 en el teléfono. */
+
+/* El color de cada lugar, el mismo en la franja y en la lista. Nunca solo: siempre van su dibujo y su palabra. */
+:is(.fr-paso, .fr-renglon, .filita-paso)[data-lugar="busca"] {
+  --fr-color: var(--probar);
+}
+:is(.fr-paso, .filita-paso)[data-lugar="escribe"] {
+  --fr-color: var(--aviso);
+}
+:is(.fr-paso, .filita-paso)[data-lugar="prueba"] {
+  --fr-color: var(--fam-sonnet);
+}
+:is(.fr-paso, .filita-paso)[data-lugar="revisa"] {
+  --fr-color: var(--acento);
+}
+:is(.fr-paso, .filita-paso)[data-lugar="listo"] {
+  --fr-color: var(--ok);
+}
+:is(.fr-paso, .fr-renglon, .filita-paso):is([data-lugar="piensa"], [data-lugar="cola"], [data-lugar="frenado"]) {
+  --fr-color: var(--texto-4);
+}
+:is(.fr-paso, .fr-renglon, .filita-paso)[data-lugar="pregunta"] {
+  --fr-color: var(--decision-texto);
+}
+:is(.fr-paso, .fr-renglon, .filita-paso)[data-lugar="fallo"] {
+  --fr-color: var(--fallo-texto);
+}
+
+/* Por encima del chat: el logo nuevo llega volando desde abajo. */
+.franja {
+  position: relative;
+  z-index: 5;
+  box-sizing: border-box;
+  display: block;
+  flex: none;
+  width: calc(100% - 2 * var(--margen-columna-chat, var(--esp-6)));
+  max-width: calc(var(--ancho-columna-chat, 45rem) - 2 * var(--margen-columna-chat, var(--esp-6)));
+  height: 52px;
+  margin: var(--esp-2) auto 0;
+  padding: 0 var(--esp-3);
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--capa-card);
+  color: var(--texto-2);
+  font: inherit;
+  text-align: start;
+}
+button.franja {
+  cursor: pointer;
+}
+button.franja:hover {
+  background: var(--sup-2);
+}
+.franja:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+.franja[data-nueva] {
+  animation: fr-entra var(--t-smooth) ease-out both;
+}
+@keyframes fr-entra {
+  from {
+    opacity: 0;
+  }
+}
+.fr-cinta {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  gap: var(--esp-2);
+}
+.fr-paso {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+  gap: var(--esp-2);
+}
+/* La línea fina que une las etapas. Lo aparte no está en el camino. */
+.fr-paso:not(.fr-aparte, :nth-child(5))::after {
+  min-width: 0;
+  height: 1px;
+  flex: 1;
+  background: var(--borde-4);
+  content: "";
+}
+.fr-nodo {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sup-3);
+  color: var(--fr-color);
+}
+.fr-txt {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.fr-paso b,
+.fr-renglon b {
+  color: var(--texto-1);
+  font-size: min(var(--letra-4), 14px);
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+/* Sin nadie: apagada, y la palabra se sigue leyendo. */
+.fr-paso:not([data-hay]) b {
+  color: var(--texto-7);
+  font-weight: 500;
+}
+.fr-paso:not([data-hay]) .fr-nodo {
+  background: none;
+  opacity: 0.55;
+}
+.fr-logos {
+  display: flex;
+  height: 18px;
+  align-items: center;
+  gap: 2px;
+}
+.fr-logo {
+  position: relative;
+  display: block;
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+/* El dibujo de lo que hace ya lo dice la etapa: en el logo chico sobra. */
+.fr-logo .lt-gesto {
+  display: none;
+}
+.fr-mas,
+.fr-renglon i {
+  color: var(--texto-3);
+  font-size: min(var(--letra-3), 12px);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 16px;
+}
+.fr-paso.fr-varios {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+}
+.fr-renglon {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.fr-renglon svg {
+  flex: none;
+  color: var(--fr-color);
+}
+.fr-renglon b {
+  font-size: min(var(--letra-3), 12px);
+  line-height: 15px;
+}
+
+/* Teléfono: pegada debajo de la cabecera, de borde a borde de su caja. Cada etapa en columna (dibujo, palabra, logos) y la línea
+   pasa por los dibujos. */
+@media (max-width: 35rem) {
+  .franja {
+    width: calc(100% - 2 * var(--orilla-pieza, 0px));
+    max-width: none;
+    height: 64px;
+    margin: var(--esp-1) var(--orilla-pieza, 0px) 0;
+    padding: 4px var(--esp-1) 6px;
+    border: 1px solid var(--pieza-filo, var(--borde-2));
+    border-radius: var(--pieza-radio, var(--r-md));
+    background: var(--pieza, var(--capa-card));
+  }
+  button.franja:hover {
+    background: var(--pieza, var(--capa-card));
+  }
+  /* Se tira hacia abajo como la cabecera: la rayita de la cabecera pasa acá. */
+  .franja[data-tira] {
+    touch-action: pan-x;
+  }
+  .franja[data-tira]::after {
+    position: absolute;
+    bottom: 1px;
+    left: 50%;
+    width: 2.25rem;
+    height: 3px;
+    border-radius: var(--r-cap);
+    background: var(--borde-6);
+    content: "";
+    pointer-events: none;
+    translate: -50% 0;
+  }
+  .hilo:has(> .franja[data-tira]) > .migas-chat::after {
+    display: none;
+  }
+  .fr-cinta {
+    align-items: stretch;
+    gap: 0;
+  }
+  .fr-paso {
+    position: relative;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .fr-paso:not(.fr-aparte, :nth-child(5))::after,
+  .fr-paso:not(.fr-aparte, :first-child)::before {
+    position: absolute;
+    top: 8px;
+    height: 1px;
+    background: var(--borde-4);
+    content: "";
+  }
+  .fr-paso:not(.fr-aparte, :first-child)::before {
+    right: calc(50% + 12px);
+    left: 0;
+  }
+  .fr-paso:not(.fr-aparte, :nth-child(5))::after {
+    right: 0;
+    left: calc(50% + 12px);
+  }
+  .fr-nodo {
+    width: 18px;
+    height: 18px;
+    background: none;
+  }
+  .fr-txt {
+    width: 100%;
+    align-items: center;
+  }
+  .fr-paso b {
+    font-size: min(var(--letra-3), 13px);
+    line-height: 15px;
+  }
+  .fr-logos,
+  .fr-logo {
+    height: 16px;
+  }
+  .fr-logo {
+    width: 16px;
+  }
+  .fr-paso.fr-varios {
+    align-items: center;
+  }
+  .fr-renglon b {
+    font-size: min(var(--letra-2), 11px);
+    line-height: 15px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .franja[data-nueva] {
+    animation: none;
+  }
+}
+
+/* La filita de la lista de chats: el dibujo de cada etapa que tiene a alguien y cuántos. */
+.filita {
+  display: inline-flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2-5);
+}
+.filita-paso {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1);
+  color: var(--texto-2);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.filita-paso svg {
+  color: var(--fr-color);
+}

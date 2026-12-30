@@ -83,9 +83,11 @@ type Props = {
   alCerrar: () => void;
   /** El mapa. Se monta recién al abrirlo. */
   mapa: (volver: () => void) => ReactNode;
+  /** Además de la cabecera: la franja de etapas, cuando está. */
+  tirador?: HTMLElement | null;
 };
 
-export function FlujoCelular({ abierto, alAbrir, alCerrar, mapa }: Props) {
+export function FlujoCelular({ abierto, alAbrir, alCerrar, mapa, tirador }: Props) {
   const marca = useRef<HTMLSpanElement>(null);
   const caja = useRef<HTMLDivElement>(null);
   const hoja = useRef<HTMLDivElement>(null);
@@ -180,6 +182,7 @@ export function FlujoCelular({ abierto, alAbrir, alCerrar, mapa }: Props) {
     const cab = casa?.querySelector<HTMLElement>(":scope > .migas-chat");
     return cab ? seguirDedo(cab, null, 1, mano) : undefined;
   }, [casa]);
+  useEffect(() => (tirador ? seguirDedo(tirador, null, 1, mano) : undefined), [tirador]);
   useEffect(() => (caja.current ? seguirDedo(caja.current, ".flujo-cab, .fcel-asa", -1, mano) : undefined), [montado]);
 
   // El foco entra al mapa y vuelve al botón de donde salió; lo de atrás no se alcanza mientras tanto.

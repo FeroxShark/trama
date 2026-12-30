@@ -21,7 +21,8 @@ import type { PasoVivo, PedidoFondo, VistaWorkerVivo } from "./worker-vivo-tipos
 /** Lo que se lee como mucho de una vez, desde el final. */
 export const MAXIMO_BYTES = 1024 * 1024;
 /** De cuántos workers se recuerda lo leído, y cuánto después de la última vez que se los pidió. */
-export const RECORDADOS = 8;
+// La franja de etapas los pide a todos a la vez: con menos lugar que ayudantes se releería cada archivo en cada vuelta.
+export const RECORDADOS = 24;
 export const OLVIDO_MS = 60_000;
 /** Lo que dura un dato de `.hilo` o un comando a la vista. */
 const DETALLE_MAX = 600;

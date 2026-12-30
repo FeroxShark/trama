@@ -47,6 +47,7 @@ import { canalDe } from "./bandeja-logica";
 import type { Senales } from "./reacciones-logica";
 import { esTrabajando } from "./logo-trabaja-logica";
 import { TrabajaMuestra } from "./logo-trabaja-muestra";
+import { soloDelLider } from "./etapas/etapas-logica";
 import { armarTrabajando, escenaDeCompactar, ultimoTurnoDe } from "./trabajando";
 import { tareasDeFondo } from "./fondo-logica";
 import { tandaDeWorkers } from "./estado-chat-logica";
@@ -212,6 +213,8 @@ type Props = {
   l: Lider | null;
   /** Las corridas de este líder, también las terminadas: la tira de lo que espera y la tarjeta «Cómo va» (EstadoChat.tsx). */
   corridas?: readonly Hilo[];
+  /** La franja de etapas de arriba está mostrando a los ayudantes (etapas/useFranja.ts): junto a la caja no se repiten. */
+  conFranja?: boolean;
   /** Nació un líder nuevo (la barra lo abre). */
   alCreado: (sid: string, e: EnvioLider) => void;
   /** /clear: abrir un líder nuevo, limpio. */
@@ -321,7 +324,7 @@ function anchoTexto(texto: string, fuenteCss: string): number {
   return lienzo.measureText(texto).width;
 }
 
-export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lideres, alAbrirLider, alAbrirHilo, integrar, mirar = true, alRespuesta, mostrar, archivar, conCabecera = false }: Props) {
+export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lideres, alAbrirLider, alAbrirHilo, integrar, mirar = true, alRespuesta, mostrar, archivar, conCabecera = false, conFranja = false }: Props) {
   const corrige = useCorrector();
   const sid = l?.id ?? "";
   const clave = l ? `lider:${l.id}` : BORRADOR_LIDER;
@@ -2155,6 +2158,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     mostrarEscenaPregunta,
     preguntas,
   ]);
+  // Con la franja arriba, los ayudantes no se repiten junto a la caja.
+  const datosAbajo = useMemo(() => (conFranja && datosTrabajando ? soloDelLider(datosTrabajando) : datosTrabajando), [conFranja, datosTrabajando]);
   // Lo que la escena escucha además del turno: si llega algo, a qué ritmo y si la persona está escribiendo o hablando.
   const faseDictado = useSyncExternalStore(escucharFases, () => faseDe(clave));
   const hablando = faseDictado === "grabando";
@@ -2456,7 +2461,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
           <SidDelChat.Provider value={sid || null}>
           <LogoTrabaja
             key={sid}
-            datos={datosTrabajando}
+            datos={datosAbajo}
             prensa={prensando ? prensa : null}
             senales={senales}
             modelo={modeloDe(l?.modelo) ?? modelo}
@@ -2481,6 +2486,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
           app={app}
           l={l}
           corridas={corridasTecho}
+          sinWorkers={conFranja}
           mensajes={mensajes}
           prensa={prensando && !datosTrabajando ? prensa : null}
           paso={errorEnTarjeta || (preguntaVisible && !pasando && vivo.ind.hace?.que !== "compactando") ? null : pasando ? "pasando" : sinDetalle ? { desde: vivo.desde ?? desdePedido ?? null } : app && sid ? "vivo" : compacta !== null ? { compacta } : null}

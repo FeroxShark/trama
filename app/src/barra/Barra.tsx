@@ -3943,7 +3943,7 @@ function Arbol({ ref, r, grupo, activo, alAbrirLider, alCerrarLider, alSettleLid
       <ul className="ramas">
         {sePliegan(r) ? (
           <li className="w">
-            <ResumenWorkers r={resumenWorkers(r.vivas, Math.floor(Date.now() / 1000), resueltos)} abierto={!workersPlegados(r)} alPlegar={() => alPlegar(claveWorkers(r.lider!.id))} />
+            <ResumenWorkers r={resumenWorkers(r.vivas, Math.floor(Date.now() / 1000), resueltos)} hilos={r.vivas.map((it) => it.h)} abierto={!workersPlegados(r)} alPlegar={() => alPlegar(claveWorkers(r.lider!.id))} />
           </li>
         ) : null}
         {workersPlegados(r) && virtual ? null : <Filas items={workersPlegados(r) ? SIN_FILAS : r.vivas} virtual={virtual} fila={fila} />}

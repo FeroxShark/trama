@@ -3,6 +3,7 @@
 // `calientes-logica.ts`. Las islas se comportan como las filas de la lista: `data-lider` y `data-fila` son los de siempre, así el clic, el
 // menú contextual y las flechas (el cursor de `Barra`) funcionan sin código aparte. Los workers sin líder cierran el bloque en una lista propia.
 // Qué dice cada señal: CONVENCIONES.md.
+import { useFilita } from "../hilo/etapas/Filita";
 import { useCompactando } from "../hilo/compactando";
 import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, Zap } from "lucide-react";
@@ -299,14 +300,15 @@ type PropsWorkers = {
 /** Los workers de un chat, adentro de su tarjeta: la línea «N workers · M corriendo» plegable y, abierta, cada worker colgado de su línea de árbol. */
 export function Workers({ titulo, workers, plegada, alPlegar, workerAbierto, cursor, alAbrirWorker, acciones }: PropsWorkers) {
   useIdioma();
+  const filita = useFilita(workers.map((it) => it.h));
   if (!workers.length) return null;
   const { n, corriendo } = resumenWorkers(workers, Math.floor(Date.now() / 1000));
-  const marcha = corriendo ? ` · ${tr("barra.nCorriendo", { n: corriendo })}` : "";
+  const marcha = filita ? ` · ${filita.rotulo}` : corriendo ? ` · ${tr("barra.nCorriendo", { n: corriendo })}` : "";
   return (
     <div className="cal-workers pozo">
       <button type="button" className="cal-wtog" aria-expanded={!plegada} aria-label={tr("calientes.workersDe", { c: titulo, n }) + marcha} onClick={alPlegar}>
         <ChevronDown className="cal-chev" size={14} strokeWidth={2} aria-hidden="true" />
-        <span>{n === 1 ? tr("calientes.worker1") : tr("calientes.workersN", { n })}{marcha}</span>
+        {filita ? filita.dibujo : <span>{n === 1 ? tr("calientes.worker1") : tr("calientes.workersN", { n })}{marcha}</span>}
       </button>
       {plegada ? null : (
         <ul className="cal-wlista" data-arbol="">

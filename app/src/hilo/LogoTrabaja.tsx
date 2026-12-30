@@ -1559,10 +1559,41 @@ export function LogoTrabaja({ datos, ...p }: Omit<Props, "datos"> & { datos: Tra
           exit={quieta ? { opacity: 0, transition: { duration: 0 } } : { height: 0, opacity: 0, overflow: "hidden" }}
           transition={{ duration: quieta ? 0 : PLIEGUE_S, ease: SUAVE }}
         >
-          <Panel datos={datos} {...p} seccion={seccion} />
+          {datos.equipoArriba ? <RenglonEquipo d={datos} modelo={p.modelo} casa={p.casa} /> : <Panel datos={datos} {...p} seccion={seccion} />}
         </motion.section>
       ) : null}
     </AnimatePresence>
+  );
+}
+
+/** Con los ayudantes en la franja de arriba: el logo del líder haciendo lo suyo y en qué está, en un renglón. */
+function RenglonEquipo({ d, modelo, casa }: { d: Trabajando; modelo: string; casa: RefObject<HTMLElement | null> }) {
+  const { verbo, resto } = d.estado === "sigue" ? { verbo: t("trabaja.esperaEquipo"), resto: null } : tituloDe(d);
+  // El logo anda afuera: el de la caja se apaga, como con la escena.
+  useLayoutEffect(() => {
+    const n = casa.current;
+    if (!n) return;
+    apagar(n, true);
+    return () => apagar(n, false);
+  });
+  return (
+    <div className="lt lt-equipo" data-estado={d.estado} data-plegada="">
+      <span className="lt-oculto" role="status">
+        {[verbo, resto].filter(Boolean).join(" ")}
+      </span>
+      <div className="lt-cab" aria-hidden="true">
+        <span className="lt-equipo-logo">
+          <LogoVivo modelo={modelo} mov="delega" />
+        </span>
+        <div className="lt-tit">
+          <div className="lt-t" data-estado={d.estado}>
+            <b>{verbo}</b>
+            {resto ? <Que>{resto}</Que> : null}
+          </div>
+        </div>
+        <RelojEscena desde={d.desde} />
+      </div>
+    </div>
   );
 }
 

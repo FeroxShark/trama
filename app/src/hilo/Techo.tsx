@@ -53,6 +53,8 @@ type Props = {
   escenaSigue?: boolean;
   /** La persona pidió abrir el detalle desde la escena cuando no hay workers ni tareas de fondo. */
   detalleAbierto?: boolean;
+  /** Los ayudantes están en la franja de etapas, arriba: acá no se listan ni se dice cuántos se esperan. */
+  sinWorkers?: boolean;
 };
 
 /** Abierto se queda abierto al volver a ese chat (en esta sesión). */
@@ -79,7 +81,8 @@ export const Techo = memo(function Techo(p: Props) {
   const comando = herramienta === "Bash" ? (crudo ?? espera?.hace?.detalle ?? null) : null;
   const trabaja = !!(figura || sinDetalle || viva);
   const juntas = espera?.paralelas;
-  const datos = useMemo(() => armarTecho({ paso: trabaja ? { herramienta, comando } : null, paralelas: juntas, corridas, tanda, fondo }), [trabaja, herramienta, comando, juntas, corridas, tanda, fondo]);
+  const armado = useMemo(() => armarTecho({ paso: trabaja ? { herramienta, comando } : null, paralelas: juntas, corridas, tanda, fondo }), [trabaja, herramienta, comando, juntas, corridas, tanda, fondo]);
+  const datos = useMemo(() => (p.sinWorkers ? { ...armado, workers: [], cerrados: [] } : armado), [armado, p.sinWorkers]);
   // Compactar o pasar la posta no lo cuenta la escena: eso lo sigue diciendo la línea.
   const linea = lineaTecho(datos, !!p.escena && !figura);
   const [abierto, setAbierto] = useState(() => EN_CAPTURA || (sid !== null && ABIERTOS.has(sid)));
@@ -111,7 +114,7 @@ export const Techo = memo(function Techo(p: Props) {
           {linea ? (
             <Linea
               datos={datos}
-              fallaron={tanda.fallaron}
+              fallaron={p.sinWorkers ? 0 : tanda.fallaron}
               linea={linea}
               sinNumero={!!p.escenaSigue}
               cabeza={figura ?? (propia ? <Actividad {...propia} parte="linea" /> : sinDetalle && datos.ahora ? <SinDetalle desde={sinDetalle.desde} /> : null)}
