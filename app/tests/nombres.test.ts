@@ -142,3 +142,23 @@ test("nombres: lo soltado se recuerda tras reiniciar, con tope", async () => {
   await c.anclar("x", true);
   assert.deepEqual((await c.leer()).anclados, ["x"]);
 });
+
+test("nombres: un «soltar» repetido con la hora adelantada no deshace lo que se fijó a mano después", async () => {
+  const f = tmp();
+  const a = almacenNombres(f, writeFile);
+  const ts = Date.now() + 10 * MARGEN_HORA;
+  await a.anclar("x", true);
+  await a.anclar("x", false, ts);
+  assert.deepEqual((await a.leer()).anclados, []);
+  await a.anclar("x", true);
+  await a.anclar("x", false, ts);
+  assert.deepEqual((await a.leer()).anclados, ["x"]);
+  // Soltarlo y fijarlo otra vez a mano, y reiniciar, no lo olvida.
+  await a.anclar("x", false);
+  await a.anclar("x", true);
+  const b = almacenNombres(f, writeFile);
+  await b.anclar("x", false, ts);
+  assert.deepEqual((await b.leer()).anclados, ["x"]);
+  await b.anclar("x", false, ts + 1);
+  assert.deepEqual((await b.leer()).anclados, [], "uno nuevo sí lo suelta");
+});

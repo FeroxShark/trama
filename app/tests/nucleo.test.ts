@@ -149,6 +149,37 @@ test("fijados que llegan de otra máquina para un chat que siguió en uno limpio
   }
 });
 
+test("un «fijar» repetido de un chat que se soltó y después siguió en uno limpio no fija el nuevo; uno posterior, sí", async () => {
+  const canales = new Map(nucleo.manejadoresAnotados());
+  const anclar = (...a: unknown[]) => canales.get("nombres:anclar")!({}, ...a);
+  const fijados = async () => ((await canales.get("nombres:leer")!({})) as { anclados: string[] }).anclados;
+  const sigue = path.join(process.env.HILOS_STATE!, "sigue-en.json");
+  const siguen = (...pares: [string, string][]) =>
+    writeFileSync(sigue, JSON.stringify({ version: 1, sigue: pares.map(([de, a]) => ({ de, a, ts: Math.floor(Date.now() / 1000) + 600 })) }));
+  try {
+    for (const [i, ts] of [Date.now() - 5000, Date.now() + 1e11].entries()) {
+      const [x, y, z] = [`x${i}`, `y${i}`, `z${i}`];
+      await anclar(x, true, ts);
+      assert.deepEqual(await fijados(), [x]);
+      await anclar(x, false);
+      siguen([x, y]);
+      await anclar(x, true, ts);
+      assert.deepEqual(await fijados(), [], "repetido");
+      const nuevo = ((await canales.get("nombres:leer")!({})) as { anclados_reloj: number }).anclados_reloj + 1;
+      await anclar(x, true, nuevo);
+      assert.deepEqual(await fijados(), [y], "posterior a lo soltado");
+      // Lo mismo si el que se soltó es el del medio.
+      await anclar(y, false);
+      siguen([x, y], [y, z]);
+      await anclar(x, true, nuevo);
+      assert.deepEqual(await fijados(), [], "repetido, dos chats más adelante");
+      rmSync(sigue);
+    }
+  } finally {
+    rmSync(sigue, { force: true });
+  }
+});
+
 test("MCP de Trama: listar, leer y mandar por nombre sobre líderes de verdad; uno con carpeta en la bóveda no existe", async () => {
   const lider = await import("../electron/lider.ts");
   const pedir = (c: string, x: unknown) => nucleo.llamarRemoto(c, [x], "mcp", "127.0.0.1", { local: true }) as Promise<any>;

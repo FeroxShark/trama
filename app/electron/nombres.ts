@@ -174,13 +174,14 @@ export function almacenNombres(archivo: string, escribir: (archivo: string, text
     const dichas = [...(n.anclados_otras[m] ?? []).map(crudo), n.anclados_relojes[m] ?? 0, n.anclados_soltar[pid] ?? 0, n.anclados_ts[pid] ?? 0];
     return dichas.reduce((t, x) => Math.max(t, x + 1), ahora(n));
   }
-  /** Recuerda que uno de acá se soltó. `ts`: la hora sin recortar. */
-  function recordar(n: Guardado, id: string, ts: number) {
+  /** Recuerda que uno de acá se soltó. `ts`: la hora sin recortar. `deAfuera`: la dijo otra máquina; si no, se conserva la que ella había dicho antes. */
+  function recordar(n: Guardado, id: string, ts: number, deAfuera = false) {
     const antes = n.anclados_soltados[id];
     const pedido = n.anclados_pedidos[id] ?? antes?.pedido;
     delete n.anclados_pedidos[id];
     delete n.anclados_soltados[id];
-    n.anclados_soltados[id] = { ts: Math.max(recortar(ts), antes?.ts ?? 0), ...(pedido ? { pedido } : {}), ...(recortar(ts) < ts ? { crudo: ts } : {}) };
+    const adelantada = deAfuera && recortar(ts) < ts ? ts : antes?.crudo;
+    n.anclados_soltados[id] = { ts: Math.max(recortar(ts), antes?.ts ?? 0), ...(pedido ? { pedido } : {}), ...(adelantada ? { crudo: adelantada } : {}) };
     for (const viejo of Object.keys(n.anclados_soltados).slice(0, -SOLTADOS_MAX)) delete n.anclados_soltados[viejo];
   }
   /** Suma uno en su lugar según la hora. */
@@ -403,18 +404,21 @@ export function almacenNombres(archivo: string, escribir: (archivo: string, text
         else if (!adelantado) return;
         perdido = false;
       } else {
+        // El mismo «soltar» otra vez: lo que se fijó acá después queda.
+        if (deAfuera !== null && deAfuera === suelto?.crudo) return;
         const suyo = n.anclados_ts[sid] ?? 0;
         if (deAfuera === null ? !esta : esta && suyo > deAfuera) return;
-        if (SID.test(sid)) recordar(n, sid, deAfuera === null ? Math.max(Date.now(), suyo) : deAfuera);
+        if (SID.test(sid)) recordar(n, sid, deAfuera === null ? Math.max(Date.now(), suyo) : deAfuera, deAfuera !== null);
         sacar(n, sid);
       }
       if (esta !== si) cambio(n);
       await guardar();
     },
-    /** ¿Ese «soltar» de otra máquina ya se hizo acá? (Lo repite si se cortó antes de la respuesta.) */
+    /** Ese «fijar» o «soltar» de otra máquina, ¿es uno repetido (se cortó antes de la respuesta) o anterior a que el chat se soltara acá? */
     async yaSoltado(sid: string, ts: number): Promise<boolean> {
       const s = (await cargar()).n.anclados_soltados[sid];
-      return !!s && (s.ts >= ts || s.crudo === ts);
+      const t = hora(ts) || 1;
+      return !!s && (t <= s.ts || t === s.pedido || t === s.crudo);
     },
     /** La conversación sigue en otro session_id: si estaba fijada, el nuevo ocupa su lugar. */
     async relevarAnclado(de: unknown, a: unknown) {
