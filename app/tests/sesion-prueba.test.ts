@@ -24,6 +24,7 @@ const A_PROPÓSITO: Record<string, string> = {
   "dev.mjs": "`npm run dev`: la ventana de quien desarrolla (un worker no la abre: corta con PA_CORRIDA)",
   "dev/bench.sh": "mide cuadros en la pantalla de verdad (un worker no lo corre: corta con PA_CORRIDA)",
   "dev/captura-maqueta.cjs": "corre adentro de Electron: lo abre electron-aislado.mjs",
+  "achicar-video/ventana.cjs": "corre adentro de Electron: lo abre prueba-achicar-video.mjs con lanzarElectron",
   "instalar.sh": "instala la app de la persona",
   "portada/driver.py": "adentro de bwrap, con un compositor anidado (portada/sandbox.sh)",
 };
