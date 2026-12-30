@@ -8,7 +8,9 @@ import { Check, Copy, Send, Undo2, X } from "lucide-react";
 import { fuenteTablero } from "../datos/fuenteTablero";
 import { useNombreProyecto } from "../datos/proyectos";
 import { numero, type Item, type ItemId, type Tablero } from "../datos/tablero";
-import { FotoDePregunta, OpcionConFoto, useGrupoConFotos } from "../hilo/FotosPregunta";
+import { FotoDePregunta, FotosElegibles, OpcionConFoto, useGrupoConFotos } from "../hilo/FotosPregunta";
+import { rotuloDeOpcion, seMarca } from "../hilo/preguntas-logica";
+import { esTactil } from "../angosto";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { avanceRenglones, contestadoComo, gruposDelProyecto, opcionesDe, TODOS } from "./panel-tablero-logica";
@@ -222,6 +224,12 @@ type PropsPregunta = {
 function Pregunta({ de, i, ocupado, escrito, alEscribir, alContestar, alCerrar }: PropsPregunta) {
   const ops = opcionesDe(i);
   const fotos = useGrupoConFotos(ops);
+  // Con fotos o con el dedo, tocar la opción sólo la marca: la manda el botón de abajo (como en la tarjeta del chat).
+  const marca = seMarca(ops, esTactil());
+  const [marcada, setMarcada] = useState<string | null>(null);
+  const rotulos = ops.map((o, k) => rotuloDeOpcion(o.texto, o.id, k));
+  const k = ops.findIndex((o) => o.id === marcada);
+  const elegibles = marca && !ocupado ? ops.flatMap((o, n) => (o.foto ? [{ ruta: o.foto.ruta, nombre: `${rotulos[n].letra}, ${rotulos[n].corto}`, elegida: o.id === marcada, elegir: () => setMarcada(o.id) }] : [])) : [];
   const texto = escrito.trim();
   const ayuda = ops.length ? t("pd.otraPh") : t("pd.respondePh");
   const mandar = () => {
@@ -233,25 +241,41 @@ function Pregunta({ de, i, ocupado, escrito, alEscribir, alContestar, alCerrar }
       {i.contexto.trim() ? <p className="ptab-ctx">{i.contexto.trim()}</p> : null}
       <FotoDePregunta foto={i.foto} />
       {ops.length ? (
-        <div className={fotos.hay ? "fp-grupo" : undefined}>
-          <div className="ptab-ops" {...fotos.atributos} role="group" aria-label={titulo(i)}>
-            {ops.map((o) => (
-              <OpcionConFoto key={o.id} grupo={fotos} foto={o.foto} nombre={o.texto} elige>
-                <button
-                  type="button"
-                  className="ptab-op"
-                  data-sugerida={o.sugerida ? "" : undefined}
-                  aria-label={t(o.sugerida ? "ptab.contestarSugerida" : "ptab.contestar", { n: numero(i.id), opcion: o.texto })}
-                  disabled={ocupado}
-                  onClick={() => alContestar(i, { opcion: o.id })}
-                >
-                  <span>{o.texto}</span>
-                  {o.sugerida ? <span className="ptab-sug">{t("ptab.sugerida")}</span> : null}
-                </button>
-              </OpcionConFoto>
-            ))}
+        <FotosElegibles opciones={elegibles}>
+          <div className={fotos.hay ? "fp-grupo" : undefined}>
+            <div className="ptab-ops" {...fotos.atributos} role="group" aria-label={titulo(i)}>
+              {ops.map((o, n) => (
+                <OpcionConFoto key={o.id} grupo={fotos} foto={o.foto} nombre={o.texto} elige>
+                  <button
+                    type="button"
+                    className="ptab-op"
+                    data-sugerida={o.sugerida ? "" : undefined}
+                    aria-pressed={marca ? o.id === marcada : undefined}
+                    aria-label={marca ? undefined : t(o.sugerida ? "ptab.contestarSugerida" : "ptab.contestar", { n: numero(i.id), opcion: o.texto })}
+                    disabled={ocupado}
+                    onClick={() => (marca ? setMarcada((m) => (m === o.id ? null : o.id)) : alContestar(i, { opcion: o.id }))}
+                  >
+                    {marca ? <span className="tp-letra">{rotulos[n].letra}</span> : null}
+                    <span>{marca ? rotulos[n].nombre : o.texto}</span>
+                    {o.sugerida ? <span className="ptab-sug">{t("ptab.sugerida")}</span> : null}
+                    {marca && o.id === marcada ? (
+                      <span className="tp-elegida">
+                        <Check size={14} strokeWidth={2.6} aria-hidden />
+                        {t("pregunta.laElegida")}
+                      </span>
+                    ) : null}
+                  </button>
+                </OpcionConFoto>
+              ))}
+            </div>
           </div>
-        </div>
+        </FotosElegibles>
+      ) : null}
+      {marca ? (
+        <button type="button" className="ptab-enviar" disabled={ocupado || k < 0} onClick={() => k >= 0 && alContestar(i, { opcion: ops[k].id })}>
+          <Send size={16} strokeWidth={2} aria-hidden />
+          <span>{k < 0 ? t("pregunta.marcaUna") : t("pregunta.enviarEsto", { que: `${rotulos[k].letra}, ${rotulos[k].corto}` })}</span>
+        </button>
       ) : null}
       <form
         className="ptab-otra"

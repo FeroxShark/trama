@@ -237,7 +237,7 @@ test("tarjeta con navegación: flechas ‹ › alrededor de «n de total», desh
   assert.doesNotMatch(segunda, /aria-label="Pregunta anterior"[^>]+disabled=""/);
   assert.doesNotMatch(segunda, /aria-label="Pregunta siguiente"[^>]+disabled=""/);
   assert.match(segunda, /2 de 3/);
-  assert.match(segunda, /value="Con WireGuard"/);
+  assert.match(segunda, />Con WireGuard<\/textarea>/);
   assert.match(segunda, /data-guardada="true"/);
   assert.match(segunda, /data-cambio="true"/);
 

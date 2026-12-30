@@ -14,9 +14,10 @@ export type Eleccion = { elegidas: string[]; otro: string | null };
 
 export const NADA: Eleccion = { elegidas: [], otro: null };
 
-/** Clic en una opción: en una de una sola, la reemplaza (y cierra "Otro"); en multiSelect, prende o apaga. */
-export function alternar(q: Pregunta, e: Eleccion, label: string): Eleccion {
-  if (!q.multiSelect) return { elegidas: [label], otro: null };
+/** Clic en una opción: en una de una sola, la reemplaza (y cierra "Otro"); en multiSelect, prende o apaga. `sacar`: marcando (sin mandar), tocar
+ *  la que ya está marcada la saca. */
+export function alternar(q: Pregunta, e: Eleccion, label: string, sacar = false): Eleccion {
+  if (!q.multiSelect) return { elegidas: sacar && e.elegidas.includes(label) ? [] : [label], otro: null };
   const ya = e.elegidas.includes(label);
   return { ...e, elegidas: ya ? e.elegidas.filter((x) => x !== label) : [...e.elegidas, label] };
 }
@@ -364,6 +365,25 @@ export function abiertasDelChat(tandas: readonly { id: string; preguntas: readon
     .sort((a, b) => (Date.parse(a.creado) || 0) - (Date.parse(b.creado) || 0) || String(a.id).localeCompare(String(b.id), undefined, { numeric: true }))
     .map((i) => tarjetaDeItem(desdeItem(i)));
   return [...modelo, ...tablero];
+}
+
+/** Si tocar una opción sólo la MARCA (y la manda «Enviar»): con fotos en las opciones, o con el dedo. Con mouse y sólo texto, un clic contesta. */
+export const seMarca = (opciones: readonly { foto?: unknown }[], tactil: boolean): boolean => opciones.length > 0 && (tactil || opciones.some((o) => o.foto));
+
+/** La letra y el nombre que se leen en el botón de una opción, y el nombre corto de «Enviar: B, Manta». */
+export type RotuloOpcion = { letra: string; nombre: string; corto: string };
+
+const CON_LETRA = /^\s*([A-Z])(?:\s*[,.:)]|\s+[—–-])\s*(\S[\s\S]*)$/;
+
+/** Si el texto ya trae su letra («B, Manta: …»), es ésa y no se repite; si no, la del tablero (a, b, c) o la del lugar. */
+export function rotuloDeOpcion(etiqueta: string, id: string, k: number): RotuloOpcion {
+  const m = CON_LETRA.exec(etiqueta);
+  const letra = m?.[1] ?? (/^[a-z]$/.test(id) ? id.toUpperCase() : String.fromCharCode(65 + (k % 26)));
+  const crudo = (m?.[2] ?? etiqueta).trim();
+  const nombre = m ? crudo.charAt(0).toLocaleUpperCase() + crudo.slice(1) : crudo;
+  const antes = /^([^:(—–]{1,32}?)\s*(?::\s|\s[—–-]\s|\()/.exec(nombre)?.[1];
+  const corto = antes ?? (nombre.length > 24 ? `${nombre.slice(0, 23).replace(/\s+\S*$/, "")}…` : nombre);
+  return { letra, nombre, corto };
 }
 
 /** Lo que dice la persona: la etiqueta de la opción o lo escrito (sin espacios de más). */

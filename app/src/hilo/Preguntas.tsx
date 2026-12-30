@@ -5,7 +5,8 @@
 //  - el pedido que el líder o un worker suyo dejó en el tablero para este chat (`--simple`, `--contexto`, `--opcion`, `--defecto`):
 //    la misma vía del panel Tablero (`tablero responder` + el aviso corto al líder, `armarAviso`);
 //  - el «Te necesita» escrito en el texto de un worker (su DECISION), en su vista (`TarjetaDecision`).
-// Una pregunta se contesta tocando una opción, escribiendo en su campo propio, o por lo que la persona dice en el chat. Acá lo que va en la caja
+// Una pregunta se contesta tocando una opción, escribiendo en su campo propio, o por lo que la persona dice en el chat. Con fotos en las opciones
+// o con el dedo, tocar la opción sólo la MARCA y la manda «Enviar» (`seMarca`): se mandaba sin querer. Lo mandado tiene «Cambiar». Acá lo que va en la caja
 // del chat es siempre un mensaje: la interfaz nunca lo toma como respuesta (antes contestaba la primera y se guardaba una que nadie dio). Quien
 // decide es el líder que preguntó: recibe el mensaje con la lista de lo que sigue abierto y, si contesta alguna, la da por contestada citando las
 // palabras de la persona (electron/preguntas-chat.ts). Recién ahí la tarjeta se va y queda «Contestaste: …». Si no, sigue abierta, con lo marcado.
@@ -16,16 +17,17 @@ import { armarAviso } from "../datos/avisar";
 import { fuente } from "../datos/fuente";
 import { fuenteTablero } from "../datos/fuenteTablero";
 import { desdeItem, sumarAlBorrador } from "../datos/pendientes";
-import { useAngosto } from "../angosto";
+import { esTactil, useAngosto } from "../angosto";
 import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import { mensaje } from "../puente";
 import { cuando, cuandoLargo } from "../tiempo";
 import { BORRADOR_LIDER, leerBorrador, llenarBorrador } from "./borradores";
-import { alternar, armar, completo, conContestadas, contextoDePregunta, dichoPor, escribirEnPregunta, indicePregunta, mandaSola, moverPregunta, pasoPorTeclaPregunta, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tocadaDe, type Eleccion, type OpcionTarjeta, type TandaHilo, type Tarjeta } from "./preguntas-logica";
+import { alternar, armar, completo, conContestadas, contextoDePregunta, dichoPor, escribirEnPregunta, indicePregunta, mandaSola, moverPregunta, pasoPorTeclaPregunta, respuesta, resultadoRespuestas, rotuloDeOpcion, seMarca, tarjetaDeDecision, tarjetaDeItem, tocadaDe, type Eleccion, type OpcionTarjeta, type TandaHilo, type Tarjeta } from "./preguntas-logica";
 import { borrarRespuesta, leerRespuesta, ponerRespuesta } from "./pregunta-borrador";
-import { anchaDe, FotoDePregunta, OpcionConFoto, useGrupoConFotos, VistaDeOpciones } from "./FotosPregunta";
+import { CampoPregunta, claveDictado, soltarDictado } from "./CampoPregunta";
+import { anchaDe, FotoDePregunta, FotosElegibles, OpcionConFoto, useGrupoConFotos, VistaDeOpciones } from "./FotosPregunta";
 import { Marca } from "./Marca";
 import { SidDelChat } from "./maquina-chat";
 import { centro, pulsoLogoEn, volarOpcionAlLogo } from "./manos";
@@ -37,6 +39,13 @@ import "./tarjeta-pregunta.css";
 
 /** Lo elegido en cada pedido sin mandar: cambiar de líder y volver no lo pierde. */
 const elecciones = new Map<string, Eleccion[]>();
+/** Lo mismo para un pedido del tablero: la opción marcada sin mandar (por la clave de su tarjeta). */
+const marcasItem = new Map<string, string>();
+
+/** Cuánto queda a la vista «Enviaste: …» con «Cambiar». */
+const AVISO_ENVIADO_MS = 20_000;
+
+type Enviado = { que: string; cambiar: () => void };
 
 /** Lo que lee el modelo si el usuario no contesta (como Esc en la terminal). */
 const NO_CONTESTA = "The user declined to answer the questions.";
@@ -118,6 +127,21 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
       else n.delete(clave);
       return n;
     });
+  const [enviado, setEnviado] = useState<Enviado | null>(null);
+  useEffect(() => {
+    if (!enviado) return;
+    const reloj = setTimeout(() => setEnviado(null), AVISO_ENVIADO_MS);
+    return () => clearTimeout(reloj);
+  }, [enviado]);
+  /** Deja en la caja del chat un texto listo para corregir: el que preguntó ya siguió. */
+  const corregirEnLaCaja = (pregunta: string, antes: string) =>
+    llenarBorrador(chat, sumarAlBorrador(leerBorrador(chat).texto, tr("pregunta.cambiarTexto", { pregunta, respuesta: antes })));
+  /** «B, Manta» cuando hubo que marcarla; con un clic, la etiqueta como se ve. */
+  const comoSeLee = (t: Tarjeta, o: OpcionTarjeta) => {
+    if (!seMarca(t.opciones, esTactil())) return o.etiqueta;
+    const r = rotuloDeOpcion(o.etiqueta, o.id, t.opciones.findIndex((x) => x.id === o.id));
+    return `${r.letra}, ${r.corto}`;
+  };
   const guardar = (id: string, es: Eleccion[]) => {
     elecciones.set(id, es);
     setError(null);
@@ -136,6 +160,12 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
     if (ocupadas.has(tanda.id)) return;
     marcar(tanda.id, true);
     const answers = armar(tanda.preguntas, es);
+    const dicho = tanda.preguntas.map((q, k) => {
+      const t = abiertas.find((x) => x.clave === `${tanda.id}#${k}`);
+      const o = t?.opciones.find((x) => respuesta(q, es[k]) === x.id);
+      return t && o ? comoSeLee(t, o) : respuesta(q, es[k]);
+    }).filter((x) => x && x !== "-").join(" · ");
+    const pregunta = tanda.preguntas.map((q) => q.question).join(" · ");
     const pedido = fuente.liderPermiso(sid, tanda.id, true, undefined, answers);
     const resumen = copia ?? copiaDeRespuesta({ texto: Object.values(answers).filter(Boolean).join(", ") });
     if (enEscena) lanzarVueloRespuesta(origen, resumen);
@@ -143,8 +173,16 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
       .then(() => {
         elecciones.delete(tanda.id);
         borrarRespuesta(chat, (c) => c.startsWith(`${tanda.id}#`));
+        tanda.preguntas.forEach((_, k) => soltarDictado(chat, `${tanda.id}#${k}`));
         contestarPregunta(sid, tanda.id, tanda.tool_use_id, { texto: resultadoRespuestas(answers), error: false });
         marcar(tanda.id, false);
+        setEnviado({
+          que: dicho,
+          cambiar: () => {
+            corregirEnLaCaja(pregunta, dicho);
+            setEnviado(null);
+          },
+        });
         repintar();
       })
       .catch((e) => noSalio(tanda.id, e));
@@ -164,6 +202,24 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
   };
   const esDe = (tanda: Tanda) => conContestadas(tanda.preguntas, elecciones.get(tanda.id) ?? [], tanda.contestadas, tanda.retiradas);
 
+  /** «Cambiar» de un pedido del tablero: se le borra la respuesta y vuelve con lo que tenía. Si ya lo cerraron, se corrige por la caja. */
+  const reabrir = (t: Tarjeta, tocada: NonNullable<ReturnType<typeof tocadaDe>>, que: string) => {
+    if (tocada.cli.tipo !== "pregunta" || !t.item) return;
+    const { opcion, texto } = tocada.cli;
+    // Antes de pedirlo: la tarjeta lo lee al volver a aparecer.
+    if (opcion) marcasItem.set(t.clave, opcion);
+    else if (texto) ponerRespuesta(chat, t.clave, texto);
+    setEnviado(null);
+    fuenteTablero.responder(t.item.id, null).then(
+      () => setSeleccion(t.clave),
+      () => {
+        marcasItem.delete(t.clave);
+        borrarRespuesta(chat, (c) => c === t.clave);
+        corregirEnLaCaja(t.pregunta, que);
+      },
+    );
+  };
+
   /** Guarda la respuesta de un pedido del tablero y avisa al líder, que lo cierra: la misma vía del panel Tablero («Responder y avisar»). */
   const responderItem = (t: Tarjeta, tocada: ReturnType<typeof tocadaDe>, origen?: HTMLElement | null) => {
     if (!t.item || !tocada || ocupadas.has(t.clave)) return;
@@ -174,7 +230,12 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
     pedido.then(
       () => {
         marcar(t.clave, false);
+        marcasItem.delete(t.clave);
         borrarRespuesta(chat, (c) => c === t.clave);
+        soltarDictado(chat, t.clave);
+        const o = tocada.cli.tipo === "pregunta" && tocada.cli.opcion ? t.opciones.find((x) => x.id === (tocada.cli as { opcion?: string }).opcion) : undefined;
+        const que = o ? comoSeLee(t, o) : tocada.dice;
+        setEnviado({ que, cambiar: () => reabrir(t, tocada, que) });
         alMandar(armarAviso(t.item!.item.proyecto, tocada));
       },
       (e: unknown) => {
@@ -184,19 +245,34 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
     );
   };
 
-  /** Un clic en una opción. */
+  /** Un clic en una opción. Marcando (`seMarca`) no manda nada: la misma la saca. */
   const elegir = (t: Tarjeta, o: OpcionTarjeta, origen?: HTMLElement | null) => {
+    const marca = seMarca(t.opciones, esTactil());
     if (t.origen === "modelo") {
       const tanda = tandas.find((x) => x.id === t.pedido);
       if (!tanda || t.q === undefined) return;
       // Tocar una opción reemplaza lo que ya se había contestado escribiendo.
       if (esDe(tanda)[t.q]?.otro) borrarRespuesta(chat, (c) => c === t.clave);
-      const es = esDe(tanda).map((e, n) => (n === t.q ? alternar(tanda.preguntas[n], e, o.id) : e));
+      const es = esDe(tanda).map((e, n) => (n === t.q ? alternar(tanda.preguntas[n], e, o.id, marca) : e));
       guardar(tanda.id, es);
-      if (mandaSola(tanda.preguntas) && completo(tanda.preguntas, es)) enviarTanda(tanda, es, origen, copiaDeRespuesta({ etiqueta: o.etiqueta }));
+      if (!marca && mandaSola(tanda.preguntas) && completo(tanda.preguntas, es)) enviarTanda(tanda, es, origen, copiaDeRespuesta({ etiqueta: o.etiqueta }));
+    } else if (t.item && marca) {
+      if (marcasItem.get(t.clave) === o.id) marcasItem.delete(t.clave);
+      else {
+        marcasItem.set(t.clave, o.id);
+        // La marca reemplaza lo que se había escrito sin mandar.
+        borrarRespuesta(chat, (c) => c === t.clave);
+      }
+      repintar();
     } else if (t.item) {
       responderItem(t, tocadaDe(t.item, o), origen);
     }
+  };
+
+  /** «Enviar» de un pedido del tablero: la opción marcada. */
+  const mandarMarcada = (t: Tarjeta, origen?: HTMLElement | null) => {
+    const o = t.opciones.find((x) => x.id === marcasItem.get(t.clave));
+    if (t.item && o) responderItem(t, tocadaDe(t.item, o), origen);
   };
 
   /** Lo escrito en el campo propio de ESTA pregunta (nunca la caja del chat): es su respuesta, como «Otro». */
@@ -276,6 +352,10 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
     const tanda = t.origen === "modelo" ? tandas.find((x) => x.id === t.pedido) : undefined;
     const es = tanda ? esDe(tanda) : null;
     const e = es && t.q !== undefined ? es[t.q] : undefined;
+    const marca = seMarca(t.opciones, esTactil());
+    const marcada = marcasItem.get(t.clave);
+    /** La primera de la tanda (que no es ésta) que sigue sin respuesta. */
+    const falta = tanda && es ? tanda.preguntas.findIndex((q, k) => k !== t.q && respuesta(q, es[k]) === "") : -1;
     return (
       <TarjetaPregunta
         t={t}
@@ -289,8 +369,14 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
         alPlegar={() => {}}
         campo={{ escribir: (x, origen) => escribir(t, x, origen) }}
         borradorDe={chat}
-        elegidas={e?.elegidas ?? []}
+        elegidas={e?.elegidas ?? (marcada ? [marcada] : [])}
         otro={e?.otro ?? null}
+        marca={marca}
+        faltan={falta >= 0}
+        alSeguir={falta >= 0 && !hoja && total > 1 ? () => {
+          setCambio(true);
+          setSeleccion(`${tanda!.id}#${falta}`);
+        } : undefined}
         animar={cambio && !MODO.quieto}
         navegacion={
           total > 1 && !hoja
@@ -304,7 +390,13 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
         }
         ocupada={ocupadas.has(t.clave) || (!!tanda && ocupadas.has(tanda.id))}
         alElegir={(o, origen) => elegir(t, o, origen)}
-        alEnviar={tanda && !mandaSola(tanda.preguntas) ? { listo: completo(tanda.preguntas, es!), mandar: (origen) => enviarTanda(tanda, es!, origen) } : undefined}
+        alEnviar={
+          tanda && (marca || !mandaSola(tanda.preguntas))
+            ? { listo: completo(tanda.preguntas, es!), mandar: (origen) => enviarTanda(tanda, es!, origen) }
+            : !tanda && marca
+              ? { listo: !!marcada, mandar: (origen) => mandarMarcada(t, origen) }
+              : undefined
+        }
         alSaltar={!t.opciones.length || !!tanda ? () => descartar(t, tanda) : undefined}
       />
     );
@@ -326,7 +418,15 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
     grupo.push(fila);
     lugares.set(lugar, grupo);
   }
-  const aviso = error ? <div className="caja-error" role="alert">{error}</div> : null;
+  const aviso = error ? (
+    <div className="caja-error" role="alert">{error}</div>
+  ) : enviado ? (
+    <div className="tp-enviado" role="status">
+      <Check size={16} strokeWidth={2.4} aria-hidden="true" />
+      <span>{tr("pregunta.enviaste", { respuesta: enviado.que })}</span>
+      <button type="button" onClick={enviado.cambiar}>{tr("pregunta.cambiar")}</button>
+    </div>
+  ) : null;
   const enHoja = (clave: string) => {
     const t = abiertas.find((x) => x.clave === clave);
     return t ? (
@@ -396,6 +496,11 @@ type PropsTarjeta = {
   };
   ocupada: boolean;
   alElegir: (o: OpcionTarjeta, origen?: HTMLElement | null) => void;
+  /** Tocar una opción sólo la marca (`seMarca`): la manda el botón de abajo, que dice cuál. */
+  marca?: boolean;
+  /** En una tanda, quedan otras sin respuesta; `alSeguir` lleva a la primera. */
+  faltan?: boolean;
+  alSeguir?: () => void;
   /** Con varias opciones (o varias preguntas con alguna de varias): «Enviar» al final de la tanda. */
   alEnviar?: { listo: boolean; mandar: (origen?: HTMLElement | null) => void };
   /** Sólo en una pregunta del modelo: no contestar (como Esc en la terminal). */
@@ -415,7 +520,7 @@ type PropsTarjeta = {
 /**
  * Tab entra al grupo por una sola opción; las flechas pasan de una a otra y Enter elige.
  */
-export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, plegada, alPlegar, elegidas, otro, animar, navegacion, ocupada, alElegir, alEnviar, alSaltar, campo, borradorDe, compacta, sinTitulo, hoja = false, enEscena = false }: PropsTarjeta) {
+export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, plegada, alPlegar, elegidas, otro, animar, navegacion, ocupada, alElegir, alEnviar, alSaltar, campo, borradorDe, compacta, sinTitulo, hoja = false, enEscena = false, marca = false, faltan = false, alSeguir }: PropsTarjeta) {
   useIdioma();
   const id = useId();
   const grupo = useRef<HTMLDivElement>(null);
@@ -425,6 +530,7 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
   const [otroVisto, setOtroVisto] = useState(otro ?? "");
   const [activo, setActivo] = useState(0);
   const [mirada, setMirada] = useState(-1);
+  const [escribiendo, setEscribiendo] = useState(false);
   const guardado = () => (borradorDe && leerRespuesta(borradorDe, t.clave)) || (otro ?? "");
   const [escrito, setEscrito] = useState(guardado);
   const contexto = compacta ? contextoDePregunta(t.pregunta, t.contexto) : t.contexto;
@@ -437,6 +543,7 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
     setOtroVisto(otro ?? "");
     setActivo(0);
     setMirada(-1);
+    setEscribiendo(false);
     setEscrito(guardado());
     setCtxLargo(false);
     setCtxAbierto(false);
@@ -466,11 +573,45 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
   const etiquetaPliegue = tr(plegada ? "pregunta.desplegar" : "pregunta.plegar");
   const Flecha = plegada ? ChevronDown : ChevronUp;
   const guardada = !!otro && escrito.trim() === otro;
+  const rotulos = t.opciones.map((o, k) => rotuloDeOpcion(o.etiqueta, o.id, k));
+  // En una de una sola, lo escrito sin mandar reemplaza a la marca: se ve marcado sólo lo que va a salir.
+  const pisada = marca && !t.varias && !!escrito.trim() && !guardada;
+  const marcadas = pisada ? [] : t.opciones.flatMap((o, k) => (elegidas.includes(o.id) ? [k] : []));
+  const nombreDeMarca = (k: number) => `${rotulos[k].letra}, ${rotulos[k].corto}`;
+  /** El botón de mandar cuando se marca: dice siempre qué sale. */
+  const envio: { texto: string; hace?: (origen?: HTMLElement | null) => void } = pisada
+    ? { texto: tr(faltan ? "pregunta.guardarEscrito" : "pregunta.enviarEscrito"), hace: (origen) => campo?.escribir(escrito, origen) }
+    : !marcadas.length && !otro
+      ? { texto: tr(t.varias ? "pregunta.marcaVarias" : "pregunta.marcaUna") }
+      : alSeguir
+        ? { texto: tr("pregunta.seguir"), hace: () => alSeguir() }
+        : !alEnviar?.listo
+          ? { texto: tr("pregunta.falta") }
+          : { texto: marcadas.length ? tr("pregunta.enviarEsto", { que: marcadas.length === 1 && !otro ? nombreDeMarca(marcadas[0]) : [...marcadas.map((k) => rotulos[k].letra), ...(otro ? [tr("pregunta.loEscrito")] : [])].join(", ") }) : tr("pregunta.enviar"), hace: alEnviar.mandar };
+  /** Lo que mandan Enter en el campo y en la opción marcada. */
+  const mandar = (origen?: HTMLElement | null) => {
+    if (ocupada) return;
+    if (!marca || t.varias) {
+      if (escrito.trim() && !guardada) campo?.escribir(escrito, origen);
+      else if (marca) envio.hace?.(origen);
+      else if (escrito.trim()) campo?.escribir(escrito, origen);
+    } else envio.hace?.(origen);
+  };
+  /** Con el teclado abierto, tocar un botón no le saca el foco al campo: las fotos volverían a crecer bajo el dedo. */
+  const sinSacarFoco = (ev: { preventDefault: () => void }) => {
+    if (escribiendo) ev.preventDefault();
+  };
   const flechas = (ev: KeyboardEvent<HTMLDivElement>) => {
     if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
     const botones = [...(grupo.current?.querySelectorAll<HTMLButtonElement>("button.tp-op") ?? [])];
     const k = botones.indexOf(document.activeElement as HTMLButtonElement);
     if (k < 0 || !botones.length) return;
+    // Marcando, Enter sobre la marcada la manda (sobre otra, la marca: es el clic del botón).
+    if (marca && ev.key === "Enter" && !ev.repeat && botones[k].getAttribute("aria-pressed") === "true") {
+      ev.preventDefault();
+      mandar(botones[k]);
+      return;
+    }
     // El número que se ve en cada opción la elige, con el foco ya en las opciones (escribiendo en la caja, un número es un número).
     const pedida = /^[1-9]$/.test(ev.key) && !ev.repeat ? botones[Number(ev.key) - 1] : undefined;
     if (pedida) {
@@ -485,10 +626,7 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
     setActivo(nuevo);
     botones[nuevo].focus();
   };
-  /** Lo que se lee y se elige. En «Te necesita» se desliza adentro de su lugar: el título y el campo quedan siempre a la vista. */
-  const lectura = (
-    <>
-      {contexto ? (
+  const bloqueContexto = contexto ? (
         <div className="tp-ctx-bloque">
           <p className="tp-ctx" id={`${id}-ctx`} ref={ctx} data-plegado={(!ctxAbierto && !hoja) || undefined}>
             <EnLinea texto={contexto} />
@@ -499,13 +637,28 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
             </button>
           ) : null}
         </div>
-      ) : null}
-      <FotoDePregunta foto={t.foto} ya={enEscena} />
+      ) : null;
+  /** La foto de la pregunta va chica, al lado del contexto, así las opciones se ven sin deslizar: siempre si ellas traen fotos; si no, sólo en el celular. */
+  const chica = t.foto && t.opciones.length ? (fotos.hay ? "fotos" : "texto") : undefined;
+  /** Lo que se lee y se elige. En «Te necesita» se desliza adentro de su lugar: el título y el campo quedan siempre a la vista. */
+  const lectura = (
+    <>
+      {chica ? (
+        <div className="tp-ctx-fila" data-chica={chica}>
+          {bloqueContexto}
+          <FotoDePregunta foto={t.foto} ya={enEscena} />
+        </div>
+      ) : (
+        <>
+          {bloqueContexto}
+          <FotoDePregunta foto={t.foto} ya={enEscena} />
+        </>
+      )}
       {t.opciones.length ? (
         <div className={fotos.hay && !vista ? "tp-opciones fp-grupo" : "tp-opciones"}>
           <div className="tp-ops" data-detalladas={hayDetalle || undefined} {...(vista ? {} : fotos.atributos)} role="group" aria-label={t.pregunta} ref={grupo} onKeyDown={flechas}>
             {t.opciones.map((o, k) => {
-              const si = elegidas.includes(o.id);
+              const si = elegidas.includes(o.id) && !pisada;
               const boton = (
                 <button
                     type="button"
@@ -522,12 +675,20 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
                       mirar(k);
                     }}
                     onPointerEnter={() => mirar(k)}
+                    onMouseDown={sinSacarFoco}
                     onClick={(ev) => alElegir(o, ev.currentTarget)}
                   >
+                    {marca ? <span className="tp-letra">{rotulos[k].letra}</span> : null}
                     <span className="tp-op-nombre">
-                      {si ? <Check size={14} strokeWidth={2.4} aria-hidden="true" /> : null}
-                      <span>{o.etiqueta}</span>
+                      {si && !marca ? <Check size={14} strokeWidth={2.4} aria-hidden="true" /> : null}
+                      <span>{marca ? rotulos[k].nombre : o.etiqueta}</span>
                       {o.sugerida ? <span className="tp-sug">{tr(hoja ? "hoja.recomendada" : "pregunta.sugerida")}</span> : null}
+                      {si && marca ? (
+                        <span className="tp-elegida">
+                          <Check size={14} strokeWidth={2.6} aria-hidden="true" />
+                          {tr("pregunta.laElegida")}
+                        </span>
+                      ) : null}
                     </span>
                     {o.detalle ? <span className="tp-op-detalle">{o.detalle}</span> : null}
                     {vista && o.foto ? <IcoFoto className="tp-op-foto" size={16} strokeWidth={1.8} aria-hidden="true" /> : null}
@@ -548,7 +709,8 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
     </>
   );
   return (
-    <section className="pide tp isla" data-origen={t.origen} data-compacta={compacta || undefined} data-hoja={hoja || undefined} data-escena={enEscena || undefined} data-plegada={plegada || undefined} data-vista={(vista && !plegada) || undefined} style={vista ? ({ "--fp-ancha": anchaDe(fotos, t.opciones) } as CSSProperties) : undefined} aria-label={tr("pregunta.titulo")} aria-busy={ocupada || undefined}>
+    <FotosElegibles opciones={marca && !ocupada ? t.opciones.flatMap((o, k) => (o.foto ? [{ ruta: o.foto.ruta, nombre: nombreDeMarca(k), elegida: marcadas.includes(k), elegir: () => alElegir(o, null) }] : [])) : []}>
+    <section className="pide tp isla" data-marca={marca || undefined} data-escribiendo={escribiendo || undefined} data-origen={t.origen} data-compacta={compacta || undefined} data-hoja={hoja || undefined} data-escena={enEscena || undefined} data-plegada={plegada || undefined} data-vista={(vista && !plegada) || undefined} style={vista ? ({ "--fp-ancha": anchaDe(fotos, t.opciones) } as CSSProperties) : undefined} aria-label={tr("pregunta.titulo")} aria-busy={ocupada || undefined}>
       {sinTitulo ? null : <div className="tp-cab">
         {compacta ? null : <CircleHelp className="tp-icono ico-renglon" size={18} strokeWidth={2} aria-hidden="true" />}
         <h3 key={t.clave} className="tp-q" data-larga={t.pregunta.length > 120 || undefined} data-cambio={animar || undefined}>
@@ -604,36 +766,35 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
         )}
         <div className="tp-pie" data-enviar={!!alEnviar || undefined} data-campo={!!campo || undefined}>
           {campo ? (
-            <div className="tp-campo-fila" data-guardada={guardada || undefined}>
-              {enEscena ? <PencilLine className="tp-campo-ico" size={15} strokeWidth={1.9} aria-hidden="true" /> : null}
-              <input
-                className="pozo capsula tp-campo"
-                type="text"
-                enterKeyHint="send"
-                value={escrito}
-                placeholder={tr(t.opciones.length ? "pregunta.escribi" : "pregunta.escribiLibre")}
-                aria-label={tr(t.opciones.length ? "pregunta.escribi" : "pregunta.escribiLibre")}
-                disabled={ocupada}
-                onChange={(ev) => {
-                  setEscrito(ev.target.value);
-                  if (borradorDe) ponerRespuesta(borradorDe, t.clave, ev.target.value);
-                }}
-                onKeyDown={(ev) => {
-                  if (ev.key !== "Enter" || ev.nativeEvent.isComposing || !escrito.trim()) return;
-                  ev.preventDefault();
-                  campo.escribir(escrito, ev.currentTarget);
-                }}
-              />
-              {compacta ? (
-                <button type="button" className="capsula tp-campo-env" aria-label={tr(guardada ? "pregunta.guardada" : "pregunta.enviar")} disabled={ocupada || !escrito.trim()} onClick={(ev) => campo.escribir(escrito, ev.currentTarget)}>
+            <CampoPregunta
+              valor={escrito}
+              alCambiar={(v) => {
+                setEscrito(v);
+                if (borradorDe) ponerRespuesta(borradorDe, t.clave, v);
+              }}
+              alMandar={() => mandar(null)}
+              alFoco={setEscribiendo}
+              ayuda={tr(t.opciones.length ? "pregunta.escribi" : "pregunta.escribiLibre")}
+              apagado={ocupada}
+              dictado={borradorDe ? claveDictado(borradorDe, t.clave) : undefined}
+              guardada={guardada}
+              icono={enEscena ? <PencilLine className="tp-campo-ico" size={15} strokeWidth={1.9} aria-hidden="true" /> : null}
+            >
+              {compacta && (!marca || t.varias) ? (
+                <button type="button" className="capsula tp-campo-env" aria-label={tr(guardada ? "pregunta.guardada" : "pregunta.enviar")} disabled={ocupada || !escrito.trim()} onMouseDown={sinSacarFoco} onClick={(ev) => campo.escribir(escrito, ev.currentTarget)}>
                   {guardada ? <Check size={16} strokeWidth={2.2} aria-hidden="true" /> : <ArrowUp size={16} strokeWidth={2.2} aria-hidden="true" />}
                 </button>
               ) : null}
-            </div>
+            </CampoPregunta>
           ) : compacta ? null : (
             <span className="tp-escribi">{tr("pregunta.escribi")}</span>
           )}
-          {alEnviar ? (
+          {marca ? (
+            <button type="button" className="capsula tp-enviar" data-marca="" data-alto="boton" disabled={!envio.hace || ocupada} onMouseDown={sinSacarFoco} onClick={(ev) => envio.hace?.(ev.currentTarget)}>
+              <Send size={14} strokeWidth={2.2} aria-hidden="true" />
+              <span>{envio.texto}</span>
+            </button>
+          ) : alEnviar ? (
             <button type="button" className="capsula tp-enviar" data-alto="boton" disabled={!alEnviar.listo || ocupada} data-tip={alEnviar.listo ? undefined : tr("pregunta.falta")} onClick={(ev) => alEnviar.mandar(ev.currentTarget)}>
               <Send size={14} strokeWidth={2.2} aria-hidden="true" />
               {tr("pregunta.enviar")}
@@ -647,9 +808,10 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
         </div>
       </div>
       {vista && !plegada ? (
-        <VistaDeOpciones grupo={fotos} opciones={t.opciones} mirada={conVista} alTocar={(k) => grupo.current?.querySelectorAll<HTMLButtonElement>("button.tp-op")[k]?.click()} />
+        <VistaDeOpciones grupo={fotos} opciones={t.opciones} mirada={conVista} letras={marca ? rotulos.map((r) => r.letra) : t.opciones.map((_, k) => String(k + 1))} />
       ) : null}
     </section>
+    </FotosElegibles>
   );
 });
 
@@ -675,6 +837,7 @@ export function TarjetaDecision({ clave, worker, texto, alContestar }: { clave: 
   const [ocupada, setOcupada] = useState(false);
   const [plegada, setPlegada] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [marcada, setMarcada] = useState<string | null>(null);
   const item = (tablero?.columnas["espera-dueno"] ?? []).find((i) => i.tipo === "pregunta" && !i.maquina && /^pa:/.test(i.clave) && i.clave.split(":")[1] === worker) ?? null;
   const pend = item ? desdeItem(item) : null;
   const t = pend && pend.opciones.length && !pend.respuesta ? tarjetaDeItem(pend) : tarjetaDeDecision(clave, texto);
@@ -709,9 +872,13 @@ export function TarjetaDecision({ clave, worker, texto, alContestar }: { clave: 
     );
   }
   if (!t) return null;
+  const marca = seMarca(t.opciones, esTactil());
   return (
     <>
-      <TarjetaPregunta key={t.clave} t={t} n={1} total={1} plegada={plegada === t.clave} alPlegar={() => setPlegada(plegada === t.clave ? null : t.clave)} elegidas={[]} ocupada={ocupada} alElegir={(o) => contestar(o)} campo={{ escribir: (x) => contestar(null, x) }} borradorDe={chat} />
+      <TarjetaPregunta key={t.clave} t={t} n={1} total={1} plegada={plegada === t.clave} alPlegar={() => setPlegada(plegada === t.clave ? null : t.clave)} elegidas={marcada ? [marcada] : []} ocupada={ocupada} marca={marca}
+        alElegir={(o) => (marca ? setMarcada((m) => (m === o.id ? null : o.id)) : contestar(o))}
+        alEnviar={marca ? { listo: !!marcada, mandar: () => contestar(t.opciones.find((o) => o.id === marcada) ?? null) } : undefined}
+        campo={{ escribir: (x) => contestar(null, x) }} borradorDe={chat} />
       {error ? (
         <div className="caja-error" role="alert">
           {error}

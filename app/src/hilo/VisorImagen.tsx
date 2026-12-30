@@ -151,7 +151,7 @@ type Paso = { n: number; total: number; anterior: (() => void) | null; siguiente
 /** Lo que hay en el chat más arriba de lo cargado se le pide al hilo (Lider.tsx escucha `trama:anteriores`). */
 const hayMasArriba = (chat: Element | null) => !!chat?.querySelector(":scope > .conv-mas");
 
-type PropsGaleria = { inicial: FotoGaleria; lista?: readonly FotoGaleria[]; desde?: HTMLElement | null; alCerrar: () => void; /** Algo que se hace con la foto a la vista, abajo (el Recorrido contesta desde acá). */ pie?: ReactNode };
+type PropsGaleria = { inicial: FotoGaleria; lista?: readonly FotoGaleria[]; desde?: HTMLElement | null; alCerrar: () => void; /** Algo que se hace con la foto a la vista, abajo (el Recorrido contesta desde acá, y una pregunta la elige). Como función, sabe cuál se mira. */ pie?: ReactNode | ((actual: FotoGaleria, n: number, total: number) => ReactNode) };
 
 /** La galería abierta: qué foto se mira, pasar a las otras y, si se llega a la primera cargada, traer las de más arriba. */
 export function Galeria({ inicial, lista, desde, alCerrar, pie }: PropsGaleria) {
@@ -210,7 +210,7 @@ export function Galeria({ inicial, lista, desde, alCerrar, pie }: PropsGaleria) 
           buscando,
         }
       : null;
-  return <VisorImagen fotos={s.fotos} i={i} paso={paso} alCerrar={alCerrar} devolver={() => (enCampo ? null : s.desde)} pie={pie} />;
+  return <VisorImagen fotos={s.fotos} i={i} paso={paso} alCerrar={alCerrar} devolver={() => (enCampo ? null : s.desde)} pie={typeof pie === "function" ? pie(actual, i + 1, s.fotos.length) : pie} />;
 }
 
 // --- La foto ------------------------------------------------------------------------------------------------------------

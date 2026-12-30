@@ -44,7 +44,7 @@ const K = "lider:a";
 const t = { clave: "p1#0", origen: "modelo" as const, pedido: "p1", q: 0, pregunta: "¿Qué color?", contexto: "", opciones: [], varias: false };
 /** Monta la tarjeta de cero (como al volver al chat) y dice qué hay en su campo. */
 const campo = (borradorDe: string | undefined, mas = {}) =>
-  /<input[^>]*value="([^"]*)"/.exec(renderToStaticMarkup(h(TarjetaPregunta, { t, n: 1, total: 1, plegada: false, alPlegar() {}, elegidas: [], ocupada: false, alElegir() {}, campo: { escribir() {} }, borradorDe, ...mas } as never)))?.[1];
+  /<textarea[^>]*>([^<]*)<\/textarea>/.exec(renderToStaticMarkup(h(TarjetaPregunta, { t, n: 1, total: 1, plegada: false, alPlegar() {}, elegidas: [], ocupada: false, alElegir() {}, campo: { escribir() {} }, borradorDe, ...mas } as never)))?.[1];
 
 test("desmontar y montar la pregunta, o recargar, conserva la respuesta a medio escribir; contestarla la borra", async () => {
   const { borrarRespuesta, ponerRespuesta } = await import("../src/hilo/pregunta-borrador.ts");
