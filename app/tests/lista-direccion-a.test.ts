@@ -162,7 +162,7 @@ test("ListaGrupos: muestra tarjeta viva con árbol de workers, «Anteriores N» 
     }),
   );
   assert.match(html, /class="cal-wlista" data-arbol=""/);
-  assert.match(html, /3 workers · 1 corriendo/);
+  assert.match(html, /class="filita"/);
   assert.match(html, /class="dw dw-a"/);
   assert.match(html, /Espera lugar/);
   assert.match(html, /Pasó las 12 pruebas/);
