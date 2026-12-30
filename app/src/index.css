@@ -2806,8 +2806,9 @@ ol[data-cifras][data-cifras] {
   max-width: calc(100vw - var(--esp-6));
   padding: var(--esp-1-5) var(--esp-3) var(--esp-1-5) var(--esp-1-5);
   border-radius: var(--r-cap);
-  background: var(--texto);
-  color: var(--fondo);
+  border: 1px solid var(--borde-3);
+  background: var(--sup-0);
+  color: var(--txt-1);
   box-shadow: var(--popover-sombra);
   font-size: var(--letra-5);
   font-weight: 500;
