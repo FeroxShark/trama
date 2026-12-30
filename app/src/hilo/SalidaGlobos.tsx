@@ -6,7 +6,7 @@ import { latir } from "../barra/latido";
 import { idioma, t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { useSubidas } from "./Adjuntar";
-import { medida, type Subida } from "./adjuntar-logica";
+import { avanceDe, medida, type Subida } from "./adjuntar-logica";
 import type { Dicho } from "./envios-borrador";
 import { claveSubidas, yaEnElChat, type Pieza, type PorSalir } from "./salida";
 import { salida, type Datos } from "./salida-app";
@@ -40,7 +40,7 @@ export function EnSalida({ lista, dichos }: { lista: readonly PorSalir<Datos>[];
 }
 
 /** El aro sobre un adjunto: con `parte` (0 a 1) marca cuánto va y lo dice en número; sin ella, gira. */
-function Aro({ parte, quieto }: { parte?: number; quieto?: boolean }) {
+function Aro({ parte, quieto, sinNumero }: { parte?: number; quieto?: boolean; sinNumero?: boolean }) {
   const gira = parte === undefined && !quieto;
   useEffect(() => {
     if (gira) latir();
@@ -52,7 +52,7 @@ function Aro({ parte, quieto }: { parte?: number; quieto?: boolean }) {
         <circle className="salida-pista" cx="20" cy="20" r="16" />
         <circle className="salida-arco" cx="20" cy="20" r="16" strokeDasharray={largo} strokeDashoffset={largo * (1 - (parte ?? 0.28))} />
       </svg>
-      {parte !== undefined ? <b>{Math.floor(parte * 100)}%</b> : null}
+      {parte !== undefined && !sinNumero ? <b>{Math.floor(parte * 100)}%</b> : null}
     </span>
   );
 }
@@ -67,7 +67,8 @@ function marcaDe(m: PorSalir<Datos>, p: Pieza, s: Subida | undefined) {
       </span>
     );
   }
-  if (!p.listo && s?.estado !== "listo") return <Aro parte={s?.hecho !== undefined && s.total ? Math.min(1, s.hecho / s.total) : undefined} />;
+  // En un video que se achica el aro junta las dos etapas; los números los dice la línea de abajo.
+  if (!p.listo && s?.estado !== "listo") return <Aro parte={s ? avanceDe(s) : undefined} sinNumero={s?.grande} />;
   // Una foto viaja adentro del mensaje: mientras sale, todavía no llegó.
   return m.estado === "mandando" && p.clase === "foto" ? <Aro /> : null;
 }
@@ -85,12 +86,18 @@ function dice(m: PorSalir<Datos>, subs: readonly Subida[]): string {
     return m.motivo ? t("salida.falla", { motivo: m.motivo }) : t("salida.fallaSola");
   }
   const total = m.piezas.length;
-  if (total > 1) return t("salida.cargandoVarios", { n: Math.min(total, 1 + m.piezas.filter((p) => p.listo || subs.some((s) => s.id === p.sub && s.estado === "listo")).length), total });
+  if (total > 1) {
+    const n = Math.min(total, 1 + m.piezas.filter((p) => p.listo || subs.some((s) => s.id === p.sub && s.estado === "listo")).length);
+    const achicando = subs.find((s) => typeof s.achicando === "number")?.achicando;
+    return typeof achicando === "number" ? t("salida.variosAchicando", { n, total, p: Math.floor(achicando * 100) }) : t("salida.cargandoVarios", { n, total });
+  }
   const p = m.piezas[0];
   const s = subs.find((x) => x.id === p?.sub);
-  // Sin saber cuánto va (se está achicando), ningún número.
+  if (typeof s?.achicando === "number") return t("adjuntar.achicando", { n: Math.floor(s.achicando * 100) });
+  if (s?.achicando === null) return t("adjuntar.turnoVideo");
+  // Sin saber cuánto va (una foto que se prepara), ningún número.
   if (!p || s?.hecho === undefined) return t("salida.enviando");
-  return t(CARGANDO[p.clase], medida(s.hecho, s.total, idioma()));
+  return t(s.achicado ? "adjuntar.subiendoAvance" : CARGANDO[p.clase], medida(s.hecho, s.total, idioma()));
 }
 
 const Globo = memo(function Globo({ m }: { m: PorSalir<Datos> }) {
@@ -150,7 +157,7 @@ const Globo = memo(function Globo({ m }: { m: PorSalir<Datos> }) {
           {falla ? <TriangleAlert size={13} strokeWidth={2.2} aria-hidden="true" /> : null}
           <span>{dice(m, subs)}</span>
         </p>
-        {m.sinCopia || subs.some((s) => s.sinCopia) ? <p>{t("salida.sinCopia")}</p> : null}
+        {m.sinCopia || subs.some((s) => s.sinCopia) ? <p>{t(!m.sinCopia && subs.every((s) => !s.sinCopia || s.grande) ? "adjunto.sinCopiaVideo" : "salida.sinCopia")}</p> : null}
         {m.estado !== "mandando" ? (
           <div className="salida-acciones">
             {reintentable ? boton(t("adjuntar.reintentar"), () => salida.reintentar(m.id), true) : null}

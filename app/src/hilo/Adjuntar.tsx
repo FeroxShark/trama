@@ -3,12 +3,12 @@
 // Lo que decide, en adjuntar-logica.ts.
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
-import { FileText, Paperclip, RotateCw, TriangleAlert, X } from "lucide-react";
+import { FileText, Paperclip, Pause, Play, RotateCw, TriangleAlert, X } from "lucide-react";
 import { esTactil, useAngosto } from "../angosto";
 import { latir } from "../barra/latido";
 import { idioma, t } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import { conHoja, elegirConSistema, imagenesDelPortapapeles, medida, SELECTORES, type Selector, type Subida } from "./adjuntar-logica";
+import { avanceDe, conHoja, elegirConSistema, imagenesDelPortapapeles, medida, SELECTORES, type Selector, type Subida } from "./adjuntar-logica";
 import { explicarAdjunto, restaurarSubidas, subidas } from "./subidas";
 import { marcarAdjuntando } from "./hoja-celular-logica";
 import { MODO } from "../modo";
@@ -167,17 +167,20 @@ function useEntrada(tira: React.RefObject<HTMLDivElement | null>, hay: boolean) 
   }, [hay, tira]);
 }
 
-/** «4 de 12 MB» con su barra. */
+/** En qué está: «4 de 12 MB», o en un video grande «Achicando…» y después «Subiendo…», con una sola barra que no vuelve atrás. */
 function Avance({ a }: { a: Subida }) {
-  const m = medida(a.hecho ?? 0, a.total, idioma());
-  const texto = t("adjuntar.avance", m);
+  if (a.achicando === null) return <span>{t("adjuntar.turnoVideo")}</span>;
+  const texto = typeof a.achicando === "number" ? t("adjuntar.achicando", { n: Math.floor(a.achicando * 100) }) : t(a.achicado ? "adjuntar.subiendoAvance" : "adjuntar.avance", medida(a.hecho ?? 0, a.total, idioma()));
   return (
     <span className="adj-avance">
       <span>{texto}</span>
-      <progress max={a.total || 1} value={a.hecho ?? 0} aria-label={a.nombre} aria-valuetext={texto} />
+      <progress max={1} value={avanceDe(a) ?? 0} aria-label={a.nombre} aria-valuetext={texto} />
     </span>
   );
 }
+
+/** ¿Hay algo para decir además de «Preparando…»? */
+const conAvance = (a: Subida) => a.hecho !== undefined || a.achicando !== undefined;
 
 /** La computadora: una ficha por cada cosa que todavía no está en la caja, con las mismas clases de las que ya están. */
 export const FichasSubida = memo(function FichasSubida({ clave }: { clave: string }) {
@@ -198,16 +201,21 @@ export const FichasSubida = memo(function FichasSubida({ clave }: { clave: strin
                   {t("adjuntar.fallo")}: {a.motivo}
                 </span>
               </span>
-            ) : a.hecho !== undefined ? (
+            ) : a.estado === "pausa" ? (
+              <span className="adj-pausa" role="status">
+                <Pause size={12} strokeWidth={2.2} aria-hidden="true" />
+                {t("adjuntar.pausa")}
+              </span>
+            ) : conAvance(a) ? (
               <Avance a={a} />
             ) : (
               <span role="status">{t(a.estado === "listo" ? "adjuntar.listo" : "adjuntar.preparando")}</span>
             )}
           </span>
-          {a.estado === "falla" && a.reintentable ? (
+          {(a.estado === "falla" && a.reintentable) || a.estado === "pausa" ? (
             <button type="button" className="adj-reintentar" onMouseDown={(e) => e.preventDefault()} onClick={() => void subidas.reintentar(clave, a.id)}>
-              <RotateCw size={12} strokeWidth={2.4} aria-hidden="true" />
-              {t("adjuntar.reintentar")}
+              {a.estado === "pausa" ? <Play size={12} strokeWidth={2.4} aria-hidden="true" /> : <RotateCw size={12} strokeWidth={2.4} aria-hidden="true" />}
+              {t(a.estado === "pausa" ? "adjuntar.seguir" : "adjuntar.reintentar")}
             </button>
           ) : null}
           <button type="button" className="mini-x" aria-label={t("adjuntar.quitar", { nombre: a.nombre })} data-tip={t("adjunto.quitar")} onMouseDown={(e) => e.preventDefault()} onClick={() => subidas.quitar(clave, a.id)}>
@@ -261,14 +269,26 @@ export const TiraAdjuntos = memo(function TiraAdjuntos({ clave, fichas, alQuitar
           </div>
         ))}
         {pendientes.map((a) => (
-          <div key={"s" + a.id} role="listitem" className="adj-ficha" data-estado={a.estado} data-avance={a.estado === "preparando" && a.hecho !== undefined ? "" : undefined}>
+          <div key={"s" + a.id} role="listitem" className="adj-ficha" data-estado={a.estado} data-avance={a.estado === "preparando" && conAvance(a) ? "" : undefined}>
             {a.vista ? imagen(a.vista) : documento(a.nombre)}
             {a.estado === "preparando" ? (
               <span className="adj-espera" role="status">
                 {/* Gira con latido.ts, en escalones: una animación CSS sin fin compone la ventana en cada cuadro. */}
                 <i className="gira-arco" aria-hidden="true" />
-                {a.hecho === undefined ? t(a.esImagen ? "adjuntar.preparando" : "adjuntar.subiendo") : <Avance a={a} />}
+                {conAvance(a) ? <Avance a={a} /> : t(a.esImagen ? "adjuntar.preparando" : "adjuntar.subiendo")}
               </span>
+            ) : null}
+            {a.estado === "pausa" ? (
+              <>
+                <span className="adj-falla" role="status">
+                  <Pause size={20} strokeWidth={2} aria-hidden="true" />
+                  {t("adjuntar.pausa")}
+                </span>
+                <button type="button" className="adj-otra" onMouseDown={(e) => e.preventDefault()} onClick={() => void subidas.reintentar(clave, a.id)}>
+                  <Play size={14} strokeWidth={2.4} aria-hidden="true" />
+                  {t("adjuntar.seguir")}
+                </button>
+              </>
             ) : null}
             {a.estado === "falla" ? (
               <>

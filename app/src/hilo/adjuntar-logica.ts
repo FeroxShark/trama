@@ -1,5 +1,7 @@
 // Lo que decide adjuntar (Adjuntar.tsx): qué selector abre cada opción, la imagen del portapapeles y la cola de lo que
 // se está preparando o falló. Puro (sin React ni DOM): lo prueba `tests/adjuntar.test.ts`.
+import { ARCHIVO_MAX } from "../../electron/imagenes.ts";
+import { esVideo } from "../datos/achicar-video-tipos.ts";
 import type { Control } from "../datos/subir-por-partes.ts";
 
 /**
@@ -85,7 +87,8 @@ export type Subida = {
   esImagen: boolean;
   /** Para la miniatura al instante (URL local); `null`: no es imagen. */
   vista: string | null;
-  estado: "preparando" | "listo" | "falla";
+  /** `pausa`: un video que se dejó de achicar al cancelar el mensaje; sigue con «Seguir» o al enviar. */
+  estado: "preparando" | "listo" | "falla" | "pausa";
   motivo: string;
   /** Si tiene sentido volver a probar (un archivo demasiado grande, no). */
   reintentable: boolean;
@@ -94,7 +97,21 @@ export type Subida = {
   /** Lo que ya llegó al otro lado, en bytes. Sólo lo que se sube como archivo. */
   hecho?: number;
   total: number;
+  /** Un video que no entra: cuánto va achicado (0 a 1); `null`, esperando su turno. */
+  achicando?: number | null;
+  /** Ya se achicó: `hecho` y `total` son de lo achicado. */
+  achicado?: boolean;
+  /** Un video de más de ARCHIVO_MAX: no se sube tal cual. */
+  grande?: boolean;
 };
+
+/** Cuánto va, de 0 a 1, sin volver atrás: en un video que se achica, la primera mitad es achicar y la segunda subir. */
+export function avanceDe(s: Subida): number | undefined {
+  if (typeof s.achicando === "number") return s.achicando / 2;
+  if (s.hecho === undefined || !s.total) return undefined;
+  const parte = Math.min(1, s.hecho / s.total);
+  return s.achicado ? 0.5 + parte / 2 : parte;
+}
 
 /** Dónde queda la copia de lo que se sube, para que una recarga no lo pierda (datos/sin-mandar.ts). `null`: no se pudo. */
 export type Copias = {
@@ -102,6 +119,10 @@ export type Copias = {
   soltar: (id: string) => void;
   /** La copia pasa a ser de otra caja (el mensaje se mandó con la subida a medias: salida.ts). */
   mudar?: (id: string, clave: string) => void;
+  /** Un video que no entra en las copias: se anota su nombre, para pedirlo de nuevo tras una recarga. */
+  avisar?: (clave: string, f: File, maquina?: string) => Promise<string | null>;
+  /** El video achicado reemplaza a la copia `id` del original (o se guarda de cero). `null`: no entró. */
+  achicada?: (id: string | null, clave: string, original: File, chico: File, maquina?: string) => Promise<string | null>;
 };
 
 export type AlSubir = {
@@ -135,6 +156,8 @@ const VISTAS: Vistas = { crear: (f) => URL.createObjectURL(f), soltar: (u) => UR
 async function mismo(a: File, b: File): Promise<boolean> {
   if (a === b) return true;
   if (a.name !== b.name || a.size !== b.size) return false;
+  // Un video grande no se carga entero en memoria para compararlo.
+  if (a.size > ARCHIVO_MAX) return a.lastModified === b.lastModified;
   try {
     const [x, y] = await Promise.all([a.arrayBuffer(), b.arrayBuffer()]).then((l) => l.map((d) => new Uint8Array(d)));
     return x.every((v, i) => v === y[i]);
@@ -154,7 +177,8 @@ export function medida(hecho: number, total: number, idioma: string): { hecho: s
 }
 
 export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
-  type Item = Subida & { archivo: File; copia?: Promise<string | null> };
+  /** `nota`: lo anotado de un video que no entró en las copias. */
+  type Item = Subida & { archivo: File; copia?: Promise<string | null>; nota?: Promise<string | null>; maquina?: string };
   /** Quién espera que cada uno quede a salvo (`alAsegurar`). */
   const asegurados = new Map<number, () => void>();
   /** Lo que se está preparando: sacarlo lo da por terminado, aunque no conteste nunca. */
@@ -200,10 +224,38 @@ export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
   function soltarCopia(x: Item) {
     asegurar(x.id);
     void x.copia?.then((id) => id && copias?.soltar(id));
+    void x.nota?.then((id) => id && copias?.soltar(id));
+  }
+  const actual = (clave: string, id: number) => (cajas.get(clave) ?? VACIO).find((x) => x.id === id);
+  /** La copia no entró: se dice, y de un video grande queda el nombre (lo compartido no: su original sigue guardado). */
+  const vigilarCopia = (clave: () => string, x: Item) =>
+    void x.copia?.then((copia) => {
+      const hay = copia === null ? actual(clave(), x.id) : undefined;
+      if (!hay) return;
+      const nota = hay.grande && hay.estado !== "falla" && !asegurados.has(x.id) ? copias?.avisar?.(clave(), hay.archivo, hay.maquina) : undefined;
+      cambiar(clave(), x.id, { sinCopia: true, ...(nota ? { nota } : {}) });
+    });
+  /** Lo achicado pesa poco: es lo que conviene tener guardado si la página se va mientras sube. */
+  function guardarAchicado(clave: string, id: number, chico: File) {
+    const x = actual(clave, id);
+    if (!x?.copia || !copias?.achicada) return;
+    const antes = x.copia;
+    const copia = (async () => {
+      const vieja = (await antes) ?? (await x.nota) ?? null;
+      const nueva = await copias.achicada!(vieja, clave, x.archivo, chico, x.maquina);
+      // Se sacó mientras se guardaba: no queda nada suelto.
+      if (nueva && ![...cajas.values()].some((l) => l.some((y) => y.id === id))) copias.soltar(nueva);
+      if (!nueva) return antes;
+      cambiar(mudadas.get(id) ?? clave, id, { sinCopia: false, nota: undefined });
+      asegurar(id);
+      return nueva;
+    })();
+    cambiar(clave, id, { copia });
   }
   const item = (archivo: File, extra: Partial<Item> = {}): Item => {
     const esImagen = archivo.type.startsWith("image/") || esHeic(archivo);
-    return { id: ++n, archivo, total: archivo.size, nombre: archivo.name || "archivo", esImagen, vista: esImagen && !esHeic(archivo) ? vistas.crear(archivo) : null, estado: "preparando", motivo: "", reintentable: false, ...extra };
+    const grande = archivo.size > ARCHIVO_MAX && esVideo(archivo);
+    return { id: ++n, archivo, total: archivo.size, nombre: archivo.name || "archivo", esImagen, vista: esImagen && !esHeic(archivo) ? vistas.crear(archivo) : null, estado: "preparando", motivo: "", reintentable: false, ...(grande ? { grande } : {}), ...extra };
   };
 
   /** Prepara una tanda; cuando terminaron todas, entrega las que salieron (sin las que se sacaron en el camino). */
@@ -215,7 +267,16 @@ export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
     const de = (x: Item) => mudadas.get(x.id) ?? clave;
     const salidas = await Promise.all(
       items.map(async (x) => {
-        const sacada = new Promise<null>((ok) => cortes.set(x.id, () => ok(null)));
+        const aborto = new AbortController();
+        let corte!: () => void;
+        const sacada = new Promise<null>((ok) => {
+          corte = () => {
+            // Primero se da por terminado y después se corta: así el corte no se toma como una falla.
+            ok(null);
+            aborto.abort();
+          };
+          cortes.set(x.id, corte);
+        });
         try {
           const previos = antes.filter((y) => y.id < x.id);
           const gemelos = [...enCaja, ...previos.filter((y) => y.estado !== "falla").map((y) => y.archivo)];
@@ -227,7 +288,18 @@ export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
           // Uno igual que había fallado: lo reemplaza éste.
           for (const y of previos) if (y.estado === "falla" && (await mismo(y.archivo, x.archivo))) sacar(clave, [y.id]);
           if (!esta(de(x), x.id)) return null;
-          const control: Control = { avance: (hecho, total) => cambiar(de(x), x.id, { hecho, total }), cortado: () => !esta(de(x), x.id) };
+          const vivo = () => !aborto.signal.aborted;
+          const control: Control = {
+            senal: aborto.signal,
+            avance: (hecho, total) => void (vivo() && cambiar(de(x), x.id, { hecho, total })),
+            cortado: () => !vivo() || !esta(de(x), x.id),
+            achicando: (parte) => void (vivo() && cambiar(de(x), x.id, { achicando: parte })),
+            achicado: (chico) => {
+              if (!vivo()) return;
+              cambiar(de(x), x.id, { achicando: undefined, achicado: true, hecho: 0, total: chico.size });
+              guardarAchicado(de(x), x.id, chico);
+            },
+          };
           const salio = await Promise.race([tarea.preparar(x.archivo, control).then((ok) => ({ x, ok })), sacada]);
           if (salio) cambiar(de(x), x.id, { estado: "listo" });
           return salio;
@@ -236,11 +308,12 @@ export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
           if (!esta(de(x), x.id)) return null;
           const fallo = tarea.explicar(e);
           fallas.set(de(x), { n: (fallas.get(de(x))?.n ?? 0) + 1, motivo: fallo.motivo });
-          cambiar(de(x), x.id, { estado: "falla", hecho: undefined, ...fallo });
-          if (!fallo.reintentable) soltarCopia(x);
+          cambiar(de(x), x.id, { estado: "falla", hecho: undefined, achicando: undefined, ...fallo });
+          if (!fallo.reintentable) soltarCopia(actual(de(x), x.id) ?? x);
           return null;
         } finally {
-          cortes.delete(x.id);
+          // Uno pausado puede haber arrancado de nuevo: su corte es otro.
+          if (cortes.get(x.id) === corte) cortes.delete(x.id);
         }
       }),
     );
@@ -270,7 +343,10 @@ export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
       const items = archivos.map((archivo) => {
         const x = item(archivo);
         tareas.set(x.id, tarea as Tarea<unknown>);
-        if (copia) x.copia = copias?.poner(clave, archivo, copia.maquina);
+        if (copia) {
+          x.maquina = copia.maquina;
+          x.copia = copias?.poner(clave, archivo, copia.maquina);
+        }
         return x;
       });
       if (alAsegurar)
@@ -284,12 +360,12 @@ export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
           ),
         ).then(alAsegurar);
       poner(clave, [...(cajas.get(clave) ?? VACIO), ...items]);
-      for (const x of items) void x.copia?.then((id) => id === null && cambiar(clave, x.id, { sinCopia: true }));
+      for (const x of items) vigilarCopia(() => mudadas.get(x.id) ?? clave, x);
       return correr(clave, items, tarea, true);
     },
     /** Lo que una recarga dejó a medio subir: aparece fallado, con su «Reintentar». `copia`: el id de la suya. */
-    restaurar<T>(clave: string, archivo: File, copia: string, motivo: string, tarea: Tarea<T>): number {
-      const x = item(archivo, { estado: "falla", motivo, reintentable: true, copia: Promise.resolve(copia) });
+    restaurar<T>(clave: string, archivo: File, copia: string, motivo: string, tarea: Tarea<T>, reintentable = true): number {
+      const x = item(archivo, { estado: "falla", motivo, reintentable, copia: Promise.resolve(copia) });
       tareas.set(x.id, tarea as Tarea<unknown>);
       poner(clave, [...(cajas.get(clave) ?? VACIO), x]);
       return x.id;
@@ -297,9 +373,16 @@ export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
     reintentar(clave: string, id: number): Promise<void> {
       const x = (cajas.get(clave) ?? VACIO).find((y) => y.id === id);
       const tarea = tareas.get(id);
-      if (!x || !tarea || x.estado !== "falla") return Promise.resolve();
-      cambiar(clave, id, { estado: "preparando", motivo: "" });
+      if (!x || !tarea || (x.estado !== "falla" && x.estado !== "pausa")) return Promise.resolve();
+      cambiar(clave, id, { estado: "preparando", motivo: "", hecho: undefined, total: x.archivo.size, achicando: undefined, achicado: undefined });
       return correr(clave, [x], tarea);
+    },
+    /** Deja de achicar un video sin sacarlo: queda «En pausa» hasta `reintentar`. A lo demás no lo toca. */
+    pausar(clave: string, id: number): void {
+      const x = actual(clave, id);
+      if (!x || x.estado !== "preparando" || x.achicando === undefined) return;
+      cambiar(clave, id, { estado: "pausa", achicando: undefined });
+      cortes.get(id)?.();
     },
     /**
      * Lo que sigue en camino pasa de una caja a otra sin frenarse: lo que termine se le entrega a `tarea`. Con `copiar`, se le guarda una
@@ -313,14 +396,16 @@ export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
       for (const x of van) {
         mudadas.set(x.id, a);
         tareas.set(x.id, tarea as Tarea<unknown>);
-        if (x.copia) void x.copia.then((id) => id && copias?.mudar?.(id, a));
-        else if (copiar) {
-          x.copia = copias?.poner(a, x.archivo, copiar.maquina);
-          void x.copia?.then((id) => id === null && cambiar(a, x.id, { sinCopia: true }));
-        }
+        for (const c of [x.copia, x.nota]) void c?.then((id) => id && copias?.mudar?.(id, a));
+      }
+      const sinPedir = copiar ? van.filter((x) => !x.copia) : [];
+      for (const x of sinPedir) {
+        x.maquina = copiar!.maquina;
+        x.copia = copias?.poner(a, x.archivo, copiar!.maquina);
       }
       poner(a, [...(cajas.get(a) ?? VACIO), ...van]);
       poner(de, l.filter((x) => !va(x)));
+      for (const x of sinPedir) vigilarCopia(() => mudadas.get(x.id) ?? a, x);
       return van.map((x) => ({ id: x.id, archivo: x.archivo, nombre: x.nombre, esImagen: x.esImagen }));
     },
     quitar: (clave: string, id: number) => sacar(clave, [id]),

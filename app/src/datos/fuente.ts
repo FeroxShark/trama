@@ -3044,7 +3044,9 @@ const fija: Fuente = {
     charlas.set(nuevo, [...(charlas.get(sid) ?? [])]);
     return nuevo;
   },
-  async liderArchivo(nombre) {
+  async liderArchivo(nombre, datos, _maquina, control) {
+    // Las pruebas de ventana frenan la subida para verla (scripts/prueba-enviar-ya.mjs).
+    await (globalThis as { tramaSubidaDePrueba?: (bytes: number, control?: Control) => Promise<void> }).tramaSubidaDePrueba?.(datos.byteLength, control);
     return `/tmp/trama-adjuntos/${nombre}`;
   },
   async liderFrenarTarea() {},

@@ -14,6 +14,7 @@ import { archivosDeDatos, type Adjunto, type Archivo, esArchivo, urlDe, pegadoSi
 import { Adjuntos } from "./Imagenes";
 import { explicarAdjunto as explicar, FichasSubida, subidas, TiraAdjuntos, useAdjuntar, useSubidas } from "./Adjuntar";
 import { preparando } from "./adjuntar-logica";
+import type { Control } from "../datos/subir-por-partes";
 import type { Punto } from "./turnos";
 import "./acciones.css";
 
@@ -107,7 +108,7 @@ export function EditorMensaje({
   /** Las imágenes y archivos que tenía el mensaje. */
   previos: readonly (Imagen | Archivo)[];
   /** Guarda un archivo nuevo y da su ruta (el mismo que usa la caja). */
-  guardar: (nombre: string, datos: Uint8Array) => Promise<string>;
+  guardar: (nombre: string, datos: Uint8Array, control?: Control) => Promise<string>;
   /** `desde`: la caja donde quedó lo que todavía se prepara (hay que llevárselo en el mismo toque: el editor la vacía al irse). */
   alEnviar: (texto: string, adjuntos: readonly Adjunto[], desde: string) => void;
   alCancelar: () => void;
@@ -164,7 +165,7 @@ export function EditorMensaje({
   const adjuntar = (fs: readonly File[]) => {
     if (!fs.length) return;
     setError(null);
-    const preparar = (f: File) => prepararAdjunto(f, guardar);
+    const preparar = (f: File, control: Control) => prepararAdjunto(f, (n, d) => guardar(n, d, control), control);
     const sumar = (ok: Parameters<typeof sumarAdjuntos>[1]) => {
       const { lista: nueva, sobran } = sumarAdjuntos(ahora.current, ok);
       cambiar(nueva);

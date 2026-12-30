@@ -15,7 +15,10 @@ export const TOPE = 100 * 1024 * 1024;
 
 type Fila = { id: string; clave: string; ts: number; peso: number };
 type FotosDe = Fila & { imagenes: Imagen[] };
-export type CopiaSubida = Fila & { nombre: string; tipo: string; datos: Blob; maquina?: string };
+/** `como`: el nombre con el que se sube, si no es el elegido (un video achicado). `perdida`: no entró, queda sólo el nombre. */
+export type CopiaSubida = Fila & { nombre: string; tipo: string; datos: Blob; maquina?: string; como?: string; perdida?: boolean };
+/** Lo más que puede pesar una copia: un video enorme no puede llenar el lugar de todas las demás. */
+export const COPIA_MAX = 64 * 1024 * 1024;
 
 const nuevoId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -187,6 +190,7 @@ export function crearFotosGuardadas(d: {
 export const copiasDeSubidas = {
   /** `null`: no se pudo guardar. */
   poner(clave: string, f: File, maquina?: string): Promise<string | null> {
+    if (f.size > COPIA_MAX) return Promise.resolve(null);
     const id = nuevoId();
     const fila: CopiaSubida = { id, clave, ts: Date.now(), peso: f.size, nombre: f.name, tipo: f.type, datos: f, ...(maquina ? { maquina } : {}) };
     return poner("subidas", fila).then(
@@ -195,6 +199,24 @@ export const copiasDeSubidas = {
     );
   },
   soltar: (id: string) => void borrar("subidas", id).catch(() => {}),
+  /** De un video que no entró: sólo su nombre, para pedirlo de nuevo tras una recarga. */
+  avisar(clave: string, f: File, maquina?: string): Promise<string | null> {
+    const id = nuevoId();
+    const fila: CopiaSubida = { id, clave, ts: Date.now(), peso: 0, nombre: f.name, tipo: f.type, datos: new Blob(), perdida: true, ...(maquina ? { maquina } : {}) };
+    return poner("subidas", fila).then(
+      () => id,
+      () => null,
+    );
+  },
+  /** El video achicado, en el lugar de la copia `id` (o en una nueva). `null`: no entró y queda lo que había. */
+  achicada(id: string | null, clave: string, original: File, chico: File, maquina?: string): Promise<string | null> {
+    const propio = id ?? nuevoId();
+    const fila: CopiaSubida = { id: propio, clave, ts: Date.now(), peso: chico.size, nombre: original.name, como: chico.name, tipo: chico.type, datos: chico, ...(maquina ? { maquina } : {}) };
+    return poner("subidas", fila).then(
+      () => propio,
+      () => null,
+    );
+  },
   /** La copia pasa a otra caja. */
   mudar: (id: string, clave: string) =>
     void enOrden(async () => {

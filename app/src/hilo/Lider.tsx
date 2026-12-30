@@ -170,6 +170,7 @@ import { atender, mandarPorSalida, salida, useSalida, type Datos, type VistaDeCh
 import { EnSalida } from "./SalidaGlobos";
 import { FichasSubida, subidas, TiraAdjuntos, useAdjuntar, useSubidas } from "./Adjuntar";
 import { tareaDeCaja } from "./subidas";
+import type { Control } from "../datos/subir-por-partes";
 import { preparando } from "./adjuntar-logica";
 import { Dictar } from "./Dictar";
 import { DictadoEnCaja } from "./DictadoEnCaja";
@@ -522,6 +523,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   // Lo adjunto que no se pudo guardar en el navegador (no entra, o no hay IndexedDB): se dice.
   const fotosSueltas = useSyncExternalStore(fotosSinGuardar.escuchar, () => fotosSinGuardar.cuantas(clave));
   const sinCopia = fotosSueltas > 0 || pendientes.some((x) => x.sinCopia);
+  // Si lo único sin copia son videos grandes, se dice qué hay que hacer.
+  const soloVideos = !fotosSueltas && pendientes.every((x) => !x.sinCopia || x.grande);
   useEffect(() => {
     if (!borradorLargo || leerAdjuntos(clave).length) return;
     agregarAdjuntos(clave, [265, 193, 331, 45, 140].map((tono) => imagenFija(320, 200, tono)));
@@ -1431,7 +1434,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     editarPedido(x, nuevo, adjuntos, { clave, linea: (ruta) => tr("adjunto.linea", { ruta }), rebobinar: (...a) => rebobinarUlt.current(...a) });
   }, [clave]);
   // Un archivo nuevo de un mensaje que se edita sale por la misma máquina que el líder (como los de la caja).
-  const guardarArchivo = useCallback((nombre: string, datos: Uint8Array) => fuente.liderArchivo(nombre, datos, maquinaDe), [maquinaDe]);
+  const guardarArchivo = useCallback((nombre: string, datos: Uint8Array, control?: Control) => fuente.liderArchivo(nombre, datos, maquinaDe, control), [maquinaDe]);
 
   // La cuenta de Claude la elige la persona: en un líder nuevo queda para su primer mensaje; en uno que existe se la manda al main (vale desde el próximo mensaje).
   const elegirCuenta = (id: string) => {
@@ -2887,7 +2890,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         ) : null}
         {mcpAbierto ? <PanelMcp modelo={modelo} alCerrar={() => setMcpAbierto(false)} /> : null}
         {nota && !errorCaja ? <div className="caja-nota" role="status">{nota}</div> : null}
-        {sinCopia ? <div className="caja-nota" role="status">{tr("adjunto.sinCopia")}</div> : null}
+        {sinCopia ? <div className="caja-nota" role="status">{tr(soloVideos ? "adjunto.sinCopiaVideo" : "adjunto.sinCopia")}</div> : null}
         {/* Las imágenes pegadas vuelven tras un reinicio sólo hasta el tope del guardado: se avisa de las que no. */}
         {esVentana() && imagenesSinGuardar(adjuntos) > 0 && !errorCaja ? (
           <div className="caja-nota" role="status">
