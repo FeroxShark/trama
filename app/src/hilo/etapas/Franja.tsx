@@ -192,7 +192,7 @@ export function Franja({ hilos, abiertoMs, alAbrir, refTirador }: Props) {
   const apretados = apartes.length > 3;
 
   const cuerpo = (
-    <div className="fr-cinta" ref={cinta} aria-hidden="true">
+    <div className="fr-cinta" ref={cinta} data-varios={apartes.length > 1 ? "" : undefined} aria-hidden="true">
       {ETAPAS.map((e) => {
         const Icono = ICONO_LUGAR[e];
         const hs = en.get(e) ?? [];

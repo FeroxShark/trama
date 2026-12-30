@@ -209,7 +209,23 @@ button.franja {
   display: grid;
   grid-template-columns: auto auto;
   align-content: center;
-  column-gap: var(--esp-1-5);
+  column-gap: var(--esp-1);
+}
+/* Los logos se montan apenas: las palabras de las etapas no se tocan ni a 360 px con la letra grande. */
+.fr-paso.fr-varios[data-apretados] :where(.fr-renglon) {
+  gap: var(--esp-0-5);
+}
+.fr-paso.fr-varios[data-apretados] :where(.fr-logos) {
+  gap: 0;
+}
+.fr-paso.fr-varios[data-apretados] :where(.fr-logo + .fr-logo) {
+  margin-inline-start: -4px;
+}
+/* En el teléfono más angosto, con varios grupos aparte la palabra de cada etapa se achica un punto para no tocar a la vecina. */
+@media (max-width: 23rem) {
+  .fr-cinta[data-varios] .fr-paso :where(b) {
+    font-size: min(var(--letra-2), 11.5px);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .franja[data-nueva] {

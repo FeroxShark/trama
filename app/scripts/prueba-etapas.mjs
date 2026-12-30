@@ -455,6 +455,8 @@ async function aparte(ancho, alto, extra, suf) {
   const estado = () => ({
     alto: Math.round(document.querySelector(".franja").getBoundingClientRect().height),
     renglones: [...document.querySelectorAll(".fr-varios .fr-renglon")].map((n) => `${n.dataset.lugar}:${n.querySelectorAll(".fr-logo").length}`),
+    // El aire entre las palabras de dos etapas vecinas.
+    aire: Math.min(...[...document.querySelectorAll(".fr-paso:not(.fr-aparte) b")].map((b) => b.getBoundingClientRect()).flatMap((r, i, t) => (i ? [r.left - t[i - 1].right] : []))),
     fuera: [...document.querySelectorAll(".franja :is(.fr-paso, .fr-renglon, .fr-logo, .fr-mas, b)")].filter((n) => {
       const [r, f] = [n.getBoundingClientRect(), document.querySelector(".franja").getBoundingClientRect()];
       return r.width && (r.left < f.left - 0.5 || r.right > f.right - 0.5 || r.top < f.top - 0.5 || r.bottom > f.bottom + 0.5 || n.scrollWidth > n.clientWidth + 1);
@@ -468,7 +470,7 @@ async function aparte(ancho, alto, extra, suf) {
       await a.hasta(() => !!document.querySelector(".fr-varios .fr-logo"), 6000);
       await espera(1600);
       const m = await a.en(estado);
-      ok(m.alto <= 64 && m.renglones.length >= 2 && m.renglones.every((r) => !r.endsWith(":0")) && !m.fuera.length, `celular ${ancho}, aparte ${nombre}: alto ${m.alto}, ${m.renglones} (${m.fuera})`);
+      ok(m.alto <= 64 && m.renglones.length >= 2 && m.renglones.every((r) => !r.endsWith(":0")) && !m.fuera.length && m.aire >= 2, `celular ${ancho}, aparte ${nombre}: alto ${m.alto}, ${m.renglones}, aire ${Math.round(m.aire * 10) / 10} px (${m.fuera})`);
       await a.foto(nombre === "dos" ? `celular-aparte${suf}` : `celular-aparte-${nombre}${suf}`);
     }
   } finally {
