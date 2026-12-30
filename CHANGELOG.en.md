@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Audio and video play right inside the chat.** On your phone and on your computer, even when the files are large. On your phone you can also open document paths that couldn’t be tapped before.
+- **You can send without waiting for the upload.** Tap Send while the photo or video is still loading and carry on. The message goes out on its own when it finishes.
 - **What your helpers are doing shows at the top of the chat.** A strip with five stages: each helper's logo moves from one to the next, from searching to done. It appears by itself and leaves by itself when they finish. Tap it, or pull it down on your phone, to open the Flow map.
 - **What your helpers are doing shows above the chat.** On the computer, each one's logo sits in the header, with a small drawing of what it is doing: searching, writing, testing, reviewing or done. Hover one to see what it is on. If one is waiting for you or failed, it says so without you touching it. On the phone it is a strip with five stages: Search, Write, Test, Review and Done. Tap the helpers, or pull the strip down with your finger, to open the Flow map.
 - **The chat list tells you what each team is up to.** Under the name, how many helpers are at each stage. Down by the message box there is only what the leader is doing.

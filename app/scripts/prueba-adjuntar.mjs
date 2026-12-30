@@ -380,14 +380,14 @@ await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: "oscuro" }, {}, async (a) => {
   await sacarTodo(a);
   ok((await a.en(fichas)) === 0, "la × saca cada una");
 
-  // Lenta: se ve al instante, dice que la prepara y no se puede mandar sin ella.
+  // Lenta: se ve al instante y dice que la prepara; Mandar no la espera (prueba-enviar-ya.mjs).
   await a.en(() => {
     window.__bitmap = window.createImageBitmap;
     window.createImageBitmap = async (...p) => (await new Promise((r) => (window.__seguir = r)), window.__bitmap(...p));
   });
   await a.poner("fotos", [IMAGENES[1]]);
   ok(await a.hasta(() => !!document.querySelector('.adj-ficha[data-estado="preparando"] img')), "la miniatura aparece al instante, antes de estar lista");
-  ok(await a.en(() => document.querySelector(".adj-espera")?.textContent === "Preparando…" && document.querySelector(".caja .prim").disabled), "dice «Preparando…» y Mandar espera");
+  ok(await a.en(() => document.querySelector(".adj-espera")?.textContent === "Preparando…" && !document.querySelector(".caja .prim").disabled), "dice «Preparando…» y Mandar no espera");
   await a.en(() => window.__seguir());
   ok((await a.hasta(hay, 1)) && (await a.en(() => !document.querySelector(".caja .prim").disabled)), "al terminar queda en la caja y se puede mandar");
   await sacarTodo(a);
@@ -578,8 +578,13 @@ const enter = async (a, sel = ".caja textarea") => {
 };
 /** El mensaje del chat con ese texto: cuántas imágenes lleva, o `null` si no salió. */
 const salio = (texto) => {
-  const m = [...document.querySelectorAll(".conv .yo:not([data-editando])")].find((e) => e.textContent.includes(texto));
+  const m = [...document.querySelectorAll(".conv .yo:not([data-editando], .salida-globo)")].find((e) => e.textContent.includes(texto));
   return m ? { imagenes: m.querySelectorAll("img").length } : null;
+};
+/** El mensaje con ese texto que todavía no salió: en qué está y la línea de abajo. */
+const sinSalir = (texto) => {
+  const g = [...document.querySelectorAll(".conv .salida-globo")].find((e) => e.textContent.includes(texto));
+  return g ? { estado: g.dataset.estado, dice: document.querySelector(`[data-salida-pie="${g.dataset.salida}"]`)?.textContent ?? "" } : null;
 };
 const enLaCaja = () => document.querySelector(".caja textarea").value;
 const preparandose = () => window.__frenadas.length > 0;
@@ -591,12 +596,14 @@ await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: "oscuro" }, escritorio, async (a
   await a.poner("escritorio", [IMAGENES[0]]);
   ok(!!(await a.hasta(preparandose)), "computadora: la foto queda preparándose");
   await enter(a);
-  await espera(600);
-  ok(!(await a.en(salio, "Va con la foto")) && (await a.en(enLaCaja)) === "Va con la foto", "Enter con la foto a medias: todavía no sale");
+  await espera(300);
+  const g = await a.en(sinSalir, "Va con la foto");
+  ok(g?.estado === "cargando" && (await a.en(enLaCaja)) === "" && !(await a.en(salio, "Va con la foto")), `Enter con la foto a medias: el globo aparece y la caja queda libre (${JSON.stringify(g)})`);
+  await a.en(escribir, "Sigo escribiendo");
   await a.en(soltar);
   const m = await a.hasta(salio, "Va con la foto");
   ok(m?.imagenes === 1, `al terminar sale solo, con la foto (${JSON.stringify(m)})`);
-  ok((await a.en(enLaCaja)) === "" && !(await a.en(() => !!document.querySelector(".caja .adjuntos"))), "la caja queda vacía");
+  ok((await a.en(enLaCaja)) === "Sigo escribiendo" && !(await a.en(sinSalir, "Va con la foto")), "lo que se escribió después sigue en la caja");
 
   await a.en(escribir, "Va con la rota");
   await a.poner("escritorio", [ROTA]);
@@ -604,19 +611,11 @@ await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: "oscuro" }, escritorio, async (a
   await enter(a);
   await a.en(soltar);
   await espera(600);
-  ok(!(await a.en(salio, "Va con la rota")) && (await a.en(enLaCaja)) === "Va con la rota", "si la foto falla no sale, y el texto queda");
-  const aviso = await a.en(() => [...document.querySelectorAll('.caja-error')].map((e) => e.textContent).join(" "));
-  ok(/no salió/i.test(aviso), `y se dice que no salió (${JSON.stringify(aviso)})`);
-
-  // Si se sigue escribiendo después del Enter, no sale a medias: se vuelve a apretar Enter.
-  await a.en(escribir, "Primera parte");
-  await a.poner("escritorio", [IMAGENES[1]]);
-  await a.hasta(preparandose);
-  await enter(a);
-  await a.en(escribir, "Primera parte y sigo");
-  await a.en(soltar);
-  await espera(900);
-  ok(!(await a.en(salio, "Primera parte")), "cambiar el texto mientras espera cancela ese Enter");
+  const r = await a.en(sinSalir, "Va con la rota");
+  ok(r?.estado === "falla" && /no salió/i.test(r.dice) && !(await a.en(salio, "Va con la rota")), `si la foto falla no sale, y el globo lo dice (${JSON.stringify(r)})`);
+  await a.en(() => [...document.querySelectorAll(".salida-acciones button")].find((b) => b.textContent === "Cancelar").click());
+  await espera(200);
+  ok((await a.en(enLaCaja)) === "Va con la rota" && !(await a.en(sinSalir, "Va con la rota")), "Cancelar lo devuelve a la caja");
 });
 
 await con({ HILOS_CAPTURA: "lider-editar", HILOS_TEMA: "oscuro" }, escritorio, async (a) => {
@@ -636,10 +635,10 @@ await con({ HILOS_CAPTURA: "lider-editar", HILOS_TEMA: "oscuro" }, escritorio, a
   await a.poner("escritorio", [IMAGENES[2]]);
   await a.hasta(preparandose);
   await enter(a, "#editor-de-prueba textarea");
-  await espera(600);
-  ok(await a.en(() => window.__editor.isConnected), "Enter en el editor con la foto a medias: sigue abierto");
+  await espera(400);
+  ok((await a.en(() => !window.__editor.isConnected)) && !!(await a.en(sinSalir, texto)), "Enter en el editor con la foto a medias: se cierra y el mensaje espera en su globo");
   await a.en(soltar);
-  ok(!!(await a.hasta(() => !window.__editor.isConnected)), "al terminar se manda solo");
+  ok(!!(await a.hasta((t) => ![...document.querySelectorAll(".conv .salida-globo")].some((e) => e.textContent.includes(t)), texto)), "al terminar se manda solo");
   await espera(400);
   const n = (await a.en(salio, texto))?.imagenes ?? null;
   ok(n === antes + 1, `con la foto nueva (${antes} antes, ${n} ahora)`);

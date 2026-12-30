@@ -195,6 +195,54 @@ export const copiasDeSubidas = {
     );
   },
   soltar: (id: string) => void borrar("subidas", id).catch(() => {}),
+  /** La copia pasa a otra caja. */
+  mudar: (id: string, clave: string) =>
+    void enOrden(async () => {
+      const f = (await con("subidas", "readonly", (s) => s.get(id))) as CopiaSubida | undefined;
+      if (f) await con("subidas", "readwrite", (s) => s.put({ ...f, clave }, id) as IDBRequest<unknown>);
+    }).catch(() => {}),
   /** Las que quedaron de antes. */
   quedadas: (): Promise<CopiaSubida[]> => enOrden(() => vivas<CopiaSubida>("subidas")).catch(() => []),
+};
+
+// --- Los mensajes que todavía no salieron (hilo/salida.ts) ----------------------------
+
+/** En su propia base: sumarle un almacén a la de arriba dejaría esperando a una pestaña vieja que la tenga abierta. */
+const BASE_SALIDA = "trama-salida";
+let baseSalida: Promise<IDBDatabase> | null = null;
+
+async function conSalida<T>(modo: IDBTransactionMode, hacer: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  if (typeof indexedDB === "undefined") throw new Error("sin IndexedDB");
+  baseSalida ??= new Promise<IDBDatabase>((ok, mal) => {
+    const p = indexedDB.open(BASE_SALIDA, 1);
+    p.onupgradeneeded = () => p.result.createObjectStore("mensajes");
+    p.onsuccess = () => ok(p.result);
+    p.onerror = () => mal(p.error);
+  });
+  baseSalida.catch(() => (baseSalida = null));
+  const db = await baseSalida;
+  return new Promise<T>((ok, mal) => {
+    const tx = db.transaction("mensajes", modo);
+    const r = hacer(tx.objectStore("mensajes"));
+    tx.oncomplete = () => ok(r.result);
+    tx.onerror = tx.onabort = () => mal(tx.error);
+  });
+}
+
+export type FilaSalida = { id: string; ts: number };
+
+export const salidasGuardadas = {
+  poner: (fila: FilaSalida) => enOrden(() => conSalida("readwrite", (s) => s.put(fila, fila.id) as IDBRequest<unknown>)).then(() => {}),
+  borrar: (id: string) => void enOrden(() => conSalida("readwrite", (s) => s.delete(id) as IDBRequest<unknown>)).catch(() => {}),
+  /** Las que quedaron, sin las vencidas (que se borran). */
+  quedadas<T extends FilaSalida>(): Promise<T[]> {
+    return enOrden(async () => {
+      const todas = (await conSalida("readonly", (s) => s.getAll())) as T[];
+      const vivas: T[] = [];
+      for (const f of todas)
+        if (Date.now() - f.ts < VENCE_MS) vivas.push(f);
+        else await conSalida("readwrite", (s) => s.delete(f.id) as IDBRequest<unknown>);
+      return vivas;
+    }).catch(() => [] as T[]);
+  },
 };

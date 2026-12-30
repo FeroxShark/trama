@@ -1,0 +1,127 @@
+/* Los mensajes que todavía no salieron (SalidaGlobos.tsx): el globo propio de siempre, con cada adjunto apenas atenuado y su aro, y abajo,
+   donde va la hora, en qué está. */
+.salida-marca {
+  display: none;
+}
+.yo .salida-mini img {
+  transition: opacity 0.2s ease-out;
+}
+.yo .salida-mini[data-cargando] img {
+  opacity: 0.6;
+}
+.salida-aro {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--velo);
+  color: var(--blanco);
+}
+.salida-mini .salida-aro {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+}
+.salida-aro > * {
+  grid-area: 1 / 1;
+}
+.salida-aro svg {
+  width: 100%;
+  height: 100%;
+}
+.salida-aro circle {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+}
+.salida-pista {
+  opacity: 0.28;
+}
+.salida-arco {
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+.salida-aro b {
+  font-size: var(--letra-3);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* En la ficha de un video o un archivo, el mismo aro al lado del nombre. */
+.yo .salida-ficha {
+  max-width: 100%;
+  height: auto;
+  min-height: 2rem;
+}
+.salida-ficha .salida-aro {
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: none;
+}
+.salida-ficha .salida-aro b {
+  font-size: 0.5rem;
+}
+.salida-ficha .salida-aro:not([data-falla]) {
+  background: var(--sup-3);
+  color: var(--texto);
+}
+.salida-pie {
+  display: flex;
+  max-width: min(80%, 26rem);
+  align-self: flex-end;
+  flex-direction: column;
+  align-items: flex-end;
+  margin-top: -0.75rem;
+  color: var(--texto-4);
+  font-size: var(--letra-4);
+  text-align: right;
+}
+.salida-pie p {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.salida-pie p svg {
+  flex: none;
+}
+.salida-pie[data-estado="falla"] p[role="alert"] {
+  color: var(--texto);
+}
+.salida-pie[data-estado="falla"] p svg {
+  color: var(--ambar);
+}
+.salida-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: var(--esp-4);
+}
+.salida-acciones button {
+  min-height: 2rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--acento);
+  font: inherit;
+  cursor: pointer;
+}
+.salida-acciones button[data-principal] {
+  font-weight: 600;
+}
+.salida-acciones button:active {
+  opacity: 0.7;
+}
+@media (pointer: coarse) {
+  .salida-acciones button {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .yo .salida-mini img {
+    transition: none;
+  }
+}

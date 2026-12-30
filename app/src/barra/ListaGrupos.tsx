@@ -8,6 +8,7 @@ import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { IcCelular } from "../ui/iconos";
 import { Girando } from "../ui/Girando";
+import { MarcaSinSalir } from "./MarcaSinSalir";
 import { useCompactando } from "../hilo/compactando";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { marcaModelo } from "../ui/marca-modelo";
@@ -278,6 +279,7 @@ const Vivo = memo(function Vivo({ c, elegida, plegada, mueve, workerAbierto, cur
               {g.frase ? <span className="sr-only"><Estado sid={l.id} estado={c.estado} pintor={pintor} /></span> : <Estado sid={l.id} estado={c.estado} pintor={pintor} />}
             </span>
             <span className="cal-r2">
+              <MarcaSinSalir id={l.id} />
               {g.frase ? <FraseChat frase={g.frase} /> : l.modelo?.trim() ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" /> : null}
               {celu}
               <EtiquetaMaquina maquina={l.maquina} size={14} />
@@ -342,6 +344,7 @@ function Renglon({ c, g, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente
           <Queda modelo={l.modelo} vence={l.cache_vence} />
         </span>
         <span className="cal-r2">
+          <MarcaSinSalir id={l.id} />
           {compacta ? (
             <span className="cal-est" data-estado="corre" data-compactando>{tr("hace.compactando")}</span>
           ) : frase ? (

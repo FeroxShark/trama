@@ -385,7 +385,7 @@ export interface Fuente {
    * (en el main, guardado) y sale solo cuando queda libre. Al de una terminal, al terminar su
    * turno se lo trae y sale. Rechaza si el envío no sirve.
    */
-  liderEncolar(sid: string, x: Omit<Encolado, "id">): Promise<void>;
+  liderEncolar(sid: string, x: Omit<Encolado, "id"> & { clave?: string }): Promise<void>;
   /** Lo elegido en la caja (modelo y esfuerzo) con cola: lo que lleva el mensaje cuando sale de la cola. */
   liderColaSeleccion(sid: string, modelo: string, effort: string): void;
   /** Rechaza si no se pudo (la red cortada): el mensaje sigue en la cola. */
@@ -845,7 +845,11 @@ function avisoProgramados(x: unknown): AvisoProgramados | null {
 /** Lo que contesta `fuente.liderExtras`. */
 export type ResultadoExtras = { ok: boolean; motivo?: string };
 
-export type EnvioLider = { texto: string; /** Los pedidos del tablero abiertos en este chat: el mensaje puede contestar alguno, y lo decide el líder (electron/preguntas-chat.ts). */ preguntas?: number[]; imagenes?: Imagen[]; modelo: string; effort: string; modo?: string; rol?: "analista"; maquina?: string; carpeta?: string; /** Carpeta "Auto" de un líder nuevo: sin `carpeta`, el main de esa máquina elige el proyecto que nombra el mensaje (electron/carpeta-auto.ts). */ auto?: boolean; cuenta?: string; /** Ultracode y Fast que se dejaron prendidos en la caja de un líder nuevo (sólo con un modelo oficial de Anthropic). */ ultracode?: boolean; fast?: boolean; /** Sesión nueva con el relevo compacto, por caché vencida (electron/cache-pregunta.ts). */ empezar?: "resumen"; /** Sólo para la barra: el líder del que salió (resumen o rama), para dejarlo en su misma carpeta. No va al main. */ de?: string };
+export type EnvioLider = { texto: string; /** Los pedidos del tablero abiertos en este chat: el mensaje puede contestar alguno, y lo decide el líder (electron/preguntas-chat.ts). */ preguntas?: number[]; imagenes?: Imagen[]; modelo: string; effort: string; modo?: string; rol?: "analista"; maquina?: string; carpeta?: string; /** Carpeta "Auto" de un líder nuevo: sin `carpeta`, el main de esa máquina elige el proyecto que nombra el mensaje (electron/carpeta-auto.ts). */ auto?: boolean; cuenta?: string; /** Ultracode y Fast que se dejaron prendidos en la caja de un líder nuevo (sólo con un modelo oficial de Anthropic). */ ultracode?: boolean; fast?: boolean; /** Sesión nueva con el relevo compacto, por caché vencida (electron/cache-pregunta.ts). */ empezar?: "resumen"; /** Sólo para la barra: el líder del que salió (resumen o rama), para dejarlo en su misma carpeta. No va al main. */ de?: string; /** La clave del mensaje, si quien lo manda ya tiene una (hilo/salida.ts); si no, se arma al mandar (envio-unico.ts). */ clave?: string };
+
+/** El envío con la clave que trae; sin una, la del envío único. */
+const conClave = <T>(sid: string, x: { texto: string; imagenes?: readonly { datos: string }[]; clave?: string }, mandar: (clave: string) => Promise<T>): Promise<T> =>
+  x.clave ? mandar(x.clave) : envioUnico(sid, x, mandar);
 
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -3959,12 +3963,12 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   async liderNuevo(x) {
     // Sin líder todavía, lo que distingue un reintento es el destino: el mismo texto para otra carpeta u otro modelo es otro chat.
     const destino = JSON.stringify(["nuevo", x.maquina, x.carpeta, x.auto, x.cuenta, x.modelo, x.effort, x.modo, x.rol]);
-    return envioUnico(destino, x, (clave) => m.lider.nuevo({ ...x, clave })).catch((e) => {
+    return conClave(destino, x, (clave) => m.lider.nuevo({ ...x, clave })).catch((e) => {
       throw new Error(mensaje(e));
     });
   },
   async liderMandar(sid, x) {
-    return envioUnico(sid, x, (clave) => m.lider.mandar({ sid, ...x, clave })).catch((e) => {
+    return conClave(sid, x, (clave) => m.lider.mandar({ sid, ...x, clave })).catch((e) => {
       throw new Error(mensaje(e));
     });
   },
@@ -3975,7 +3979,7 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   },
   async liderRebobinar(sid, uuid, x, previa) {
     const destino = JSON.stringify(["volver", sid, uuid, x.modelo, x.effort]);
-    return envioUnico(destino, x, (clave) => m.lider.rebobinar({ sid, uuid, texto: x.texto, imagenes: x.imagenes, modelo: x.modelo, effort: x.effort, ...(previa ? { previa } : {}), clave })).catch((e) => {
+    return conClave(destino, x, (clave) => m.lider.rebobinar({ sid, uuid, texto: x.texto, imagenes: x.imagenes, modelo: x.modelo, effort: x.effort, ...(previa ? { previa } : {}), clave })).catch((e) => {
       throw new Error(mensaje(e));
     });
   },
@@ -4346,7 +4350,7 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     return m.lider.ubicable(pid).catch(() => false);
   },
   async liderEncolar(sid, x) {
-    await envioUnico(sid, x, (clave) => m.lider.encolar({ sid, ...x, clave })).catch((e) => {
+    await conClave(sid, x, (clave) => m.lider.encolar({ sid, ...x, clave })).catch((e) => {
       throw new Error(mensaje(e));
     });
   },
