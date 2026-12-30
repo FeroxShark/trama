@@ -12,7 +12,7 @@ import { claveSubidas, yaEnElChat, type Pieza, type PorSalir } from "./salida";
 import { salida, type Datos } from "./salida-app";
 import { Texto } from "./Texto";
 import { VerFotos } from "./VerArchivo";
-import "./salida.css";
+import "./salida-globos.css";
 
 /** `dichos`: lo que ya está en el chat; mientras se confirma, no se dibuja dos veces. */
 export function EnSalida({ lista, dichos }: { lista: readonly PorSalir<Datos>[]; dichos: () => readonly Dicho[] }) {

@@ -32,6 +32,7 @@ export function indexedDBFalsa() {
           };
           tx.objectStore = () => ({
             getAll: () => hacer(() => [...filas.values()]),
+            get: (k: string) => hacer(() => filas.get(k)),
             delete: (k: string) => hacer(() => void filas.delete(k)),
             put: (v: { id?: string; peso?: number }, k?: string) =>
               hacer(() => {

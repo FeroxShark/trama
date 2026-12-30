@@ -1,5 +1,5 @@
 // En el chat nada falla callado: editar un mensaje con la red cortada no pierde lo escrito, borrar uno de la cola avisa, una subida
-// colgada no traba Enviar y el Enter que esperaba una foto no se pierde al cambiar de chat.
+// colgada no traba Enviar (lo que se manda con adjuntos a medio subir: tests/salida.test.ts).
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { registerHooks } from "node:module";
@@ -19,9 +19,8 @@ registerHooks({
   },
 });
 
-// El DOM mínimo que react-dom necesita para montar un componente que no dibuja nada.
+// El DOM mínimo que piden los módulos al importarse.
 const documento: Record<string, unknown> = { nodeType: 9, nodeName: "#document", addEventListener() {}, removeEventListener() {}, activeElement: null, defaultView: globalThis, documentElement: {} };
-const contenedor = () => ({ nodeType: 1, nodeName: "DIV", tagName: "DIV", namespaceURI: "http://www.w3.org/1999/xhtml", ownerDocument: documento, addEventListener() {}, removeEventListener() {}, textContent: "" });
 // El motor, visto desde la ventana: `colaQuitar` anda o se corta.
 const motor = { cortado: false, quitados: [] as number[] };
 const hilos = {
@@ -38,13 +37,9 @@ Object.assign(globalThis, {
   requestAnimationFrame: () => 0, cancelAnimationFrame() {}, getSelection: () => null,
 });
 
-const { createRoot } = await import("react-dom/client");
-const { flushSync } = await import("react-dom");
-const { createElement: h } = await import("react");
 const { leerBorrador, ponerBorrador, soltarBorrador } = await import("../src/hilo/borradores.ts");
 const { leerAdjuntos, agregarAdjuntos, vaciarAdjuntos } = await import("../src/hilo/adjuntos.ts");
 const { editarPedido } = await import("../src/hilo/edicion.ts");
-const { useEsperaAdjunto } = await import("../src/hilo/espera-adjunto.ts");
 const { colaDeSubidas, preparando } = await import("../src/hilo/adjuntar-logica.ts");
 const { cliente } = await import("../electron/remoto-cliente.ts");
 
@@ -225,65 +220,4 @@ test("celular: una subida lenta que avanza sigue, aunque tarde media hora", asyn
   await asentar();
   assert.equal(e.error, "");
   assert.equal(e.valor, "/tmp/a.pdf");
-});
-
-// --- Enter con una foto preparándose, y cambiar de chat ------------------------------------------------------------------------
-
-/** La parte del chat que espera: se monta por chat (`key`), como `ChatLider`. */
-function chat(clave: string) {
-  const root = createRoot(contenedor() as never);
-  const salio: string[] = [];
-  let preparandoFoto = true;
-  let esperar: (q: { caja: string; fallas: number }) => void = () => {};
-  function Chat() {
-    const [, poner] = useEsperaAdjunto(clave, leerBorrador(clave).texto, preparandoFoto, { fallas: () => ({ n: 0, motivo: "" }), fallo: () => {}, salir: (q) => void salio.push(q.caja), aviso: () => "no salió" });
-    esperar = poner;
-    return null;
-  }
-  const dibujar = () => flushSync(() => root.render(h(Chat)));
-  dibujar();
-  return {
-    salio,
-    async enter() {
-      flushSync(() => esperar({ caja: leerBorrador(clave).texto, fallas: 0 }));
-      await asentar();
-    },
-    async termino() {
-      preparandoFoto = false;
-      dibujar();
-      await asentar();
-    },
-    async irse() {
-      flushSync(() => root.unmount());
-      await asentar();
-    },
-  };
-}
-
-test("cambiar de chat mientras se prepara: el mensaje vuelve a la caja de su chat, con aviso, y el otro ni se entera", async () => {
-  ponerBorrador(A, { texto: "mirá" });
-  const a = chat(A);
-  await a.enter();
-  await a.irse();
-  const b = chat(B);
-  await a.termino().catch(() => {});
-  agregarAdjuntos(A, [foto]);
-  await asentar();
-  assert.deepEqual(a.salio, []);
-  assert.deepEqual(b.salio, []);
-  assert.equal(leerBorrador(A).texto, "mirá");
-  assert.equal(leerBorrador(A).error, "no salió");
-  assert.equal(leerBorrador(B).texto, "");
-  assert.equal(leerBorrador(B).error, null);
-  await b.irse();
-});
-
-test("sin cambiar de chat sale una vez, sin aviso; y después irse no avisa nada", async () => {
-  ponerBorrador(A, { texto: "mirá" });
-  const a = chat(A);
-  await a.enter();
-  await a.termino();
-  await a.irse();
-  assert.deepEqual(a.salio, ["mirá"]);
-  assert.equal(leerBorrador(A).error, null);
 });

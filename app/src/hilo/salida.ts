@@ -111,10 +111,13 @@ export function crearSalida<D>(d: Deps<D>) {
     );
   };
 
-  const sacar = (id: string) => {
+  /** `antes`: con el mensaje ya fuera de la lista y todo lo suyo en la cola de adjuntos. */
+  const sacar = (id: string, antes?: (m: PorSalir<D>) => void) => {
     const m = buscar(id);
     if (!m) return;
+    // Primero fuera de la lista: lo que se mueva de sus adjuntos no lo hace salir.
     poner(m.clave, leer(m.clave).filter((x) => x.id !== id));
+    antes?.(m);
     for (const p of m.piezas) if (p.vista?.startsWith("blob:")) d.soltarVista?.(p.vista);
     d.subidas.vaciar(claveSubidas(id));
     d.olvidar(id);
@@ -248,8 +251,7 @@ export function crearSalida<D>(d: Deps<D>) {
     cancelar(id: string): boolean {
       const m = buscar(id);
       if (!m || m.estado === "mandando") return false;
-      d.devolver(m);
-      sacar(id);
+      sacar(id, d.devolver);
       avanzar();
       return true;
     },
