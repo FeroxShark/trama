@@ -56,11 +56,41 @@ function seguir(ruta: string, plat: NodeJS.Platform, disco: Disco, hondo = 0): {
   return { real, hay: hay ?? disco.lstat(real) };
 }
 
+/** Una ruta de red o de dispositivo por cómo está escrita (`\\servidor\x`, `//servidor/x`, `\\.\x`, `\\?\UNC\x`, `\??\x`), en cualquier sistema. */
+const DE_RED = /^\s*(?:[\\/]{2}|[\\/]\?\?[\\/])/;
+export const escritaDeRed = (ruta: string): boolean => DE_RED.test(ruta);
+
+/**
+ * A dónde lleva `ruta` y qué hay ahí, sin tocar nunca una ruta de red o de dispositivo: `null` si lo es o si un enlace lleva a una. Al
+ * revés que `rutaDeClaves`, vale igual en Linux. Lanza si no se puede saber.
+ */
+export function seguirSinRed(ruta: string, cwd: string, { plat = process.platform, disco = DISCO }: { plat?: NodeJS.Platform; disco?: Disco } = {}): { real: string; hay: Stats | null } | null {
+  if (escritaDeRed(ruta)) return null;
+  const entera = caminos(plat).resolve(cwd, conCasa(ruta));
+  if (escritaDeRed(entera)) return null;
+  let red = false;
+  const readlink = (r: string) => {
+    const a = disco.readlink(r);
+    // `\\?\C:\x` es un disco de acá: así guarda Windows algunos enlaces.
+    red ||= escritaDeRed(a) && !(plat === "win32" && /^\\\\\?\\[A-Za-z]:\\/.test(a));
+    if (red) throw new Error("de red");
+    return a;
+  };
+  try {
+    return seguir(entera, plat, { lstat: disco.lstat, readlink });
+  } catch (e) {
+    if (red) return null;
+    throw e;
+  }
+}
+
 const conCasa = (r: string) => r.replace(/^(?:~|\$HOME|\$\{HOME\})(?=[\\/]|$)/, () => os.homedir());
 
 /** ¿De esa ruta no se muestra el contenido? Codex junta varias con coma. Con la duda, no. */
 export function rutaDeClaves(ruta: string, movidas: readonly string[] = movidasDeAhora(), cwd: string = os.homedir(), { plat = process.platform, disco = DISCO }: Donde = {}): boolean {
   return ruta.split(", ").some((r) => {
+    // Con un nombre corto (`X~1`) en una ruta de red, `esSecreto` la resolvería: no se mira y va como de claves.
+    if (deRed(r, plat) && /~\d/.test(r)) return true;
     if (esSecreto(r, movidas)) return true;
     if (!disco) return false;
     try {

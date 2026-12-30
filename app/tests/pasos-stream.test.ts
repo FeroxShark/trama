@@ -157,6 +157,19 @@ test("categoriaDe y salidaDeComando", () => {
   assert.deepEqual(salidaDeComando("sin formato"), { codigo: null, salida: "sin formato" });
 });
 
+test("grok: lo que lee, corre y edita, con su salida; una imagen va sin texto", async () => {
+  const ruta = path.join(tmp, "grok.stream.jsonl");
+  const usa = (id: string, name: string, input: object) => JSON.stringify({ type: "assistant", message: { id: `m${id}`, content: [{ type: "tool_use", id, name, input }] } });
+  const dio = (id: string, content: string, is_error = false) => JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error }] } });
+  writeFileSync(ruta, [usa("1", "read_file", { target_file: "/o/a.ts" }), dio("1", "uno"), usa("2", "run_terminal_cmd", { command: "ls" }), dio("2", "a.ts"), usa("3", "search_replace", { file_path: "/o/a.ts", old_string: "uno", new_string: "dos" }), dio("3", "ok"), usa("4", "read_file", { target_file: "/o/f.png" }), dio("4", "bytes")].join("\n") + "\n");
+  const a = new ArmadorStream(ruta, { inicio: 0 });
+  await a.leer();
+  assert.deepEqual(a.pasos.map((p) => [p.detalle.clase, p.estado]), [["leer", "ok"], ["correr", "ok"], ["editar", "ok"], ["leer", "ok"]]);
+  const [lee, , , foto] = a.pasos.map((p) => p.detalle);
+  assert.ok(lee!.clase === "leer" && lee.ruta === "/o/a.ts" && lee.texto?.t === "uno");
+  assert.ok(foto!.clase === "leer" && foto.imagen && foto.texto === null);
+});
+
 test("opencode y codex: herramientas con su salida (opencode con hora real)", async () => {
   const f = path.join(tmp, "oc.stream.jsonl");
   const T = 1794485452690;

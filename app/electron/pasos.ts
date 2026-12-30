@@ -702,9 +702,10 @@ export class ArmadorPasos {
         const f = obj(r?.file);
         det.imagen = imagenes > 0 || r?.type === "image";
         if (!mal && !det.imagen) {
-          det.texto = cortar(texto, TOPES.lectura);
+          const cuerpo = texto || str(f?.content);
+          det.texto = cortar(cuerpo, TOPES.lectura);
           det.desde = nat(f?.startLine) ?? det.desde ?? 1;
-          det.lineas = nat(f?.numLines) ?? lineasDe(texto);
+          det.lineas = nat(f?.numLines) ?? lineasDe(cuerpo);
           det.total = nat(f?.totalLines);
         }
         break;

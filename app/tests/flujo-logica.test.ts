@@ -19,7 +19,7 @@ import {
   workersDelFlujo,
 } from "../src/hilo/flujo/flujo-logica.ts";
 import type { AristaFlujo, EstadoNodo, NodoFlujo } from "../src/hilo/flujo/flujo-logica.ts";
-import { anchoJusto, camaraEntera, camaraJusta, cuadrosDeViaje, enArbol, encajarEnColumnas, puntosDe, sujetar, ubicarMapa, type Caja } from "../src/hilo/flujo/flujo-mapa.ts";
+import { M, anchoJusto, camaraEntera, camaraJusta, cuadrosDeViaje, enArbol, encajarEnColumnas, puntosDe, sujetar, ubicarMapa, type Caja, type Mapa } from "../src/hilo/flujo/flujo-mapa.ts";
 import { activosDe, CHAT_COMODO, DIVISOR, lugarTras, repartir, seVe, type LugarFlujo } from "../src/hilo/flujo/flujo-lugar.ts";
 
 const TEXTOS: ParamsGrafo["textos"] = {
@@ -649,4 +649,57 @@ test("mapa del celular: siempre de arriba hacia abajo, de lado a lado y nada de 
       }
     }
   }
+});
+
+// ---------- el mapa con la cajita en vivo de cada uno ----------
+
+const conCajas = (n: number, alto: number) => new Map(Array.from({ length: n }, (_, i) => [`w${i}`, alto] as const));
+/** Las formas de hoy, con `caja` o sin ella. */
+const FORMAS: Record<string, (n: number, alto: number, caja?: ReadonlyMap<string, number>) => Mapa> = {
+  recta: (_n, alto, caja) => ubicarMapa(ramas(1).nodos, ramas(1).aristas, { ancho: 284, alto, caja }),
+  peine: (n, alto, caja) => ubicarMapa(ramas(n).nodos, ramas(n).aristas, { ancho: 700, alto, caja }),
+  baja: (n, alto, caja) => ubicarMapa(ramas(n).nodos, ramas(n).aristas, { ancho: 300, alto, caja }),
+  celular: (n, alto, caja) => ubicarMapa(ramas(n).nodos, ramas(n).aristas, { ancho: 390, alto, celular: true, caja }),
+  // El alto, ya achicado como se ve.
+  columnas: (n, alto, caja) => {
+    const { mapa, z } = encajarEnColumnas(ramas(n).nodos, ramas(n).aristas, { ancho: 1056, alto, caja }, { modo: "baja" });
+    return { ...mapa, h: mapa.h * z };
+  },
+};
+
+test("con cajitas: enteras si entran, más bajas si no y ninguna si tampoco; nadie se pisa", () => {
+  for (const [forma, hacer] of Object.entries(FORMAS)) {
+    const n = forma === "recta" ? 1 : 4;
+    const vistos = new Set<string>();
+    for (let alto = 120; alto <= 1600; alto += 20) {
+      const sin = hacer(n, alto);
+      const m = hacer(n, alto, conCajas(n, 140));
+      const donde = `${forma}, ${alto}`;
+      assert.equal(sin.altoCaja, undefined, donde);
+      const suyo = m.altoCaja!;
+      assert.ok(suyo === 0 || (suyo >= M.cajaMin && suyo <= 140), `${donde}: ${suyo}`);
+      vistos.add(suyo === 0 ? "sin" : suyo === 140 ? "entera" : "baja");
+      if (suyo) assert.ok(m.h <= alto + 1, `${donde}: con cajitas hay que deslizar`);
+      const cajas = [...m.cajas.values()];
+      cajas.forEach((a, i) => cajas.slice(i + 1).forEach((b) => assert.equal(sePisan(a, b), false, donde)));
+      for (const x of ramas(n).nodos.slice(1)) assert.equal(m.cajas.get(x.id)!.h, x.estado === "ok" ? (forma === "celular" ? M.altoListoCelular : M.altoListo) : M.alto + suyo, `${donde}: ${x.id}`);
+    }
+    assert.deepEqual([...vistos].sort(), ["baja", "entera", "sin"], forma);
+  }
+});
+
+test("la cajita es sólo del que trabaja y la pidió", () => {
+  const nodos = [nodoMapa("L", "lider"), nodoMapa("a"), nodoMapa("b", "ok"), nodoMapa("c", "decision"), nodoMapa("d")];
+  const m = ubicarMapa(nodos, ["a", "b", "c", "d"].map((id) => cable("L", id)), { ancho: 700, alto: 2000, caja: new Map([["a", 100], ["b", 100], ["c", 100]]) });
+  assert.deepEqual(["a", "b", "c", "d"].map((id) => m.cajas.get(id)!.h), [M.alto + 100, M.altoListo, M.alto, M.alto]);
+});
+
+test("con la medida vacía el mapa queda igual que sin ella", () => {
+  for (const [forma, hacer] of Object.entries(FORMAS))
+    for (const alto of [240, 420, 900]) {
+      const { altoCaja, ...m } = hacer(4, alto, new Map());
+      assert.equal(altoCaja, 0);
+      const { altoCaja: _, ...sin } = hacer(4, alto);
+      assert.deepEqual(m, sin, `${forma}, ${alto}`);
+    }
 });

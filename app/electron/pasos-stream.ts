@@ -41,20 +41,22 @@ const textoDe = (x: unknown): string => {
 /** Que un archivo se haya escrito hace menos de esto es "se está escribiendo ahora": ahí la hora real de la línea es la del archivo. */
 const FRESCO_MS = 5000;
 
+const ES_IMAGEN = /\.(?:png|jpe?g|gif|webp|bmp|avif|heic)$/i;
+
 type Categoria = "correr" | "leer" | "buscar" | "editar" | "escribir" | "otro";
-/** De qué clase es una herramienta, por su nombre (agy, opencode, codex y dsh las llaman distinto). */
+/** De qué clase es una herramienta, por su nombre (agy, opencode, codex, grok y dsh las llaman distinto). */
 export function categoriaDe(nombre: string): Categoria {
   const n = nombre.toLowerCase();
-  if (/^(run_command|bash|shell|command|exec|execute|terminal)$/.test(n)) return "correr";
+  if (/^(run_command|run_terminal_cmd|run_terminal_command|bash|shell|command|exec|execute|terminal)$/.test(n)) return "correr";
   if (/^(read_file|view_file|view_file_outline|read|list_dir|ls|list)$/.test(n)) return "leer";
   if (/^(grep_search|grep|find_by_name|glob|find|search|search_web|read_url_content|webfetch|websearch|web_search)$/.test(n)) return "buscar";
-  if (/^(edit_file|replace_file_content|multi_replace_file_content|edit|multiedit|sed_file|apply_patch|patch|file_change)$/.test(n)) return "editar";
+  if (/^(edit_file|replace_file_content|multi_replace_file_content|search_replace|strreplace|edit|multiedit|sed_file|apply_patch|patch|file_change)$/.test(n)) return "editar";
   if (/^(write_to_file|write_file|write)$/.test(n)) return "escribir";
   return "otro";
 }
 
 /** La ruta de una herramienta de archivos, según cómo la llame cada motor. */
-const rutaDe = (e: Record<string, unknown>): string => primero(e, ["AbsolutePath", "TargetFile", "FilePath", "File", "Path", "file_path", "filePath", "path", "DirectoryPath", "directory"]);
+const rutaDe = (e: Record<string, unknown>): string => primero(e, ["AbsolutePath", "absolute_path", "TargetFile", "target_file", "FilePath", "File", "Path", "file_path", "filePath", "path", "DirectoryPath", "directory"]);
 const comandoDe = (e: Record<string, unknown>): string => primero(e, ["CommandLine", "Command", "command", "cmd"]);
 
 /** El código y la salida de lo que contestó un comando de agy ("Command exited with code N.\n\nCommand output:\n…"). */
@@ -193,6 +195,41 @@ function deOtro(o: Record<string, unknown>): Evento[] {
       if (i.type === "mcp_tool_call") return [{ e: "res", clave, nombre: `${str(i.server) || "mcp"}/${str(i.tool) || "?"}`, entrada: obj(i.arguments) ?? {}, salida: "", error: null, dur: null, hora: null }];
       if (i.type === "error") return [{ e: "falla", texto: una(str(i.message) || "error", TOPES.error) }];
       return [];
+    }
+    // grok (`streaming-messages-json`): mensajes con el mismo formato que la API de Claude (`assistant` / `user`).
+    case "assistant": {
+      const m = obj(o.message);
+      const bloques = Array.isArray(m?.content) ? m.content : [];
+      const base = str(m?.id) || str(o.uuid) || `g${ts ?? ""}`;
+      const evs: Evento[] = [];
+      bloques.forEach((x, idx) => {
+        const b = obj(x);
+        if (!b) return;
+        if (b.type === "tool_use") {
+          evs.push({ e: "herr", clave: str(b.id) || `${base}:${idx}`, nombre: str(b.name) || "?", entrada: obj(b.input) ?? {}, hora: ts });
+        } else if (b.type === "text" && str(b.text)) {
+          evs.push({ e: "texto", clave: `${base}:${idx}`, delta: str(b.text), hecho: true, dur: null, hora: ts });
+        } else if (b.type === "thinking") {
+          evs.push({ e: "pensar", dur: null, hora: ts, texto: str(b.thinking) || null });
+        }
+      });
+      return evs;
+    }
+    case "user": {
+      const m = obj(o.message);
+      const bloques = Array.isArray(m?.content) ? m.content : [];
+      const evs: Evento[] = [];
+      for (const x of bloques) {
+        const b = obj(x);
+        if (!b || b.type !== "tool_result") continue;
+        const clave = str(b.tool_use_id);
+        if (!clave) continue;
+        const c = b.content;
+        const salida = typeof c === "string" ? c : Array.isArray(c) ? c.map((p) => (obj(p)?.type === "text" ? str(obj(p)?.text) : "")).filter(Boolean).join("\n") : textoDe(c);
+        const malo = b.is_error === true;
+        evs.push({ e: "res", clave, nombre: "", entrada: {}, salida, error: malo ? una(salida || "error", TOPES.error) : null, dur: null, hora: ts });
+      }
+      return evs;
     }
     default:
       return [];
@@ -509,8 +546,11 @@ export class ArmadorStream {
       p.estado = error ? "fallo" : "ok";
       p.error = error;
       if (det.clase === "leer" && !error) {
-        det.texto = cortar(salida, TOPES.lectura);
-        det.lineas = lineasDe(salida);
+        det.imagen = ES_IMAGEN.test(det.ruta);
+        if (!det.imagen) {
+          det.texto = cortar(salida, TOPES.lectura);
+          det.lineas = lineasDe(salida);
+        }
       } else if (det.clase === "buscar" && !error) {
         det.texto = cortar(salida, TOPES.lectura);
         det.resultados = salida.trim() ? lineasDe(salida.trim()) : 0;

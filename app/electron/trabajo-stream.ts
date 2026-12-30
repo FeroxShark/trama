@@ -50,12 +50,19 @@ export class Cola {
   private abierto: string | null = null;
   /** La sangría del renglón que abrió un bloque de YAML (`token: |`): lo de abajo con más sangría va tapado. */
   private bloque: number | null = null;
+  /** Con `entera`, guarda todos los renglones y no sólo los últimos: para un archivo del disco, que ya tiene su tope de tamaño. */
+  private readonly entera: boolean;
+
+  constructor(entera = false) {
+    this.entera = entera;
+  }
 
   meter(texto: string): void {
     let desde = 0;
     for (let n = texto.indexOf("\n"); n >= 0; n = texto.indexOf("\n", desde)) {
       this.sumar(texto, desde, n);
       this.cerrar();
+      if (this.entera && n - desde > MARGEN) this.mirarResto(texto.slice(desde, n));
       desde = n + 1;
     }
     this.sumar(texto, desde, texto.length);
@@ -64,6 +71,17 @@ export class Cola {
   private sumar(texto: string, desde: number, hasta: number): void {
     const cabe = MARGEN - this.actual.length;
     if (cabe > 0 && hasta > desde) this.actual += texto.slice(desde, Math.min(hasta, desde + cabe));
+  }
+
+  /** De un renglón más largo que `MARGEN`, lo que su parte no guardada deja abierto para los de abajo. */
+  private mirarResto(renglon: string): void {
+    const abre = renglon.search(INICIO_PEM) >= 0 ? renglon.lastIndexOf("-----BEGIN ") : -1;
+    const cierra = renglon.search(FIN_PEM) >= 0 ? renglon.lastIndexOf("-----END ") : -1;
+    if (abre >= 0 || cierra >= 0) this.pem = abre > cierra;
+    if (this.bloque !== null || this.abierto !== null) return;
+    const queda = valorAbajo(renglon.slice(-MARGEN));
+    if (queda === "|") this.bloque = sangria(renglon);
+    else this.abierto = queda;
   }
 
   private tapado(): string {
@@ -97,8 +115,8 @@ export class Cola {
   }
 
   private cerrar(): void {
-    this.lineas.push(this.tapado());
-    if (this.lineas.length > TOPE_RENGLONES) this.lineas.shift();
+    this.lineas.push(this.entera ? mostrable(this.tapado()) : this.tapado());
+    if (!this.entera && this.lineas.length > TOPE_RENGLONES) this.lineas.shift();
     if (INICIO_PEM.test(this.actual)) this.pem = true;
     if (FIN_PEM.test(this.actual)) this.pem = false;
     this.seguirValor();
@@ -107,6 +125,7 @@ export class Cola {
 
   /** Lo que hay hasta ahora, listo para mandar (sin el renglón vacío del último salto). */
   renglones(): string[] {
+    if (this.entera) return this.actual ? [...this.lineas, mostrable(this.tapado())] : [...this.lineas];
     const todas = this.actual ? [...this.lineas, this.tapado()] : this.lineas;
     return todas.slice(-TOPE_RENGLONES).map(mostrable);
   }
@@ -133,6 +152,33 @@ export function colaDeTexto(texto: string): string[] {
   const cola = new Cola();
   // Dos más: el último salto no abre un renglón, y el primero puede necesitar el de arriba (`API_KEY =`).
   cola.meter(texto.slice(desdeUltimos(texto, TOPE_RENGLONES + 2)));
+  return cola.renglones();
+}
+
+/** Cuánto se tapa de corrido antes de dejar pasar lo demás del programa, y cuánto en total antes de desistir. */
+const CORRIDO_MS = 8;
+const TAPAR_MAX_MS = 500;
+
+/**
+ * Todos los renglones de un texto, uno por uno y en su lugar, tapados y recortados como los de `Cola`. No traba: cede cada
+ * `CORRIDO_MS`, y si cuesta demasiado (cientos de renglones armados para eso) da `null` y no se muestra.
+ */
+export async function renglonesTapados(texto: string): Promise<string[] | null> {
+  const cola = new Cola(true);
+  let gastado = 0;
+  let empezo = performance.now();
+  for (let desde = 0; desde < texto.length; ) {
+    const n = texto.indexOf("\n", desde);
+    const hasta = n < 0 ? texto.length : n + 1;
+    cola.meter(texto.slice(desde, hasta));
+    desde = hasta;
+    const va = performance.now() - empezo;
+    if (va < CORRIDO_MS) continue;
+    gastado += va;
+    if (gastado > TAPAR_MAX_MS) return null;
+    await new Promise((r) => setImmediate(r));
+    empezo = performance.now();
+  }
   return cola.renglones();
 }
 
