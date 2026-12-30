@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "lucide-react": "^0.540.0",
+    "mediabunny": "1.66.8",
     "motion": "^12",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
