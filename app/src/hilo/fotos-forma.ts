@@ -22,6 +22,9 @@ export const formaPropia = (f: Pick<Foto, "ancho" | "alto">): number => Math.rou
 /** Parada: claramente más alta que ancha (una captura de celular). Cuadrada o casi cuenta como acostada. */
 export const esParada = (f: Pick<Foto, "ancho" | "alto">): boolean => forma(f) < 0.9;
 
+/** Más alta que 1:2 (una lámina larga): su miniatura la muestra desde arriba, recortada, y entera se ve al tocarla. */
+export const esAlta = (f: Pick<Foto, "ancho" | "alto">): boolean => forma(f) < 0.5;
+
 /** Con foto en algunas opciones y en otras no, van en renglones: en tarjetas, las que no tienen quedaban como cajas vacías. */
 export const sonAlgunas = (opciones: readonly { foto?: unknown }[]): boolean => {
   const con = opciones.filter((o) => o.foto).length;

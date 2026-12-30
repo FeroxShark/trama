@@ -362,7 +362,7 @@
   .lt-nec-zona .tp[data-escena] .tp-op:not(:disabled):active {
     transform: scale(0.985);
   }
-  .lt-nec-zona .tp[data-escena] :is(.tp-op, .fp-agrandar):focus-visible {
+  .lt-nec-zona .tp[data-escena] .tp-op:focus-visible {
     outline: 2px solid var(--acento);
     outline-offset: -1px;
   }
@@ -404,14 +404,37 @@
     flex: none;
     color: var(--texto-3);
   }
-  .lt-nec-zona .tp[data-escena] .tp-campo.tp-campo {
-    height: calc(var(--tp-renglon) - 2px);
-    padding: 0;
+  .lt-nec-zona .tp[data-escena] .tp-campo-caja {
     border: 0;
-    border-radius: 0;
     background: none;
+    box-shadow: none;
+    outline: none;
+  }
+  .lt-nec-zona .tp[data-escena] .tp-campo.tp-campo {
+    min-height: calc(var(--tp-renglon) - 2px);
+    padding-block: calc((var(--tp-renglon) - 2px - 1.4em) / 2);
+    padding-inline-start: 0;
     font-size: var(--letra-5);
     outline: none;
+  }
+  .lt-nec-zona .tp[data-escena] .tp-campo-fila > :not(.tp-campo-caja) {
+    margin-bottom: calc((var(--tp-renglon) - 2px - var(--alto-boton)) / 2);
+  }
+  .lt-nec-zona .tp[data-escena] .tp-campo-ico {
+    align-self: flex-start;
+    margin-top: calc((var(--tp-renglon) - 2px - 0.9375rem) / 2);
+    margin-bottom: 0;
+  }
+  .lt-nec-zona .tp[data-escena] .tp-pie:has(> .tp-campo-nota) {
+    flex-wrap: wrap;
+  }
+  /* Marcando, la letra ocupa el lugar del número. */
+  .lt-nec-zona .tp[data-escena][data-marca] .tp-ops:not([data-fotos]) .tp-op::before,
+  .lt-nec-zona .tp[data-escena][data-marca] .fp-op > .tp-op::before {
+    content: none;
+  }
+  .lt-nec-zona .tp[data-escena][data-marca] .tp-op {
+    display: flex;
   }
   .lt-nec-zona .tp[data-escena] .tp-campo::placeholder {
     color: var(--texto-3);
@@ -477,19 +500,6 @@
     align-items: center;
     padding-inline-start: var(--esp-1);
   }
-  .fp-vista-una > .fp-agrandar {
-    position: static;
-    display: flex;
-    min-width: 2.75rem;
-    height: 2.75rem;
-    align-items: center;
-    gap: var(--esp-1-5);
-    padding-inline: var(--esp-2);
-    border-radius: var(--radio-3);
-    color: var(--texto-2);
-    font: inherit;
-    font-size: var(--letra-4);
-  }
 
   /* Todas con foto: tarjetas con el mismo relieve; el número va al lado del texto. */
   .lt-nec-zona .tp[data-escena] .fp-op {
@@ -508,8 +518,7 @@
   .lt-nec-zona .tp[data-escena] .fp-op > .tp-op > .tp-op-nombre {
     padding-top: 0.0625rem;
   }
-  .lt-nec-zona .tp[data-escena] .fp-op > .fp-marco + .tp-op,
-  .lt-nec-zona .tp[data-escena] .fp-op > .fp-agrandar {
+  .lt-nec-zona .tp[data-escena] .fp-op > .fp-marco + .tp-op {
     border: 0;
   }
   .lt-nec-zona .tp[data-escena] [data-forma="mezcla"][data-fotos] {
@@ -532,12 +541,6 @@
     width: min(100%, calc(var(--fp-baja) * var(--fp-propia)));
     align-self: start;
   }
-  .lt-nec-zona .tp[data-escena] [data-forma="mezcla"] > .fp-op[data-elige] > .fp-agrandar {
-    align-self: start;
-  }
-  .lt-nec-zona .tp[data-escena] [data-forma="mezcla"] > .fp-op:not([data-parada]) > .fp-agrandar > span {
-    display: none;
-  }
   .lt-nec-zona .tp[data-escena] [data-forma="mezcla"] > .fp-op[data-elige][data-parada] {
     --fp-baja: calc(var(--fp-alto) * 1.1);
     width: auto;
@@ -550,10 +553,6 @@
   .lt-nec-zona .tp[data-escena] [data-forma="mezcla"] > .fp-op[data-elige][data-parada] > .fp-marco {
     width: calc(var(--fp-baja) * var(--fp-propia));
   }
-  .lt-nec-zona .tp[data-escena] [data-forma="mezcla"] > .fp-op[data-elige][data-parada] > .fp-agrandar {
-    justify-content: flex-start;
-    padding-inline: var(--esp-2-5);
-  }
   .lt-nec-zona .tp[data-escena] [data-forma="paradas"] {
     --fp-alto: clamp(11rem, 30vh, 16.5rem); /* con más, a 1080 de alto aparecía el deslizador por unos píxeles */
     --tp-num: 1.25rem;
@@ -561,9 +560,6 @@
   .lt-nec-zona .tp[data-escena] [data-forma="paradas"] > .fp-op > .tp-op {
     gap: 0 var(--esp-1-5);
     padding: var(--esp-2);
-  }
-  .lt-nec-zona .tp[data-escena] [data-forma="acostadas"] > .fp-op > .fp-agrandar {
-    align-self: start;
   }
   .lt-nec-zona .tp[data-escena] [data-forma="acostadas"]:is([data-cuantas="5"], [data-cuantas="6"]) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -587,10 +583,6 @@
   }
   .lt-nec-zona .tp[data-escena] .fp-op > .tp-op:not(:disabled):hover {
     background: none;
-  }
-  .fp-vista-una > .fp-agrandar:hover:not(:disabled) {
-    background: var(--control-realce);
-    color: var(--texto-1);
   }
 }
 @container (min-width: 44rem) {
@@ -663,7 +655,7 @@
   .lt-nec-zona .pide.tp[data-escena] {
     --fp-alto: 16rem;
     --fp-tope: 22rem; /* una casi cuadrada llena el ancho */
-    max-height: min(32rem, 56dvh);
+    max-height: min(36rem, 62dvh);
     gap: var(--esp-1-5);
   }
   .lt-nec-zona .tp[data-escena] .fp-unica .fp-marco {
@@ -715,5 +707,34 @@
   .lt-nec-zona .tp[data-escena] .tp-op {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* Escribiendo, la bandeja puede ser más alta: el campo crece y las opciones siguen a mano. */
+.lt-nec-zona .pide.tp[data-escena][data-escribiendo] {
+  max-height: min(44rem, 72dvh);
+}
+@media (max-width: 35rem) {
+  .lt-nec-zona .tp[data-escena][data-escribiendo] {
+    --fp-alto: 6rem;
+    --fp-tope: 6rem;
+  }
+  .lt-nec-zona .pide.tp[data-escena][data-escribiendo] {
+    max-height: min(44rem, 72dvh);
+  }
+  .lt-nec-zona .tp[data-escena][data-marca] .fp-unica.fp-unica {
+    width: 4rem;
+  }
+}
+/* Con el teclado abierto y marcando, el campo y «Enviar» comparten renglón: así las opciones siguen teniendo lugar. */
+@media (max-width: 35rem) and (max-height: 40rem) {
+  .lt-nec-zona .tp[data-escena][data-marca] .tp-pie > .tp-campo-fila {
+    flex: 1 1 9rem;
+  }
+  .lt-nec-zona .tp[data-escena][data-marca] .tp-pie > .capsula.tp-enviar[data-marca] {
+    flex: 0 1 8.5rem;
+  }
+  .lt-nec-zona .tp[data-escena][data-marca][data-escribiendo] .tp-saltar {
+    display: none;
   }
 }

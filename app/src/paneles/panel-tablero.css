@@ -237,6 +237,41 @@
   }
 }
 
+/* Con fotos o con el dedo la opción sólo se marca: letra, nombre, «Elegida», y este botón manda. */
+.ptab-op > .tp-letra + span {
+  flex: 1;
+  min-width: 0;
+}
+.ptab-op[aria-pressed="true"] {
+  border-color: var(--acento);
+  background: var(--capa-hover);
+}
+.ptab-enviar {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-1-5);
+  padding: var(--esp-1-5) var(--esp-2-5);
+  border: 1px solid var(--acento);
+  border-radius: var(--r-sm);
+  background: var(--acento);
+  color: var(--acento-texto);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ptab-enviar:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+.ptab-enviar:disabled {
+  border-color: var(--borde-3);
+  background: none;
+  color: var(--texto-3);
+  cursor: default;
+}
+
 .ptab-otra {
   display: flex;
   align-items: flex-end;

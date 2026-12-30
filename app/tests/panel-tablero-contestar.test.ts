@@ -92,6 +92,11 @@ const quieto = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
 const textoDe = (x: any): string => (Array.isArray(x) ? x.map(textoDe).join("") : typeof x === "string" ? x : (x?.props ? textoDe(x.props.children) : ""));
+/** Con fotos, contestar son dos toques: marcar la opción y «Enviar». */
+const marcarYMandar = () => {
+  if (!clase("ptab-op")[0]!.props["aria-pressed"]) clase("ptab-op")[0]!.props.onClick();
+  clase("ptab-enviar")[0]!.props.onClick();
+};
 const mandar = (n: number) => clase("ptab-otra")[n]!.props.onSubmit({ preventDefault() {} });
 const campo = (n: number) => dibujar().filter((x) => x.type === "textarea")[n]!;
 
@@ -108,15 +113,21 @@ test("la foto de la pregunta y la de cada opción se dibujan, y contesta sólo e
   assert.equal(nodos.find((n) => n.type === FotoDePregunta)?.props.foto.ruta, "/tmp/fotos/todas.png");
   const ops = nodos.filter((n) => n.type === OpcionConFoto);
   assert.deepEqual(ops.map((o) => [o.props.grupo.hay, o.props.foto?.ruta, o.props.nombre]), [[true, "/tmp/fotos/azul.png", "La azul"], [true, undefined, "La verde"]]);
-  // Tocar la foto toca el botón de su opción (`elige`; agrandar tiene el suyo): el único que contesta es ese botón, nada que lo envuelva.
+  // Tocar la foto nunca elige (la agranda, FotosPregunta.tsx); con fotos, el botón de la opción sólo la marca.
   const armada = OpcionConFoto(ops[0]!.props as never) as unknown as Nodo;
   const marco = armada.props.children;
   const boton = marco.props.children;
   assert.equal(marco.props.foto.ruta, "/tmp/fotos/azul.png");
-  assert.equal(marco.props.elige, true);
   assert.equal(boton.type, "button");
   assert.equal(armada.props.onClick, undefined);
+  const enviar = () => clase("ptab-enviar")[0]!;
+  assert.equal(enviar().props.disabled, true, "sin nada marcado no hay qué enviar");
   boton.props.onClick();
+  await quieto();
+  assert.deepEqual(guardadas, [], "marcar no manda");
+  assert.equal(enviar().props.disabled, false);
+  assert.match(textoDe(enviar()), /Send: A, La azul/);
+  enviar().props.onClick();
   await quieto();
   assert.deepEqual(guardadas, [[41, { tipo: "pregunta", opcion: "a" }]]);
 });
@@ -154,7 +165,7 @@ test("lo contestado se deshace: borra la respuesta, la pregunta vuelve y lo escr
 test("«Deshacer» sigue con el tablero ya refrescado y se va solo a los segundos", async () => {
   mock.timers.enable({ apis: ["setTimeout"] });
   try {
-    clase("ptab-op")[0]!.props.onClick();
+    marcarYMandar();
     await quieto();
     datos = leido(true);
     assert.equal(clase("ptab-deshacer").length, 1);
@@ -169,13 +180,13 @@ test("«Deshacer» sigue con el tablero ya refrescado y se va solo a los segundo
 
 test("si no se pudo contestar o deshacer, se dice y no se pierde nada", async () => {
   falla = true;
-  clase("ptab-op")[0]!.props.onClick();
+  marcarYMandar();
   await quieto();
   assert.equal(clase("ptab-deshacer").length, 0);
   assert.equal(clase("ptab-otra").length, 2);
   assert.match(textoDe(clase("ptab-aviso")[0]), /HTTP 502/);
   falla = false;
-  clase("ptab-op")[0]!.props.onClick();
+  marcarYMandar();
   await quieto();
   falla = true;
   clase("ptab-deshacer")[0]!.props.onClick();

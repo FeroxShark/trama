@@ -278,11 +278,18 @@
     max-width: none;
     grid-column: 1 / -1;
   }
-  .hoja-pedido .tp-campo.tp-campo {
-    height: 3rem;
-    max-width: none;
+  .hoja-pedido .tp-campo-caja {
     border-radius: 1.5rem;
+  }
+  .hoja-pedido .tp-campo.tp-campo {
+    min-height: calc(3rem - 2px);
+    padding-block: 0.8125rem;
+    padding-inline-start: var(--esp-4);
     font-size: var(--letra-7);
+  }
+  .hoja-pedido .tp-enviar[data-marca],
+  .hoja-pedido .tp-campo-nota {
+    grid-column: 1 / -1;
   }
   .hoja-pedido .capsula.tp-campo-env {
     width: 3rem;
@@ -517,58 +524,14 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  /* Las fotos, chicas: una fila por opción (la foto a la izquierda, su botón al lado), para comparar sin desplazar. Tocar la foto la agranda. */
-  .hoja-pedido .fp-unica {
-    width: min(100%, calc(11rem * var(--fp-forma)));
-    margin: var(--esp-3) auto 0;
-  }
-  .hoja-pedido .tp-ops.tp-ops[data-fotos] {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  /* Las fotos van como en la bandeja (fotos-pregunta.css): un renglón por opción. */
   .hoja-pedido .fp-op {
     border-radius: 1rem;
   }
-  .hoja-pedido .fp-op[data-elige] {
-    --fp-tope: 12rem;
-  }
-  /* Acostadas: una fila por opción (la foto, su texto y el botón de agrandar). Las paradas van lado a lado, como en la bandeja. */
-  .hoja-pedido :not([data-forma="paradas"]) > .fp-op[data-elige] {
-    min-height: 7.5rem;
-    grid-template:
-      "foto op ver" 1fr
-      / auto minmax(0, 1fr) auto;
-  }
-  .hoja-pedido :not([data-forma="paradas"]) > .fp-op[data-elige] > .fp-marco {
-    width: min(9rem, calc(var(--fp-tope) * var(--fp-propia)));
-    align-self: center;
-  }
-  .hoja-pedido :not([data-forma="paradas"]) > .fp-op[data-elige] > .fp-agrandar {
-    border-top: 0;
-  }
-  .hoja-pedido :not([data-forma="paradas"]) > .fp-op[data-elige] > .fp-agrandar > span {
-    display: none;
-  }
-  .hoja-pedido .tp-ops.tp-ops[data-forma="paradas"] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .hoja-pedido .tp-ops.tp-ops[data-forma="paradas"][data-fotos="3"] {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
   .hoja-pedido .fp-op > .capsula.tp-op {
     min-width: 0;
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-items: flex-start;
     border-radius: 0;
     overflow-wrap: anywhere;
-  }
-  .hoja-pedido :not([data-forma="paradas"]) > .fp-op > .fp-marco + .capsula.tp-op {
-    border-top: 0;
-    border-left: 1px solid var(--contorno-isla);
-  }
-  .hoja-pedido .fp-unica .fp-lupa {
-    width: 1.5rem;
-    height: 1.5rem;
   }
   .hoja-pil-i {
     color: var(--acento);

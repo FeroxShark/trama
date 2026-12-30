@@ -51,14 +51,14 @@ export function VerFotos({ src, lista, indice = 0, desde, alCerrar }: { src?: st
 }
 
 /* El archivo abierto: una imagen, en el visor propio (con las otras del chat, para pasar de una a otra); lo demás, en el mismo marco. */
-export function VerArchivo({ a, linea, desde, alCerrar }: { a: ArchivoDeHerramienta; linea?: number | null; /** El botón que la abrió: de ahí sale la galería y ahí vuelve el foco. */ desde?: HTMLElement | null; alCerrar: () => void }) {
+export function VerArchivo({ a, linea, desde, pie, alCerrar }: { a: ArchivoDeHerramienta; linea?: number | null; /** El botón que la abrió: de ahí sale la galería y ahí vuelve el foco. */ desde?: HTMLElement | null; /** Sólo con fotos: lo que va abajo, según cuál se mira. */ pie?: (actual: FotoGaleria, n: number, total: number, cerrar: () => void) => ReactNode; alCerrar: () => void }) {
   // El atrás del celular cierra el visor (y no la app): todo cierre pasa por acá.
   const cerrar = useAtrasVisor(alCerrar);
   const imagen = a.tipo === "imagen";
   const maquina = useContext(MaquinaDelChat);
   // El audio y el video no viajan enteros: el reproductor los pide por partes (Medio.tsx).
   const v = useArchivoVisto(a.ruta, !imagen && a.tipo !== "audio" && a.tipo !== "video");
-  if (imagen || v?.tipo === "imagen") return <Galeria inicial={{ clave: `r:${a.ruta}`, ruta: a.ruta }} desde={desde} alCerrar={cerrar} />;
+  if (imagen || v?.tipo === "imagen") return <Galeria inicial={{ clave: `r:${a.ruta}`, ruta: a.ruta }} desde={desde} alCerrar={cerrar} pie={pie && ((actual, n, total) => pie(actual, n, total, cerrar))} />;
   return <VisorArchivo a={a} v={v} linea={linea} maquina={maquina} desde={desde} alCerrar={cerrar} />;
 }
 
