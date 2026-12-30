@@ -10,6 +10,9 @@ import type { AvisoLider } from "../datos/contrato";
 /** `oculto`: no se pinta, pero su texto cuenta para no repetirlo (el error de límite tapado por el aviso de límite). */
 export type AvisoVisto = AvisoLider & { oculto?: boolean };
 
+/** Un límite que sólo cuenta que queda poco: el turno sigue, así que en el chat no se dice (el cupo ya se ve en la barra, Uso y Misión). */
+export const soloDePoco = (a: AvisoVisto) => a.clase === "limite" && !a.rechazado && !a.cierre;
+
 const textoDe = (a: AvisoVisto) => (a.clase === "error" ? a.texto : a.clase === "salio" ? a.texto : null);
 const rechazo = (a: AvisoVisto) => a.clase === "limite" && a.rechazado;
 const deLimite = (a: AvisoVisto) => a.clase === "error" && a.codigo === "rate_limit";

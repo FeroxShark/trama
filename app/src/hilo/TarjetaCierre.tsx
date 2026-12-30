@@ -1,6 +1,6 @@
 // El aviso y las acciones de cupo viven junto a la caja en la que se sigue el chat.
 import { memo, useRef, useState, type ReactNode } from "react";
-import { ArrowRightLeft, Ban, FileText, RotateCcw, TriangleAlert, X } from "lucide-react";
+import { ArrowRightLeft, Ban, FileText, TriangleAlert, X } from "lucide-react";
 import { entradaRigeAModelo, suscripcionDeModelo } from "../../electron/cierre-cupo";
 import type { CierreVisto } from "../../electron/cierre-chats";
 import { Interruptor } from "../ui/componentes";
@@ -48,30 +48,23 @@ export const TarjetaCierre = memo(function TarjetaCierre({ c, lectura, proveedor
   const idioma = useIdioma();
   // Un turno rechazado es un hecho: aunque la última lectura del uso sea vieja y diga que hay lugar, el cupo no volvió hasta su hora.
   const cupo = lectura !== undefined && !(lectura === null && c?.sinContestar) ? lectura : cupoDelCierre(c ?? null, Date.now() / 1000);
-  if (!c && !cupo) return null;
+  if (!cupo) return null;
   const s = SUSCRIPCION[proveedor ?? c?.proveedor ?? ""] ?? "";
-  const vuelve = cupo ? cupo.vuelve : (c?.vuelve ?? null);
-  const h = vuelve === null ? null : hora(vuelve);
-  const pct = new Intl.NumberFormat(idioma, { maximumFractionDigits: 1 }).format(Math.max(0.1, cupo?.libre ?? 0));
-  const titulo = cupo?.sin
-    ? t(h ? "cierre.agotadoHora" : "cierre.agotado", { s, h: h ?? "" })
-    : cupo
-      ? t("cierre.bajo", { s, pct })
-      : t(c?.fase === "retomado" ? "cierre.titulo.retomado" : "cierre.titulo.volvio");
+  const h = cupo.vuelve === null ? null : hora(cupo.vuelve);
+  const pct = new Intl.NumberFormat(idioma, { maximumFractionDigits: 1 }).format(Math.max(0.1, cupo.libre ?? 0));
+  const titulo = cupo.sin ? t(h ? "cierre.agotadoHora" : "cierre.agotado", { s, h: h ?? "" }) : t("cierre.bajo", { s, pct });
   const retomarHora = c?.vuelve == null ? null : hora(c.vuelve);
   const retomarFrase = c?.vuelve == null ? "" : aLaHora(c.vuelve);
   // Un turno que rechazó el límite: se dice qué pasa con lo que quedó sin contestar.
   const rechazado = c && (c.sinContestar || c.sinResumen);
   const sub = c?.agotado && !borrador
     ? t("cierre.sub.agotado")
-    : cupo
-      ? rechazado && !borrador
-        ? t(c.retomar && !c.duenoEscribio && c.vuelve !== null ? "cierre.sinContestar" : "cierre.sinContestarManual", { h: retomarFrase })
-        : t(borrador ? "cierre.borrador" : nuevo ? "cierre.elegir" : c?.fase === "cerrando" ? "cierre.enCurso" : c?.fase === "cerrado" ? "cierre.guardado" : "cierre.historial")
-      : t(rechazado ? (c.fase === "retomado" ? "cierre.sub.retomadoPendiente" : "cierre.sub.volvioPendiente") : c?.fase === "retomado" ? "cierre.sub.retomado" : "cierre.sub.volvio", { s });
-  const Icono = cupo?.sin ? Ban : cupo ? TriangleAlert : RotateCcw;
+    : rechazado && !borrador
+      ? t(c.retomar && !c.duenoEscribio && c.vuelve !== null ? "cierre.sinContestar" : "cierre.sinContestarManual", { h: retomarFrase })
+      : t(borrador ? "cierre.borrador" : nuevo ? "cierre.elegir" : c?.fase === "cerrando" ? "cierre.enCurso" : c?.fase === "cerrado" ? "cierre.guardado" : "cierre.historial");
+  const Icono = cupo.sin ? Ban : TriangleAlert;
   return (
-    <section className="cq isla" data-fase={c?.fase} data-cupo={cupo?.sin ? "sin" : cupo ? "poco" : undefined} aria-label={titulo}>
+    <section className="cq isla" data-fase={c?.fase} data-cupo={cupo.sin ? "sin" : "poco"} aria-label={titulo}>
       <div className="cq-cab" role="status">
         <span className="cq-ico" aria-hidden="true"><Icono size={16} strokeWidth={2} /></span>
         <div>
@@ -85,7 +78,7 @@ export const TarjetaCierre = memo(function TarjetaCierre({ c, lectura, proveedor
         ) : null}
       </div>
       <div className="cq-acciones">
-        {cupo && c?.fase !== "cerrando" && alSeguir ? (
+        {c?.fase !== "cerrando" && alSeguir ? (
           <div className="cq-seguir">
             <button type="button" className="cq-prim capsula" onClick={alSeguir} aria-haspopup="dialog" disabled={abriendo}>
               <ArrowRightLeft size={14} strokeWidth={2} aria-hidden="true" />
@@ -101,7 +94,7 @@ export const TarjetaCierre = memo(function TarjetaCierre({ c, lectura, proveedor
                 {t("cierre.resumen")}
               </button>
             )}
-            {cupo && retomarHora && !c.duenoEscribio && !c.agotado && (c.fase === "cerrando" || c.fase === "cerrado") ? (
+            {retomarHora && !c.duenoEscribio && !c.agotado && (c.fase === "cerrando" || c.fase === "cerrado") ? (
               <label className="cq-retomar" data-tip={t("cierre.retomarHora", { h: retomarHora })}>
                 <Interruptor activo={c.retomar} alCambiar={(v) => ponerRetomar(c.sid, v)} aria-label={t("cierre.retomarHora", { h: retomarHora })} />
                 <span>{t("cierre.retomar")}</span>
@@ -171,6 +164,9 @@ export function CupoDelChat({ lider, modelo, uso, cupos, opciones, ocupado, hayB
       // Sin lugar para guardarlo, queda cerrado mientras viva la ventana.
     }
   };
+  // Mientras el chat puede seguir no hay cartel: el cupo ya se ve en la barra, en Uso y en Misión. Sale sin cupo, cerrando y guardando, o con
+  // un turno que el límite rechazó y sigue sin contestar.
+  const frenadoAhora = agotado || c?.fase === "cerrando" || (!!c?.sinContestar && !!delCierre?.sin);
   // Un envío frenado o una respuesta pendiente se muestran igual: ahí el cartel explica por qué no salió el mensaje.
   const oculto = !!claveCartel && cerrados.includes(claveCartel) && !borrador && !c?.sinContestar;
   const continuar = async (elegido: string) => {
@@ -186,10 +182,10 @@ export function CupoDelChat({ lider, modelo, uso, cupos, opciones, ocupado, hayB
   };
   return (
     <>
-      {(c || cupo) && !oculto ? (
+      {frenadoAhora && !oculto ? (
         <TarjetaCierre
           c={c}
-          lectura={cupo}
+          lectura={cupo ?? (c?.fase === "cerrando" ? delCierre : null)}
           proveedor={ubicacionDe(modelo)?.suscripcion}
           nuevo={!lider}
           borrador={borrador}

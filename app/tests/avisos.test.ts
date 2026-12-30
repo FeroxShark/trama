@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sinReintento, sumarAviso, type AvisoVisto } from "../src/hilo/avisos.ts";
+import { sinReintento, sumarAviso, type AvisoVisto, soloDePoco } from "../src/hilo/avisos.ts";
 import type { AvisoLider } from "../src/datos/contrato.ts";
 
 const juntar = (as: AvisoLider[]) => as.reduce<AvisoVisto[]>(sumarAviso, []);
@@ -57,6 +57,13 @@ test("un límite por ventana; cerca del límite no tapa errores", () => {
   ]);
   assert.equal(as.filter((a) => a.clase === "limite").length, 2);
   assert.equal(visibles(as).length, 3);
+});
+
+test("en el chat sólo se dice el límite que frenó: el de «queda poco» no", () => {
+  const limite = { clase: "limite", ventana: "five_hour", hasta: 1, uso: 0.95 } as const;
+  assert.equal(soloDePoco({ ...limite, rechazado: false }), true);
+  assert.equal(soloDePoco({ ...limite, rechazado: true }), false);
+  assert.equal(soloDePoco({ ...limite, rechazado: false, cierre: { suscripcion: "claude", restante: 3 } }), false);
 });
 
 test("errores repetidos y salio sin texto", () => {

@@ -12,7 +12,7 @@ import { Boton } from "../ui/componentes";
 import { EVENTO_CAMBIAR_MODELO, esAvisoSinCupoOpencode } from "./agotados";
 import { coma, t, textoError } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import type { AvisoVisto } from "./avisos";
+import { soloDePoco, type AvisoVisto } from "./avisos";
 import { MODO } from "../modo";
 import { nombreModelo } from "./opciones";
 import { ofreceSeguir } from "./seguir-con";
@@ -62,11 +62,9 @@ export function textoAviso(a: AvisoVisto): { texto: string; tono: "grave" | "ojo
       const h = a.hasta ? hora(a.hasta) : null;
       // El cierre ordenado por cupo (electron/cierre-chats.ts): lo avisa Trama, no el `claude`.
       if (a.cierre) return { texto: t(h ? "aviso.cupoBajo" : "aviso.cupoBajoSinHora", { s: nombreSuscripcion(a.cierre.suscripcion), h: a.hasta ? aLaHora(a.hasta) : "" }), tono: "ojo" };
-      if (a.rechazado)
-        return { texto: h ? t("aviso.limite", { v, h }) : t("aviso.limiteSinHora", { v }), tono: "grave" };
-      if (a.uso === null) return { texto: v, tono: "ojo" };
-      const p = Math.round(a.uso <= 1 ? a.uso * 100 : a.uso);
-      return { texto: h ? t("aviso.limiteCerca", { v, p, h }) : t("aviso.limiteCercaSinHora", { v, p }), tono: "ojo" };
+      // Sin rechazo ni cierre no se pinta (`soloDePoco`).
+      if (!a.rechazado) return { texto: v, tono: "ojo" };
+      return { texto: h ? t("aviso.limite", { v, h }) : t("aviso.limiteSinHora", { v }), tono: "grave" };
     }
     case "error":
       return { texto: textoError(a.texto), tono: "grave" };
@@ -108,7 +106,7 @@ export function Avisos({
   deshabilitado?: boolean;
 }) {
   useIdioma();
-  const vis = avisos.filter((a) => !a.oculto);
+  const vis = avisos.filter((a) => !a.oculto && !soloDePoco(a));
   if (!vis.length) return null;
   return (
     <div className="avisos" role="status">
