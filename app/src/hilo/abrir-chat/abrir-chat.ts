@@ -82,7 +82,7 @@ function vecinos(fila: HTMLElement, barra: Element) {
 function animar(app: HTMLElement, origen: Origen, fila: HTMLElement | null, ida: boolean) {
   enCurso?.();
   const hilo = app.querySelector<HTMLElement>(CHAT);
-  if (!hilo) return;
+  if (!hilo) return app.removeAttribute("data-abre");
   const celu = esAngosto();
   const raiz = getComputedStyle(document.documentElement);
   const escrito = raiz.getPropertyValue("--t-abrir").trim();
