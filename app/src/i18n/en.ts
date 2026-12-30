@@ -5995,6 +5995,8 @@ export const en = {
   "dormir.msjSi": "Meanwhile, you can decide this on your own:",
   "dormir.msjNo": "Don't do this without me:",
   "dormir.msjFin": "If something needs me, leave it on the board and carry on with the rest. If I write earlier, I'm back.",
+  "qc.e.dormias.frase": "When you come back, Trama tells you what happened and asks one thing at a time.",
+  "qc.e.dormias.ayuda": "It shows up on its own when you come back after a few hours.",
   "dormias.nombre": "What happened while you were away",
   "dormias.titulo": "While you slept",
   "dormias.tituloDia": "While you were away",

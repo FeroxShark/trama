@@ -45,6 +45,11 @@
    "ci": "linux-ventana",
    "mira": ["src/hilo/ModosLogo.tsx", "src/hilo/modos-logo", "src/hilo/MenuModelo.tsx"]
   },
+  "dormias": {
+   "s": 150,
+   "ci": "linux-ventana",
+   "mira": ["src/hilo/dormias/", "src/datos/fixtures-dormias.ts", "electron/presencia"]
+  },
   "consola-logo": {
    "s": 60,
    "ci": "linux-ventana",

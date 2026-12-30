@@ -5981,6 +5981,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "dormir.msjSi": "Mientras tanto, esto lo podés decidir solo:",
   "dormir.msjNo": "Esto no lo hagas sin mí:",
   "dormir.msjFin": "Si algo me necesita, dejalo anotado en el tablero y seguí con lo demás. Si te escribo antes, ya volví.",
+  "qc.e.dormias.frase": "Al volver, Trama te cuenta qué pasó y te pregunta de a una.",
+  "qc.e.dormias.ayuda": "Aparece sola al volver después de varias horas.",
   "dormias.nombre": "Lo que pasó mientras no estabas",
   "dormias.titulo": "Mientras dormías",
   "dormias.tituloDia": "Mientras no estabas",

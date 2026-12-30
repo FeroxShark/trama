@@ -147,8 +147,9 @@
   width: 100%;
   min-width: 0;
   min-height: 3.5rem;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--esp-3);
+  gap: 0 var(--esp-3);
   padding: var(--esp-2) var(--esp-4);
   border: 0;
   border-radius: var(--r-lg);
@@ -160,13 +161,14 @@
   text-align: left;
 }
 .dm-fila-n {
-  flex: 1;
+  flex: 1 1 9rem;
   min-width: 0;
   overflow-wrap: anywhere;
   line-height: 1.3;
 }
 .dm-fila-q {
   flex: none;
+  margin-left: auto;
   color: var(--texto-4);
   font-size: var(--letra-6);
 }
@@ -215,8 +217,9 @@
 .dm-cuerpo {
   min-height: 0;
   flex: 1;
-  overflow-y: auto;
+  overflow: hidden auto;
   overscroll-behavior: contain;
+  scroll-padding-bottom: 11rem;
 }
 .dm-pregunta {
   display: flex;
@@ -234,8 +237,7 @@
   background: none;
   box-shadow: none;
 }
-.dm .tp-q,
-.dm .tp-q[data-larga] {
+.dm .pide.tp .tp-q {
   font-size: 1.375rem;
   line-height: 1.25;
   text-wrap: balance;
@@ -255,6 +257,7 @@
 }
 .dm .tp-opciones {
   overflow: visible;
+  margin-inline: 0;
 }
 /* Una al lado de la otra mientras entren. */
 .dm .tp-ops[data-fotos],
@@ -262,6 +265,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   gap: var(--esp-3);
+  padding: var(--esp-0-5);
 }
 .dm .capsula.tp-op {
   min-height: 3.5rem;
@@ -274,8 +278,16 @@
 .dm .tp-op-detalle {
   font-size: var(--letra-6);
 }
+/* Lo que se escribe y «Enviar», siempre a mano aunque las opciones deslicen. */
 .dm .tp-pie {
+  position: sticky;
+  z-index: 2;
+  flex: none;
+  align-content: flex-end;
+  bottom: 0;
   margin-top: auto;
+  padding-top: var(--esp-2);
+  background: var(--sup-1);
 }
 .dm .tp-campo-fila {
   max-width: none;
@@ -312,7 +324,7 @@
 .dm-pastilla {
   position: fixed;
   z-index: 40;
-  top: calc(env(safe-area-inset-top, 0px) + 4rem);
+  top: calc(env(safe-area-inset-top, 0px) + 5.25rem);
   left: 50%;
   display: flex;
   min-height: 2.5rem;
@@ -371,6 +383,39 @@
   }
 }
 
+/* Pantalla baja: todo más junto, para que entre sin deslizar tanto. */
+@media (max-width: 35rem) and (max-height: 45rem) {
+  .dm-tarjeta {
+    gap: var(--esp-2);
+    padding: var(--esp-3);
+  }
+  .dm-fila {
+    min-height: 2.75rem;
+    padding-block: var(--esp-1);
+  }
+  .dm-quien {
+    gap: var(--esp-2);
+    font-size: var(--letra-5);
+    line-height: 1.3;
+  }
+  .dm-luna {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .dm .pide.tp,
+  .dm .tp-cuerpo {
+    gap: var(--esp-2);
+  }
+  .dm .pide.tp .tp-q {
+    font-size: var(--letra-7);
+  }
+  .dm .tp-ctx {
+    font-size: var(--letra-6);
+  }
+  .dm .tp-pie > .tp-enviar {
+    flex: 1 1 auto;
+  }
+}
 @keyframes dm-entra {
   from {
     opacity: 0;

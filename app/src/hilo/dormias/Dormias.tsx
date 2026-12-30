@@ -26,7 +26,7 @@ import { enCurso, ponerPedidosAlDia, suscribir } from "../vivo";
 import { fueDeNoche, guardadoValido, siguiente, trabajaron, vigente, type Fila, type Guardado, type Quedo } from "./logica";
 import { Pregunta } from "./Pregunta";
 import { useVolver } from "./volver";
-import "./dormias.css";
+import "./dormias-estilos.css";
 
 type Props = {
   lideres: readonly Lider[];
@@ -276,7 +276,8 @@ function Mazo({ children, alCerrar, atras, clave }: { children: React.ReactNode;
   const angosto = useAngosto();
   const quieto = useReducedMotion() || MODO.quieto;
   useAtrasHoja(angosto, alCerrar, "dormias");
-  useFoco(raiz, { alCerrar, enfocar: "raiz" });
+  // Con una foto en grande encima, Escape es del visor.
+  useFoco(raiz, { alCerrar, enfocar: "raiz", ignorar: ".visor-img" });
   return (
     <div className="dm" data-dormias>
       <div className="dm-velo" onClick={alCerrar} />
