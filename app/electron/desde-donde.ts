@@ -114,7 +114,7 @@ export function parrafoDesde(a: Aparato, casa: Casa): string {
     return `No se sabe desde qué aparato te escribe la persona; este chat corre en ${maquina}. No supongas que está en esta máquina ni que ve su pantalla: si importa para lo que vas a pedirle o mostrarle, preguntale.`;
   if (a.aparato === "esta")
     return `La persona te escribe desde ${maquina}. Además de ver lo que pongas en tu mensaje, puede abrir archivos y carpetas con los programas de esta máquina. Puede estar manejándola a distancia: no supongas que está sentada frente a ella.`;
-  return `La persona te escribe desde ${queEs(a)} y no desde ${maquina}. Ahí ve las imágenes que pongas en tu mensaje y puede abrir en el visor de Trama los archivos que le nombres (imágenes, audio, video, PDF y texto). Desde ahí no ve la pantalla de esta máquina ni un programa, ventana o navegador que abras acá, y desde Trama no puede pegar un comando en una terminal de acá.`;
+  return `La persona te escribe desde ${queEs(a)} y no desde ${maquina}. Ahí ve las imágenes, y escucha y mira los audios y videos, que pongas en tu mensaje; también puede abrir en el visor de Trama los archivos que le nombres (imágenes, audio, video, PDF y texto). Desde ahí no ve la pantalla de esta máquina ni un programa, ventana o navegador que abras acá, y desde Trama no puede pegar un comando en una terminal de acá.`;
 }
 
 /** La nota que sale delante del mensaje: la que ya había (preguntas abiertas) con el párrafo adentro, o una nueva. */

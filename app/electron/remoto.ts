@@ -15,9 +15,12 @@ import { readFile } from "node:fs/promises";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import path from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { codificacionDe, comprimir, comprimirBase64, COMPRIMIR_DESDE, enTurno, esBase64, type Codificacion, type Compresor } from "./comprimir.ts";
 import { escapar, icono, iconoPng, manifest, type Identidad } from "./identidad.ts";
 import type { RolLocal } from "./llave.ts";
+import { respuestaDeMedio, type Apertura } from "./medio-servir.ts";
 import { cliente, type ConfigCliente } from "./remoto-cliente.ts";
 import type { Sesiones } from "./sesiones-web.ts";
 import { ipLimpia } from "./tailnet.ts";
@@ -92,6 +95,8 @@ export type OpcionesRemoto = {
   revocado?(ip: string): boolean;
   /** Corre el manejador de un canal del IPC. `ip` es la dirección real del socket (nunca `X-Forwarded-For`). */
   llamar(canal: string, args: unknown[], cliente: string, ip?: string): Promise<unknown>;
+  /** El audio o video que pide `/medio`, ya con los permisos de quien lo pide (`ip` como en `llamar`). Sin esto la ruta no existe. */
+  medio?(ruta: string, sid: string | null, ip: string): Promise<Apertura>;
   /** La query de la ventana (se pide en cada carga: el idioma o la letra pudieron cambiar). */
   consulta(): Record<string, string>;
   /** Quién es esta máquina (la PC u otra): título, color y ícono de lo que se sirve. Sin ella, o con `propia: false`, todo sale como siempre. */
@@ -510,6 +515,23 @@ export function crearRemoto(o: OpcionesRemoto) {
     res.end(cuerpo);
   }
 
+  /** `GET /medio?r=<ruta>&s=<sid>`: un audio o un video por partes, leído del disco a medida que se manda. */
+  async function medio(req: IncomingMessage, res: ServerResponse, url: URL, ip: string, vale: () => boolean) {
+    const ruta = url.searchParams.get("r");
+    if (!o.medio || !ruta) return negar(res, 404);
+    const m = await o.medio(ruta, url.searchParams.get("s"), ip);
+    if ("motivo" in m) return negar(res, m.motivo === "protegida" ? 403 : 404);
+    const r = await respuestaDeMedio(m, req.headers.range, req.method === "HEAD");
+    if (!vale() || res.destroyed) {
+      await r.cuerpo?.cancel();
+      return void res.destroy();
+    }
+    res.writeHead(r.estado, r.cabeceras);
+    if (!r.cuerpo) return void res.end();
+    // El navegador corta a cada rato (adelanta, pausa, se va): no es un error.
+    await pipeline(Readable.fromWeb(r.cuerpo as Parameters<typeof Readable.fromWeb>[0]), res).catch(() => {});
+  }
+
   async function atender(req: IncomingMessage, res: ServerResponse) {
     res.setHeader("x-content-type-options", "nosniff");
     res.setHeader("referrer-policy", "no-referrer");
@@ -584,6 +606,15 @@ export function crearRemoto(o: OpcionesRemoto) {
         res.on("close", () => clearInterval(mirar));
       }
       return eventos(req, res, url);
+    }
+    if (url.pathname === "/medio") {
+      if (sesion !== undefined) {
+        // Como los eventos: un video largo de una sesión que se cortó también se corta.
+        const mirar = setInterval(() => vale() || res.destroy(), latidoMs);
+        mirar.unref();
+        res.on("close", () => clearInterval(mirar));
+      }
+      return medio(req, res, url, de, vale);
     }
     if (pagina) {
       let html: string;

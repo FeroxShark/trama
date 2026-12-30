@@ -188,6 +188,7 @@ const puente = {
   },
   /** Un archivo que nombra la actividad de un worker (electron/archivo-ver.ts), sin validar; `null` si ya no está. */
   archivoVer: (ruta: string, sid?: string): Promise<unknown> => invocar("archivo:ver", ...(sid ? [ruta, sid] : [ruta])),
+  medioMotivo: (ruta: string, sid?: string): Promise<unknown> => invocar("medio:motivo", ...(sid ? [ruta, sid] : [ruta])),
   /** De cada ruta, si existe y es `"archivo"` o `"carpeta"` (electron/archivo-existe.ts); `null` si no está. */
   archivoExisten: (rutas: string[]): Promise<unknown> => invocar("archivo:existen", rutas),
   /** Las últimas líneas de la salida de una tarea de fondo (electron/tarea-salida.ts), sin validar; `null` si no hay. */

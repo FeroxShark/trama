@@ -3,7 +3,7 @@
 // Dos modos: todo en uno (el núcleo corre acá: pruebas, capturas, bench, dev, y sin motor) o cliente del
 // motor (electron/ventana-cliente.ts), si el motor responde en el socket local y `dueno` lo confirma.
 import { codigoSalida } from "./aislar.js"; // primero: en una corrida de prueba, ningún módulo toca los datos del usuario sin que quede anotado
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, session, shell, Tray } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, protocol, session, shell, Tray } from "electron";
 import { execFile } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -38,12 +38,17 @@ import { opcionesVidrio, ventanaTranslucida } from "./vidrio.js";
 import { vidrioGuardado } from "./preferencias.js";
 import { prepararComandos } from "./comandos-instalar.js";
 import { reiniciarVentana } from "./reiniciar-ventana.js";
+import { ESQUEMA_MEDIO } from "./medio-ruta.js";
+import { atenderMedioVentana } from "./medio-servir.js";
 
 // `trama --version`: imprime la versión y sale antes de abrir nada (Electron no la maneja solo; el AppImage de CI lo usa).
 if (process.argv.includes("--version")) {
   process.stdout.write(`${app.getVersion()}\n`);
   app.exit(0);
 }
+
+// El audio y el video de un mensaje, por partes (medio-servir.ts): la página carga de `file://` y no puede pedir del disco.
+protocol.registerSchemesAsPrivileged([{ scheme: ESQUEMA_MEDIO, privileges: { standard: true, secure: true, stream: true } }]);
 
 // Wayland nativo siempre que haya sesión Wayland: un cliente XWayland colgado puede congelar Hyprland
 // entero (pasó con webkit + GDK_BACKEND=x11); uno Wayland nativo colgado sólo se cuelga a sí mismo.
@@ -603,6 +608,7 @@ async function arrancar() {
   if (residente) log.escribir("info", "main", `trama arrancó (pid ${process.pid}, electron ${process.versions.electron}${cliente ? ", cliente del motor" : ""})`);
   await electronListo;
   // Corrector en español e inglés (Chromium trae sólo el idioma del sistema); el interruptor de Ajustes sólo apaga el subrayado.
+  protocol.handle(ESQUEMA_MEDIO, atenderMedioVentana);
   armarCorrector(session.defaultSession);
   crearVentana();
   armarLaBandeja();

@@ -218,6 +218,11 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Lo que escribe la persona no cambia de autor:** un sobre pegado sale con una marca invisible (`dePersona`); el rótulo viejo sólo se lee en mensajes anteriores a `desde` (`mensajes-lider.json`).
 - Lo cubren `tests/mensaje-lider.test.ts`, las pruebas de los puentes y `tests/cierre-nucleo.test.ts`.
 
+## Audio y video en un mensaje
+
+- `![descripción](ruta)` con extensión de audio o video se reproduce ahí (`app/src/hilo/Medio.tsx`); una ruta suelta entre comillas invertidas de un agente, también (`medio-menciones.ts`). Los bytes van por partes: `/medio` (`remoto.ts`) o el protocolo `trama-medio:` en la ventana (`main.ts`), nunca en base64.
+- Permisos: los de las imágenes (`medio-servir.ts`, `zona-remota.ts`, `imagen-autorizada.ts`). Lo cubren `tests/medio.test.ts` y `scripts/prueba-medio.mjs`.
+
 ## Las fotos de un chat se pasan de una a otra (un solo visor)
 
 - El visor es uno solo: el marco (`app/src/hilo/Visor.tsx`: barra, título, botones, «más», Esc) con dos contenidos, las fotos (`VisorImagen.tsx`, gestos en `visor-gestos.ts`, cuentas en `visor-zoom.ts`) y lo demás (`VisorArchivo.tsx`: PDF, texto, markdown, audio y video). Se abre con `VerArchivo` (un archivo) o `VerFotos` (bytes). No se hace otro.

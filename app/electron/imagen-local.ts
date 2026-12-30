@@ -96,10 +96,10 @@ export function imagenDeAca(ruta: string, plataforma: NodeJS.Platform): boolean 
  * ¿La ruta real `real` de la imagen `pedida` sigue siendo de acá? En Windows, una unidad de red (`Z:\a\x.png`) se
  * resuelve a `\\servidor\recurso\a\x.png`: vale sólo si se la pidió por la letra y el final de las dos coincide.
  */
-export function realDeImagenDeAca(pedida: string, real: string, plataforma: NodeJS.Platform): boolean {
-  if (imagenDeAca(real, plataforma)) return true;
+export function realDeImagenDeAca(pedida: string, real: string, plataforma: NodeJS.Platform, deAca: typeof imagenDeAca = imagenDeAca): boolean {
+  if (deAca(real, plataforma)) return true;
   if (plataforma !== "win32" || !/^[A-Za-z]:\\/.test(pedida) || !/^\\\\[^\\?.]/.test(real)) return false;
-  return imagenDeAca(pedida, plataforma) && real.toLowerCase().endsWith(pedida.slice(2).toLowerCase());
+  return deAca(pedida, plataforma) && real.toLowerCase().endsWith(pedida.slice(2).toLowerCase());
 }
 
 /** Dónde buscarla en esta plataforma: una ruta de Windows sólo se lee en Windows (y, por `/mnt`, en WSL); una de Linux, no en Windows. */

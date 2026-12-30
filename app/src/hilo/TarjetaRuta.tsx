@@ -306,7 +306,8 @@ export function ArchivoEnLinea({
         <code data-ruta="">{texto}</code>
         <Ico size={12} strokeWidth={2} aria-hidden="true" />
       </button>
-      {!maquina ? <EnCarpeta ruta={item.ruta} /> : null}
+      {/* «Mostrar en la carpeta» abre el explorador de la PC: fuera de la ventana no va. */}
+      {!maquina && esVentana() ? <EnCarpeta ruta={item.ruta} /> : null}
       <CopiarRuta ruta={item.ruta} />
       {ver && info ? (
         <VerArchivo

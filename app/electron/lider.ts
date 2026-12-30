@@ -127,7 +127,8 @@ import { argvFast, esClaudeOficial, fastDesfasado, soportaFastCodex } from "./es
 import { archivoUsoCuenta, cuentaConConversacion, cuentaQueToca, cuentasClaude, entornoCuenta, preferidaClaude, usoParaReparto, type CuentaTrabada } from "./uso-cuentas.ts";
 import { esElProceso, sesionesVivas, type Sesion } from "./sesiones.js";
 import { leerMedidaImagen } from "./imagen-local.ts";
-import { claveRutaImagen, rutaImagen } from "./imagen-ruta.ts";
+import { rutaImagen } from "./imagen-ruta.ts";
+import { claveRutaMostrable } from "./medio-ruta.ts";
 import { crearImagenesPuestas, imagenEnVivo, imagenesDe as imagenesEnTexto, marcarDeAgente, type MensajeDeChat } from "./imagenes-nombradas.ts";
 import { log, silencio } from "./log.js";
 import { comprimidoDe, restaurarPorSid, restaurarTranscript } from "./transcript-zst.js";
@@ -3499,7 +3500,7 @@ const imagenesPuestas = crearImagenesPuestas(async (sid) => paraImagenes(visible
  * historial (`delHistorial`). Un worker de `pa` entra por su propio camino en `imagen-autorizada.ts`.
  */
 export async function imagenDelLider(sid: string, ruta: unknown, delHistorial: (sid: string) => Promise<boolean>): Promise<boolean> {
-  const pedida = claveRutaImagen(ruta, platLocal);
+  const pedida = claveRutaMostrable(ruta, platLocal);
   if (!pedida) return false;
   const esDeLider = esChatDeLider(sid, delHistorial);
   if (imagenEnVivo(foto(sid)?.hace, pendientes(sid), pedida, platLocal) && (await esDeLider())) return true;

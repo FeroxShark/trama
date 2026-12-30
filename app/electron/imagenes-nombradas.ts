@@ -4,7 +4,8 @@
 // nunca con lo que diga quien pide. Se lee con el mismo parser con que se dibuja, así lo que va en un bloque de código,
 // en una cita, en texto de la persona o en la salida de una página web / herramienta nunca cuenta.
 import { accionDeHerramienta, rutaDeHerramienta } from "./archivo-ruta.ts";
-import { claveRutaImagen, rutaAbsoluta, rutaImagen } from "./imagen-ruta.ts";
+import { rutaAbsoluta, rutaImagen } from "./imagen-ruta.ts";
+import { claveRutaMostrable, rutaMedio } from "./medio-ruta.ts";
 import { abrirSobre } from "./mensaje-lider.ts";
 import { bloques, trozos, type Bloque, type Lista } from "./markdown.ts";
 import type { Paso } from "./pasos.ts";
@@ -34,7 +35,7 @@ function delLider(m: MensajeDeChat): boolean {
 function enRenglon(texto: string, out: string[], conCodigo: boolean): void {
   for (const t of trozos(texto)) {
     if (t.tipo === "img") out.push(t.url);
-    else if (conCodigo && t.tipo === "code" && rutaImagen(t.texto)) out.push(t.texto);
+    else if (conCodigo && t.tipo === "code" && (rutaImagen(t.texto) || rutaMedio(t.texto))) out.push(t.texto);
     else if (t.tipo === "b" || t.tipo === "i" || t.tipo === "s") enRenglon(t.texto, out, conCodigo);
   }
 }
@@ -70,7 +71,7 @@ export function imagenesMostrablesDe(texto: string): string[] {
 }
 
 function agregarClave(out: Set<string>, candidata: unknown, plat?: Plataforma): void {
-  const k = claveRutaImagen(candidata, plat);
+  const k = claveRutaMostrable(candidata, plat);
   if (k) out.add(k);
 }
 
@@ -140,9 +141,9 @@ export function marcarDeAgente(lista: readonly MensajeDeChat[], anotado: (id: st
 export type HaceVivo = { que: string; nombre?: string | null; detalle?: string | null } | null | undefined;
 export type PendienteVivo = { ruta?: string | null; plan?: string | null; preguntas?: readonly { question?: string; header?: string }[] | null };
 
-/** ¿El turno en vivo, un plan o una pregunta abierta está mostrando o mirando la imagen `pedida` (una clave de `claveRutaImagen`)? */
+/** ¿El turno en vivo, un plan o una pregunta abierta está mostrando o mirando la imagen `pedida` (una clave de `claveRutaMostrable`)? */
 export function imagenEnVivo(hace: HaceVivo, pendientes: readonly PendienteVivo[], pedida: string, plat?: Plataforma): boolean {
-  const es = (r: unknown) => claveRutaImagen(r, plat) === pedida;
+  const es = (r: unknown) => claveRutaMostrable(r, plat) === pedida;
   if (hace?.que === "herramienta" && hace.nombre && accionDeHerramienta(hace.nombre) && es(hace.detalle)) return true;
   return pendientes.some(
     (p) => es(p.ruta) || [p.plan, ...(p.preguntas ?? []).flatMap((q) => [q.question, q.header])].some((t) => !!t && imagenesMostrablesDe(t).some(es)),
@@ -197,7 +198,7 @@ export function rutasDeTablero(vista: unknown, plat?: Plataforma): Set<string> {
 
 /** ¿Algún mensaje del líder o herramienta suya muestra la imagen `ruta`? */
 export function laPusoElLider(mensajes: readonly MensajeDeChat[], ruta: unknown, plat?: Plataforma): boolean {
-  const pedida = claveRutaImagen(ruta, plat);
+  const pedida = claveRutaMostrable(ruta, plat);
   return !!pedida && rutasDelLider(mensajes, plat).has(pedida);
 }
 
@@ -213,7 +214,7 @@ export function crearImagenesPuestas(leer: (sid: string) => Promise<readonly Men
   // Deduplica lecturas simultáneas del mismo chat (p. ej. 3 imágenes en paralelo) para no recorrer el transcript 3 veces.
   const enVuelo = new Map<string, Promise<Set<string> | null>>();
   return async (sid: string, ruta: unknown, vale: () => Promise<boolean>, plataforma = plat): Promise<boolean> => {
-    const pedida = claveRutaImagen(ruta, plataforma);
+    const pedida = claveRutaMostrable(ruta, plataforma);
     if (!pedida) return false;
     const guardar = (rutas: Set<string>) => {
       porChat.delete(sid);

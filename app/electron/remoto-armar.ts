@@ -19,7 +19,7 @@ import type { Env } from "./cli/pa/entorno.js";
 import { identidadEsta } from "./consulta.js";
 import { ipDeVerdad, type QuienEs } from "./desde-donde.ts";
 import { log, silencio } from "./log.js";
-import { contarClientes, escuchar, llamarRemoto, ponerEnlaceRemoto, soltarRemoto } from "./nucleo.js";
+import { contarClientes, escuchar, llamarRemoto, medioRemoto, ponerEnlaceRemoto, soltarRemoto } from "./nucleo.js";
 import { ESTADO } from "./pa.js";
 import { crearRemoto, leerConfig, lectorRevocados, REVOCADOS_ARCHIVO } from "./remoto.js";
 import { remotoHttps, type AvisoHttpsRemoto } from "./remoto-https.ts";
@@ -56,6 +56,7 @@ function armarLocal(o: OpcionesArmar) {
         preload: o.preload,
         // El navegador del modo local es la interfaz principal (ya con el token): puede usar consumo y borradores.
         llamar: (canal, args, cliente, ip) => llamarRemoto(canal, args, cliente, ip, { local: true }),
+        medio: (ruta, sid, ip) => medioRemoto(ruta, sid, ip, { local: true }),
         consulta: o.consulta,
         identidad: identidadEsta,
         seFue: soltarRemoto,
@@ -195,6 +196,7 @@ function armarTailnet(o: OpcionesArmar) {
       ...(corte ? { revocado: (ip: string) => corte.revocado(nodos.get(ip)) } : {}),
       // `tailnet`: aun con el motor en modo local, lo que entra por acá es el celular (no puede lo de la PC).
       llamar: (canal, args, cliente, ip) => llamarRemoto(canal, args, cliente, ip, { tailnet: true, quienEs: () => quienEs(cliente, ip) }),
+      medio: (ruta, sid, ip) => medioRemoto(ruta, sid, ip, { tailnet: true }),
       consulta: o.consulta,
       identidad: identidadEsta,
       seFue: soltarRemoto,
