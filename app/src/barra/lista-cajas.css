@@ -1,7 +1,11 @@
 /* La lista de chats (opción B): una caja por proyecto con sus chats separados por una línea fina. Un solo ritmo de espacios:
    nada entre chats del mismo proyecto (sólo la línea), `--pr` entre proyectos y `--sec` entre secciones. Arriba, buscador y «+»;
    los contadores y el historial, un renglón más abajo. Va después de los demás estilos de la barra. */
-.riel { --lado: var(--esp-2-5); --alto-cab: 2.125rem; --fila: 2.75rem; --fina: 1.875rem; --proy: 1.875rem; --wk: 2.375rem; --pr: var(--esp-2); --sec: 1.125rem; --caja: var(--sup-1); --filo: var(--contorno-isla); }
+.riel { --lado: var(--esp-2-5); --alto-cab: 2.125rem; --fila: 2.75rem; --fina: 1.875rem; --proy: 1.875rem; --wk: 2.375rem; --pr: var(--esp-2); --sec: 1.125rem; --caja: var(--sup-1); --filo: var(--contorno-isla); --ico: 1.5rem; --sang: var(--esp-2); --sep: var(--esp-2); }
+/* Una sola columna de íconos (centrada en `--eje`) y una sola de textos (`--col`), medidas desde el borde de la caja: fijados, título
+   del proyecto, chats, filas viejas y sus líneas finas. */
+.riel .lista { --col: calc(var(--sang) + var(--ico) + var(--sep)); --eje: calc(var(--sang) + var(--ico) / 2); }
+.riel[data-cabeza]:not([data-celular]) .lista { padding-right: var(--esp-1); padding-left: var(--lado); }
 
 /* --- Cabecera: marca, buscador, «+» y plegar, en un renglón. */
 .riel[data-cabeza] .riel-cab { display: flex; width: 100%; height: auto; min-width: 0; align-items: center; gap: var(--esp-1-5); overflow: visible; padding: var(--esp-1) var(--lado) 0; }
@@ -24,14 +28,21 @@
 /* --- Contadores e historial: sueltos, sin cápsula. */
 .riel.riel[data-cabeza] .riel-res { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--esp-1); margin: var(--esp-1) var(--lado) 0; padding: 0; border: 0; background: none; overflow: visible; }
 .riel.riel[data-cabeza] .riel-res > .riel-r { flex: 0 1 auto; justify-content: flex-start; border: 0; padding: 0 var(--esp-1); }
-.riel.riel[data-cabeza] .riel-res > .historial-abrir { display: grid; width: var(--alto-cab); height: var(--alto-cab); flex: none; place-items: center; margin: 0 0 0 auto; padding: 0; border: 0; background: none; color: var(--texto-3); }
+.riel.riel[data-cabeza] .riel-res .historial-abrir { display: grid; width: var(--alto-cab); height: var(--alto-cab); flex: none; place-items: center; margin: 0 0 0 auto; padding: 0; border: 0; background: none; color: var(--texto-3); }
+/* En la columna apretada, el filtro y «buscar en todo» acompañan al historial. */
+.riel.riel[data-cabeza] .riel-res > .res-fin { display: flex; flex: none; align-items: center; margin-left: auto; }
+.riel.riel[data-cabeza] .res-fin > :is(.orden-top, .memoria-abrir) { display: grid; width: 1.625rem; height: var(--alto-cab); flex: none; place-items: center; margin: 0; padding: 0; border: 0; border-radius: var(--r-md); background: none; color: var(--texto-3); cursor: pointer; }
+.riel.riel[data-cabeza] .res-fin > .historial-abrir { width: 1.625rem; margin: 0; }
 .barra-col .top { display: flex; align-items: center; }
 .barra-col .top .fila-top { min-width: 0; flex: 1; }
 
 /* --- Secciones: título liso, sin pastilla. */
 .riel .lista > :is(.fijados, .calientes, .lista-plana) { gap: var(--pr); margin: 0 0 calc(var(--sec) - var(--esp-2-5)); padding: 0; }
 .riel .lista > :is(.fijados, .calientes) > .tit-fila { min-height: 1.25rem; margin-bottom: calc(var(--esp-1) - var(--pr)); padding: 0; }
-.riel .lista > :is(.fijados, .calientes) .tit-fila .cal-cab { display: flex; align-items: center; gap: var(--esp-1-5); padding: 0 var(--esp-2); border: 0; background: none; box-shadow: none; color: var(--texto); font-size: var(--letra-5); font-weight: 650; }
+.riel .lista > :is(.fijados, .calientes) > .tit-fila .cal-cab { display: flex; align-items: center; justify-content: flex-start; gap: var(--sep); margin: 0; padding: 0 var(--sang); border: 0; background: none; box-shadow: none; color: var(--texto); font-size: var(--letra-5); font-weight: 650; }
+.riel .lista > :is(.fijados, .calientes) > .tit-fila .cal-cab > svg { display: block; width: var(--ico); height: 1rem; flex: none; margin: 0; }
+.riel .lista > :is(.fijados, .calientes) > .tit-fila .cal-cab :is(.cal-tit, .cal-n) { font-size: inherit; }
+.riel .lista > :is(.fijados, .calientes) > .tit-fila .cal-cab .cal-tit { color: var(--texto); font-weight: 650; }
 
 /* --- Las cajas: Fijados, cada proyecto, los calientes de un proyecto filtrado y «Demás proyectos». */
 .riel .lista :is(.fj-caja, .gl > .gl-proy, .calientes > .cal-lista, .lista-plana.gl) { margin: 0; padding: 0; overflow: clip; border: 0; border-radius: var(--r-lg); background: var(--caja); box-shadow: none; }
@@ -39,17 +50,21 @@
 .riel .lista .cal-isla.cal-isla { position: relative; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .riel .lista .gl-quietos { margin: 0; padding: 0; border-radius: 0; background: none; }
 /* La línea fina entre renglones, desde donde empieza el texto. */
-.riel .lista :is(.cal-isla, .lp-fila, .fj-fila + .fj-fila, .gl-quietos > .gl-proy)::before { position: absolute; top: 0; right: 0; left: 2.5rem; border-top: 1px solid var(--filo); content: ""; pointer-events: none; }
+.riel .lista :is(.cal-isla, .lp-fila, .fj-fila + .fj-fila, .gl-quietos > .gl-proy)::before { position: absolute; top: 0; right: 0; left: var(--col); border-top: 1px solid var(--filo); content: ""; pointer-events: none; }
 .riel .lista .fj-fila + .fj-fila:has(> [aria-current="true"])::before,
 .riel .lista .fj-fila:has(> [aria-current="true"]) + .fj-fila::before { display: none; }
-.riel .lista .fj-abrir { min-height: var(--fina); padding: 0 var(--esp-2-5) 0 var(--esp-2); border-radius: var(--r-md); }
+.riel .lista .fj-abrir { min-height: var(--fina); gap: var(--sep); padding: 0 var(--esp-2-5) 0 var(--sang); border-radius: var(--r-md); }
 
 /* El nombre del proyecto, cabeza de su caja. */
 .riel .lista .gl .gl-cab.gl-cab,
-.riel .lista .gl-dem { display: flex; width: 100%; min-height: var(--proy); align-items: center; gap: var(--esp-2); margin: 0; padding: 0 var(--esp-2); border: 0; border-radius: var(--r-md); background: none; box-shadow: none; }
+.riel .lista .gl-dem { display: flex; width: 100%; min-height: var(--proy); align-items: center; justify-content: flex-start; gap: var(--sep); margin: 0; padding: 0 var(--esp-2-5) 0 var(--sang); border: 0; border-radius: var(--r-md); background: none; box-shadow: none; }
+
+.riel .lista :is(.gl-cab, .fj-abrir) > .lp-proy.lp-proy { width: var(--ico); height: var(--ico); flex: none; margin: 0; }
+.riel .lista .gl-dem > svg:first-child { width: var(--ico); flex: none; }
 
 /* El chat: logo, título y rayito; abajo, el estado y, en el celular, el modelo. */
-.riel .lista .cal-isla > .cal-abrir.cal-abrir { display: flex; min-height: var(--fila); align-items: center; gap: var(--esp-2-5); padding: var(--esp-1) var(--esp-2-5) var(--esp-1) var(--esp-2); border-radius: var(--r-md); background-color: transparent; }
+.riel .lista .cal-isla > .cal-abrir.cal-abrir { display: flex; width: 100%; min-height: var(--fila); align-items: center; gap: var(--sep); margin: 0; padding: var(--esp-1) var(--esp-2-5) var(--esp-1) var(--sang); border-radius: var(--r-md); background-color: transparent; }
+.riel .lista .cal-isla > .cal-abrir > .lch { width: var(--ico); flex: none; margin: 0; }
 .riel .lista .cal-isla > .cal-abrir[aria-current="true"] { box-shadow: inset 0 0 0 1.5px var(--acento); }
 .riel .lista .cal-isla .cal-cuerpo { flex: 1; }
 .riel .lista .cal-isla .cal-r1 { align-items: flex-start; }
@@ -66,8 +81,18 @@
 .riel .lista .cal-isla > .cal-workers > .cal-wtog { position: absolute; right: 0; width: auto; min-height: 1.75rem; align-items: flex-end; justify-content: flex-end; padding: 0 var(--esp-2-5) var(--esp-1) var(--esp-3); translate: 0 -100%; }
 .riel .lista .cal-isla[data-con-workers] > .cal-abrir .cal-r2 { padding-right: 5.5rem; }
 .riel .lista .cal-isla[data-con-workers] > .cal-abrir .cal-r2 > .marca-modelo { margin-left: 0; }
-.riel .lista .cal-isla .cal-wlista[data-arbol] { margin: 0; padding: 0 var(--esp-2-5) var(--esp-1) var(--esp-4); }
-.riel .lista .cal-isla .cal-wbtn[data-arbol] { min-height: var(--wk); }
+/* La línea del árbol baja por la columna de íconos y el nombre del worker queda en la de textos. */
+.riel .lista .cal-isla .cal-wlista[data-arbol] { margin: 0; padding: 0 var(--esp-2-5) var(--esp-1) calc(var(--eje) - 1px); }
+.riel .lista .cal-isla .cal-wlista[data-arbol] > .cal-w[data-arbol] { padding-left: calc(var(--col) - var(--eje) + 1px); }
+.riel .lista .cal-isla .cal-wbtn[data-arbol] { min-height: var(--wk); padding-left: 0; }
+
+/* Lo viejo de un proyecto desplegado, en la misma columna. */
+.riel .lista .gl .gl-anteriores { margin: 0; }
+.riel .lista .gl .gl-anteriores .gl-corte { padding: var(--esp-2) var(--esp-2-5) var(--esp-1) var(--col); }
+.riel .lista .gl .lp-fila .lp-abrir { padding-right: var(--esp-2-5); padding-left: var(--col); }
+.riel .lista .gl .gl-otros .mini-pliegue, .riel .lista .gl .gl-resto .st-tog { gap: var(--sep); padding-left: var(--sang); }
+.riel .lista .gl .gl-otros .mini-pliegue > svg, .riel .lista .gl .gl-resto .st-ico { width: var(--ico); flex: none; justify-content: center; }
+.riel .lista .gl .gl-otros .cc-fila { padding-left: var(--col); }
 
 /* «Demás proyectos»: un renglón que se despliega. */
 .riel .lista .gl-dem-fila { margin: 0; padding: 0; font: inherit; }
@@ -83,7 +108,7 @@
 
 /* --- El celular: la misma caja, con todo de 44 px o más. */
 @media (max-width: 35rem) {
-  .riel[data-celular] { --lado: var(--esp-3-5); --alto-cab: 2.75rem; --fila: 3.25rem; --fina: 2.75rem; --proy: 2.75rem; --wk: 2.875rem; --pr: var(--esp-2-5); --sec: var(--esp-6); --caja: var(--pieza); --filo: var(--pieza-filo); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto; row-gap: var(--esp-1-5); }
+  .riel[data-celular] { --ico: 1.75rem; --sang: var(--esp-2-5); --sep: var(--esp-2-5); --lado: var(--esp-3-5); --alto-cab: 2.75rem; --fila: 3.25rem; --fina: 2.75rem; --proy: 2.75rem; --wk: 2.875rem; --pr: var(--esp-2-5); --sec: var(--esp-6); --caja: var(--pieza); --filo: var(--pieza-filo); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto; row-gap: var(--esp-1-5); }
   .riel[data-celular] > * { grid-column: 1 / -1; }
   .riel[data-celular] .riel-cab .riel-logo { margin-left: calc(-1 * var(--esp-2)); }
   .riel[data-celular] .buscar-caja { border-radius: var(--r-cap); background: var(--caja); }
@@ -95,8 +120,6 @@
   .riel.riel[data-cabeza][data-celular] .riel-res { align-self: center; justify-self: stretch; margin-top: 0; }
   .riel.riel[data-cabeza][data-celular] .riel-res > .riel-r { min-width: var(--alto-cab); height: var(--alto-cab); font-size: var(--letra-4); }
   .riel.riel[data-cabeza][data-celular] .riel-r-t { position: static; display: inline; }
-  .riel[data-celular] .lista .calientes .gl-cab:not(:has(> .gl-senal)) > :is(.gl-nom, .gl-mas) { border: 0; background: none; box-shadow: none; }
-  .riel[data-celular] .lista :is(.cal-isla, .lp-fila, .fj-fila + .fj-fila)::before { left: 3.25rem; }
   .riel[data-celular] .lista .cal-isla > .cal-workers > .cal-wtog { min-height: 2.75rem; }
 }
 
@@ -115,4 +138,12 @@
   .riel.riel.riel[data-marco] .riel-res > .riel-r > .riel-r-t { display: none; }
 }
 .riel.riel.riel[data-cabeza] .riel-res > .riel-r > .riel-r-t { visibility: visible; }
-.riel.riel .lista .gl-dem-fila.cal-cab { border: 0; border-radius: 0; margin: 0; padding: 0; background: none; box-shadow: none; }
+.riel.riel .lista .gl-dem-fila.cal-cab { align-self: stretch; width: 100%; border: 0; border-radius: 0; margin: 0; padding: 0; background: none; box-shadow: none; }
+/* En la computadora, letra y huecos chicos: los tres contadores entran con dos cifras y el historial queda entero. */
+@media (min-width: 35.01rem) {
+  .riel.riel.riel[data-cabeza] .riel-res { gap: 0; }
+  .riel.riel.riel[data-cabeza] .riel-res > .riel-r { gap: 3px; }
+  .riel.riel.riel[data-cabeza] .riel-res > .riel-r > .riel-r-t { font-size: var(--letra-2); }
+  .riel.riel.riel[data-cabeza] .riel-res > .riel-r > svg { width: 0.875rem; height: 0.875rem; }
+  .riel.riel[data-cabeza] .riel-res > .historial-abrir { width: 1.625rem; }
+}

@@ -238,6 +238,8 @@ const ANCHO = 340;
 const ANCHO_MIN = 240;
 /** Hasta este ancho (px de pantalla de la columna de chats, medida de verdad) es «estrecha»: los chips de modelo van abreviados. */
 const ESTRECHA = 340;
+/** Hasta este ancho el filtro y «buscar en todo» no entran en el buscador sin cortar su palabra: bajan al renglón de los contadores. */
+const APRETADA = 300;
 const ANCHO_MAX = 520;
 /** Soltar el borde más acá de esto esconde la barra. */
 const ANCHO_OCULTAR = 170;
@@ -641,10 +643,15 @@ export function Barra() {
 
   // «Estrecha» sale del ancho real de la columna (no de `ancho`, que guarda 320 aunque la columna mida 416 en el marco de paneles).
   const [estrecha, setEstrecha] = useState(false);
+  const [apretada, setApretada] = useState(false);
   useEffect(() => {
     if (!listaEl) return;
     const columna = listaEl.closest<HTMLElement>(".barra-col") ?? listaEl;
-    const medir = () => setEstrecha(columna.getBoundingClientRect().width <= ESTRECHA);
+    const medir = () => {
+      const w = columna.getBoundingClientRect().width;
+      setEstrecha(w <= ESTRECHA);
+      setApretada(w <= APRETADA);
+    };
     medir();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(medir);
@@ -3056,7 +3063,7 @@ export function Barra() {
         alOcultar: estado === "plegado" ? abrirChats : alternarBarra,
         ...marco,
         // En la columna única el buscador sube a la cabecera del riel: la columna de Chats va sin su fila de arriba.
-        ...(marco ? { contenido: barraCol(false), buscar: filaTop, historial: botonHistorial } : null),
+        ...(marco ? { contenido: barraCol(false), buscar: filaTop(!apretada), historial: apretada ? <span className="res-fin">{controlesLista}{botonHistorial}</span> : botonHistorial } : null),
       });
     },
   };
@@ -3094,16 +3101,9 @@ export function Barra() {
   const modoTxt = manual ? tr("orden.manual") : tr(porNombre ? "orden.az" : "orden.recientes");
   // Buscar y chat nuevo: en el celular y en la columna única van arriba de todo, al lado de la marca (los dibuja el riel); con Chats en
   // su propio panel, arriba de ese panel, con el historial.
-  const filaTop = (
-    <div className="fila-top">
-      {/* En la computadora, el campo, el orden y la memoria son una sola pieza (lista-grupos.css); en el celular la caja no existe. */}
-      <div className="buscar-caja">
-      <label className="buscar">
-        <Search size={14} strokeWidth={2} />
-        <CampoBuscar ref={campo} buscador={buscador} />
-        <kbd data-atajo={buscando ? undefined : ""}>{buscando ? tr("barra.nDeTotal", { n: hilosArbol(arbolVisto), total: hilosArbol(arbolSinBuscar) }) : "Ctrl F"}</kbd>
-      </label>
-      {/* Cómo se acomoda lo que no se movió a mano. */}
+  // Cómo se acomoda lo que no se movió a mano, y buscar en todo: dentro del buscador, o junto al historial si no entran.
+  const controlesLista = (
+    <>
       <button
         type="button"
         className="orden orden-top"
@@ -3120,6 +3120,18 @@ export function Barra() {
         <ListFilter size={16} strokeWidth={2} aria-hidden="true" />
       </button>
       <BotonMemoria abierto={memoria} alClic={() => setMemoria(true)} />
+    </>
+  );
+  const filaTop = (conControles: boolean) => (
+    <div className="fila-top">
+      {/* En la computadora, el campo, el orden y la memoria son una sola pieza (lista-grupos.css); en el celular la caja no existe. */}
+      <div className="buscar-caja">
+      <label className="buscar">
+        <Search size={14} strokeWidth={2} />
+        <CampoBuscar ref={campo} buscador={buscador} />
+        <kbd data-atajo={buscando ? undefined : ""}>{buscando ? tr("barra.nDeTotal", { n: hilosArbol(arbolVisto), total: hilosArbol(arbolSinBuscar) }) : "Ctrl F"}</kbd>
+      </label>
+      {conControles ? controlesLista : null}
       </div>
       <button
         type="button"
@@ -3139,7 +3151,7 @@ export function Barra() {
   <div className="barra-col">
   {suelta ? (
     <div className="top">
-      {filaTop}
+      {filaTop(true)}
       {botonHistorial}
     </div>
   ) : null}
@@ -3489,7 +3501,7 @@ export function Barra() {
         ) : (
           <aside className="barra" aria-label={tr("barra.aria")} inert={!abiertaVista}>
             <div className="barra-cuerpo">
-              {rielCon({ modo: "angosto", alOcultar: alternarBarra, contenido: barraCol(false), buscar: filaTop, historial: botonHistorial })}
+              {rielCon({ modo: "angosto", alOcultar: alternarBarra, contenido: barraCol(false), buscar: filaTop(true), historial: botonHistorial })}
             </div>
           <div
             role="separator"

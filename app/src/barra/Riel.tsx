@@ -217,7 +217,8 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
             onClick={() => (n > 0 || ver === r) && alVer(r)}
           >
             {Icono ? <Icono strokeWidth={2} aria-hidden="true" /> : <Girando activo={n > 0} strokeWidth={2} />}
-            <span className="riel-r-t">{nombre}</span>
+            {/* En la cabecera la palabra es corta, para que entren los tres y el historial; el nombre entero sigue para el lector y el globo. */}
+            <span className="riel-r-t">{conCabeza && r === "integrar" ? t("riel.res.integrarCorto") : nombre}</span>
             <b>{cuentaCorta(n)}</b>
           </button>
         );
