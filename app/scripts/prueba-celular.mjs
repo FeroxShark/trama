@@ -14,7 +14,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { desplegarCarpetas } from "./desplegar-carpetas.mjs";
+import { abrirDemas, desplegarCarpetas } from "./desplegar-carpetas.mjs";
 import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
@@ -445,6 +445,7 @@ try {
         ok(c.chicos.length === 0, `${ancho}: barra: todo mide para el dedo${c.chicos.length ? `: ${c.chicos.join(" | ")}` : ""}`);
         await a.foto(`${ancho}-barra`);
         // Con las carpetas abiertas (lo frío, a la vista), lo mismo; después quedan plegadas como nacen.
+        ok(await abrirDemas(a.en), `${ancho}: barra: «Demás proyectos» se abre y muestra los quietos`);
         const abiertas = await a.en(() => {
           const cs = [...document.querySelectorAll('.gl-cab[aria-expanded="false"]')];
           cs.forEach((b) => b.click());
@@ -455,6 +456,7 @@ try {
         ok(abiertas.length > 0 && todo.corren.length === 0 && todo.fuera.length === 0 && todo.chicos.length === 0, `${ancho}: barra: con ${abiertas.length} carpetas abiertas tampoco se corre de costado y todo mide para el dedo${[...todo.corren, ...todo.fuera, ...todo.chicos].join(" | ")}`);
         await a.foto(`${ancho}-barra-abierta`);
         await a.en((ps) => ps.forEach((p) => document.querySelector(`.gl-cab[data-carpeta="${p}"]`)?.click()), abiertas);
+        await a.en(() => document.querySelector('.gl-dem[aria-expanded="true"]')?.click());
         await espera(300);
 
         // El filtro por proyecto: en el celular se elige desde el riel (su ficha filtra; «Todo» lo quita). Mantener apretada la ficha abre su
@@ -1164,7 +1166,8 @@ try {
     const a = await abrir({ HILOS_FIXTURES: "0" });
     try {
       await a.pantalla(400);
-      await a.hasta(() => !!document.querySelector('.gl-cab[aria-expanded="false"]'), "carpetas");
+      await a.hasta(() => !!document.querySelector(".gl-dem"), "carpetas");
+      await abrirDemas(a.en);
       ok(await a.tocar('.gl-cab[aria-expanded="false"]'), "toque en el encabezado de un proyecto plegado");
       await desplegarCarpetas(a.en);
       ok(await a.hasta(() => document.querySelectorAll("[data-fila]").length >= 1 && !!document.querySelector("[data-lider]"), "filas"), "llegan las filas de pa-falso");

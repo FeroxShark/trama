@@ -63,26 +63,8 @@
       border-color: transparent;
       border-radius: var(--r-md);
     }
-    & .lista .cal-cab {
-      padding-left: 0.6rem;
-    }
-    & .lista .cal-cab .cal-ico {
-      display: none;
-    }
-    & .lista :is(.cal-cab .cal-tit, .cal-cab .cal-n) {
-      color: var(--estilo-tx2);
-      font-size: var(--letra-2);
-      font-weight: 500;
-    }
-    & .lista .gl-quietos {
-      background: transparent;
-    }
-    & .lista :is(.gl-cab, .gl-nom) {
-      font-weight: 500;
-    }
     @media (hover: hover) {
       & .lista .gl-quietos .gl-cab:hover {
-        border-radius: var(--r-md);
         background: var(--estilo-velo);
       }
     }

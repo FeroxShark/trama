@@ -132,6 +132,9 @@ const dibujar = () => {
     h(ListaGrupos, {
       vivos: [],
       demas: [g],
+      demasAbierto: true,
+      alAlternarDemas: noop,
+      conFijados: false,
       nombreDe: (p: string) => p,
       abierto: () => false,
       fijo: false,

@@ -12,7 +12,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { desplegarCarpetas } from "./desplegar-carpetas.mjs";
+import { abrirDemas, desplegarCarpetas } from "./desplegar-carpetas.mjs";
 import { lanzarElectron } from "./electron-aislado.mjs";
 import { esperarYBorrar } from "./temporales.mjs";
 
@@ -270,6 +270,9 @@ try {
   app = lanzar();
   pag = await pagina();
   ok(await pag.hasta(listo, 20), "la nueva carga la interfaz");
+  // El chat quieto vive en «Demás proyectos»: cerrado, el renglón dice que ahí adentro está lo que se mira.
+  ok(await pag.hasta(() => !!document.querySelector('.gl-dem [data-senal="abierto"], [data-lider][aria-current="true"]'), 10), "la lista dice dónde está lo abierto");
+  await abrirDemas(pag.en);
   ok(await pag.hasta((sid) => !!document.querySelector(`[data-lider="${sid}"][aria-current="true"]`), 10, sid), "con la misma conversación abierta");
   const vuelto = await pag.hasta(escrito, 8);
   ok(vuelto === BORRADOR, `y con lo que estaba escrito sin mandar (\"${vuelto}\")`);
@@ -300,6 +303,9 @@ try {
   app = lanzar();
   pag = await pagina();
   ok(await pag.hasta(listo, 20), "arranca de nuevo");
+  // El chat quieto vive en «Demás proyectos»: cerrado, el renglón dice que ahí adentro está lo que se mira.
+  ok(await pag.hasta(() => !!document.querySelector('.gl-dem [data-senal="abierto"], [data-lider][aria-current="true"]'), 10), "la lista dice dónde está lo abierto");
+  await abrirDemas(pag.en);
   ok(await pag.hasta((sid) => !!document.querySelector(`[data-lider="${sid}"][aria-current="true"]`), 10, sid), "con la conversación abierta");
   const final = await pag.hasta(escrito, 8);
   ok(final === BORRADOR + AGREGADO, `y con lo último que se escribió (\"${final}\")`);

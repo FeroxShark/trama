@@ -13,6 +13,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { abrirDemas } from "./desplegar-carpetas.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const binario = ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser"].flatMap((b) => ["/usr/bin", "/usr/local/bin"].map((d) => path.join(d, b))).find(existsSync);
@@ -212,6 +213,8 @@ try {
   // --- 1. El chat, con la app andando ---
   const CAJA = ".caja textarea";
   // En la lista por carpetas lo quieto llega plegado: se espera a que estén los proyectos, no cada fila.
+  await hasta(() => !!document.querySelector(".gl-dem"), "la lista");
+  await abrirDemas(en);
   ok(await hasta(() => document.querySelectorAll(".gl-cab[data-carpeta]").length >= 3, "proyectos"), "llegan los proyectos de pa-falso");
   ok(await en(() => matchMedia("(pointer: coarse)").matches && innerWidth === 412), "la página se cree un celular");
   await tocar(".buscar input");

@@ -2,7 +2,7 @@
 // chats siempre a la vista; abajo, «Demás proyectos». Plegar esconde sólo lo frío, y el encabezado dice si ahí adentro algo murió, te necesita o está
 // para integrar. La lógica: `grupos-logica.ts`. Arrastrar (el encabezado ordena, un chat sobre otro proyecto se mueve): `arrastre.ts`.
 import { memo, useEffect, useId, useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, CircleX, Folder, GitMerge, Hand, Zap } from "lucide-react";
+import { ChevronRight, CircleX, Eye, Folder, GitMerge, Hand, Zap } from "lucide-react";
 import { GENERAL } from "../datos/contrato";
 import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
@@ -23,8 +23,8 @@ import { callaCompactando, Estado, pintorEstado, Queda, textoQueda, Worker, Work
 import type { Caliente } from "./calientes-logica";
 import { OTRAS } from "./claude-code";
 import { cuentaCorta } from "./cuenta";
-import { ICONO_ESTADO, PALABRA_ESTADO } from "./Espera";
-import { esLaAbierta, friasVisibles, ocultoDe, type Grupo } from "./grupos-logica";
+import { PALABRA_ESTADO } from "./Espera";
+import { esLaAbierta, friasVisibles, ocultoDe, type Grupo, type Oculto } from "./grupos-logica";
 import { RenglonLider, RenglonSuelto } from "./ListaPlana";
 import { Fallidos, Iguales, SinTerminar } from "./SinTerminar";
 import { juntar } from "./sin-terminar";
@@ -39,16 +39,14 @@ import { estiloProyecto } from "./Riel";
 import { esTactil, useAngosto } from "../angosto";
 import "./lista-grupos.css";
 
-/** Cuántos proyectos sin nada caliente se ven de entrada en la computadora. */
-const PROYECTOS_A_LA_VISTA = 5;
-/** La clave con la que se recuerda «N proyectos más» (ningún proyecto se llama así). */
-const DEMAS = "·demas";
-
 type Props = {
   vivos: readonly Grupo[];
   demas: readonly Grupo[];
-  /** El historial, a la derecha del primer título. */
-  controles?: ReactNode;
+  /** «Demás proyectos» desplegado (lo decide y lo recuerda la barra). */
+  demasAbierto: boolean;
+  alAlternarDemas: () => void;
+  /** Sin nada caliente ni fijado, el renglón se llama «Proyectos». */
+  conFijados: boolean;
   nombreDe: (proyecto: string) => string;
   abierto: (proyecto: string) => boolean;
   /** Filtrando por el resumen todo va abierto y no se pliega. */
@@ -77,15 +75,8 @@ type Props = {
 
 export function ListaGrupos(p: Props) {
   useIdioma();
-  const { vivos, demas, controles } = p;
+  const { vivos, demas } = p;
   const n = vivos.reduce((s, g) => s + g.calientes.length + g.sueltos.length, 0);
-  const angosto = useAngosto();
-  // En la computadora, con algo caliente arriba, de «Demás proyectos» se ven los primeros y el resto queda detrás de «N proyectos más».
-  // Nunca se esconde uno abierto, el del chat que se mira ni uno que tenga algo que decir (murió, espera, para integrar).
-  const topa = !angosto && vivos.length > 0 && !p.fijo && demas.length > PROYECTOS_A_LA_VISTA + 1;
-  const todos = topa && p.abierto(DEMAS);
-  const visibles = !topa || todos ? demas : demas.filter((g, i) => i < PROYECTOS_A_LA_VISTA || p.abierto(g.proyecto) || g.frias.some((e) => esLaAbierta(e.rama, p.activa)) || Object.values(ocultoDe(g.frias, p)).some(Boolean));
-  const escondidos = demas.length - visibles.length;
   return (
     <>
       {vivos.length ? (
@@ -96,38 +87,87 @@ export function ListaGrupos(p: Props) {
               <span className="cal-tit">{tr("calientes.titulo")}</span>
               <span className="cal-n">{n}</span>
             </h3>
-            {controles}
           </div>
           {vivos.map((g) => (
             <GrupoProyecto key={g.proyecto} g={g} vivo p={p} />
           ))}
         </section>
       ) : null}
-      {demas.length ? (
-        <section className="lista-plana gl" data-seccion="demas" aria-label={tr(vivos.length ? "grupo.demas" : "grupo.proyectos")}>
-          <div className="tit-fila">
-            <h3 className="cal-cab">
-              <Folder className="cal-ico" size={16} strokeWidth={2} aria-hidden="true" />
-              <span className="cal-tit">{tr(vivos.length ? "grupo.demas" : "grupo.proyectos")}</span>
-              <span className="cal-n">{demas.length}</span>
-            </h3>
-            {vivos.length ? null : controles}
-          </div>
-          <div className="gl-quietos">
-            {visibles.map((g) => (
-              <GrupoProyecto key={g.proyecto} g={g} vivo={false} p={p} />
-            ))}
-            {escondidos || todos ? (
-              <button type="button" className="gl-masproy" aria-expanded={todos} onClick={() => p.alAlternar(DEMAS)}>
-                {todos ? tr("barra.verMenos") : tr(escondidos === 1 ? "grupo.proyMas1" : "grupo.proyMasN", { n: escondidos })}
-                <ChevronDown size={13} strokeWidth={2} aria-hidden="true" />
-              </button>
-            ) : null}
-          </div>
-        </section>
-      ) : null}
+      {demas.length ? <Demas p={p} /> : null}
     </>
   );
+}
+
+/**
+ * «Demás proyectos»: un renglón que se despliega. Cerrado dice con ícono y palabra lo que adentro no puede callar (algo que murió, te necesita,
+ * corre o está para integrar, y el chat que se está mirando); si no hay nada de eso, asoman los nombres.
+ */
+function Demas({ p }: { p: Props }) {
+  const { vivos, demas, demasAbierto: abierto } = p;
+  const id = useId();
+  const frias = demas.flatMap((g) => g.frias);
+  const corriendo = frias.reduce((s, e) => s + e.rama.vivas.filter((it) => it.estado === "trabajando" && !it.h.en_cola).length, 0);
+  const senales = abierto ? [] : [...senalesDe(ocultoDe(frias, p)), ...(corriendo ? [{ k: "corre", I: null, n: corriendo, t: tr("barra.nCorriendo", { n: corriendo }) }] : [])];
+  const mirando = !abierto && frias.some((e) => esLaAbierta(e.rama, p.activa));
+  const titulo = tr(vivos.length || p.conFijados ? "grupo.demas" : "grupo.proyectos");
+  return (
+    <section className="lista-plana gl" data-seccion="demas" data-abierto={abierto ? "" : undefined} aria-label={titulo}>
+      <h3 className="cal-cab gl-dem-fila">
+        <button
+          type="button"
+          className="gl-dem"
+          aria-expanded={abierto}
+          aria-controls={abierto ? id : undefined}
+          aria-label={[`${titulo}: ${demas.length}`, ...senales.map((s) => s.t), mirando ? tr("grupo.abierto") : null].filter(Boolean).join(", ")}
+          // Filtrando por un resumen va abierto y no se pliega.
+          disabled={p.fijo}
+          onClick={p.alAlternarDemas}
+        >
+          <Folder className="cal-ico" size={16} strokeWidth={2} aria-hidden="true" />
+          <span className="cal-tit">{titulo}</span>
+          <span className="cal-n">{demas.length}</span>
+          {senales.length || mirando ? (
+            <span className="gl-dem-senales">
+              {senales.map(({ k, I, n, t }, i) => (
+                <span key={t} className="gl-senal" data-senal={k}>
+                  {I ? <I size={14} strokeWidth={2} aria-hidden="true" /> : <Girando size={14} strokeWidth={2} />}
+                  {i === 0 ? <span data-n={n}>{t}</span> : n}
+                </span>
+              ))}
+              {mirando ? (
+                <span className="gl-senal" data-senal="abierto">
+                  <Eye size={14} strokeWidth={2} aria-hidden="true" />
+                  {senales.length ? null : <span>{tr("grupo.abierto")}</span>}
+                </span>
+              ) : null}
+            </span>
+          ) : (
+            <span className="gl-dq">
+              {abierto ? null : demas.map((g, i) => <span key={g.proyecto} data-titulo="">{`${p.nombreDe(g.proyecto)}${i < demas.length - 1 ? "," : ""}`}</span>)}
+            </span>
+          )}
+          <ChevronRight className="gl-flecha" size={16} strokeWidth={2} aria-hidden="true" />
+        </button>
+      </h3>
+      {abierto ? (
+        <div className="gl-quietos" id={id}>
+          {demas.map((g) => (
+            <GrupoProyecto key={g.proyecto} g={g} vivo={false} p={p} />
+          ))}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/** Lo que un proyecto (o el renglón de los demás) plegado dice en orden de urgencia. */
+function senalesDe(o: Oculto) {
+  return [
+    o.murieron ? { k: "fallo", I: CircleX, n: o.murieron, t: tr(o.murieron === 1 ? "grupo.murio1" : "grupo.murioN", { n: o.murieron }) } : null,
+    o.fallaron ? { k: "fallo", I: CircleX, n: o.fallaron, t: tr(o.fallaron === 1 ? "grupo.fallo1" : "grupo.falloN", { n: o.fallaron }) } : null,
+    o.esperan ? { k: "espera", I: Hand, n: o.esperan, t: tr(o.esperan === 1 ? "grupo.espera1" : "grupo.esperaN", { n: o.esperan }) } : null,
+    o.integrar ? { k: "integrar", I: GitMerge, n: o.integrar, t: tr("riel.res.integrar") } : null,
+  ].filter((x) => x !== null);
 }
 
 function GrupoProyecto({ g, vivo, p }: { g: Grupo; vivo: boolean; p: Props }) {
@@ -139,12 +179,7 @@ function GrupoProyecto({ g, vivo, p }: { g: Grupo; vivo: boolean; p: Props }) {
   const pliega = !p.fijo && (g.frias.length > 0 || g.otros > 0 || !!g.noTerminados);
   const o = ocultoDe(abierto ? [] : g.frias.filter((e) => !frias.includes(e)), p);
   // Lo más urgente con su palabra; lo demás, con ícono y número. El lector de pantalla oye todo.
-  const senales = [
-    o.murieron ? { k: "fallo", I: CircleX, n: o.murieron, t: tr(o.murieron === 1 ? "grupo.murio1" : "grupo.murioN", { n: o.murieron }) } : null,
-    o.fallaron ? { k: "fallo", I: CircleX, n: o.fallaron, t: tr(o.fallaron === 1 ? "grupo.fallo1" : "grupo.falloN", { n: o.fallaron }) } : null,
-    o.esperan ? { k: "espera", I: Hand, n: o.esperan, t: tr(o.esperan === 1 ? "grupo.espera1" : "grupo.esperaN", { n: o.esperan }) } : null,
-    o.integrar ? { k: "integrar", I: GitMerge, n: o.integrar, t: tr("riel.res.integrar") } : null,
-  ].filter((x) => x !== null);
+  const senales = senalesDe(o);
   const reciente = g.frias.reduce((m, e) => Math.max(m, e.reciente), 0);
   const cuando = useMemo(() => (reciente > 0 ? pintorEdad(reciente) : null), [reciente]);
   const cuenta = g.frias.length || g.otros;
@@ -256,39 +291,13 @@ type PropsVivo = { c: Caliente; elegida: boolean; plegada: boolean; mueve: boole
 
 const Vivo = memo(function Vivo({ c, elegida, plegada, mueve, workerAbierto, cursor, alPlegar, alAbrirLider, alAbrirWorker }: PropsVivo) {
   useIdioma();
-  const angosto = useAngosto();
   const l = c.lider;
   const titulo = l.nombre || tr("lider.sesionJefe");
   const g = useGesto(c);
   const pintor = useMemo(() => pintorEstado(c.estado, l.actividad, l.sigueSolo?.cuando), [c.estado, l.actividad, l.sigueSolo?.cuando]);
-  const celu = l.remota ? (
-    <span className="celular" role="img" aria-label={tr("lider.celular")} data-tip={tr("lider.celular")}>
-      <IcCelular size={14} strokeWidth={1.8} aria-hidden />
-    </span>
-  ) : null;
   return (
-    <li className="cal-isla" data-estado={c.estado} data-mueve={mueve ? l.id : undefined} data-grupo={mueve ? `caliente:${c.proyecto}` : undefined}>
-      {angosto ? (
-        <button type="button" className="cal-abrir" data-lider={l.id} aria-current={elegida ? "true" : undefined} onClick={() => alAbrirLider(l.id)}>
-          <LogoChat sid={l.id} modelo={l.modelo} estado={c.estado} gesto={g.gesto} marca={g.gesto === "quieto" ? null : <Dibujito g={g} />} />
-          <span className="cal-cuerpo">
-            <span className="cal-r1">
-              <span className="cal-tit-chat" data-titulo="" title={titulo}>{titulo}</span>
-              {/* Con la frase abajo, «Corriendo» queda para el lector: el logo y la frase ya lo dicen. */}
-              {g.frase ? <span className="sr-only"><Estado sid={l.id} estado={c.estado} pintor={pintor} /></span> : <Estado sid={l.id} estado={c.estado} pintor={pintor} />}
-            </span>
-            <span className="cal-r2">
-              <MarcaSinSalir id={l.id} />
-              {g.frase ? <FraseChat frase={g.frase} /> : l.modelo?.trim() ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" /> : null}
-              {celu}
-              <EtiquetaMaquina maquina={l.maquina} size={14} />
-              <Queda modelo={l.modelo} vence={l.cache_vence} />
-            </span>
-          </span>
-        </button>
-      ) : (
-        <Renglon c={c} g={g} titulo={titulo} elegida={elegida} pintor={pintor} celu={celu} alAbrir={alAbrirLider} />
-      )}
+    <li className="cal-isla" data-estado={c.estado} data-con-workers={c.workers.length ? "" : undefined} data-mueve={mueve ? l.id : undefined} data-grupo={mueve ? `caliente:${c.proyecto}` : undefined}>
+      <Renglon c={c} g={g} titulo={titulo} elegida={elegida} pintor={pintor} alAbrir={alAbrirLider} />
       <Workers titulo={titulo} workers={c.workers} plegada={plegada} alPlegar={() => alPlegar(l.id)} workerAbierto={workerAbierto} cursor={cursor} alAbrirWorker={alAbrirWorker} />
       <Fallidos sid={l.id} />
     </li>
@@ -296,12 +305,13 @@ const Vivo = memo(function Vivo({ c, elegida, plegada, mueve, workerAbierto, cur
 });
 
 /**
- * El chat en la computadora: el logo del modelo (con su dibujito: el gesto mientras trabaja, el ícono del estado si no), el título y, abajo,
- * la frase de lo que hace o la palabra del estado. Dos renglones siempre, así la fila no cambia de alto al pasar de un estado a otro.
- * Con qué modelo y esfuerzo habla va escrito sólo en el abierto; en los demás, en el globo (mouse y teclado) y para el lector de pantalla.
+ * El chat caliente: el logo del modelo (con el dibujito del gesto mientras trabaja), el título y el rayito del caché y, abajo, el estado con su
+ * ícono al lado de la palabra (o la frase de lo que hace). Dos renglones siempre, así la fila no cambia de alto al pasar de un estado a otro.
+ * Con qué modelo y esfuerzo habla va escrito en el celular; en la computadora sólo en el abierto y, en los demás, en el globo y para el lector.
  */
-function Renglon({ c, g, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente; g: GestoChat; titulo: string; elegida: boolean; pintor: ReturnType<typeof pintorEstado>; celu: ReactNode; alAbrir: (id: string) => void }) {
+function Renglon({ c, g, titulo, elegida, pintor, alAbrir }: { c: Caliente; g: GestoChat; titulo: string; elegida: boolean; pintor: ReturnType<typeof pintorEstado>; alAbrir: (id: string) => void }) {
   const l = c.lider;
+  const angosto = useAngosto();
   const maquinas = useMaquinas();
   const corre = c.estado === "corre";
   useEffect(() => {
@@ -310,7 +320,7 @@ function Renglon({ c, g, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente
   const marca = marcaModelo(l.modelo, l.effort);
   const modelo = marca ? [marca.nombre, marca.esfuerzo].filter(Boolean).join(" · ") : null;
   const palabra = c.estado === "reciente" ? null : PALABRA_ESTADO[c.estado];
-  // Compactando: las hojas y la palabra a la vista, como la tarjeta. Si necesita algo, se cortó o terminó, manda eso.
+  // Compactando: la palabra a la vista. Si necesita algo, se cortó o terminó, manda eso.
   const compacta = useCompactando(l.id) !== null && !callaCompactando(c.estado);
   // El globo se arma al entrar, así el tiempo que dice es el de ahora.
   const ayuda = () => {
@@ -327,40 +337,40 @@ function Renglon({ c, g, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente
   const alEntrar = ({ currentTarget }: { currentTarget: HTMLElement }) => {
     currentTarget.dataset.tip = ayuda();
   };
-  const Icono = ICONO_ESTADO[c.estado];
-  const dibujo = compacta ? null : g.gesto !== "quieto" ? <Dibujito g={g} /> : corre ? <Girando size={11} strokeWidth={2.4} /> : <Icono size={11} strokeWidth={2.4} />;
   const frase = !compacta && g.frase;
+  const conModelo = angosto || elegida;
+  const celu = l.remota ? (
+    <span className="celular" role="img" aria-label={tr("lider.celular")} data-tip={tr("lider.celular")}>
+      <IcCelular size={14} strokeWidth={1.8} aria-hidden />
+    </span>
+  ) : null;
   const cuerpo = useEnFila();
   return (
-    <button type="button" className="cal-abrir" data-renglon="" data-lider={l.id} aria-current={elegida ? "true" : undefined} data-tip={ayuda()} onPointerEnter={alEntrar} onFocus={alEntrar} onClick={() => alAbrir(l.id)}>
-      <LogoChat sid={l.id} modelo={l.modelo} estado={c.estado} gesto={g.gesto} marca={dibujo} />
+    <button type="button" className="cal-abrir" data-lider={l.id} aria-current={elegida ? "true" : undefined} data-tip={ayuda()} onPointerEnter={alEntrar} onFocus={alEntrar} onClick={() => alAbrir(l.id)}>
+      <LogoChat sid={l.id} modelo={l.modelo} estado={c.estado} gesto={g.gesto} marca={g.gesto === "quieto" || compacta ? null : <Dibujito g={g} />} />
       <span className="cal-cuerpo" ref={cuerpo}>
         <span className="cal-r1">
           <span className="cal-tit-chat" data-titulo="">{titulo}</span>
-          {celu}
-          {elegida ? null : <EtiquetaMaquina maquina={l.maquina} size={14} soloOtra />}
-          {/* En el abierto va abajo; acá sólo si abajo no entra (lista-grupos.css). */}
+          {angosto ? null : celu}
+          {conModelo ? null : <EtiquetaMaquina maquina={l.maquina} size={14} soloOtra />}
           <Queda modelo={l.modelo} vence={l.cache_vence} />
         </span>
         <span className="cal-r2">
           <MarcaSinSalir id={l.id} />
-          {compacta ? (
-            <span className="cal-est" data-estado="corre" data-compactando>{tr("hace.compactando")}</span>
-          ) : frase ? (
+          {/* Con la frase, el estado queda para el lector: el logo y la frase ya lo dicen. */}
+          {frase ? (
             <>
-              <span className="sr-only" data-estado={c.estado}>{palabra ? tr(palabra) : null}</span>
+              <span className="sr-only"><Estado sid={l.id} estado={c.estado} pintor={pintor} /></span>
               <FraseChat frase={frase} />
             </>
-          ) : pintor ? (
-            <span className="cal-est" data-estado={c.estado}><Reloj pintor={pintor} /></span>
-          ) : palabra ? (
-            <span className="cal-est" data-estado={c.estado}>{tr(palabra)}</span>
-          ) : null}
-          {marca && elegida ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" tip={false} /> : null}
-          {elegida ? <EtiquetaMaquina maquina={l.maquina} size={13} /> : null}
-          {elegida ? <Queda modelo={l.modelo} vence={l.cache_vence} /> : null}
+          ) : (
+            <Estado sid={l.id} estado={c.estado} pintor={pintor} />
+          )}
+          {marca && conModelo ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" tip={false} /> : null}
+          {angosto ? celu : null}
+          {conModelo ? <EtiquetaMaquina maquina={l.maquina} size={13} /> : null}
         </span>
-        {modelo && !elegida ? <span className="sr-only">{modelo}</span> : null}
+        {modelo && !conModelo ? <span className="sr-only">{modelo}</span> : null}
       </span>
     </button>
   );

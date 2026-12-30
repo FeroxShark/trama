@@ -20,7 +20,7 @@ import {
   workersDelFlujo,
 } from "../src/hilo/flujo/flujo-logica.ts";
 import type { AristaFlujo, EstadoNodo, NodoFlujo } from "../src/hilo/flujo/flujo-logica.ts";
-import { M, anchoJusto, camaraEntera, camaraJusta, cuadrosDeViaje, enArbol, encajarEnColumnas, puntosDe, sujetar, ubicarMapa, type Caja, type Mapa } from "../src/hilo/flujo/flujo-mapa.ts";
+import { M, anchoJusto, camaraEntera, camaraJusta, correrAncla, cuadrosDeViaje, enArbol, encajarEnColumnas, ordenEstable, pantallasDe, puntosDe, quedanAbajo, sujetar, ubicarMapa, type Caja, type Mapa } from "../src/hilo/flujo/flujo-mapa.ts";
 import { activosDe, CHAT_COMODO, DIVISOR, lugarTras, repartir, seVe, type LugarFlujo } from "../src/hilo/flujo/flujo-lugar.ts";
 
 const TEXTOS: ParamsGrafo["textos"] = {
@@ -652,7 +652,7 @@ test("mapa del celular: siempre de arriba hacia abajo, de lado a lado y nada de 
   }
 });
 
-// ---------- el mapa con la cajita en vivo de cada uno ----------
+// ---------- el mapa con la pantallita en vivo de cada uno ----------
 
 const conCajas = (n: number, alto: number) => new Map(Array.from({ length: n }, (_, i) => [`w${i}`, alto] as const));
 /** Las formas de hoy, con `caja` o sin ella. */
@@ -668,31 +668,127 @@ const FORMAS: Record<string, (n: number, alto: number, caja?: ReadonlyMap<string
   },
 };
 
-test("con cajitas: enteras si entran, más bajas si no y ninguna si tampoco; nadie se pisa", () => {
+const sinPisarse = (m: Mapa, donde: string) => {
+  const cajas = [...m.cajas.values()];
+  cajas.forEach((a, i) => cajas.slice(i + 1).forEach((b) => assert.equal(sePisan(a, b), false, donde)));
+  for (const c of cajas) assert.ok(c.x >= 0 && c.y >= 0 && c.x + c.w <= m.w + 1 && c.y + c.h <= m.h + 1, `${donde}: se sale ${JSON.stringify(c)}`);
+};
+
+test("la pantallita nunca baja del mínimo ni desaparece: si no entran, el mapa crece y se desliza", () => {
+  for (const [forma, hacer] of Object.entries(FORMAS))
+    for (const n of forma === "recta" ? [1] : [1, 2, 3, 4, 6, 9])
+      for (let alto = 100; alto <= 1600; alto += 40) {
+        const m = hacer(n, alto, conCajas(n, M.cajaMax));
+        const donde = `${forma}, ${n}, ${alto}`;
+        assert.ok(m.altoCaja! >= M.cajaMin && m.altoCaja! <= M.cajaMax, `${donde}: ${m.altoCaja}`);
+        sinPisarse(m, donde);
+        for (const x of ramas(n).nodos.slice(1)) if (x.estado === "run") assert.equal(m.cajas.get(x.id)!.h, M.cab + m.altoCaja!, `${donde}: ${x.id}`);
+      }
+});
+
+test("con lugar de sobra las pantallitas crecen; uno solo se ve grande", () => {
   for (const [forma, hacer] of Object.entries(FORMAS)) {
-    const n = forma === "recta" ? 1 : 4;
-    const vistos = new Set<string>();
-    for (let alto = 120; alto <= 1600; alto += 20) {
-      const sin = hacer(n, alto);
-      const m = hacer(n, alto, conCajas(n, 140));
-      const donde = `${forma}, ${alto}`;
-      assert.equal(sin.altoCaja, undefined, donde);
-      const suyo = m.altoCaja!;
-      assert.ok(suyo === 0 || (suyo >= M.cajaMin && suyo <= 140), `${donde}: ${suyo}`);
-      vistos.add(suyo === 0 ? "sin" : suyo === 140 ? "entera" : "baja");
-      if (suyo) assert.ok(m.h <= alto + 1, `${donde}: con cajitas hay que deslizar`);
-      const cajas = [...m.cajas.values()];
-      cajas.forEach((a, i) => cajas.slice(i + 1).forEach((b) => assert.equal(sePisan(a, b), false, donde)));
-      for (const x of ramas(n).nodos.slice(1)) assert.equal(m.cajas.get(x.id)!.h, x.estado === "ok" ? (forma === "celular" ? M.altoListoCelular : M.altoListo) : M.alto + suyo, `${donde}: ${x.id}`);
+    let antes = 0;
+    for (let alto = 500; alto <= 1600; alto += 50) {
+      const h = hacer(1, alto, conCajas(1, M.cajaMax)).altoCaja!;
+      assert.ok(h >= antes, `${forma}, ${alto}`);
+      antes = h;
     }
-    assert.deepEqual([...vistos].sort(), ["baja", "entera", "sin"], forma);
+    assert.equal(antes, M.cajaMax, forma);
   }
 });
 
-test("la cajita es sólo del que trabaja y la pidió", () => {
+test("al costado: de a dos sólo si entran al ancho mínimo, y con seis o más siempre que entren", () => {
+  const de = (n: number, ancho: number, alto: number) => {
+    const m = ubicarMapa(ramas(n).nodos, ramas(n).aristas, { ancho, alto, caja: conCajas(n, M.cajaMax) });
+    const xs = new Set([...m.cajas].slice(1).map(([, c]) => c.x));
+    return { forma: m.forma, columnas: xs.size, m };
+  };
+  assert.equal(de(1, 600, 900).forma, "recta");
+  assert.equal(de(3, 500, 900).forma, "monitores");
+  assert.equal(de(6, 560, 900).columnas, 1, "sin ancho para dos, una");
+  const dos = de(6, 620, 650);
+  assert.deepEqual([dos.forma, dos.columnas], ["espina", 2]);
+  for (const c of [...dos.m.cajas.values()].slice(1)) assert.ok(c.w >= M.pantalla);
+  assert.equal(de(9, 620, 650).columnas, 2);
+  assert.ok(de(9, 620, 650).m.h > 650, "se desliza");
+  assert.equal(de(9, 620, 650).m.altoCaja, M.cajaComoda, "al deslizar quedan cómodas, no al mínimo");
+  // Cuatro que en una columna no entran se reparten el lugar en dos.
+  assert.equal(de(4, 620, 600).columnas, 2);
+  assert.ok(de(4, 620, 600).m.h <= 601);
+});
+
+test("al costado con dos columnas, ninguna flecha cruza una tarjeta", () => {
+  for (const hondo of [false, true]) {
+    const { nodos, aristas } = ramas(7, hondo);
+    const m = ubicarMapa(nodos, aristas, { ancho: 700, alto: 700, caja: pantallasDe(nodos.map((x) => ({ ...x, hilo: {} as Hilo }))) });
+    assert.equal(m.forma, "espina");
+    for (const f of m.flechas) {
+      const ps = puntosDe(f.camino);
+      ps.slice(1).forEach(([x, y], i) => {
+        const [x0, y0] = ps[i]!;
+        for (const [id, c] of m.cajas)
+          assert.ok(Math.max(x, x0) <= c.x || Math.min(x, x0) >= c.x + c.w || Math.max(y, y0) <= c.y || Math.min(y, y0) >= c.y + c.h, `la flecha a ${f.a} cruza ${id}`);
+      });
+    }
+  }
+});
+
+test("en el celular va una sola columna, de lado a lado", () => {
+  for (const n of [1, 3, 6]) {
+    const m = ubicarMapa(ramas(n).nodos, ramas(n).aristas, { ancho: 412, alto: 780, celular: true, caja: conCajas(n, M.cajaMax) });
+    assert.equal(new Set([...m.cajas].slice(1).map(([, c]) => c.x)).size, 1);
+    for (const c of [...m.cajas.values()].slice(1)) assert.ok(c.w >= 370, `${n}: ${c.w}`);
+    assert.equal(m.w, 412);
+  }
+});
+
+test("arriba y flotando: con pantallitas no se achica con zoom", () => {
+  for (const modo of ["baja", "junta"] as const)
+    for (const alto of [200, 320, 500]) {
+      const { mapa, z } = encajarEnColumnas(ramas(9).nodos, ramas(9).aristas, { ancho: 900, alto, caja: conCajas(9, M.cajaMax) }, { modo });
+      assert.equal(z, 1);
+      assert.ok(mapa.altoCaja! >= M.cajaMin);
+      sinPisarse(mapa, `${modo}, ${alto}`);
+    }
+});
+
+test("arriba y flotando, al deslizar el líder queda arriba y a la vista", () => {
+  const { mapa } = encajarEnColumnas(ramas(9).nodos, ramas(9).aristas, { ancho: 900, alto: 320, caja: conCajas(9, M.cajaMax) }, { modo: "baja" });
+  assert.ok(mapa.h > 320);
+  assert.equal(mapa.cajas.get("L")!.y, M.margen);
+});
+
+test("la pantallita es sólo del que trabaja y la pidió", () => {
   const nodos = [nodoMapa("L", "lider"), nodoMapa("a"), nodoMapa("b", "ok"), nodoMapa("c", "decision"), nodoMapa("d")];
-  const m = ubicarMapa(nodos, ["a", "b", "c", "d"].map((id) => cable("L", id)), { ancho: 700, alto: 2000, caja: new Map([["a", 100], ["b", 100], ["c", 100]]) });
-  assert.deepEqual(["a", "b", "c", "d"].map((id) => m.cajas.get(id)!.h), [M.alto + 100, M.altoListo, M.alto, M.alto]);
+  const m = ubicarMapa(nodos, ["a", "b", "c", "d"].map((id) => cable("L", id)), { ancho: 700, alto: 2000, caja: new Map([["a", 200], ["b", 200], ["c", 200]]) });
+  assert.deepEqual(["a", "b", "c", "d"].map((id) => m.cajas.get(id)!.h), [M.cab + 200, M.altoListo, M.alto, M.alto]);
+  assert.deepEqual([...pantallasDe(nodos.map((x) => ({ ...x, hilo: {} as Hilo })))].map(([id]) => id), ["a", "d"]);
+});
+
+test("el orden no salta: los que estaban quedan y los nuevos van al final", () => {
+  assert.deepEqual(ordenEstable([], ["a", "b"]), ["a", "b"]);
+  assert.deepEqual(ordenEstable(["a", "b", "c"], ["n", "c", "a", "b"]), ["a", "b", "c", "n"]);
+  assert.deepEqual(ordenEstable(["a", "b", "c"], ["c", "a"]), ["a", "c"]);
+});
+
+test("deslizado, lo que se mira queda donde estaba aunque cambie lo de arriba", () => {
+  const caja = (y: number, h: number): Caja => ({ x: 0, y, w: 100, h });
+  const antes = new Map([["a", caja(0, 200)], ["b", caja(210, 200)], ["c", caja(420, 200)]]);
+  // «a» termina y se achica: lo que se mira (b) sube 162 y la vista con él.
+  const despues = new Map([["a", caja(0, 38)], ["b", caja(48, 200)], ["c", caja(258, 200)]]);
+  assert.equal(correrAncla(antes, despues, 205), -162);
+  assert.equal(correrAncla(antes, despues, 0), 0, "sin deslizar no se toca");
+  assert.equal(correrAncla(antes, despues, 230), -162, "«b» cruza el borde y «c» empieza a la vista: da lo mismo");
+  assert.equal(correrAncla(antes, despues, 205, new Set(["b"])), -162);
+});
+
+test("cuántos quedan abajo de la vista", () => {
+  const caja = (y: number): Caja => ({ x: 0, y, w: 100, h: 200 });
+  const cajas = new Map([["L", caja(0)], ["a", caja(100)], ["b", caja(310)], ["c", caja(520)]]);
+  assert.equal(quedanAbajo(cajas, "L", 0, 1, 400), 1);
+  assert.equal(quedanAbajo(cajas, "L", -200, 1, 400), 0);
+  assert.equal(quedanAbajo(cajas, "L", 0, 1, 120), 3);
 });
 
 test("con la medida vacía el mapa queda igual que sin ella", () => {

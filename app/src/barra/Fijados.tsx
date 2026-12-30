@@ -1,7 +1,7 @@
 // «Fijados»: los chats que la persona puso arriba de todo, un renglón fino por chat en una sola pieza (marca del proyecto, nombre y estado).
 // Cada uno aparece sólo acá (`separarAnclados`), sin sus workers. El renglón es un chat como cualquier otro: `data-lider` es el de siempre,
 // así el clic, el menú (clic derecho y toque largo) y el renombre andan sin código aparte.
-import { memo, useEffect, useMemo, type ReactNode } from "react";
+import { memo, useEffect, useMemo } from "react";
 import { CircleX, Pin, PinOff } from "lucide-react";
 import { useCompactando } from "../hilo/compactando";
 import { t as tr } from "../i18n";
@@ -24,8 +24,6 @@ type Props = {
   fijados: readonly Anclado[];
   /** La lista va por proyectos: el título se ve como el de «Calientes» de esa vista. */
   enGrupos: boolean;
-  /** El historial, si éste es el único título de la lista. */
-  controles?: ReactNode;
   nombreDe: (proyecto: string) => string;
   liderAbierto: string | null;
   resueltos: ReadonlySet<string>;
@@ -34,7 +32,7 @@ type Props = {
   alSoltar: (sid: string, teclado: boolean) => void;
 };
 
-export function Fijados({ fijados, enGrupos, controles, nombreDe, liderAbierto, resueltos, alAbrir, alSoltar }: Props) {
+export function Fijados({ fijados, enGrupos, nombreDe, liderAbierto, resueltos, alAbrir, alSoltar }: Props) {
   useIdioma();
   if (!fijados.length) return null;
   return (
@@ -42,11 +40,10 @@ export function Fijados({ fijados, enGrupos, controles, nombreDe, liderAbierto, 
       <div className="tit-fila">
         <h3 className="cal-cab">
           {/* No es `cal-ico`: los estilos de ventana esconden ése, y la chinche se ve en todos. */}
-          <Pin className="fj-ico" size={enGrupos ? 14 : 12} strokeWidth={2} aria-hidden="true" />
+          <Pin className="fj-ico" size={16} strokeWidth={2} aria-hidden="true" />
           <span className="cal-tit">{tr("fijados.titulo")}</span>
           <span className="cal-n">{fijados.length}</span>
         </h3>
-        {controles}
       </div>
       <ul className="fj-caja">
         {fijados.map((f) => (

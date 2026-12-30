@@ -69,6 +69,9 @@ export const esLaAbierta = (r: Rama, activa: string | null): boolean => activa !
 /** Lo frío que se dibuja: todo si el grupo está abierto; plegado, sólo el chat que se está mirando (no se pierde de vista). */
 export const friasVisibles = (g: Grupo, abierto: boolean, activa: string | null): EntradaPlana[] => (abierto ? g.frias : g.frias.filter((e) => esLaAbierta(e.rama, activa)));
 
+/** La clave con la que se recuerda si «Demás proyectos» quedó abierto (ningún proyecto se llama así). */
+export const DEMAS = "·demas";
+
 /** Lo que un grupo plegado no puede callar, en orden de urgencia. */
 export type Oculto = { murieron: number; fallaron: number; esperan: number; integrar: number };
 

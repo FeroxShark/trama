@@ -3,14 +3,14 @@ import type { Escena } from "../tipos";
 import { ayudante } from "./ayudante";
 import { compactar } from "./compactar";
 import { dormias } from "./dormias";
-import { estilos } from "./estilos";
 import { etapas } from "./etapas";
 import { fijados } from "./fijados";
 import { logo } from "./logo";
 import { medio } from "./medio";
 import { modelos } from "./modelos";
 import { modos } from "./modos";
+import { pantallitas } from "./pantallitas";
 import { rayitas } from "./rayitas";
 import { texto } from "./texto";
 
-export const ESCENAS: readonly Escena[] = [fijados, dormias, medio, etapas, compactar, logo, ayudante, modelos, rayitas, modos, texto, estilos];
+export const ESCENAS: readonly Escena[] = [pantallitas, fijados, dormias, medio, etapas, compactar, logo, ayudante, modelos, rayitas, modos, texto];

@@ -35,8 +35,6 @@ import "./calientes-islas.css";
 import { adelanto } from "../hilo/adelanto";
 
 type Props = {
-  /** El historial y el orden, a la derecha del título (sólo si éste es el primero de la lista). */
-  controles?: ReactNode;
   items: readonly Caliente[];
   /** Los chats sin líder que esperan una decisión del dueño o corren: van al final del bloque, con su proyecto. */
   sueltos?: readonly Suelto[];
@@ -158,7 +156,7 @@ const SIN_CALOR: Pintor = () => ({ texto: "", en: Infinity });
 /** Cuándo se enfría el caché de un chat, si el motor lo informa: es lo único que mueve el aro y la brasa. */
 const venceDe = (modelo: string | null | undefined, vence: number | null | undefined) => (cacheAplica(modelo) ? vence ?? null : null);
 
-export function Calientes({ items, sueltos = [], accionesSuelta, nombreDe, liderAbierto, workerAbierto, cursor, plegados, alPlegar, alAbrirLider, alAbrirWorker, controles }: Props) {
+export function Calientes({ items, sueltos = [], accionesSuelta, nombreDe, liderAbierto, workerAbierto, cursor, plegados, alPlegar, alAbrirLider, alAbrirWorker }: Props) {
   useIdioma();
   useEffect(() => {
     // La foto fija no arma los globos. Con pantalla interactiva se pueden abrir como en la lista real.
@@ -169,11 +167,10 @@ export function Calientes({ items, sueltos = [], accionesSuelta, nombreDe, lider
     <section className="calientes" aria-label={tr("calientes.aria")}>
       <div className="tit-fila">
         <h3 className="cal-cab" data-tip={tr("calientes.tip")}>
-          <Zap className="cal-ico" size={14} strokeWidth={2} aria-hidden="true" />
+          <Zap className="cal-ico" size={16} strokeWidth={2} aria-hidden="true" />
           <span className="cal-tit">{tr("calientes.titulo")}</span>
           <span className="cal-n">{items.length + sueltos.length}</span>
         </h3>
-        {controles}
       </div>
       {items.length ? (
         <ul className="cal-lista">
@@ -254,7 +251,7 @@ const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cu
   // «Reciente» se cuenta desde la última actividad, no desde el caché: ahí no hay calor que mostrar.
   const vence = venceDe(l.modelo, l.cache_vence);
   return (
-    <li className={enMarcha ? "cal-isla recorre-canto" : "cal-isla"} data-en-marcha={enMarcha || undefined} data-estado={c.estado}>
+    <li className={enMarcha ? "cal-isla recorre-canto" : "cal-isla"} data-con-workers={c.workers.length ? "" : undefined} data-en-marcha={enMarcha || undefined} data-estado={c.estado}>
       <Calor vence={vence} ttl={l.cache_ttl_s} forma="brasa" />
       <button type="button" className="cal-abrir" data-lider={l.id} aria-current={elegida ? "true" : undefined} onClick={() => alAbrirLider(l.id)}>
         <span className="cal-logo-aro">
@@ -305,9 +302,10 @@ export function Workers({ titulo, workers, plegada, alPlegar, workerAbierto, cur
   const marcha = filita ? ` · ${filita.rotulo}` : corriendo ? ` · ${tr("barra.nCorriendo", { n: corriendo })}` : "";
   return (
     <div className="cal-workers pozo">
+      {/* A la derecha del segundo renglón del chat. Abiertos, cada worker dice lo suyo: cuántos corren se escribe sólo con ellos plegados. */}
       <button type="button" className="cal-wtog" aria-expanded={!plegada} aria-label={tr("calientes.workersDe", { c: titulo, n }) + marcha} onClick={alPlegar}>
-        <ChevronDown className="cal-chev" size={14} strokeWidth={2} aria-hidden="true" />
-        {filita ? filita.dibujo : <span>{n === 1 ? tr("calientes.worker1") : tr("calientes.workersN", { n })}{marcha}</span>}
+        {filita ? filita.dibujo : <span>{n === 1 ? tr("calientes.worker1") : tr("calientes.workersN", { n })}{plegada ? marcha : ""}</span>}
+        <ChevronDown className="cal-chev" size={16} strokeWidth={2} aria-hidden="true" />
       </button>
       {plegada ? null : (
         <ul className="cal-wlista" data-arbol="">

@@ -163,7 +163,7 @@ async function ancha() {
     ok(await a.hasta(mapaPuesto), "el mapa queda puesto");
     await sigueIgual(a, top, "abrir");
     const justo = await a.en(anchos);
-    ok(justo.mapa === 476 && justo.chat === justo.total - justo.mapa, `con nueve toma lo justo y el resto es del chat (${JSON.stringify(justo)})`);
+    ok(justo.mapa === 600 && justo.chat === justo.total - justo.mapa, `con nueve toma lo justo y el resto es del chat (${JSON.stringify(justo)})`);
 
     const d = await a.en(() => {
       const r = document.querySelector(".flujo-lugar-divisor").getBoundingClientRect();
@@ -175,7 +175,7 @@ async function ancha() {
     await a.hasta(quieto);
     const tirado = await a.en(anchos);
     ok(tirado.mapa === justo.mapa + 120, `arrastrar el divisor lo agranda (${justo.mapa} → ${tirado.mapa})`);
-    ok((await a.en(() => localStorage.getItem("hilos:flujo:anchoMapa"))) === "588", "lo elegido queda guardado");
+    ok((await a.en(() => localStorage.getItem("hilos:flujo:anchoMapa"))) === "712", "lo elegido queda guardado");
     const x2 = d.x - 120;
     for (const clickCount of [1, 2]) {
       await a.raton("mousePressed", x2, d.y, { clickCount });
@@ -233,7 +233,7 @@ async function uno() {
     await a.en(tocarFlujo);
     await a.hasta(mapaPuesto);
     const v = await a.en(anchos);
-    ok(v.mapa === 292, `con uno el mapa es más angosto (${JSON.stringify(v)})`);
+    ok(v.mapa === 508, `con uno el mapa es más angosto (${JSON.stringify(v)})`);
     await a.foto("lugar-uno");
   } finally {
     await a.cerrar();
@@ -292,8 +292,12 @@ const elegir = async (a, lugar) => {
   if (lugar) await a.hasta((l) => document.querySelector(".flujo-lugar").dataset.lugar === l && !document.querySelector(".cmenu"), lugar);
   await a.hasta(mapaPuesto);
 };
-/** Lo que se pisa o se corta con el mapa puesto; vacío, nada. */
-const problemas = () => {
+/**
+ * Lo que se pisa o se corta con el mapa puesto; vacío, nada. Las pantallitas nunca se achican: si no entran, el mapa se desliza. Una que no
+ * se ve entera vale sólo si deslizando con la rueda llega a verse entera (o con su cabecera, si es más alta que el lugar), y el botón
+ * «más abajo» tiene que avisar de las que quedaron tapadas.
+ */
+const problemas = async () => {
   const caja = (q) => document.querySelector(q)?.getBoundingClientRect();
   const todo = caja(".flujo-lugar");
   const m = caja(".flujo-lugar-mapa");
@@ -307,8 +311,22 @@ const problemas = () => {
   cabe(abajo, todo, "la caja de escribir se sale");
   pisa(m, abajo, "el mapa tapa la caja de escribir");
   const cartas = [...document.querySelectorAll(".flujo-nodo")].map((n) => [n.querySelector(".flujo-tit").textContent, n.getBoundingClientRect()]);
+  const entera = (r) => r.left >= esc.left - 1 && r.right <= esc.right + 1 && r.top >= esc.top - 1 && (r.height > esc.height ? r.top + 48 <= esc.bottom : r.bottom <= esc.bottom + 1);
+  const faltan = new Set([...document.querySelectorAll(".flujo-nodo")].filter((n) => !entera(n.getBoundingClientRect())));
+  if (faltan.size) {
+    if ([...faltan].some((n) => n.getBoundingClientRect().top + 48 > esc.bottom) && !document.querySelector(".flujo-mas-abajo")) malas.push("nada avisa que hay más abajo");
+    const rodar = async (deltaY) => {
+      document.querySelector(".flujo-stage").dispatchEvent(new WheelEvent("wheel", { deltaY, bubbles: true, cancelable: true }));
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    };
+    for (let i = 0; i < 60 && faltan.size; i++) {
+      await rodar(30);
+      for (const n of faltan) if (entera(n.getBoundingClientRect())) faltan.delete(n);
+    }
+    await rodar(-100000);
+    for (const n of faltan) malas.push(`«${n.querySelector(".flujo-tit").textContent}» se corta y deslizando no se llega a ver`);
+  }
   cartas.forEach(([t, r], i) => {
-    cabe(r, esc, `«${t}» se corta`);
     cartas.slice(i + 1).forEach(([o, s]) => pisa(r, s, `«${t}» pisa a «${o}»`));
   });
   const hud = caja(".flujo-stage > .flujo-hud");
@@ -372,6 +390,7 @@ async function otros(variante, n, extra = {}, sufijo = "") {
       ok((await a.en(() => { const e = getComputedStyle(document.querySelector(".flujo-lugar-mapa")); return e.transform === "none" && e.opacity === "1"; })), `${que}, ${lugar}: sin quedar corrido`);
     }
     if (n === "nueve" && !sufijo) await mover(a, top);
+    if (n === "uno") await moverUno(a);
     await elegir(a, "costado");
     await sigueIgual(a, top, `${que}, volver al costado`);
   } finally {
@@ -383,40 +402,49 @@ const recuadro = () => {
   const [m, l] = [".flujo-lugar-mapa", ".flujo-lugar"].map((q) => document.querySelector(q).getBoundingClientRect());
   return { x: Math.round(m.left - l.left), y: Math.round(m.top - l.top), w: Math.round(m.width), h: Math.round(m.height), total: Math.round(l.width) };
 };
+const tirar = async (a, dx, dy) => {
+  const d = await a.en(() => {
+    const r = document.querySelector(".flujo-cab-tit").getBoundingClientRect();
+    return { x: Math.round(r.left + 10), y: Math.round(r.top + 8) };
+  });
+  await a.raton("mousePressed", d.x, d.y);
+  for (const k of [0.3, 0.7, 1]) await a.raton("mouseMoved", d.x + dx * k, d.y + dy * k, { buttons: 1 });
+  await a.raton("mouseReleased", d.x + dx, d.y + dy);
+  await espera(120);
+};
+/** Con uno solo el recuadro deja lugar a los costados: se arrastra en los dos sentidos. */
+async function moverUno(a) {
+  const v0 = await a.en(recuadro);
+  await tirar(a, -200, -60);
+  const v1 = await a.en(recuadro);
+  ok(v0.w < v0.total - 300 && Math.abs(v0.x - 200 - v1.x) <= 1 && Math.abs(v0.y - 60 - v1.y) <= 1, `uno, flotando: se arrastra de la cabecera para los dos lados (${JSON.stringify([v0, v1])})`);
+}
 /** Flotando: se arrastra de la cabecera, no se va de la ventana, se achica y al volver a abrir está donde quedó. */
 async function mover(a, top) {
-  const tirar = async (dx, dy) => {
-    const d = await a.en(() => {
-      const r = document.querySelector(".flujo-cab-tit").getBoundingClientRect();
-      return { x: Math.round(r.left + 10), y: Math.round(r.top + 8) };
-    });
-    await a.raton("mousePressed", d.x, d.y);
-    for (const k of [0.3, 0.7, 1]) await a.raton("mouseMoved", d.x + dx * k, d.y + dy * k, { buttons: 1 });
-    await a.raton("mouseReleased", d.x + dx, d.y + dy);
-    await espera(120);
-  };
   const v0 = await a.en(recuadro);
-  await tirar(-200, -60);
+  await tirar(a, -200, -60);
   const v1 = await a.en(recuadro);
-  ok(Math.abs(v0.x - 200 - v1.x) <= 1 && Math.abs(v0.y - 60 - v1.y) <= 1, `flotando se arrastra de la cabecera (${JSON.stringify([v0, v1])})`);
+  // Con nueve pantallitas ocupa todo el ancho: ahí sólo sube y baja. De costado lo mira `moverUno`.
+  const x1 = Math.max(12, v0.x - 200);
+  ok(Math.abs(x1 - v1.x) <= 1 && Math.abs(v0.y - 60 - v1.y) <= 1, `flotando se arrastra de la cabecera (${JSON.stringify([v0, v1])})`);
   await a.en(tocarFlujo);
   await a.hasta(sinMapa);
   await a.en(tocarFlujo);
   await a.hasta(mapaPuesto);
   const v2 = await a.en(recuadro);
   ok(v2.x === v1.x && v2.y === v1.y, "al cerrarlo y abrirlo está donde quedó");
-  await tirar(-1500, -900);
+  await tirar(a, -1500, -900);
   ok(!(await a.en(problemas)).length, "tirando para afuera se queda adentro");
   ok(await a.en(() => { const r = document.querySelector(".flujo-lugar-mapa").getBoundingClientRect(); return [0.02, 0.5, 0.98].every((x) => [0.02, 0.3, 0.6, 0.98].every((y) => document.elementFromPoint(r.left + 8 + (r.width - 16) * x, r.top + 8 + (r.height - 16) * y)?.closest(".flujo-lugar-mapa"))); }), "nada del chat se pinta encima del mapa");
   // El menú de comandos sale de la caja hacia arriba: queda sobre el mapa.
-  await tirar(700, 1000);
+  await tirar(a, 700, 1000);
   await a.en(() => { const t = document.querySelector(".flujo-lugar-chat .caja textarea"); t.focus(); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(t, "/"); t.dispatchEvent(new Event("input", { bubbles: true })); });
   await a.hasta(() => !!document.querySelector(".menu-cmd"));
   await espera(300);
   await a.foto("flotando-comandos");
   ok(await a.en(() => { const r = document.querySelector(".menu-cmd").getBoundingClientRect(); return [0.1, 0.5, 0.9].every((x) => [0.1, 0.5, 0.9].every((y) => document.elementFromPoint(r.left + r.width * x, r.top + r.height * y)?.closest(".menu-cmd"))); }), "el menú de comandos queda encima del mapa");
   await a.en(() => { const t = document.querySelector(".flujo-lugar-chat .caja textarea"); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(t, "a medio escribir"); t.dispatchEvent(new Event("input", { bubbles: true })); });
-  await tirar(1700, 1000);
+  await tirar(a, 1700, 1000);
   ok(!(await a.en(problemas)).length, "y no llega a tapar la caja de escribir");
   await a.en(() => document.querySelector("[data-achicar]").click());
   await espera(150);

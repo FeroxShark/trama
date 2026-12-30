@@ -31,13 +31,6 @@
   height: var(--blanco-dedo);
   translate: none;
 }
-.riel[data-celular] .riel-nombre {
-  top: 0;
-  left: calc(var(--blanco-dedo) + var(--esp-1));
-  font-size: var(--letra-7);
-  line-height: var(--blanco-dedo);
-  opacity: 1;
-}
 .riel[data-celular] .riel-res {
   flex-direction: row;
   justify-content: flex-end;
@@ -230,9 +223,6 @@
   padding: 0;
   font-size: var(--letra-6);
   line-height: 1.25rem;
-}
-.riel[data-celular] .tit-controles {
-  margin-right: calc(-1 * var(--esp-1-5));
 }
 .riel[data-celular] .orden {
   justify-content: center;
@@ -667,8 +657,7 @@
     border-color: var(--acento);
     box-shadow: inset 0 0 0 1px var(--acento);
   }
-  .riel[data-celular] .fila-top :is(.orden-top, .memoria-abrir),
-  .riel[data-celular] .tit-controles .historial-abrir {
+  .riel[data-celular] .fila-top :is(.orden-top, .memoria-abrir) {
     width: var(--blanco-dedo);
     height: var(--blanco-dedo);
     border: 1px solid var(--pieza-filo);
@@ -703,10 +692,6 @@
     border-radius: var(--esp-4);
     background: var(--pieza);
     font-weight: 700;
-  }
-  .riel[data-celular] .tit-controles {
-    margin-right: 0;
-    margin-left: auto;
   }
   .riel[data-celular] :is(.gl > .gl-proy, .gl-quietos) {
     padding: 0;
@@ -760,38 +745,6 @@
     position: relative;
     z-index: 1;
     color: var(--texto);
-  }
-  /* Con chats calientes debajo y nada que avisar, el nombre es un rótulo: su cápsula a la izquierda y «N más», si hay, a la derecha. El botón
-     es uno solo: cada cápsula se estira por detrás del dibujo del proyecto y de la flecha. */
-  .riel[data-celular] .calientes .gl-cab:not(:has(> .gl-senal)) {
-    gap: var(--esp-2);
-    padding: 0;
-    border: 0;
-    background: none;
-  }
-  .riel[data-celular] .calientes .gl-cab:not(:has(> .gl-senal)) > .lp-proy {
-    margin-left: var(--esp-2);
-  }
-  .riel[data-celular] .calientes .gl-cab:not(:has(> .gl-senal)) > :is(.gl-nom, .gl-mas) {
-    height: 2.5rem;
-    border: 1px solid var(--pieza-filo);
-    border-radius: var(--r-xl);
-    background: var(--pieza);
-    line-height: calc(2.5rem - 2px);
-  }
-  .riel[data-celular] .calientes .gl-cab:not(:has(> .gl-senal)) > .gl-nom {
-    flex: 0 1 auto;
-    margin-right: auto;
-    margin-left: calc(-1 * (1.75rem + 2 * var(--esp-2)));
-    padding: 0 var(--esp-4) 0 calc(1.75rem + 2 * var(--esp-2));
-  }
-  .riel[data-celular] .calientes .gl-cab:not(:has(> .gl-senal)) > .gl-mas {
-    margin-right: calc(-1 * (0.9375rem + var(--esp-2) + var(--esp-2-5)));
-    padding: 0 calc(0.9375rem + var(--esp-2) + var(--esp-2-5)) 0 var(--esp-3-5);
-    color: var(--texto);
-  }
-  .riel[data-celular] .calientes .gl-cab:not(:has(> .gl-senal)) > .gl-flecha {
-    margin-right: var(--esp-2-5);
   }
   /* Dirección A: sólo lo vivo lleva tarjeta (el chat y sus workers adentro, colgados de la línea de árbol).
      Lo viejo va debajo en renglones sin caja bajo «Anteriores N». */

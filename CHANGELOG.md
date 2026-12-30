@@ -2,6 +2,9 @@
 
 ## Sin publicar
 
+- **Mirá en vivo lo que hace cada ayudante.** En Flujo, en la computadora y en el celular, cada uno tiene su pantallita y dice con qué modelo trabaja. Si no entran todas, la lista se desliza en vez de achicarlas.
+- **La lista de chats está más ordenada.** Cada proyecto tiene su caja, el buscador y el «+» quedan arriba de todo, y «Demás proyectos» es un renglón que se abre.
+- **Fijar un chat en un aparato lo fija en todos**, cuando todos tienen esta versión.
 - **La foto que mira un ayudante se ve grande.** Al abrirlo, la ves entera desde que empieza a mirarla, y también en lo que ya hizo.
 - En Flujo, cada ayudante tiene un título corto, el mismo que ves al abrirlo.
 - En un chat nuevo, la caja de escribir ya no salta de lugar.

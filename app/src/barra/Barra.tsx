@@ -201,7 +201,7 @@ import { ANCHO_RIEL, zonaDe, type PanelId } from "./acople-logica";
 import { useAcople, type UseAcople } from "./useAcople";
 import { aRiel, actualizarOrdenProyectos, filtrarArbol, hilosArbol, hilosCarpeta, filasCarpeta, QUIETOS_VISTA, segunLista } from "./riel-logica";
 import { ListaGrupos } from "./ListaGrupos";
-import { armarGrupos, filasDeGrupos, firmaGrupos } from "./grupos-logica";
+import { armarGrupos, DEMAS, filasDeGrupos, firmaGrupos } from "./grupos-logica";
 import { claveGrupo, entradasPlanas, type EntradaPlana } from "./lista-plana-logica";
 import { fichasBandeja } from "./bandeja-proyectos-logica";
 import { ariaProyecto, contarResumen, estaDesplegada, fichasRiel, filtrarResumen, guardarModo, leerAperturas, leerModo, modoVisto, muestraSinLider, paraIntegrar, proyectoAbierto, verDe, type FichaProyecto, type ModoRiel, type Resumen } from "./riel-lista-logica";
@@ -238,6 +238,8 @@ const ANCHO = 340;
 const ANCHO_MIN = 240;
 /** Hasta este ancho (px de pantalla de la columna de chats, medida de verdad) es «estrecha»: los chips de modelo van abreviados. */
 const ESTRECHA = 340;
+/** Hasta este ancho el filtro y «buscar en todo» no entran en el buscador sin cortar su palabra: bajan al renglón de los contadores. */
+const APRETADA = 300;
 const ANCHO_MAX = 520;
 /** Soltar el borde más acá de esto esconde la barra. */
 const ANCHO_OCULTAR = 170;
@@ -641,14 +643,23 @@ export function Barra() {
 
   // «Estrecha» sale del ancho real de la columna (no de `ancho`, que guarda 320 aunque la columna mida 416 en el marco de paneles).
   const [estrecha, setEstrecha] = useState(false);
+  const [apretada, setApretada] = useState(false);
   useEffect(() => {
     if (!listaEl) return;
     const columna = listaEl.closest<HTMLElement>(".barra-col") ?? listaEl;
-    const medir = () => setEstrecha(columna.getBoundingClientRect().width <= ESTRECHA);
+    const medir = () => {
+      const w = columna.getBoundingClientRect().width;
+      setEstrecha(w <= ESTRECHA);
+      // Con la letra agrandada el buscador necesita más lugar: el corte crece con ella.
+      setApretada(w <= APRETADA * Math.max(1, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16));
+    };
     medir();
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(medir);
     ro.observe(columna);
+    // La cabecera mide en `rem`: si cambia la letra, cambia su alto aunque la columna no.
+    const cab = columna.closest(".riel")?.querySelector(".riel-cab");
+    if (cab) ro.observe(cab);
     return () => ro.disconnect();
   }, [listaEl]);
 
@@ -1033,12 +1044,16 @@ export function Barra() {
     });
   }, [plano, bandeja, porNombre, nombreDeTira, calientes, sueltos, entradasPlana, nombres.orden, verVigente, porCarpetaCC, archivados, apartados, resueltosParaFilas]);
   const grupoAbierto = (p: string) => !!verVigente || aperturas.get(claveGrupo(p)) === true;
+  // «Demás proyectos» es un renglón que se despliega y recuerda cómo quedó. Sin elegir, arranca cerrado, salvo que no haya nada caliente ni
+  // fijado (no quedaría nada a la vista). Filtrando por un resumen va abierto.
+  const demasAbierto = !!verVigente || (aperturas.get(claveGrupo(DEMAS)) ?? (vivos.length === 0 && fijados.length === 0));
+  const gruposDibujados = demasAbierto ? [...vivos, ...demas] : vivos;
   const ordenDibujado = [...vivos, ...demas].map((g) => g.proyecto);
   const manual = hayOrdenManual(nombres.orden);
   const ordenChats = useMemo(
     () => [
       ...fijados.map((f) => ({ clave: `l:${f.lider.id}`, bloque: "fij" as const })),
-      ...(plano ? firmaGrupos(vivos, demas, grupoAbierto, activa) : entradasFirma(entradasCalientes(calientes, sueltos), [])),
+      ...(plano ? firmaGrupos(vivos, demasAbierto ? demas : [], grupoAbierto, activa) : entradasFirma(entradasCalientes(calientes, sueltos), [])),
     ],
     [fijados, calientes, sueltos, plano, vivos, demas, verVigente, aperturas, activa],
   );
@@ -1062,13 +1077,13 @@ export function Barra() {
   // o el proyecto elegido.
   const visibles = [
     ...(plano
-      ? [...filasDeGrupos([...vivos, ...demas], { abierto: grupoAbierto, activa, calPlegados, plegados: workersPlanaPlegados }), ...(verCerrados ? cerrados : [])]
+      ? [...filasDeGrupos(gruposDibujados, { abierto: grupoAbierto, activa, calPlegados, plegados: workersPlanaPlegados }), ...(verCerrados ? cerrados : [])]
       : [...workersRecorribles(calientes, calPlegados, sueltos), ...filasVisibles(arbolQuieto, desplegada, verCerrados, buscando, workersPlegados)]),
   ];
   const virtual = visibles.length > UMBRAL;
 
   const maquinas = useMaquinas();
-  const ultimo = useUltimo({ maquinas, hilos, optimista, visibles, grupos, desplegada, cursor, activa, busqueda, panel, enCurso, arbol, orden: nombres.orden, lideresVistos, carpetasReg, titulos, recientes, ordenDibujado });
+  const ultimo = useUltimo({ maquinas, hilos, optimista, visibles, grupos, desplegada, cursor, activa, busqueda, panel, enCurso, arbol, orden: nombres.orden, lideresVistos, carpetasReg, titulos, recientes, ordenDibujado, quietos: new Set(demas.map((g) => g.proyecto)) });
 
   // Integrar, Descartar y Deshacer del panel de Ramas: optimistas como Cerrar.
   const actuar = useCallback(
@@ -1217,6 +1232,8 @@ export function Barra() {
       const [proyecto, ...pliegues] = d.abrir;
       fijarApertura(proyecto, true);
       fijarApertura(claveGrupo(proyecto), true);
+      // Si su proyecto está dentro de «Demás proyectos», ese renglón también se abre.
+      if (ultimo.current.quietos.has(proyecto)) fijarApertura(claveGrupo(DEMAS), true);
       if (!d.lider && !d.viva) pliegues.push(d.rama);
       if (pliegues.length) setPliegues((s) => (pliegues.every((k) => s.has(k)) ? s : new Set([...s, ...pliegues])));
       if (d.lider) abrirLider(d.id);
@@ -2958,7 +2975,7 @@ export function Barra() {
         ...(privadoDisponible && !actividadPrivado ? [["privado", tr(claveBotonPrivado(privadoAbierto))] as [CualPanel, string]] : []),
       ]
     : [];
-  const rielCon = (propio: { modo: ModoRiel; alOcultar: () => void; contenido?: ReactNode; controles?: ReactNode }) => (
+  const rielCon = (propio: { modo: ModoRiel; alOcultar: () => void; contenido?: ReactNode; controles?: ReactNode; buscar?: ReactNode; historial?: ReactNode }) => (
   <Riel
     fichas={fichas}
     celular={angosto}
@@ -3049,6 +3066,8 @@ export function Barra() {
         // Plegada la columna, la marca muestra la lista (ocultarla no cambiaría nada a la vista).
         alOcultar: estado === "plegado" ? abrirChats : alternarBarra,
         ...marco,
+        // En la columna única el buscador sube a la cabecera del riel: la columna de Chats va sin su fila de arriba.
+        ...(marco ? { contenido: barraCol(false), buscar: filaTop(!apretada), historial: apretada ? <span className="res-fin">{controlesLista}{botonHistorial}</span> : botonHistorial } : null),
       });
     },
   };
@@ -3069,38 +3088,26 @@ export function Barra() {
     const id = setTimeout(() => startTransition(() => setTanda({ q: busqueda, n: topeRamas + TANDA })), ESPERA_TANDA_MS);
     return () => clearTimeout(id);
   }, [faltaTanda, topeRamas, busqueda]);
-  // El historial y el orden van en el renglón del primer título que haya; sin títulos (cargando, lista vacía), en un renglón propio.
-  const dondeControles =
-    calientes.length + sueltos.length > 0 ? "calientes" : !hilos ? "fila" : plano && demas.length > 0 ? "plana" : fichasDibujadas.length > 0 ? "carpeta" : fijados.length > 0 ? "fijados" : "fila";
-  const controles = (
-    <div className="tit-controles">
-      {/* El historial de chats (archivados y cerrados), a la vista y no sólo en el menú de orden o con Ctrl+H. */}
-      <button
-        type="button"
-        className="orden historial-abrir"
-        aria-haspopup="dialog"
-        aria-expanded={historial !== null}
-        aria-label={tr("historial.abrirTip")}
-        data-tip={tr("historial.abrirTip")}
-        onClick={(e) => setHistorial({ origen: e.currentTarget })}
-      >
-        <History size={13} strokeWidth={2} aria-hidden="true" />
-      </button>
-    </div>
+  // El historial de chats (archivados y cerrados), a la vista y no sólo en el menú de orden o con Ctrl+H.
+  const botonHistorial = (
+    <button
+      type="button"
+      className="orden historial-abrir"
+      aria-haspopup="dialog"
+      aria-expanded={historial !== null}
+      aria-label={tr("historial.abrirTip")}
+      data-tip={tr("historial.abrirTip")}
+      onClick={(e) => setHistorial({ origen: e.currentTarget })}
+    >
+      <History size={16} strokeWidth={2} aria-hidden="true" />
+    </button>
   );
   const modoTxt = manual ? tr("orden.manual") : tr(porNombre ? "orden.az" : "orden.recientes");
-  const barraColEl = (
-  <div className="barra-col">
-  <div className="top">
-    <div className="fila-top">
-      {/* En la computadora, el campo, el orden y la memoria son una sola pieza (lista-grupos.css); en el celular la caja no existe. */}
-      <div className="buscar-caja">
-      <label className="buscar">
-        <Search size={14} strokeWidth={2} />
-        <CampoBuscar ref={campo} buscador={buscador} />
-        <kbd data-atajo={buscando ? undefined : ""}>{buscando ? tr("barra.nDeTotal", { n: hilosArbol(arbolVisto), total: hilosArbol(arbolSinBuscar) }) : "Ctrl F"}</kbd>
-      </label>
-      {/* Cómo se acomoda lo que no se movió a mano. */}
+  // Buscar y chat nuevo: en el celular y en la columna única van arriba de todo, al lado de la marca (los dibuja el riel); con Chats en
+  // su propio panel, arriba de ese panel, con el historial.
+  // Cómo se acomoda lo que no se movió a mano, y buscar en todo: dentro del buscador, o junto al historial si no entran.
+  const controlesLista = (
+    <>
       <button
         type="button"
         className="orden orden-top"
@@ -3117,6 +3124,18 @@ export function Barra() {
         <ListFilter size={16} strokeWidth={2} aria-hidden="true" />
       </button>
       <BotonMemoria abierto={memoria} alClic={() => setMemoria(true)} />
+    </>
+  );
+  const filaTop = (conControles: boolean) => (
+    <div className="fila-top">
+      {/* En la computadora, el campo, el orden y la memoria son una sola pieza (lista-grupos.css); en el celular la caja no existe. */}
+      <div className="buscar-caja">
+      <label className="buscar">
+        <Search size={14} strokeWidth={2} />
+        <CampoBuscar ref={campo} buscador={buscador} />
+        <kbd data-atajo={buscando ? undefined : ""}>{buscando ? tr("barra.nDeTotal", { n: hilosArbol(arbolVisto), total: hilosArbol(arbolSinBuscar) }) : "Ctrl F"}</kbd>
+      </label>
+      {conControles ? controlesLista : null}
       </div>
       <button
         type="button"
@@ -3130,7 +3149,16 @@ export function Barra() {
         <Plus size={16} strokeWidth={2.2} />
       </button>
     </div>
-  </div>
+  );
+  /** `suelta`: el panel de Chats lejos del riel, que dibuja su propia fila de arriba. */
+  const barraCol = (suelta: boolean) => (
+  <div className="barra-col">
+  {suelta ? (
+    <div className="top">
+      {filaTop(true)}
+      {botonHistorial}
+    </div>
+  ) : null}
 
   {MODO.captura ? null : <EntradaRecorrido lideres={lideresRecorrido} celular={angosto} />}
   <motion.div
@@ -3156,12 +3184,10 @@ export function Barra() {
         </button>
       </div>
     ) : null}
-    {dondeControles === "fila" ? <div className="resumen">{controles}</div> : null}
     <DeslizarChats lista={lista} orden={ordenChats} firma={firmaChats} contexto={corteChats} activo={animarChats}>
     <Fijados
       fijados={fijados}
       enGrupos={plano}
-      controles={dondeControles === "fijados" ? controles : null}
       nombreDe={nombreDeTira}
       liderAbierto={sidActivo}
       resueltos={resueltosLista}
@@ -3170,7 +3196,6 @@ export function Barra() {
     />
     {plano ? null : (
     <Calientes
-      controles={dondeControles === "calientes" ? controles : null}
       items={calientes}
       sueltos={sueltos}
       accionesSuelta={botonesWorker}
@@ -3199,9 +3224,11 @@ export function Barra() {
         <ListaGrupos
           vivos={vivos}
           demas={demas}
-          controles={controles}
           nombreDe={nombreDeTira}
           abierto={grupoAbierto}
+          demasAbierto={demasAbierto}
+          alAlternarDemas={() => fijarApertura(claveGrupo(DEMAS), !demasAbierto)}
+          conFijados={fijados.length > 0}
           fijo={!!verVigente}
           alAlternar={(p) => fijarApertura(claveGrupo(p), !grupoAbierto(p))}
           activa={activa}
@@ -3253,7 +3280,6 @@ export function Barra() {
             <Carpeta
               key={p}
               tope={topes[i]}
-              controles={dondeControles === "carpeta" && i === 0 ? controles : null}
               g={g ?? { proyecto: p, ramas: [], espera: [], dormidos: [], cuenta: 0 }}
               ficha={ficha}
               viendo={p === carpetaActiva}
@@ -3413,7 +3439,7 @@ export function Barra() {
     chats: {
       titulo: tr("acople.chats"),
       icono: <MessageSquare size={16} strokeWidth={1.8} aria-hidden></MessageSquare>,
-      contenido: barraColEl,
+      contenido: barraCol(true),
     },
     mision: {
       titulo: tr("acople.mision"),
@@ -3479,7 +3505,7 @@ export function Barra() {
         ) : (
           <aside className="barra" aria-label={tr("barra.aria")} inert={!abiertaVista}>
             <div className="barra-cuerpo">
-              {rielCon({ modo: "angosto", alOcultar: alternarBarra, contenido: barraColEl })}
+              {rielCon({ modo: "angosto", alOcultar: alternarBarra, contenido: barraCol(false), buscar: filaTop(true), historial: botonHistorial })}
             </div>
           <div
             role="separator"
@@ -3653,8 +3679,6 @@ export function Barra() {
 type PropsCarpeta = {
   /** Buscando: cuántos de sus chats se dibujan por ahora (`repartirTope`). */
   tope?: number;
-  /** El historial y el orden, al final de la cabecera (sólo si es el primer título de la lista). */
-  controles?: ReactNode;
   /** Lo pone AnimatePresence (popLayout). */
   ref?: Ref<HTMLElement>;
   g: DatosCarpeta;
@@ -3729,7 +3753,6 @@ export function Carpeta({
   workersPlegados,
   buscando,
   filtrando,
-  controles,
   tope = Infinity,
 }: PropsCarpeta) {
   const abierto = desplegada(g.proyecto);
@@ -3748,8 +3771,7 @@ export function Carpeta({
   const tiempo = useMemo(() => desde > 0 && estado !== "pide" ? (estado === "corre" ? pintorDura(desde) : pintorEdad(desde)) : null, [desde, estado]);
   const noTerminados = useContext(SinTerminarCtx).porProyecto.get(g.proyecto)?.length ?? 0;
   const hilos = hilosCarpeta(g) + claude.length + archivados.length + noTerminados;
-  // Si no hay nada que dibujar, el historial y el orden no se pierden con la carpeta.
-  if (!hilos && !ficha.apagado) return controles ? <div className="resumen">{controles}</div> : null;
+  if (!hilos && !ficha.apagado) return null;
   const cuenta = ficha.apagado ? tr("barra.sinResultados") : tr(hilos === 1 ? "barra.nHilos1" : "barra.nHilosN", { n: cuentaCorta(hilos) });
   // En táctil, sin data-tip sobre el nombre, mantener apretado abre el menú de la carpeta (tooltip.ts).
   const tactil = esTactil();
@@ -3823,7 +3845,6 @@ export function Carpeta({
             <Plus size={13} strokeWidth={2.2} />
           </button>
         ) : null}
-        {controles}
       </div>
       <AnimatePresence mode="popLayout" initial={false}>
         {abierto ? (

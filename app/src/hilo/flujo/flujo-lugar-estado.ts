@@ -1,6 +1,6 @@
 // Cuándo se ve el mapa y dónde va: junta lo que tocó la persona con lo que pasa en el chat abierto. Las reglas salen de `flujo-lugar.ts`.
 // Sin React ni DOM: lo prueba `tests/flujo-lugar.test.ts`.
-import { anchoJusto, encajarEnColumnas, M, ubicarMapa, type EnColumnas } from "./flujo-mapa.ts";
+import { anchoJusto, encajarEnColumnas, M, pantallasDe, ubicarMapa, type EnColumnas } from "./flujo-mapa.ts";
 import { DIVISOR, lugarTras, repartir, seVe, type LugarFlujo } from "./flujo-lugar.ts";
 import type { GrafoFlujo } from "./flujo-logica";
 
@@ -36,9 +36,14 @@ export const vencer = (e: EstadoLugar): EstadoLugar => (e.porIrse ? { ...e, ...l
 /** ¿Corre la espera? Con un detalle abierto o el mapa agrandado lo está usando: no se le saca de adelante. */
 export const cuentaParaGuardar = (e: EstadoLugar, enUso: boolean): boolean => e.porIrse && seVe(e) && !enUso;
 
-/** Lo que mide de verdad el mapa puesto al costado, con los que cuelgan de otro ayudante. */
+/** El ancho justo del mapa al costado con pantallitas: para una tarjeta cómoda, y desde cuatro trabajando, para dos al ancho mínimo. */
+const JUSTO_UNA = 500;
+const JUSTO_DOS = M.pantalla * 2 + M.espina + M.aire * 2;
+
+/** El ancho justo del mapa de este chat: el de siempre, o lo que haga falta para que los que cuelgan de otros no se salgan. */
 export function justoDe(grafo: Pick<GrafoFlujo, "nodos" | "aristas">, u = 1): number {
-  const ancho = anchoJusto(grafo.nodos.length - 1, u);
+  const vivos = pantallasDe(grafo.nodos).size;
+  const ancho = vivos ? Math.ceil((vivos >= 4 ? JUSTO_DOS : JUSTO_UNA) * u) : anchoJusto(grafo.nodos.length - 1, u);
   return Math.max(ancho, ubicarMapa(grafo.nodos, grafo.aristas, { ancho, alto: 0, u }).w);
 }
 
@@ -98,9 +103,11 @@ export type MedidasCaja = {
 };
 
 const detalleEn = (ancho: number, m: MedidasCaja) => (m.detalle ? Math.round(Math.min(DETALLE * m.u, ancho * 0.45)) : 0);
+/** El alto de pantallita con el que se mide el lugar justo arriba y flotando: con uno solo, más grande. Si la persona lo agranda, crece. */
+const topeJusto = (g: Dibujo) => (pantallasDe(g.nodos).size === 1 ? 240 : M.cajaComoda);
 /** Sin nadie todavía, el lugar del primero también cuenta. */
 const encajar = (g: Dibujo, ancho: number, alto: number, u: number, c: EnColumnas) => {
-  const { mapa, z } = encajarEnColumnas(g.nodos, g.aristas, { ancho, alto, u }, c);
+  const { mapa, z } = encajarEnColumnas(g.nodos, g.aristas, { ancho, alto, u, caja: pantallasDe(g.nodos, topeJusto(g)) }, c);
   return { w: Math.ceil(mapa.w * z), h: Math.ceil(mapa.h * z) };
 };
 

@@ -506,11 +506,13 @@ async function solidez() {
     ["worker-vista-hilo", "chat", { escena: "section.esc-escena" }],
     ["subagente-vista", "chat", { pasos: "div.wk-lista" }],
     // Los chats quietos y los calientes: cada uno, el resumen, el buscador y los proyectos en su pieza.
-    ["lista-celular", "lista", { resumen: "div.riel-res", buscador: "label.buscar", proyectos: "div.riel-tira-proyectos", barra: "div.riel-nav-celular" }, "fria"],
+    ["lista-celular", "lista", { resumen: "div.riel-res", buscador: "div.buscar-caja", proyectos: "div.riel-tira-proyectos", barra: "div.riel-nav-celular" }, "fria"],
     ["lista-celular", "lista", { barra: "div.riel-nav-celular" }, "tres"],
     ["lider", "lista", { barra: "div.riel-nav-celular", proyectos: "div.riel-tira-proyectos" }],
     ["ajustes", "ajustes", { cabecera: "div.ap-migas#1", globo: "div.el#1", propio: "div.yo#1" }],
   ];
+  // Los contadores y los proyectos de la lista van sin caja; sólo con un fondo llevan su pieza (src/barra/lista-cajas.css).
+  const SIN_CAJA = ["resumen", "proyectos"];
   const visto = {};
   const mirar = async ([estado, vista, deben, variante]) => {
     const a = await abrir(estado, variante ? { HILOS_VARIANTE: variante } : {});
@@ -551,7 +553,9 @@ async function solidez() {
         const donde = `${tema} ${estado}${variante ? ` ${variante}` : ""}/${vista}`;
         const de = (paso, clave) => por[paso].piezas.find((p) => p.que === clave || p.que.startsWith(`${clave}.`) || p.que.startsWith(`${clave}#`));
         for (const [que, clave] of Object.entries(deben)) {
-          const pasos = SUELTAS.includes(estado) ? PASOS : TODOS;
+          const sinCaja = SIN_CAJA.includes(que);
+          if (sinCaja) ok(!de("ver:0", clave), `${donde}: ${que} sin fondo va sin caja`);
+          const pasos = SUELTAS.includes(estado) || sinCaja ? PASOS : TODOS;
           const p = pasos.map((paso) => de(paso, clave));
           ok(p.every((x) => x?.alfa === 1) && new Set(p.map((x) => x?.c)).size === 1, `${donde}: ${que} sólido e igual en ${pasos.length === 4 ? "los cuatro valores de «Cuánto se ve»" : "los tres valores con dibujo"} (${p.map((x) => x?.c ?? "no está").join(" | ")})`);
           (visto[`${tema} ${que}`] ??= {})[`${estado}/${vista}`] = p[0]?.c;

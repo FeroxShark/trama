@@ -116,32 +116,3 @@ export function Caja({ children, aro, className = "" }: { children?: ReactNode; 
     </div>
   );
 }
-
-const SUBS = [
-  { nombre: "Claude", letra: "C", color: "var(--carpeta)", usado: 42 },
-  { nombre: "ChatGPT", letra: "G", color: "var(--texto-2)", usado: 91 },
-  { nombre: "Gemini", letra: "✦", color: "var(--acento)", usado: 18 },
-  { nombre: null, letra: "O", color: "var(--ok)", usado: 0 },
-];
-
-const Letra = ({ s }: { s: (typeof SUBS)[number] }) => (
-  <i className="qce-letra" style={{ background: s.color }}>
-    {s.letra}
-  </i>
-);
-
-/** La tira «Uso» del pie de la lista. */
-export const TiraUso = () => (
-  <div className="qce-uso">
-    <b>{t("qc.e.uso.tira")}</b>
-    {SUBS.map((s) => (
-      <span key={s.letra}>
-        <Letra s={s} />
-        <em>
-          <u className={s.usado > 80 ? "qce-poco" : ""} style={{ height: `${s.usado}%` }} />
-        </em>
-        <small>{s.usado || "–"}</small>
-      </span>
-    ))}
-  </div>
-);

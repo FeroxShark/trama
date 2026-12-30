@@ -8,7 +8,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { desplegarCarpetas } from "./desplegar-carpetas.mjs";
+import { abrirDemas, desplegarCarpetas } from "./desplegar-carpetas.mjs";
 import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
@@ -354,7 +354,7 @@ const lista = () =>
     const W = a.W;
     const H = a.H;
     // Lo frío nace plegado: se abren las carpetas.
-    await a.hasta(() => !!document.querySelector('.gl-cab[aria-expanded="false"]'));
+    await a.hasta(() => !!document.querySelector(".gl-dem"));
     await desplegarCarpetas(a.en);
     ok(await a.hasta((f) => document.querySelectorAll(f).length > 3, FILA), q + "llegan los chats");
     await espera(400);
@@ -406,7 +406,8 @@ const medirQuieta = () => {
     const est = f.querySelector(".lp-est, .lp-cuando");
     const tog = f.querySelector(".cal-chev, .dw-ico");
     const s = getComputedStyle(f);
-    return { aire: caja(t).left - caja(f).left, cola: caja(f).right - caja(est).right, visible: getComputedStyle(est).visibility === "visible", borde: parseFloat(s.borderTopWidth), color: s.borderTopColor, elegido: !!f.querySelector("[aria-current]"), workers: tog ? Math.abs(caja(tog).left - caja(t).left) : 0, cajas: [...f.querySelectorAll(".cal-workers, .cal-wbtn")].filter((x) => getComputedStyle(x).backgroundColor !== "rgba(0, 0, 0, 0)").length };
+    const cab = f.closest(".gl-proy").querySelector(".gl-cab");
+    return { aire: caja(t).left - caja(f).left, cola: caja(f).right - caja(est).right, titulo: caja(t).left - caja(cab.querySelector(".gl-nom")).left, orilla: caja(cab.querySelector(".gl-flecha")).right - caja(est).right, visible: getComputedStyle(est).visibility === "visible", borde: parseFloat(s.borderTopWidth), color: s.borderTopColor, elegido: !!f.querySelector("[aria-current]"), workers: tog ? Math.abs(caja(tog).left - caja(t).left) : 0, cajas: [...f.querySelectorAll(".cal-workers, .cal-wbtn")].filter((x) => getComputedStyle(x).backgroundColor !== "rgba(0, 0, 0, 0)").length };
   });
   const cabs = [...lista.querySelectorAll(".gl-quietos .gl-cab")];
   const columna = (sel) => { const xs = cabs.map((c) => c.querySelector(sel)).filter((x) => x?.getClientRects().length).map((x) => caja(x).right); return Math.max(...xs) - Math.min(...xs); };
@@ -417,13 +418,15 @@ const fria = (W, H, extra = {}, fondo = false) =>
     const q = `quieta ${W}${extra.HILOS_LETRA ? ` letra ${extra.HILOS_LETRA}` : ""}${fondo ? " con fondo" : ""}: `;
     await a.queda("lista");
     if (fondo) await conFondo(a);
+    await a.hasta(() => !!document.querySelector(".gl-dem"));
+    await abrirDemas(a.en);
     await a.hasta(() => document.querySelectorAll(".lp-fila").length >= 2 && !!document.querySelector("[data-archivados]") && document.querySelectorAll(".gl-cab").length >= 9);
     // Con el foco en el chat elegido (así queda al volver a la lista) su hora sigue a la vista.
     await a.en(() => document.querySelector(".lp-fila [aria-current]").focus());
     const m = await a.en(medirQuieta);
     ok(m.cuantas >= 12 && m.cabs >= 9 && !m.fuera.length, q + `ninguna de las ${m.cuantas} piezas se sale de los márgenes ni deja salir lo suyo (${m.fuera.join("; ")})`);
     ok(!m.anchas.length, q + `proyectos y chats van de orilla a orilla (${m.anchas.join("; ")})`);
-    ok(m.chats.length === 2 && m.chats.every((c) => c.aire >= 12 && Math.abs(c.aire - c.cola) < 1), q + `el título a 12 px o más del borde de su pieza y el estado con el mismo margen (${m.chats.map((c) => `${c.aire.toFixed(1)}/${c.cola.toFixed(1)}`).join("; ")})`);
+    ok(m.chats.length === 2 && m.chats.every((c) => c.aire >= 12 && c.cola >= 8 && Math.abs(c.titulo) < 1 && Math.abs(c.orilla) < 1.5), q + `el título en la columna del nombre de su proyecto y el estado en la de su flecha, con aire a los dos lados (${m.chats.map((c) => `${c.aire.toFixed(1)}/${c.cola.toFixed(1)}, corridos ${c.titulo.toFixed(1)}/${c.orilla.toFixed(1)}`).join("; ")})`);
     ok(m.chats.every((c) => c.visible && c.workers < 3 && !c.cajas && c.borde > 0), q + `cada chat con su borde, su estado a la vista y sus workers alineados y sin otra caja (${JSON.stringify(m.chats)})`);
     ok(m.chats[0].elegido && !m.chats[1].elegido && m.chats[0].color !== m.chats[1].color, q + "el elegido lleva otro borde en su propia pieza");
     ok(m.columnas.every((d) => d < 1), q + `las columnas de la derecha coinciden entre proyectos (${m.columnas.map((d) => d.toFixed(1)).join(", ")})`);

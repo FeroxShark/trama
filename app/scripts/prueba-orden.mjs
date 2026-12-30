@@ -11,7 +11,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { desplegarCarpetas } from "./desplegar-carpetas.mjs";
+import { abrirDemas, desplegarCarpetas } from "./desplegar-carpetas.mjs";
 import { cerrarElectron, lanzarElectron } from "./electron-aislado.mjs";
 import { esperarYBorrar } from "./temporales.mjs";
 
@@ -242,7 +242,8 @@ async function abrir() {
 const fila = (sid) => `.lider[data-lider="${sid}"]`;
 const todos = async () => {
   await a.en(() => document.querySelector(".gl-todos")?.click());
-  await a.hasta(() => !!document.querySelector(".gl-proy"), "la lista por carpetas");
+  await a.hasta(() => !!document.querySelector(".gl-proy, .gl-dem"), "la lista por carpetas");
+  await abrirDemas(a.en);
   await espera(300);
 };
 /** Abre todas las carpetas plegadas. */
@@ -268,7 +269,9 @@ const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 let a;
 try {
   a = await abrir();
-  // La carpeta personal arranca plegada por estar quieta.
+  // La carpeta personal arranca plegada por estar quieta, adentro de «Demás proyectos».
+  await a.hasta((c) => !!document.querySelector(`.calientes [data-lider="${c}"]`) && !!document.querySelector(".gl-dem"), "la lista", CUATRO);
+  await abrirDemas(a.en);
   ok(await a.hasta(() => document.querySelectorAll(".gl-proy").length >= 3, "las carpetas"), "llegaron los líderes a la barra");
   ok(await a.en(() => !!document.querySelector('[data-marco] .riel .lista')), "Chats arranca dentro del riel");
   // Los chats y los workers llegan por separado: hasta que esté todo, un chat puede verse un instante en la otra parte de la lista.
@@ -518,7 +521,7 @@ try {
     writeFileSync(path.join(dirTr, `${VIAJE_CEL}.jsonl`), "");
   }
   a = await abrir();
-  await a.hasta(() => !!document.querySelector(".gl-proy"), "carpetas");
+  await a.hasta(() => !!document.querySelector(".gl-dem"), "carpetas");
   await desplegar();
   ok(
     await a.hasta(

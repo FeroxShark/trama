@@ -27,8 +27,7 @@
 
 /* El fondo de atrás: el vidrio sólo se nota si hay color detrás. */
 .qce-cel,
-.qce-app,
-.qce-capa {
+.qce-app {
   background: linear-gradient(150deg, color-mix(in srgb, var(--carpeta) 82%, var(--fondo)), color-mix(in srgb, var(--probar) 62%, var(--fondo)) 55%, color-mix(in srgb, var(--acento) 70%, var(--fondo)));
 }
 .qce-cel { position: absolute; inset: 0; overflow: hidden; border-radius: 28px; }
@@ -41,7 +40,6 @@
 .qce-cab { left: 8px; right: 8px; top: 8px; height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 14px; border-radius: 26px; background: var(--sup-0); }
 .qce-cab b { display: block; font-size: 16px; white-space: nowrap; }
 .qce-cab small { display: block; }
-.qce-marca { width: 24px; height: 24px; }
 .qce-msjs { display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; overflow: hidden; }
 .qce-app .qce-msjs { left: 12px; right: 12px; top: 128px; bottom: 150px; }
 .qce-msjs > div { flex: none; max-width: 84%; padding: 10px 14px; border-radius: 18px; }
@@ -97,72 +95,4 @@
 .qce-abiertos .qce-segunda,
 .qce-avisos.qce-abiertos .qce-fondo-alto { opacity: 1; }
 
-/* --- La tira de uso. --- */
-.qce-uso { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 64px; display: flex; align-items: center; gap: 6px; padding: 0 14px; border-radius: 20px; background: var(--sup-2); }
-.qce-uso > b { margin-right: auto; font-size: 14px; }
-.qce-uso > span { display: grid; grid-template-columns: 18px 6px; grid-template-rows: 30px 16px; column-gap: 5px; align-items: end; justify-items: center; width: 48px; }
-.qce-uso .qce-letra { width: 18px; height: 18px; align-self: center; font-size: 11px; }
-.qce-uso em { display: flex; align-items: flex-end; width: 6px; height: 30px; overflow: hidden; border-radius: 3px; background: var(--sup-4); }
-.qce-uso u { width: 100%; background: var(--texto-3); text-decoration: none; }
-.qce-uso u.qce-poco { background: var(--aviso); }
-.qce-uso small { grid-column: 1 / -1; font-size: 11px; }
 .qce-letra { display: grid; place-items: center; flex: none; border-radius: 6px; color: var(--fondo); font-weight: 700; }
-
-/* --- Estilos: la ventana grande y las tres chicas. --- */
-.qce-e-estilos { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
-.qce-monitor, .qce-mini { position: relative; overflow: hidden; }
-.qce-monitor { border-radius: 12px; }
-.qce-mini { width: 100%; border-radius: 7px; }
-.qce-monitor::after, .qce-mini::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--qce-linea); }
-.qce-capa { position: absolute; inset: 0; }
-.qce:not([data-cuadro="final"]) .qce-entra { animation: qce-aparece 0.55s ease var(--d) both; }
-.qce-tres { display: flex; gap: 8px; }
-.qce-tres > div { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.qce-mini i.qce-marcada { position: absolute; inset: 0; z-index: 1; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--texto); }
-.qce-nombre { position: relative; padding: 5px 9px; border-radius: 999px; background: var(--sup-0); font-size: 12px; font-weight: 600; white-space: nowrap; }
-.qce-nombre b { position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; background: var(--texto); color: var(--fondo); }
-.qce .qce-pasa { opacity: 0; }
-.qce:not([data-cuadro="final"]) .qce-pasa { animation: qce-tramo var(--dura) linear var(--d); }
-.qce:not([data-cuadro="final"]) .qce-queda { animation: qce-aparece 0.2s ease var(--d) both; }
-@keyframes qce-tramo { from, to { opacity: 1; } }
-
-.qce-pc { --qce-hueco: 18px; position: absolute; left: 0; top: 0; width: 1366px; height: 768px; font-size: 14px; transform-origin: 0 0; }
-.qce-pc > div { position: absolute; top: 16px; bottom: 16px; overflow: hidden; border-radius: 24px; background: color-mix(in srgb, var(--vidrio) 55%, transparent); box-shadow: inset 0 0 0 1px var(--qce-linea); }
-.qce-pc > .qce-riel { left: 16px; width: 330px; }
-.qce-pc > .qce-chat { left: calc(346px + var(--qce-hueco)); right: calc(336px + var(--qce-hueco)); }
-.qce-pc > .qce-mision { right: 16px; width: 320px; }
-.qce-pc-ventana { --qce-hueco: 0px; }
-.qce-pc-ventana > .qce-riel { border-radius: 24px 0 0 24px; }
-.qce-pc-ventana > .qce-chat { border-radius: 0; }
-.qce-pc-ventana > .qce-mision { border-radius: 0 24px 24px 0; }
-.qce-pc-ventana > .qce-chat, .qce-pc-islas > .qce-chat { background: color-mix(in srgb, var(--fondo) 97%, transparent); }
-.qce-pc-ventana > .qce-mision { background: color-mix(in srgb, var(--vidrio) 97%, transparent); }
-.qce-titulo { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 16px; }
-.qce-titulo b { font-size: 16px; }
-.qce-titulo small { display: block; }
-.qce-titulo em { padding: 7px 13px; border-radius: 999px; background: color-mix(in srgb, var(--blanco) 9%, transparent); font-size: 13px; }
-.qce-buscar { display: flex; align-items: center; gap: 9px; height: 38px; margin: 0 12px; padding: 0 4px 0 12px; border-radius: 12px; background: color-mix(in srgb, var(--blanco) 12%, transparent); color: var(--texto-3); }
-.qce-buscar i { display: grid; place-items: center; width: 30px; height: 30px; margin-left: auto; border-radius: 9px; background: var(--texto); color: var(--fondo); }
-.qce-pc .qce-rotulo { display: block; margin: 18px 20px 6px; }
-.qce-sel { margin: 0 10px; padding: 9px 12px; border-radius: 14px; background: var(--texto); color: var(--fondo); }
-.qce-sel b, .qce-sel small { display: block; }
-.qce-sel small { color: inherit; }
-.qce-proy { display: flex; align-items: center; gap: 10px; padding: 7px 20px; }
-.qce-proy i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 9px; background: color-mix(in srgb, var(--blanco) 16%, transparent); font-size: 11px; font-weight: 600; }
-.qce-proy time { margin-left: auto; font-size: 12px; color: var(--texto-3); }
-.qce-pc .qce-uso { left: 10px; right: 10px; bottom: 52px; height: 66px; border-radius: 14px; background: color-mix(in srgb, var(--fondo) 30%, transparent); }
-.qce-nav { position: absolute; left: 14px; right: 14px; bottom: 14px; display: flex; justify-content: space-between; color: var(--texto-3); }
-.qce-pc .qce-msjs { position: absolute; left: 36px; right: 36px; top: 66px; bottom: 120px; gap: 18px; font-size: 16px; }
-.qce-pc .qce-msjs > div { max-width: 70%; padding: 12px 18px; }
-.qce-pc .qce-msjs .qce-el { padding-left: 0; padding-right: 0; background: none; }
-.qce-pc .qce-caja { position: absolute; left: 24px; right: 24px; bottom: 18px; }
-.qce-pc .qce-bt { width: 38px; height: 38px; }
-.qce-espera { display: flex; align-items: center; gap: 10px; margin: 0 12px; padding: 14px; border-radius: 14px; background: color-mix(in srgb, var(--aviso) 18%, transparent); }
-.qce-espera svg { color: var(--aviso); }
-.qce-h { display: block; margin: 20px 16px 8px; }
-.qce-mision p { margin: 0 16px 6px; color: var(--texto-3); }
-.qce-tareas, .qce-minis { display: flex; gap: 4px; margin: 0 16px; }
-.qce-tareas i { flex: 1; height: 6px; border-radius: 3px; background: var(--ok); }
-.qce-tareas i:last-child { background: color-mix(in srgb, var(--blanco) 18%, transparent); }
-.qce-minis { gap: 8px; }
-.qce-minis i { width: 86px; height: 56px; border-radius: 8px; background: var(--sup-2); }
