@@ -30,6 +30,14 @@ export function debeEmpezarPlegada(o: EstadoCajaCelular): boolean {
 }
 
 /**
+ * Si la pregunta se ve plegada ahora. El renglón plegado siempre se puede abrir de un toque: el teclado sólo la tapa mientras no se la
+ * pidió abierta ni se escribe en su campo. Lo único que impide abrirla es `recogida`.
+ */
+export function quedaPlegada(o: { elegida: boolean; recogida: boolean; conTeclado: boolean; focoCampo: boolean; pedida: boolean }): boolean {
+  return o.recogida || o.elegida || (o.conTeclado && !o.focoCampo && !o.pedida);
+}
+
+/**
  * Volver a un chat con la pregunta ya abierta la muestra quieta: la entrada desde el logo corre una sola vez por pregunta, y nunca
  * con «reducir movimiento» ni sin foco.
  */

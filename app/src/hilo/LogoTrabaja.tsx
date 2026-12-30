@@ -75,7 +75,7 @@ import {
 import { decir, SIN_NOVEDADES_MS } from "./actividad-logica";
 import { centro, emergerDesdeLogo, envioPendiente, envioTomado, lugarDelPaso, miniaturaALaVista, traerImagen, volarPapel } from "./manos";
 import { destinoDelMensaje, duracion, seGuardo } from "./manos-logica";
-import { debeAnimarEntrada, debeEmpezarPlegada } from "./necesita-logica";
+import { debeAnimarEntrada, debeEmpezarPlegada, quedaPlegada } from "./necesita-logica";
 import { MODO } from "../modo";
 import type { PreguntaEscena } from "./Preguntas";
 import { escalaVoz, VOZ_TOPE, ESPERA_MS, reaccion, SIN_REACCION, type Reaccion, type Senales } from "./reacciones-logica";
@@ -1730,9 +1730,33 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   const habiaPregunta = useRef(!!preguntaPanel);
   const [abierto, setAbierto] = useState(false);
   const fija = conTeclado || recogida || sinAlto;
-  const fijaNecesita = (conTeclado && !focoCampo) || recogida;
+  // La persona la quiso abierta (la tocó o escribió en su campo): el teclado no la vuelve a tapar hasta que se abra de nuevo para la caja.
+  const [pedida, setPedida] = useState(false);
+  const [tecladoAntes, setTecladoAntes] = useState(conTeclado);
+  if (conTeclado !== tecladoAntes) {
+    setTecladoAntes(conTeclado);
+    if (conTeclado && !focoCampo) setPedida(false);
+  }
+  if (focoCampo && !pedida) setPedida(true);
+  const plegadaAhora = (elegidaAMano: boolean) => quedaPlegada({ elegida: elegidaAMano, recogida, conTeclado, focoCampo, pedida });
   const enNecesita = !!preguntaPanel && delLider.estado === "esperando";
-  const necesitaAbierta = enNecesita && !plegadoNecesita && !fijaNecesita;
+  const necesitaAbierta = enNecesita && !plegadaAhora(plegadoNecesita);
+  // Donde la poca altura ya cuenta como teclado (una ventana baja) no hay cambio que avisar: se mira el foco que va a la caja.
+  useEffect(() => {
+    const alFoco = (e: FocusEvent) => {
+      if ((e.target as Element | null)?.closest?.(".compo .caja")) setPedida(false);
+    };
+    document.addEventListener("focusin", alFoco);
+    return () => document.removeEventListener("focusin", alFoco);
+  }, []);
+  /** El toque sobre la cabecera o el renglón. Al abrir con el teclado de la caja, la caja suelta el foco (lo escrito queda). */
+  const alternarNecesita = (elegidaAMano: boolean, poner: (v: boolean) => void) => () => {
+    const abrir = plegadaAhora(elegidaAMano);
+    poner(!abrir);
+    setPedida(abrir);
+    const foco = document.activeElement as HTMLElement | null;
+    if (abrir && conTeclado && foco?.closest(".compo .caja")) foco.blur();
+  };
   // Al llegar una pregunta nueva (cuando antes no había), decide si nace desplegada o plegada a un renglón (en el celular, plegada si escribe o dicta).
   if (!!preguntaPanel !== habiaPregunta.current) {
     habiaPregunta.current = !!preguntaPanel;
@@ -2151,9 +2175,9 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
         modelo={modelo}
         angosto={angosto}
         conTeclado={conTeclado}
-        fija={fijaNecesita}
-        plegado={plegadoNecesita || fijaNecesita}
-        alternar={() => setPlegadoNecesita((v) => !v)}
+        fija={recogida}
+        plegado={plegadaAhora(plegadoNecesita)}
+        alternar={alternarNecesita(plegadoNecesita, setPlegadoNecesita)}
         deEntrada={deEntrada && !vioTrabajar.current}
         desdeLogo={ultimoLugarLogo.current}
         alLugarLogo={(l) => {
@@ -2342,9 +2366,9 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
             modelo={modelo}
             angosto={angosto}
             conTeclado={conTeclado}
-            fija={fijaNecesita}
-            plegado={plegadoSuelta || fijaNecesita}
-            alternar={() => setPlegadoSuelta((v) => !v)}
+            fija={recogida}
+            plegado={plegadaAhora(plegadoSuelta)}
+            alternar={alternarNecesita(plegadoSuelta, setPlegadoSuelta)}
             deEntrada
             desdeLogo={null}
             alLugarLogo={() => {}}

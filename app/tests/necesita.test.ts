@@ -8,7 +8,7 @@ import {
   cuadrosDesdeLogo,
   cuadrosVueloOpcion,
   debeAnimarEntrada,
-  debeEmpezarPlegada,
+  debeEmpezarPlegada, quedaPlegada,
   EMERGER_MS,
   tituloPlegadoPregunta,
   VUELO_OPCION_MS,
@@ -82,4 +82,14 @@ test("armarTrabajando arma la escena esperando cuando hay preguntas abiertas sin
   assert.equal(x.renglones[0]?.texto, "¿Publicamos hoy?");
   // Con un permiso abierto encima, sigue ocultando la escena.
   assert.equal(armarTrabajando({ ...base, conTarjetaPregunta: true }), null);
+});
+
+test("la pregunta plegada siempre se puede abrir: el teclado no la deja trabada", () => {
+  const base = { elegida: false, recogida: false, conTeclado: true, focoCampo: false, pedida: false };
+  assert.equal(quedaPlegada(base), true, "con el teclado de la caja, se cierra sola");
+  assert.equal(quedaPlegada({ ...base, pedida: true }), false, "pedida de un toque, se abre aunque haya teclado o poca altura");
+  assert.equal(quedaPlegada({ ...base, focoCampo: true }), false, "escribiendo en su campo no se cierra");
+  assert.equal(quedaPlegada({ ...base, conTeclado: false }), false);
+  assert.equal(quedaPlegada({ ...base, pedida: true, elegida: true }), true, "plegada a mano");
+  assert.equal(quedaPlegada({ ...base, pedida: true, recogida: true }), true, "otro menú ocupa el lugar");
 });
