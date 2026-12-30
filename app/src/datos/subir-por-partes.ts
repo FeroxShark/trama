@@ -3,7 +3,16 @@
 // tests/adjuntar-subida.test.ts.
 
 /** `avance`: bytes que ya llegaron. `cortado`: la persona lo sacó de la caja. */
-export type Control = { avance?: (hecho: number, total: number) => void; cortado?: () => boolean };
+export type Control = {
+  avance?: (hecho: number, total: number) => void;
+  cortado?: () => boolean;
+  /** Se corta cuando lo que se prepara se saca o se pausa: un video que se achica suelta todo en el acto. */
+  senal?: AbortSignal;
+  /** Un video grande: `parte` achicada, de 0 a 1; `null`, esperando su turno. */
+  achicando?: (parte: number | null) => void;
+  /** Ya achicado: lo que se sube ahora es `chico`. */
+  achicado?: (chico: File) => void;
+};
 
 export type PedidoArchivo = { nombre: string; datos: Uint8Array; maquina?: string; parte?: { id?: string; desde: number; total: number; cortar?: boolean } };
 

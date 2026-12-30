@@ -127,7 +127,7 @@ async function yaLlego(m: PorSalir<Datos>): Promise<boolean> {
 
 /** La tarea de lo que se llevó un mensaje: se prepara igual que en su caja y lo que termina va a él. */
 const tareaDe = (id: string, maquina?: string): Tarea<Imagen | Archivo> => ({
-  preparar: (f, control) => prepararAdjunto(f, (n, datos) => fuente.liderArchivo(n, datos, maquina, control)),
+  preparar: (f, control) => prepararAdjunto(f, (n, datos) => fuente.liderArchivo(n, datos, maquina, control), control),
   entregar: (listos, ids) => salida.subio(id, listos, ids),
   explicar: explicarAdjunto,
 });
@@ -137,7 +137,8 @@ function devolver(m: PorSalir<Datos>) {
   const fotos = new Set(imagenesDe(leerAdjuntos(caja)).map((i) => i.datos));
   const rutas = new Set(archivosDe(leerAdjuntos(caja)).map((a) => a.ruta));
   agregarAdjuntos(caja, m.piezas.flatMap((p) => (!p.listo || (esArchivo(p.listo) ? rutas.has(p.listo.ruta) : fotos.has(p.listo.datos)) ? [] : [p.listo])));
-  subidas.mover(claveSubidas(m.id), caja, tareaDeCaja(caja, m.datos.maquina), { conFallas: true });
+  // Un video que se estaba achicando deja de hacerlo: queda en pausa en la caja hasta «Seguir» o hasta que se envíe.
+  for (const s of subidas.mover(claveSubidas(m.id), caja, tareaDeCaja(caja, m.datos.maquina), { conFallas: true })) subidas.pausar(caja, s.id);
   llenarBorrador(caja, unir(m.texto, leerBorrador(caja).texto), leerBorrador(caja).error);
 }
 
@@ -179,6 +180,8 @@ export function mandarPorSalida(x: { clave: string; desde: string; texto: string
   const piezas: Pieza[] = [...listas, ...movidas.map((s) => ({ nombre: s.nombre, clase: claseDe(s.nombre, s.esImagen), vista: vistaLocal(s.archivo, s.esImagen), sub: s.id }))];
   if (!piezas.length && !x.texto.trim()) return false;
   void salida.agregar({ id, clave: x.clave, texto: x.texto, datos: x.datos, piezas });
+  // Lo que estaba en pausa arranca de nuevo con el mensaje.
+  for (const s of subidas.leer(claveSubidas(id))) if (s.estado === "pausa") void subidas.reintentar(claveSubidas(id), s.id);
   return true;
 }
 
@@ -203,7 +206,11 @@ export async function retomarSalida(): Promise<void> {
       const i = mias.findIndex((c) => c.nombre === p.nombre);
       if (i < 0) return { ...p, vista: null, perdida: true };
       const [c] = mias.splice(i, 1);
-      const archivo = new File([c!.datos], c!.nombre, { type: c!.tipo });
+      if (c!.perdida) {
+        copiasDeSubidas.soltar(c!.id);
+        return { ...p, vista: null, perdida: true };
+      }
+      const archivo = new File([c!.datos], c!.como ?? c!.nombre, { type: c!.tipo });
       const sub = subidas.restaurar(caja, archivo, c!.id, "", tareaDe(f.id, c!.maquina));
       void subidas.reintentar(caja, sub);
       return { ...p, vista: vistaLocal(archivo, p.clase === "foto"), sub };

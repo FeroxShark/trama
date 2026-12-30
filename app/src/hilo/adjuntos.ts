@@ -9,6 +9,9 @@
 import { esAnimada } from "../imagen-animada.ts";
 import { esHeic } from "./adjuntar-logica.ts";
 import { huboCambio } from "./cambios.ts";
+import { achicarEnTurno } from "./achicar-en-turno.ts";
+import { errorVideo, esVideo, type Achicar } from "../datos/achicar-video-tipos.ts";
+import type { Control } from "../datos/subir-por-partes.ts";
 import { acotarImagenes, ARCHIVO_MAX, BASE64_MAX, escala, IMAGENES_MAX, LADO_MAX, TIPOS_IMAGEN, type Imagen } from "../../electron/imagenes.ts";
 
 /** Un archivo ya guardado por el main: Claude lo lee de `ruta`. */
@@ -186,15 +189,23 @@ export async function prepararImagen(f: Blob, redibujar = false): Promise<Imagen
 /**
  * Un archivo pegado, soltado o elegido, listo para la caja: una imagen de la
  * API va como imagen; cualquier otro, hasta ARCHIVO_MAX, lo guarda `guardar`.
+ * Un video que pasa ese tope se achica antes (`achicar`, con lo que diga `control`).
  * Una HEIC se pasa a JPEG donde el navegador la abre (Safari); si no, se dice.
  */
-export async function prepararAdjunto(f: File, guardar: (nombre: string, datos: Uint8Array) => Promise<string>): Promise<Imagen | Archivo> {
+export async function prepararAdjunto(f: File, guardar: (nombre: string, datos: Uint8Array) => Promise<string>, control: Control = {}, achicar?: Achicar): Promise<Imagen | Archivo> {
   if (esHeic(f))
     return prepararImagen(f, true).catch(() => {
       throw new ErrorAdjunto(null, f.name || "HEIC");
     });
   if (esImagen(f.type) && !(await esAnimadaArchivo(f))) return prepararImagen(f);
   const nombre = f.name || "archivo";
+  if (f.size > ARCHIVO_MAX && esVideo(f)) {
+    const chico = await achicarEnTurno(f, ARCHIVO_MAX, control, achicar);
+    control.achicado?.(chico);
+    const datos = new Uint8Array(await chico.arrayBuffer());
+    if (control.senal?.aborted) throw errorVideo("cortado");
+    return { nombre: chico.name, ruta: await guardar(chico.name, datos) };
+  }
   // Una animada que no entra como imagen va como archivo: se manda entera, con sus cuadros y su .gif.
   const comoArchivo = async (): Promise<Archivo> => {
     if (f.size > ARCHIVO_MAX) throw new ErrorAdjunto(f.name);

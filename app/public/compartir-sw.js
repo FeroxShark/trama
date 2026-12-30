@@ -15,6 +15,8 @@ const TOPE_ARCHIVO = 25 * 1024 * 1024;
 /** Una foto puede pesar más: la app la achica antes de ponerla en la caja. */
 const TOPE_IMAGEN = 50 * 1024 * 1024;
 const TOPE_TOTAL = 100 * 1024 * 1024;
+/** Un video también puede pesar más (la app lo achica): hasta el total. */
+const TOPE_VIDEO = TOPE_TOTAL;
 const TOPE_TEXTO = 100000;
 /** El envío entero: los archivos, los textos y las cabeceras de cada parte. Pasado esto se deja de leer. */
 const TOPE_ENVIO = TOPE_TOTAL + 2 * 1024 * 1024;
@@ -91,7 +93,7 @@ function armar(forma, ahora) {
     const nombre = nombreLimpio(f.name);
     const tipo = String(f.type || "").slice(0, 100);
     if (archivos.length >= TOPE_ARCHIVOS) rechazados.push({ nombre, motivo: "muchos" });
-    else if (f.size > (tipo.startsWith("image/") ? TOPE_IMAGEN : TOPE_ARCHIVO) || total + f.size > TOPE_TOTAL) rechazados.push({ nombre, motivo: "grande" });
+    else if (f.size > (tipo.startsWith("image/") ? TOPE_IMAGEN : tipo.startsWith("video/") ? TOPE_VIDEO : TOPE_ARCHIVO) || total + f.size > TOPE_TOTAL) rechazados.push({ nombre, motivo: "grande" });
     else {
       total += f.size;
       archivos.push({ nombre, tipo, datos: f });

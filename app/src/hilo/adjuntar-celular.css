@@ -485,6 +485,10 @@
   .adj-falla svg {
     color: var(--rojo);
   }
+  /* En pausa no es una falla: sin color de error. */
+  .adj-ficha[data-estado="pausa"] .adj-falla svg {
+    color: var(--texto-2);
+  }
   .adj-otra {
     position: absolute;
     right: 0;

@@ -45,6 +45,11 @@
 .adj-mal > svg {
   flex: none;
 }
+.adj-pausa {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1);
+}
 .adj-mal > span {
   overflow: hidden;
   white-space: nowrap;
