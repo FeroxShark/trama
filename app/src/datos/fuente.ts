@@ -1995,6 +1995,50 @@ export function escenaTecho(sid: string) {
   void Promise.resolve(c.cargar(JSON.stringify({ version: 1, colas: { [sid]: lista } }))).then(() => c.todas().forEach((a) => oyentesCola.forEach((f) => f(a))));
 }
 
+/** `lider-preguntas` con `HILOS_VARIANTE=tanda-larga`: una tanda de cuatro, con el título de ~330 letras que en el celular tapaba las opciones. */
+const PREGUNTAS_LARGAS: Pregunta[] = [
+  {
+    question:
+      "Ficha nueva en Jinxxy: los nueve colores, con el nombre de Año Nuevo 2027, desde US$25 y Champagne parada de portada. Antes de crearla, Jinxxy pide confirmar que se leyeron sus reglas. Las leí: no prohíben una ficha nueva con contenido nuevo, pero sí manipular el orden de búsqueda, así que la vieja no debería quedar como copia al lado. ¿La armo?",
+    header: "Ficha nueva",
+    multiSelect: false,
+    options: [
+      { label: "Sí, armala (Recommended)", description: "Confirmo el aviso de las reglas por vos y la dejo en borrador para que la mires antes de publicar." },
+      { label: "Mejor actualizar la vieja", description: "Cambio el nombre, los colores y las fotos de la que ya está, sin crear otra ni perder sus ventas." },
+    ],
+  },
+  {
+    question: "¿Qué precio le pongo?",
+    header: "Precio",
+    multiSelect: false,
+    options: [
+      { label: "US$25 (Recommended)", description: "El mismo de la puffer anterior." },
+      { label: "US$30", description: "Trae tres colores más que la anterior." },
+    ],
+  },
+  {
+    question:
+      "La portada puede llevar a Champagne parada, que es la foto que mejor se lee en chico, o una grilla con los nueve colores juntos, que muestra de un vistazo todo lo que trae pero achica cada prenda hasta que casi no se distinguen las costuras. En Jinxxy la miniatura se ve a unos 300 píxeles de ancho. ¿Cuál va de portada?",
+    header: "Portada de la ficha",
+    multiSelect: false,
+    options: [
+      { label: "Champagne parada (Recommended)", description: "Una sola prenda, grande y clara. Los nueve colores van en la segunda foto." },
+      { label: "Grilla de los nueve", description: "Todo junto en la primera imagen, con el nombre de cada color abajo." },
+      { label: "Dos prendas de frente", description: "Champagne y Medianoche, una al lado de la otra, para que se vea que hay claros y oscuros." },
+      { label: "La hago yo después", description: "Dejo la ficha en borrador sin portada y me avisás cuando la tengas." },
+    ],
+  },
+  {
+    question: "¿Aviso en Discord cuando salga?",
+    header: "Aviso",
+    multiSelect: false,
+    options: [
+      { label: "Sí, el mismo día", description: "" },
+      { label: "No por ahora", description: "" },
+    ],
+  },
+];
+
 /** Captura `lider-preguntas` con `HILOS_VARIANTE` (scripts/prueba-pregunta-fotos.mjs), con N de 2 a 4: `fotos-N` una foto muy ancha de la
  *  pregunta y una altísima por opción, con el contexto largo; `sinfotos-N`, la misma sin fotos; `paradas-N`, `acostadas-N` y `mezcla-N`, una
  *  foto por opción con esa forma; `una-N`, opciones cortas y sólo la última con foto (parada), y `cortas-N`, las mismas sin fotos (N hasta 6;
@@ -2284,6 +2328,11 @@ export function escenaFija(sid: string, escena: "trabajando" | "avisos" | "plan"
       // Tanda de tres preguntas: con la captura estática abre en la 2.ª (flechas ‹ y › habilitadas); con `pantalla` arranca en la 1.ª.
       ev({ tipo: "hace", hace: { que: "herramienta", nombre: "AskUserQuestion", detalle: null } });
       ev({ tipo: "permiso", id: "f-preguntas-tres", herramienta: "AskUserQuestion", detalle: null, plan: null, preguntas: PREGUNTAS_TRES, tool_use_id: "toolu_f3t" });
+      return;
+    }
+    if (MODO.variante === "tanda-larga") {
+      ev({ tipo: "hace", hace: { que: "herramienta", nombre: "AskUserQuestion", detalle: null } });
+      ev({ tipo: "permiso", id: "f-preguntas-tanda-larga", herramienta: "AskUserQuestion", detalle: null, plan: null, preguntas: PREGUNTAS_LARGAS, tool_use_id: "toolu_f3l" });
       return;
     }
     if (MODO.variante && FOTOS_PEDIDAS.test(MODO.variante)) {

@@ -11,6 +11,7 @@
 // A, B, C, sin deslizar.
 //   SOLO=caso         sólo el caso real (con FOTOS deja celu-*.png y pc*.png)
 //   SOLO=pc           sólo las medidas de nombres (con VER=1 las imprime)
+//   SOLO=larga        sólo la tanda del título larguísimo, deslizada con el dedo (con FOTOS deja larga-*.png)
 //   PARTE=1/2         corre una de cada dos (las partes, a la vez)
 //   FOTOS=<carpeta>   además deja las capturas despues-*.png (con ANTES=1, sólo antes-*.png)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -901,13 +902,139 @@ const casos = process.env.ANTES
       () => enElChat("412"),
       () => enElChat("pc"),
     ];
+/** La tanda del título de ~330 letras (`larga`): en el celular se desliza con el título en un solo rollo, y la última opción y el campo
+ *  quedan enteros arriba de la caja y se tocan. Con el dedo de verdad, desde el título, una opción y el fondo; las cuatro preguntas. */
+async function larga() {
+  const a = await abrir("tanda-larga", CELU);
+  const estado = () => {
+    const rollo = document.querySelector(".lt-nec-zona .tp-rollo");
+    const q = document.querySelector(".lt-nec-zona .tp-q");
+    const carta = document.querySelector(".lt-nec-zona .tp").getBoundingClientRect();
+    const rr = rollo.getBoundingClientRect();
+    const tope = document.querySelector(".compo .caja").getBoundingClientRect().top;
+    const campo = document.querySelector(".lt-nec-zona .tp-campo").getBoundingClientRect();
+    const ultima = [...document.querySelectorAll(".lt-nec-zona .tp-op")].at(-1);
+    const u = ultima.getBoundingClientRect();
+    const en = (el, x, y) => el.contains(document.elementFromPoint(x, y));
+    return {
+      largo: q.textContent.length > 60,
+      ancho: Math.round(q.getBoundingClientRect().width),
+      carta: Math.round(carta.width),
+      // Deslizados chicos adentro del rollo, o el título recortado con el suyo.
+      anidados: [q, ...rollo.querySelectorAll("*")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).map((e) => e.className),
+      sobra: rollo.scrollHeight - rollo.clientHeight,
+      corrido: Math.round(rollo.scrollTop),
+      alto: Math.round(rr.height),
+      ultima: u.top >= rr.top - 1 && u.bottom <= rr.bottom + 1 && u.bottom <= tope && en(ultima, u.left + u.width / 2, u.top + 3) && en(ultima, u.left + u.width / 2, u.bottom - 3),
+      campo: campo.bottom <= tope + 1 && campo.top >= rr.bottom - 1 && en(document.querySelector(".lt-nec-zona .tp-campo"), campo.left + campo.width / 2, campo.top + campo.height / 2),
+      n: document.querySelector(".lt-nec-zona .tp-n")?.textContent ?? "",
+    };
+  };
+  /** Dónde apoyar el dedo, sobre lo que se ve del rollo: el título, una opción o el fondo (el margen de al lado). */
+  const apoyo = (que) => {
+    const rollo = document.querySelector(".lt-nec-zona .tp-rollo");
+    const r = rollo.getBoundingClientRect();
+    const carta = document.querySelector(".lt-nec-zona .tp").getBoundingClientRect();
+    const e = que === "titulo" ? rollo.querySelector(".tp-q") : que === "opcion" ? rollo.querySelector(".tp-op") : null;
+    if (!e) return que === "fondo" ? { x: carta.left + 3, y: r.bottom - 12 } : null;
+    const c = e.getBoundingClientRect();
+    const y = Math.min(c.bottom, r.bottom) - 8;
+    return y > Math.max(c.top, r.top) && e.contains(document.elementFromPoint(c.left + c.width / 2, y)) ? { x: c.left + c.width / 2, y } : null;
+  };
+  const tocarEl = async (sel, i = 0) => {
+    const p = await a.en((sel, i) => {
+      const r = [...document.querySelectorAll(sel)].at(i).getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }, sel, i);
+    await a.tocar(p.x, p.y);
+    await a.quieta();
+  };
+  const hastaAbajo = async () => {
+    for (let i = 0; i < 14; i++) {
+      const e = await a.en(estado);
+      if (e.corrido >= e.sobra - 1) return e;
+      const p = (await a.en(apoyo, "opcion")) ?? (await a.en(apoyo, "titulo")) ?? (await a.en(apoyo, "fondo"));
+      if (!p) return e;
+      await a.arrastrar(p.x, p.y, -Math.min(200, p.y - 60));
+      await a.quieta();
+    }
+    return a.en(estado);
+  };
+  const tanda = async (donde, foto) => {
+    for (let k = 1; k <= 4; k++) {
+      const que = `larga ${k} de 4, ${donde}`;
+      await a.en(arriba);
+      await a.quieta();
+      const e = await a.en(estado);
+      if (process.env.VER) console.log(que, JSON.stringify(e), await a.en(() => {
+        const q = document.querySelector(".lt-nec-zona .tp-q");
+        return { tituloVisible: q.clientHeight, tituloEntero: q.scrollHeight, bandeja: Math.round(document.querySelector(".lt-nec-zona .tp").getBoundingClientRect().height) };
+      }));
+      ok(e.n.startsWith(`${k} `), `${que}: es la pregunta ${k} (${e.n})`);
+      if (e.largo) ok(e.ancho >= e.carta * 0.9, `${que}: la navegación no le saca ancho al título (${e.ancho} de ${e.carta} px)`);
+      ok(!e.anidados.length, `${que}: un solo deslizado${e.anidados.length ? ` (también ${e.anidados.join(", ")})` : ""}`);
+      ok(e.alto >= 80, `${que}: queda lugar para leer (${e.alto} px)`);
+      if (k === 1) {
+        if (foto) await a.foto(`${foto}-arriba`);
+        for (const desde of ["titulo", "opcion", "fondo"]) {
+          await a.en(arriba);
+          await a.quieta();
+          const p = await a.en(apoyo, desde);
+          // La opción puede quedar toda abajo del título: se prueba desde ella ya deslizado.
+          if (!p && desde === "opcion") await a.en(() => (document.querySelector(".lt-nec-zona .tp-rollo").scrollTop = 1e4));
+          const q = p ?? (await a.en(apoyo, desde));
+          const antes = (await a.en(estado)).corrido;
+          if (q) await a.arrastrar(q.x, q.y, antes > 40 ? 100 : -100);
+          await a.quieta();
+          const despues = (await a.en(estado)).corrido;
+          ok(e.sobra < 1 || (!!q && Math.abs(despues - antes) > Math.min(20, e.sobra - 1)), `${que}: arrastrar desde ${desde} desliza (${antes} → ${despues} de ${e.sobra})`);
+        }
+        await a.en(arriba);
+        await a.quieta();
+      }
+      const f = await hastaAbajo();
+      ok(f.corrido >= f.sobra - 1, `${que}: con el dedo se llega hasta abajo (${f.corrido} de ${f.sobra})`);
+      ok(f.ultima, `${que}: la última opción, entera arriba de la caja y tocable`);
+      ok(f.campo, `${que}: el campo propio, entero arriba de la caja y tocable`);
+      if (k === 1 && foto) await a.foto(`${foto}-abajo`);
+      if (k < 4) await tocarEl('.lt-nec-zona .tp-nav [aria-label="Siguiente pregunta"], .lt-nec-zona .tp-nav-btn:last-child');
+    }
+  };
+  const volver = async () => {
+    for (let k = 4; k > 1; k--) await tocarEl(".lt-nec-zona .tp-nav-btn", 0);
+  };
+  try {
+    await a.quieta();
+    await tanda("412x915", "larga-412");
+    await volver();
+    await a.pantalla(360, 640, true);
+    await tanda("360x640", "larga-360");
+    await volver();
+    await a.pantalla(412, 915, true);
+    await tocarEl(".lt-nec-zona .tp-campo");
+    await a.pantalla(412, 560, true);
+    await tanda("412x915 con teclado", "larga-teclado");
+    // En la última, tocar de verdad la última opción la marca.
+    await hastaAbajo();
+    await tocarEl(".lt-nec-zona .tp-op", -1);
+    ok(await a.hasta(() => [...document.querySelectorAll(".lt-nec-zona .tp-op")].at(-1)?.getAttribute("aria-pressed") === "true"), "larga: tocar la última opción la marca");
+    await volver();
+    await a.pantalla(1100, 700, false);
+    await revisar(a, "larga, PC 1100x700");
+    await a.foto("larga-pc-1100");
+  } finally {
+    a.cerrar();
+  }
+}
+
 /** Las láminas de 2 a 4, una sin foto, las de nombre largo, apaisadas y mezcladas. */
 const PC_NOMBRES = [["laminas-2", 2], ["laminas-3", 3], ["laminas-4", 4], ["laminas-3-falta", 3], ["acostadas-3", 3], ["acostadas-4", 4], ["mezcla-2", 2], ["mezcla-4", 4], ["fotos-4", 4]];
 const delPc = PC_NOMBRES.map(([v, n]) => () => nombresEnPc(v, n));
 const delCaso = [() => casoReal("412"), () => casoReal("360"), cuatroEnCelu, () => capturasRestantes("laminas-3", "pc", "pc"), () => capturasRestantes("laminas-3", "pc-1366", "pc-1366"), () => capturasRestantes("laminas-4", "pc", "pc-4"), () => capturasRestantes("cortas-4", "412", "celu-texto"), () => capturasRestantes("cortas-4", "pc", "pc-texto")];
 if (process.env.SOLO === "caso") casos.splice(0, casos.length, ...delCaso);
 else if (process.env.SOLO === "pc") casos.splice(0, casos.length, ...delPc);
-else if (!process.env.ANTES) casos.push(...delPc, ...delCaso);
+else if (process.env.SOLO === "larga") casos.splice(0, casos.length, larga);
+else if (!process.env.ANTES) casos.push(...delPc, ...delCaso, larga);
 if (!process.env.ANTES && !process.env.SOLO && !process.env.PARTE?.match(/^[^1]/)) for (const caso of [lentas, sinMedida]) await caso().catch((e) => ok(false, `se cortó: ${e?.message ?? e}`));
 // De a cuatro ventanas: todas juntas no entran en la máquina.
 // `PARTE=1/3` corre sólo uno de cada tres casos: las partes se pueden correr a la vez.
