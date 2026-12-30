@@ -143,7 +143,10 @@ test("el motor contesta por el socket, retoma eventos con desde y SIGTERM guarda
     [["alfa", "beta"]],
   );
   const ultimo = datos.filter((d) => d.c === "nombres:cambio").at(-1)?.d;
-  assert.deepEqual(ultimo, { titulos: { "sesion-a": "Tienda" }, proyectos: { "sesion-a": "venta" }, fijadas: {}, ocultos: ["atlas"], anclados: ["sesion-a"] });
+  // La hora en que se fijó, para que todas las máquinas los ordenen igual.
+  const { anclados_ts, ...resto } = ultimo as { anclados_ts?: Record<string, number> };
+  assert.ok(anclados_ts!["sesion-a"]! > 0);
+  assert.deepEqual(resto, { titulos: { "sesion-a": "Tienda" }, proyectos: { "sesion-a": "venta" }, fijadas: {}, ocultos: ["atlas"], anclados: ["sesion-a"] });
 
   // Un leído recién marcado espera su debounce (300 ms): SIGTERM lo escribe antes de salir.
   const ts = Math.floor(Date.now() / 1000);

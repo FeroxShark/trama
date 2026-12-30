@@ -2950,7 +2950,7 @@ export function armarNucleo() {
   // B20: títulos, carpetas de líderes y carpetas con los terminados ocultos (nombres.json).
   const nombres = nombresChats;
   // Mover, renombrar u ocultar en una ventana se ve en las demás y en el celular sin recargar.
-  nombres.alCambiar((c, junto) => (junto ? enviarJunto : enviar)("nombres:cambio", c));
+  nombres.alCambiar((c, junto) => (junto ? enviarJunto("nombres:cambio", c) : enviar("nombres:cambio", c)));
   manejar("nombres:leer", () => nombres.leer());
   // El título sale del motor ya puesto en el líder (statusline.ts): se vuelve a mandar para que también lo vea quien mira desde otra máquina.
   manejar("nombres:titulo", (_e, id: unknown, titulo: unknown) => nombres.titulo(id, titulo).then(() => void avisarSl().catch(silencio("nombres"))));
