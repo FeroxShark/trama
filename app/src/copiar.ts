@@ -34,30 +34,112 @@ export async function copiar(texto: string): Promise<boolean> {
   }
 }
 
-// La confirmación: un cartelito abajo, "Copiado" o "No se pudo copiar", que se va solo. Un solo
-// elemento y un solo timeout (nada queda corriendo); sólo `opacity`. Es de acá y no de cada botón
-// porque algunos copian desde un menú que se cierra al elegir y no queda dónde mostrar nada.
+// La confirmación: una cápsula que dice qué pasó y se va sola. Un solo elemento y un solo timeout (nada queda corriendo); sólo
+// `transform` y `opacity`. Es de acá y no de cada botón porque algunos copian desde un menú que se cierra al elegir y no queda
+// dónde mostrar nada. Un texto avisa abajo al medio; una imagen, arriba de la foto y con su miniatura.
 const AVISO_MS = 1400;
+/** La de la imagen dura más: es la que se busca con los ojos. Lo mismo dura la tilde del botón (VisorImagen.tsx). */
+export const AVISO_IMAGEN_MS = 2200;
 let aviso: HTMLElement | null = null;
 let reloj = 0;
 
-/** Dice, un momento, que se copió o que no se pudo. */
-export function avisarCopia(ok: boolean, claveOk: ClaveSola = "codigo.copiado"): void {
-  if (typeof document === "undefined") return;
+// Los dibujos de lucide (check y triangle-alert): acá no hay React.
+const icono = (trazos: string) =>
+  `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${trazos}</svg>`;
+const TILDE = icono('<path d="M20 6 9 17l-5-5"/>');
+const ALERTA = icono('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>');
+
+function elemento(): HTMLElement {
   if (!aviso || !aviso.isConnected) {
     aviso = document.createElement("div");
     aviso.className = "copia-aviso";
     aviso.setAttribute("role", "status");
     document.body.appendChild(aviso);
   }
-  aviso.textContent = t(ok ? claveOk : "codigo.noCopio");
-  aviso.dataset.ok = ok ? "" : "no";
-  // Reflow para que un aviso nuevo, pegado a otro, vuelva a entrar.
-  aviso.removeAttribute("data-visto");
-  void aviso.offsetWidth;
-  aviso.setAttribute("data-visto", "");
+  return aviso;
+}
+
+/** Deja puesto el aviso, vacío: un lector de pantalla anuncia lo que cambia en un `status` que ya estaba (lo llama el visor). */
+export const prepararAviso = (): void => void elemento();
+
+type Cosas = { miniatura?: string; detalle?: string; foto?: Element | null };
+
+function mostrar(ok: boolean, texto: string, ms: number, { miniatura, detalle, foto }: Cosas = {}): void {
+  const caja = elemento();
+  const parte = (clase: string, contenido = "") => {
+    const e = document.createElement("span");
+    e.className = clase;
+    e.textContent = contenido;
+    return e;
+  };
+  const marca = parte("copia-marca");
+  marca.innerHTML = ok ? TILDE : ALERTA;
+  const palabras = parte("copia-palabras");
+  palabras.append(parte("copia-texto", texto), ...(detalle ? [parte("copia-detalle", detalle)] : []));
+  let mini: HTMLImageElement | null = null;
+  if (miniatura) {
+    mini = document.createElement("img");
+    mini.className = "copia-mini";
+    mini.alt = "";
+    mini.src = miniatura;
+  }
+  // Sin transición mientras vuelve al principio: un aviso pegado a otro entra de nuevo, y es uno solo.
+  caja.style.transition = "none";
+  caja.removeAttribute("data-visto");
+  caja.replaceChildren(...(mini ? [mini] : []), marca, palabras);
+  caja.dataset.ok = ok ? "" : "no";
+  // Sobre el visor va con sus colores (siempre oscuro) y, si es de texto, por encima de los botones de zoom.
+  const visor = document.querySelector(".visor-img");
+  if (visor) caja.setAttribute("data-tema", "grafito");
+  else caja.removeAttribute("data-tema");
+  if (visor && !foto) caja.setAttribute("data-visor", "");
+  else caja.removeAttribute("data-visor");
+  caja.style.removeProperty("--copia-x");
+  caja.style.removeProperty("--copia-y");
+  if (foto?.isConnected) {
+    caja.setAttribute("data-foto", "");
+    ubicar(caja, foto);
+  } else caja.removeAttribute("data-foto");
+  void caja.offsetWidth;
+  caja.style.transition = "";
+  caja.setAttribute("data-visto", "");
   clearTimeout(reloj);
-  reloj = window.setTimeout(() => aviso?.removeAttribute("data-visto"), AVISO_MS);
+  reloj = window.setTimeout(() => aviso?.removeAttribute("data-visto"), ms);
+}
+
+/** Arriba al medio de lo que se ve de la foto, sin meterse en la barra del visor ni salirse de la pantalla. */
+function ubicar(caja: HTMLElement, foto: Element): void {
+  const r = foto.getBoundingClientRect();
+  const barra = document.querySelector(".visor-img-barra")?.getBoundingClientRect().bottom ?? 0;
+  const medio = (Math.max(r.left, 0) + Math.min(r.right, window.innerWidth)) / 2;
+  const borde = caja.offsetWidth / 2 + 12;
+  caja.style.setProperty("--copia-x", `${Math.round(Math.min(Math.max(medio, borde), window.innerWidth - borde))}px`);
+  caja.style.setProperty("--copia-y", `${Math.round(Math.max(r.top, barra) + 12)}px`);
+}
+
+/** Dice, un momento, que se copió o que no se pudo. */
+export function avisarCopia(ok: boolean, claveOk: ClaveSola = "codigo.copiado"): void {
+  if (typeof document === "undefined") return;
+  mostrar(ok, t(ok ? claveOk : "codigo.noCopio"), AVISO_MS);
+}
+
+/** El de una imagen: con la miniatura de lo copiado y, si no se pudo, qué hacer. */
+function avisarCopiaImagen(ok: boolean, v: { mime: string; datos: string }, foto?: Element | null): void {
+  if (typeof document === "undefined") return;
+  mostrar(ok, t(ok ? "visor.copiada" : "visor.noCopioImagen"), AVISO_IMAGEN_MS, {
+    miniatura: ok ? `data:${v.mime};base64,${v.datos}` : undefined,
+    detalle: ok ? undefined : t("visor.noCopioImagenQueHacer"),
+    foto,
+  });
+}
+
+type Tecla = { key: string; code?: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean };
+
+/** Ctrl+C (Cmd+C en Mac) sin nada seleccionado: con una foto abierta, se copia la foto. Con texto marcado, copia el navegador. */
+export function esCopiarFoto(e: Tecla, seleccionado: string): boolean {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || seleccionado) return false;
+  // Con un teclado que no es latino la letra es otra: vale el lugar de la tecla.
+  return e.key.toLowerCase() === "c" || (e.code === "KeyC" && !/^[a-z]$/i.test(e.key));
 }
 
 /** Copia y lo dice. Lo que se copia sale siempre por acá. `true` si se copió. */
@@ -116,7 +198,7 @@ export async function compartirAnimada(v: { mime: string; datos: string }): Prom
   }
 }
 
-/** Copia una imagen al portapapeles como `image/png` y muestra el aviso «Copiada». */
+/** Copia una imagen al portapapeles como `image/png` y avisa sobre ella (`el`) que se copió o que no se pudo. */
 export async function copiarImagen(v: { mime: string; datos: string }, el?: HTMLImageElement | null): Promise<boolean> {
   // Un GIF o WebP animado no se copia como cuadro quieto: `compartirAnimada` o Descargar.
   if (esAnimadaDatos(v)) return false;
@@ -131,6 +213,6 @@ export async function copiarImagen(v: { mime: string; datos: string }, el?: HTML
   } catch {
     ok = false;
   }
-  avisarCopia(ok, "visor.copiada");
+  avisarCopiaImagen(ok, v, el);
   return ok;
 }

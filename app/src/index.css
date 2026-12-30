@@ -2790,28 +2790,82 @@ ol[data-cifras][data-cifras] {
 .codigo-c[data-hecho] {
   color: var(--verde-suave);
 }
-/* La confirmación de copiar (src/copiar.ts): "Copiado" un momento, abajo al medio. Sólo `opacity`. */
+/* La confirmación de copiar (src/copiar.ts): una cápsula de colores invertidos, que no se confunda con los botones. Un texto
+   avisa abajo al medio; una imagen, arriba de la foto (`data-foto`). Sólo `transform` y `opacity`. */
 .copia-aviso {
+  --copia-corre: 0.5rem;
   position: fixed;
   bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
   left: 50%;
   z-index: 210;
-  padding: var(--esp-1-5) var(--esp-3);
-  border: 1px solid var(--borde-3);
-  border-radius: var(--radio-2);
-  background: var(--sup-0);
-  color: var(--txt-1);
-  font-size: var(--letra-4);
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - var(--esp-6));
+  padding: var(--esp-1-5) var(--esp-3) var(--esp-1-5) var(--esp-1-5);
+  border-radius: var(--r-cap);
+  background: var(--texto);
+  color: var(--fondo);
+  box-shadow: var(--popover-sombra);
+  font-size: var(--letra-5);
+  font-weight: 500;
   opacity: 0;
   pointer-events: none;
-  transform: translateX(-50%);
-  transition: opacity 120ms;
+  transform: translate(-50%, var(--copia-corre));
+  transition: opacity var(--t-smooth), transform var(--t-smooth) var(--curva-abrir);
+}
+.copia-aviso[data-visor] {
+  bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+}
+.copia-aviso[data-foto] {
+  --copia-corre: -0.5rem;
+  top: var(--copia-y);
+  bottom: auto;
+  left: var(--copia-x, 50%);
 }
 .copia-aviso[data-visto] {
   opacity: 1;
+  transform: translate(-50%, 0);
 }
-.copia-aviso[data-ok="no"] {
-  color: var(--rojo);
+.copia-mini {
+  flex: 0 0 auto;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--r-cap);
+  object-fit: cover;
+}
+.copia-marca {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--r-cap);
+  background: var(--ok);
+  color: var(--fondo);
+}
+.copia-aviso[data-ok="no"] .copia-marca {
+  background: var(--critico);
+}
+.copia-palabras {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.copia-detalle {
+  font-size: var(--letra-3);
+  font-weight: 400;
+}
+@media (prefers-reduced-motion: reduce) {
+  .copia-aviso {
+    --copia-corre: 0px;
+    transition: opacity var(--t-smooth);
+  }
+  .copia-aviso[data-foto] {
+    --copia-corre: 0px;
+  }
 }
 /* El resaltado (src/hilo/resaltar.ts): cinco colores del estándar, apagados. */
 .codigo [data-c="com"] {
