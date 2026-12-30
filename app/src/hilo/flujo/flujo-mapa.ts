@@ -5,8 +5,9 @@ import type { AristaFlujo, EstadoNodo, NodoFlujo } from "./flujo-logica";
 
 export type Caja = { x: number; y: number; w: number; h: number };
 /** `recta`: uno arriba del otro. `peine`: el líder a la izquierda. `baja`: el líder arriba y los ayudantes debajo, para poco ancho.
- *  `columnas`: el líder a la izquierda y los ayudantes en varias columnas, para el mapa arriba del chat o flotando. */
-export type FormaMapa = "recta" | "peine" | "baja" | "columnas";
+ *  `columnas`: el líder a la izquierda y los ayudantes en varias columnas, para el mapa arriba del chat o flotando.
+ *  Con pantallitas, al costado y en el celular: `monitores` (el líder arriba y una columna) y `espina` (dos columnas y la flecha por el medio). */
+export type FormaMapa = "recta" | "peine" | "baja" | "columnas" | "monitores" | "espina";
 /** El camino de una flecha: horizontal de `x0` a `xt` en `y0`, vertical hasta `y1` y horizontal hasta `x1`.
  *  Con `carril` (de la segunda columna en más) antes corre por el hueco de arriba de su fila hasta la calle de su columna. */
 export type Camino = { x0: number; y0: number; xt: number; y1: number; x1: number; carril?: { y: number; xt: number } };
@@ -18,7 +19,7 @@ export type Mapa = {
   cajas: ReadonlyMap<string, Caja>;
   flechas: FlechaMapa[];
   conPasos: boolean;
-  /** Cuando se pasó `caja`: el alto elegido para las cajitas (px con la letra en 16; `0` si no entraron). */
+  /** Cuando se pasó `caja`: el alto de las pantallitas (px con la letra en 16; `0` si no hay ninguna). */
   altoCaja?: number;
 };
 
@@ -44,9 +45,20 @@ export const M = {
   /** En columnas: el hueco entre filas (por ahí pasan las flechas) y lo que se guarda al pie para los controles. */
   fila: 13,
   pie: 52,
-  /** Lo menos que puede medir una cajita en vivo y cuánto baja en cada prueba (px con la letra en 16). */
-  cajaMin: 44,
-  cajaPaso: 16,
+  /** La pantallita en vivo (px con la letra en 16): lo que mide la cabecera de su tarjeta; su alto mínimo (seis renglones: nunca menos,
+   *  antes se desliza), el que toma cuando igual hay que deslizar y el más alto al que crece. */
+  cab: 48,
+  cajaMin: 128,
+  cajaComoda: 168,
+  cajaMax: 440,
+  /** El menor ancho de una tarjeta con pantallita para ir de a dos; el mayor con una sola columna y en las columnas de arriba o flotando. */
+  pantalla: 272,
+  pantallaSola: 760,
+  pantallaColumna: 420,
+  /** Los aires del mapa de pantallitas: el borde, la calle de la flecha y el hueco del medio con dos columnas. */
+  aire: 10,
+  calleCerca: 22,
+  espina: 32,
 } as const;
 
 /** Hasta cuántos ayudantes entran los pasos ya hechos en la tarjeta. */
@@ -83,40 +95,78 @@ export function enArbol(nodos: readonly NodoFlujo[], aristas: readonly AristaFlu
 
 const altoCarta = (n: NodoFlujo, pasos: number, con: boolean, celular = false, caja = 0): number => {
   if (n.estado === "ok") return celular ? M.altoListoCelular : M.altoListo;
-  const base = con && pasos ? M.alto + M.airePasos + Math.min(3, pasos) * M.paso : M.alto;
-  return base + (n.estado === "run" && caja > 0 ? caja : 0);
+  if (n.estado === "run" && caja > 0) return M.cab + caja;
+  return con && pasos ? M.alto + M.airePasos + Math.min(3, pasos) * M.paso : M.alto;
 };
 
-/** El mayor alto de cajita pedido entre los workers que están trabajando (0 si ninguno). */
+/** Las pantallitas del mapa: una por worker que está trabajando. `tope`: hasta cuánto puede crecer cada una. */
+export const pantallasDe = (nodos: readonly NodoFlujo[], tope: number = M.cajaMax): Map<string, number> => new Map(nodos.filter((n) => n.estado === "run" && n.hilo).map((n) => [n.id, tope] as const));
+
+/** El tope de pantallita pedido entre los que están trabajando (0 si ninguno la pidió). Nunca menos que el mínimo. */
 function cajaPedida(lista: readonly { nodo: NodoFlujo }[], caja?: ReadonlyMap<string, number>): number {
   if (!caja?.size) return 0;
   let max = 0;
   for (const x of lista) {
     if (x.nodo.estado !== "run") continue;
     const h = caja.get(x.nodo.id) ?? 0;
-    if (h > max) max = h;
+    if (h > 0) max = Math.max(max, h, M.cajaMin);
   }
   return max;
 }
 
-/** Los altos de cajita que se prueban, del pedido hacia abajo hasta `M.cajaMin`, y por último `0` (sin cajas). */
-function intentosDeCaja(pedida: number): number[] {
-  if (pedida <= 0) return [0];
-  if (pedida <= M.cajaMin) return [pedida, 0];
-  const out: number[] = [];
-  for (let h = pedida; h > M.cajaMin; h -= M.cajaPaso) out.push(h);
-  out.push(M.cajaMin, 0);
-  return out;
-}
-
-const cajaDe = (id: string, tope: number, caja?: ReadonlyMap<string, number>): number => {
-  if (tope <= 0 || !caja) return 0;
-  const h = caja.get(id) ?? 0;
-  return h > 0 ? Math.min(h, tope) : 0;
+const cajaDe = (id: string, alto: number, caja?: ReadonlyMap<string, number>): number => {
+  const h = caja?.get(id) ?? 0;
+  return alto > 0 && h > 0 ? Math.max(M.cajaMin, Math.min(h, alto)) : 0;
 };
 
+/** El alto de pantallita más grande (entre el mínimo y `tope`) con el que el mapa entra en `lugar`; `null` si ni con el mínimo. */
+function mayorCaja(altoCon: (caja: number) => number, lugar: number, tope: number): number | null {
+  if (altoCon(M.cajaMin) > lugar + 1) return null;
+  let [a, b] = [M.cajaMin as number, Math.floor(tope)];
+  while (a < b) {
+    const medio = Math.ceil((a + b) / 2);
+    if (altoCon(medio) <= lugar + 1) a = medio;
+    else b = medio - 1;
+  }
+  return a;
+}
+
+type Columnas = {
+  desde: number;
+  hasta: number;
+  lugar: number;
+  tope: number;
+  /** El ancho de tarjeta y el alto del mapa con `k` columnas. */
+  ancho: (k: number) => number;
+  alto: (k: number, caja: number) => number;
+  /** `area`: las pantallitas más grandes. `baja`: lo menos alto. `junta`: lo menos ancho. */
+  prefiere: "area" | "baja" | "junta";
+};
+
+/** Cuántas columnas y de qué alto cada pantallita. Si no entran ni al mínimo, el mapa crece: las más columnas que den y un alto cómodo. */
+function elegirColumnas(c: Columnas): { columnas: number; caja: number } {
+  let mejor: { columnas: number; caja: number; valor: number } | null = null;
+  for (let k = c.desde; k <= c.hasta; k++) {
+    const caja = mayorCaja((h) => c.alto(k, h), c.lugar, c.tope);
+    if (caja === null) continue;
+    const valor = c.prefiere === "area" ? Math.min(c.ancho(k), 640) * caja : caja;
+    if (!mejor || valor > mejor.valor || (valor === mejor.valor && c.prefiere === "baja")) mejor = { columnas: k, caja, valor };
+  }
+  return mejor ?? { columnas: c.hasta, caja: Math.min(M.cajaComoda, c.tope) };
+}
+
+/** Cada ayudante de primer nivel con los que cuelgan de él: van juntos en una columna. */
+function enBloques<T extends { nivel: number }>(lista: readonly T[]): T[][] {
+  const bloques: T[][] = [];
+  for (const x of lista) {
+    if (x.nivel === 1 || !bloques.length) bloques.push([x]);
+    else bloques.at(-1)!.push(x);
+  }
+  return bloques;
+}
+
 /** Dónde entra o sale una flecha en el alto de una tarjeta. */
-const alturaPuerto = (c: Caja, u: number) => c.y + Math.min(c.h / 2, (M.alto / 2) * u);
+const alturaPuerto = (c: Caja, u: number, renglon: number = M.alto) => c.y + Math.min(c.h / 2, (renglon / 2) * u);
 
 export type MedidasMapa = {
   /** El lugar que hay, en px: decide la forma y si entran los pasos. */
@@ -127,8 +177,10 @@ export type MedidasMapa = {
   pasos?: ReadonlyMap<string, number>;
   /** En el celular: siempre de arriba hacia abajo, con las tarjetas de lado a lado. */
   celular?: boolean;
-  /** Alto pedido de la cajita en vivo por id de worker que trabaja (px con la letra en 16). Sin ella, el mapa queda idéntico. */
+  /** Por id de worker que trabaja, hasta cuánto puede crecer su pantallita en vivo (px con la letra en 16). Sin ninguna, el mapa queda idéntico. */
   caja?: ReadonlyMap<string, number>;
+  /** Hay controles flotando abajo del mapa: con pantallitas se les guarda lugar. */
+  pie?: boolean;
 };
 
 /** `baja`: lo menos alto que se pueda (arriba del chat). `junta`: lo menos ancho que entre (flotando).
@@ -143,11 +195,7 @@ export function ubicarEnColumnas(nodos: readonly NodoFlujo[], aristas: readonly 
   const pidioCaja = m.caja !== undefined;
   if (!lider) return { forma: "columnas", w: 0, h: 0, cajas, flechas: [], conPasos: false, ...(pidioCaja ? { altoCaja: 0 } : {}) };
   const lista = enArbol(nodos, aristas);
-  const bloques: (typeof lista)[] = [];
-  for (const x of lista) {
-    if (x.nivel === 1 || !bloques.length) bloques.push([x]);
-    else bloques.at(-1)!.push(x);
-  }
+  const bloques = enBloques(lista);
   const n = bloques.length;
   const margen = M.margen * u;
   const calle = M.calle * u;
@@ -176,22 +224,28 @@ export function ubicarEnColumnas(nodos: readonly NodoFlujo[], aristas: readonly 
       ? opciones[0]!
       : ((c.modo === "junta" ? opciones.find((o) => o.columnas >= Math.min(2, opciones.length) && o.h <= m.alto + 1) : null) ?? masBaja(opciones));
   };
-  const intentos = pidioCaja ? intentosDeCaja(cajaPedida(lista, m.caja)) : [0];
+  const tope = cajaPedida(lista, m.caja);
   let altoCaja = 0;
-  let elegida = elegirPara(0);
-  for (const topeCaja of intentos) {
-    const e = elegirPara(topeCaja);
-    if (topeCaja === 0 || e.h <= m.alto + 1) {
-      altoCaja = topeCaja;
-      elegida = e;
-      break;
-    }
-  }
+  let elegida: ReturnType<typeof medir>;
+  if (tope) {
+    const hasta = topeCon(M.pantalla);
+    const e = elegirColumnas({
+      desde: n >= 6 && hasta >= 2 ? 2 : 1,
+      hasta,
+      lugar: m.alto,
+      tope,
+      ancho: (k) => Math.min(M.pantallaColumna * u, libre / k - calle - sangria),
+      alto: (k, caja) => medir(k, false, caja).h,
+      prefiere: c.modo,
+    });
+    altoCaja = e.caja;
+    elegida = medir(e.columnas, false, altoCaja);
+  } else elegida = elegirPara(0);
   const vivos = lista.filter((x) => x.nodo.estado !== "ok").length;
   const rica = medir(elegida.columnas, true, altoCaja);
-  const conPasos = vivos > 0 && vivos <= TOPE_CON_PASOS && rica.h <= Math.max(elegida.h, m.alto) + 1;
+  const conPasos = !tope && vivos > 0 && vivos <= TOPE_CON_PASOS && rica.h <= Math.max(elegida.h, m.alto) + 1;
   const { columnas, altos, filas, total, h } = conPasos ? rica : elegida;
-  const carta = Math.max(M.cartaMin * u, Math.min(M.carta * u, libre / columnas - calle - sangria));
+  const carta = Math.max(M.cartaMin * u, Math.min((tope ? M.pantallaColumna : M.carta) * u, libre / columnas - calle - sangria));
   const yLider = Math.max(margen, Math.min((h - M.altoLider * u) / 2, h - pie - M.altoLider * u));
   cajas.set(lider.id, { x: margen, y: yLider, w: M.lider * u, h: M.altoLider * u });
   // Los pocos, a la altura del líder.
@@ -216,6 +270,8 @@ const TAMANOS = [1, 0.95, 0.9, 0.85, 0.8] as const;
 
 /** En columnas y a la vista entero: a tamaño real si entra, y si no un poco más chico. `z`, a cuánto. */
 export function encajarEnColumnas(nodos: readonly NodoFlujo[], aristas: readonly AristaFlujo[], m: MedidasMapa, c: EnColumnas): { mapa: Mapa; z: number } {
+  // Con pantallitas no se achica nada: si no entran, se desliza.
+  if (m.caja && cajaPedida(enArbol(nodos, aristas), m.caja)) return { mapa: ubicarEnColumnas(nodos, aristas, m, c), z: 1 };
   let real: Mapa | null = null;
   for (const z of TAMANOS) {
     const mapa = ubicarEnColumnas(nodos, aristas, { ...m, ancho: m.ancho / z, alto: m.alto / z }, { ...c, pie: c.pie ? c.pie / z : 0 });
@@ -233,30 +289,22 @@ export function ubicarMapa(nodos: readonly NodoFlujo[], aristas: readonly Arista
   if (!lider) return { forma: "recta", w: 0, h: 0, cajas, flechas: [], conPasos: false, ...(pidioCaja ? { altoCaja: 0 } : {}) };
   const lista = enArbol(nodos, aristas);
   const n = lista.length;
+  const tope = cajaPedida(lista, m.caja);
+  if (tope) return ubicarMonitores(lista, aristas, lider.id, m, tope);
   const forma: FormaMapa = m.celular ? "baja" : n <= 1 ? "recta" : m.ancho + 1 >= anchoJusto(n, u) ? "peine" : "baja";
   const margen = M.margen * u;
   const pasosDe = (id: string) => m.pasos?.get(id) ?? 0;
   const vivos = lista.filter((x) => x.nodo.estado !== "ok").length;
-  const medir = (con: boolean, topeCaja = 0) => {
+  const medir = (con: boolean) => {
     const sep = (con ? 16 : forma === "baja" ? 8 : 6) * u;
-    const altos = lista.map((x) => altoCarta(x.nodo, pasosDe(x.nodo.id), con, m.celular, cajaDe(x.nodo.id, topeCaja, m.caja)) * u);
+    const altos = lista.map((x) => altoCarta(x.nodo, pasosDe(x.nodo.id), con, m.celular) * u);
     return { sep, altos, total: altos.reduce((s, h) => s + h, 0) + sep * Math.max(0, n - 1) };
   };
   const arriba = forma === "peine" ? 0 : forma === "baja" ? (M.altoLiderBajo + 18) * u : (M.altoLider + M.calle) * u;
-  const altoDe = (total: number) => (forma === "peine" ? Math.max(total, M.altoLider * u) + margen * 2 : arriba + total + margen * 2);
-  let altoCaja = 0;
-  if (pidioCaja) {
-    for (const topeCaja of intentosDeCaja(cajaPedida(lista, m.caja))) {
-      if (topeCaja === 0 || altoDe(medir(false, topeCaja).total) <= m.alto + 1) {
-        altoCaja = topeCaja;
-        break;
-      }
-    }
-  }
-  const rica = medir(true, altoCaja);
+  const rica = medir(true);
   // Si por los pasos hubiera que deslizar, los pasos no van: importa más ver a todos.
-  const conPasos = vivos > 0 && vivos <= TOPE_CON_PASOS && (pidioCaja ? altoDe(rica.total) <= m.alto + 1 : arriba + rica.total + margen * 2 <= m.alto);
-  const { sep, altos, total } = conPasos ? rica : medir(false, altoCaja);
+  const conPasos = vivos > 0 && vivos <= TOPE_CON_PASOS && arriba + rica.total + margen * 2 <= m.alto;
+  const { sep, altos, total } = conPasos ? rica : medir(false);
   const sangria = M.sangria * u;
   const hondo = Math.max(1, ...lista.map((x) => x.nivel)) - 1;
 
@@ -295,7 +343,56 @@ export function ubicarMapa(nodos: readonly NodoFlujo[], aristas: readonly Arista
   });
 
   const flechas = flechasDe(aristas, cajas, lider.id, forma, u);
-  return { forma, w: Math.round(w), h: Math.round(h), cajas, flechas, conPasos, ...(pidioCaja ? { altoCaja } : {}) };
+  return { forma, w: Math.round(w), h: Math.round(h), cajas, flechas, conPasos, ...(pidioCaja ? { altoCaja: 0 } : {}) };
+}
+
+/** Al costado y en el celular, con gente trabajando: el líder arriba a lo ancho y cada uno con su pantallita, en una o dos columnas. */
+function ubicarMonitores(lista: ReturnType<typeof enArbol>, aristas: readonly AristaFlujo[], lider: string, m: MedidasMapa, tope: number): Mapa {
+  const u = m.u ?? 1;
+  const n = lista.length;
+  const aire = M.aire * u;
+  const hueco = M.espina * u;
+  const sangria = M.sangria * u;
+  const hondo = Math.max(1, ...lista.map((x) => x.nivel)) - 1;
+  const w = Math.max(m.ancho, (M.cartaMin + M.calleCerca + M.aire) * u);
+  const bloques = enBloques(lista);
+  const calle = n === 1 ? 0 : M.calleCerca * u;
+  const deADos = Math.floor((w - aire * 2 - hueco) / 2);
+  const hasta = bloques.length >= 2 && deADos >= M.pantalla * u + hondo * sangria ? 2 : 1;
+  const ancho = (k: number) => (k === 2 ? deADos : Math.min(M.pantallaSola * u, w - aire * 2 - calle));
+  const sep = 10 * u;
+  const arriba = aire + (M.altoLiderBajo + 18) * u;
+  const pie = m.pie ? M.pie * u : aire;
+  const medir = (k: number, caja: number) => {
+    const altos = bloques.map((b) => b.map((x) => altoCarta(x.nodo, 0, false, m.celular, cajaDe(x.nodo.id, caja, m.caja)) * u));
+    const filas: number[] = [];
+    altos.forEach((hs, i) => (filas[Math.floor(i / k)] = Math.max(filas[Math.floor(i / k)] ?? 0, hs.reduce((s, h) => s + h, 0) + sep * (hs.length - 1))));
+    return { altos, filas, h: arriba + filas.reduce((s, h) => s + h, 0) + sep * Math.max(0, filas.length - 1) + pie };
+  };
+  const e = elegirColumnas({ desde: n >= 6 ? hasta : 1, hasta, lugar: m.alto, tope, ancho, alto: (k, caja) => medir(k, caja).h, prefiere: "area" });
+  const k = e.columnas;
+  const forma: FormaMapa = k === 2 ? "espina" : n === 1 ? "recta" : "monitores";
+  const { altos, filas, h } = medir(k, e.caja);
+  const carta = ancho(k);
+  // Con una columna y mucho lugar, centrada.
+  const izquierda = k === 2 ? aire : Math.max(aire, (w - calle - carta) / 2);
+  const cajas = new Map<string, Caja>();
+  cajas.set(lider, { x: izquierda, y: aire, w: k === 2 ? w - aire * 2 : calle + carta, h: M.altoLiderBajo * u });
+  let y = arriba;
+  filas.forEach((alto, f) => {
+    bloques.slice(f * k, (f + 1) * k).forEach((b, col) => {
+      let yb = y;
+      const x0 = k === 2 ? aire + col * (carta + hueco) : izquierda + calle;
+      b.forEach((x, i) => {
+        const hc = altos[f * k + col]![i]!;
+        const corre = (x.nivel - 1) * sangria;
+        cajas.set(x.nodo.id, { x: x0 + corre, y: yb, w: Math.max(M.cartaMin * u, carta - corre), h: hc });
+        yb += hc + sep;
+      });
+    });
+    y += alto + sep;
+  });
+  return { forma, w: Math.round(w), h: Math.round(h), cajas, flechas: flechasDe(aristas, cajas, lider, forma, u), conPasos: false, altoCaja: e.caja };
 }
 
 /** Las flechas para las cajas dadas (también las que la persona corrió a mano). Los que piden algo van al final, encima del resto. */
@@ -316,6 +413,15 @@ export function caminoEntre(de: Caja, a: Caja, forma: FormaMapa, u = 1): Camino 
   if (forma === "recta") {
     const x = de.x + de.w / 2;
     return { x0: x, y0: de.y + de.h, xt: x, y1: a.y - punta, x1: x };
+  }
+  if (forma === "espina") {
+    const x = de.x + de.w / 2;
+    // A los de la izquierda la flecha les llega por su derecha.
+    return { x0: x, y0: de.y + de.h, xt: x, y1: alturaPuerto(a, u, M.cab), x1: a.x > x ? a.x - punta : a.x + a.w + punta };
+  }
+  if (forma === "monitores") {
+    const x = de.x + 8 * u;
+    return { x0: x, y0: de.y + de.h, xt: x, y1: alturaPuerto(a, u, M.cab), x1: a.x - punta };
   }
   const y1 = alturaPuerto(a, u);
   if (forma === "baja") {
@@ -370,4 +476,31 @@ export function camaraEntera(cajas: Iterable<Caja>, ancho: number, alto: number)
 export function sujetar(c: Camara, mapa: Pick<Mapa, "w" | "h">, ancho: number, alto: number): Camara {
   const eje = (v: number, largo: number, lugar: number) => (largo <= lugar ? Math.min(Math.max(v, 0), lugar - largo) : Math.min(Math.max(v, lugar - largo), 0));
   return { x: Math.round(eje(c.x, mapa.w * c.z, ancho)), y: Math.round(eje(c.y, mapa.h * c.z, alto)), z: c.z };
+}
+
+/** El orden en que se ven, estable: los que ya estaban no se cambian de lugar entre sí y los nuevos van al final. */
+export function ordenEstable(antes: readonly string[], ahora: readonly string[]): string[] {
+  const hay = new Set(ahora);
+  const quedan = antes.filter((id) => hay.has(id));
+  const estaban = new Set(quedan);
+  return [...quedan, ...ahora.filter((id) => !estaban.has(id))];
+}
+
+/**
+ * Cuánto se corrió en el mapa lo que se está mirando, para correr igual la vista y que no salte. `arriba`: la altura del mapa que está
+ * en el borde de arriba de la vista (0 o menos, sin deslizar: no se toca). Se sigue a la primera tarjeta que empieza a la vista (o a la
+ * que la cruza) de las que no están en `saltar`.
+ */
+export function correrAncla(antes: ReadonlyMap<string, Caja>, despues: ReadonlyMap<string, Caja>, arriba: number, saltar: ReadonlySet<string> = new Set()): number {
+  if (arriba <= 0) return 0;
+  const quedan = [...antes].filter(([id]) => despues.has(id) && !saltar.has(id)).sort((a, b) => a[1].y - b[1].y);
+  const ancla = quedan.find(([, c]) => c.y >= arriba - 1) ?? quedan.findLast(([, c]) => c.y + c.h > arriba);
+  return ancla ? despues.get(ancla[0])!.y - ancla[1].y : 0;
+}
+
+/** Cuántos quedan abajo de la vista: los que no llegan a mostrar su cabecera. `camY`: dónde está el mapa; `alto`: el de la vista. */
+export function quedanAbajo(cajas: ReadonlyMap<string, Caja>, lider: string, camY: number, z: number, alto: number): number {
+  let n = 0;
+  for (const [id, c] of cajas) if (id !== lider && camY + (c.y + Math.min(c.h, M.cab) * 0.75) * z > alto) n++;
+  return n;
 }

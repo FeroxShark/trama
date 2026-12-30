@@ -6272,6 +6272,7 @@ export const en = {
   "flujo.esperaUno": "Waiting for one",
   "flujo.esperaVarios": "Waiting for {n}",
   "flujo.cabTitulo": "Live flow · {nombre}",
+  "flujo.masAbajo": "{n} more below",
   "flujo.encuadrar": "Fit view",
   "flujo.ordenar": "Arrange",
   "flujo.alejar": "Zoom out",

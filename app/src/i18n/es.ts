@@ -6258,6 +6258,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "flujo.esperaUno": "Espera a uno",
   "flujo.esperaVarios": "Espera a {n}",
   "flujo.cabTitulo": "Flujo en vivo · {nombre}",
+  "flujo.masAbajo": "{n} más abajo",
   "flujo.encuadrar": "Encuadrar",
   "flujo.ordenar": "Ordenar",
   "flujo.alejar": "Alejar mapa",
