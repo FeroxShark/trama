@@ -157,9 +157,9 @@ test("decisiones del índice: elegida (única, múltiple, libre, con fotos), esp
       ["t3#1", "espera", null, []],
     ],
   );
-  // La sugerida queda primera y conserva su foto.
-  assert.equal(ds[0]!.opciones[0]!.etiqueta, "La azul");
-  assert.deepEqual(ds[0]!.opciones[0]!.foto, fotoAzul);
+  // La sugerida queda donde la puso quien preguntó y conserva su foto.
+  assert.equal(ds[0]!.opciones[1]!.etiqueta, "La azul");
+  assert.deepEqual(ds[0]!.opciones[1]!.foto, fotoAzul);
   assert.equal(ds[3]!.porChat, true);
 
   // marcasDeChat + deMarcasChat las junta en orden con los mensajes y mantiene compatibilidad con listas viejas.

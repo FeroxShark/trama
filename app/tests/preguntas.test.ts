@@ -6,7 +6,8 @@ import { desdeItem } from "../src/datos/pendientes.ts";
 import assert from "node:assert/strict";
 import { inputRespondido, preguntasDe, respuestasValidas } from "../electron/preguntas.ts";
 import { parsearLinea } from "../electron/lider-arma.ts";
-import { abiertasDelChat, dichoPor, elegidasDe, esCajaTextoLibre, esPreguntaDeHilo, indicePregunta, mandaSola, moverPregunta, pasoPorTeclaPregunta, preguntasDeLlamada, escribirEnPregunta, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tarjetaDePregunta, tocadaDe, alternar, armar, completo, NADA, respondidas, respuesta, resumenRespondidas, type Eleccion } from "../src/hilo/preguntas-logica.ts";
+import { porLetra } from "../electron/letra-opcion.ts";
+import { abiertasDelChat, dichoPor, elegidasDe, esCajaTextoLibre, esPreguntaDeHilo, indicePregunta, mandaSola, moverPregunta, pasoPorTeclaPregunta, preguntasDeLlamada, rotuloDeOpcion, escribirEnPregunta, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tarjetaDePregunta, tocadaDe, alternar, armar, completo, NADA, respondidas, respuesta, resumenRespondidas, type Eleccion } from "../src/hilo/preguntas-logica.ts";
 
 // La línea real de claude 2.1.289 (bypass + `--permission-prompt-tool stdio`): AskUserQuestion pide igual.
 const INPUT = {
@@ -163,22 +164,33 @@ const itemsDe = (...crudos: Record<string, unknown>[]) => {
 };
 const crudo = (id: number, extra: Record<string, unknown> = {}) => ({ id, columna: "espera-dueno", proyecto: "trama", titulo: `item ${id}`, detalle: "", prueba: "", origen: "pa", clave: "", creado: "2026-12-01T10:00:00Z", tocado: "2026-12-01T10:00:00Z", tipo: "pregunta", ...extra });
 
-test("una pregunta del modelo como tarjeta: la opción «(Recommended)» va primera y marcada, sin la marca en la etiqueta", () => {
+test("una pregunta del modelo como tarjeta: la opción «(Recommended)» queda donde está y marcada, sin la marca en la etiqueta", () => {
   const q = { question: "¿Dónde va el logo?", header: "Logo", multiSelect: false, options: [{ label: "Arriba", description: "en la bandeja" }, { label: "Al costado (Recommended)", description: "en el riel" }] };
   const t = tarjetaDePregunta("p1", q, 0);
-  assert.deepEqual(t.opciones.map((o) => [o.etiqueta, o.sugerida]), [["Al costado", true], ["Arriba", false]]);
-  assert.equal(t.opciones[0].id, "Al costado (Recommended)"); // el id sigue siendo la etiqueta que espera el modelo
+  assert.deepEqual(t.opciones.map((o) => [o.etiqueta, o.sugerida]), [["Arriba", false], ["Al costado", true]]);
+  assert.equal(t.opciones[1].id, "Al costado (Recommended)"); // el id sigue siendo la etiqueta que espera el modelo
   assert.equal(t.clave, "p1#0");
   assert.equal(t.origen, "modelo");
   assert.equal(t.contexto, "Logo");
 });
 
-test("un pedido del tablero como tarjeta: título simple, contexto y la opción por defecto primera y sugerida", () => {
+test("las opciones con letra propia salen por letra aunque la sugerida venga primero; se manda la etiqueta de la que se ve", () => {
+  const op = (label: string) => ({ label, description: "" });
+  const t = tarjetaDePregunta("p", { question: "¿Cuál?", header: "", multiSelect: false, options: [op("B, Manta (Recommended)"), op("A, Aleta"), op("C, Zanco"), op("Ninguna")] }, 0);
+  assert.deepEqual(t.opciones.map((o) => [o.etiqueta, o.sugerida]), [["A, Aleta", false], ["B, Manta", true], ["C, Zanco", false], ["Ninguna", false]]);
+  assert.deepEqual(t.opciones.map((o, k) => rotuloDeOpcion(o.etiqueta, o.id, k).letra), ["A", "B", "C", "D"]);
+  assert.equal(t.opciones[0].id, "A, Aleta");
+  // Con una letra repetida o una sola no se adivina nada: el orden queda como vino.
+  assert.deepEqual(porLetra(["B: uno", "A: dos", "B: tres"], (x) => x), ["B: uno", "A: dos", "B: tres"]);
+  assert.deepEqual(porLetra(["Ahora", "B, después"], (x) => x), ["Ahora", "B, después"]);
+});
+
+test("un pedido del tablero como tarjeta: título simple, contexto y la opción por defecto sugerida en su lugar", () => {
   const [i] = itemsDe(crudo(5, { titulo_simple: "Elegí la columna izquierda", contexto: "Cómo comparten proyectos y chats.", opciones: [{ id: "a", texto: "Bandeja arriba" }, { id: "b", texto: "Riel al costado" }], por_defecto: "b" }));
   const t = tarjetaDeItem(desdeItem(i));
   assert.equal(t.pregunta, "Elegí la columna izquierda");
   assert.equal(t.contexto, "Cómo comparten proyectos y chats.");
-  assert.deepEqual(t.opciones.map((o) => [o.id, o.etiqueta, o.sugerida]), [["b", "Riel al costado", true], ["a", "Bandeja arriba", false]]);
+  assert.deepEqual(t.opciones.map((o) => [o.id, o.etiqueta, o.sugerida]), [["a", "Bandeja arriba", false], ["b", "Riel al costado", true]]);
   assert.equal(t.clave, "i5");
   // Sin opciones (un item viejo): sólo se contesta escribiendo.
   const [v] = itemsDe(crudo(6));
@@ -191,9 +203,9 @@ test("el «Te necesita» escrito en el texto: la pregunta, la lista como opcione
   assert.equal(t.origen, "texto");
   assert.equal(t.pregunta, "Hasta cuándo se sigue leyendo el YAML, prefiero que lo elijas vos");
   assert.deepEqual(t.opciones.map((o) => [o.etiqueta, o.detalle.slice(0, 20)]), [["Un release más con las dos", "nadie se entera, per"], ["Cortar ya", "más simple, y el que"]]);
-  // Viñetas, negritas y una recomendación: la sugerida primero.
+  // Viñetas, negritas y una recomendación: la sugerida se marca sin cambiar el orden.
   const u = tarjetaDeDecision("d:x", "**¿Qué hacemos?**\n- Borrar la tabla\n- Dejarla (recomiendo)")!;
-  assert.deepEqual(u.opciones.map((o) => [o.etiqueta, o.sugerida]), [["Dejarla", true], ["Borrar la tabla", false]]);
+  assert.deepEqual(u.opciones.map((o) => [o.etiqueta, o.sugerida]), [["Borrar la tabla", false], ["Dejarla", true]]);
   assert.equal(u.pregunta, "¿Qué hacemos?");
   // Sin lista: sólo la pregunta (y la primera frase, si hay más, es la pregunta; el resto el contexto). Vacío: nada.
   const w = tarjetaDeDecision("d:y", "¿Publico la versión ya? Falta sólo la prueba en Windows.")!;
@@ -279,7 +291,7 @@ test("preguntasDeLlamada y elegidasDe: única, recomendada limpia, varias opcion
   // Pendiente (sin resultado todavía): todavía no va al hilo.
   assert.equal(preguntasDeLlamada({ nombre: "AskUserQuestion", entrada: recInput, id: "t0", resultado: null }, "fb"), null);
 
-  // Contestada: la recomendada queda primera y limpia; la multi elige etiqueta con coma + otra + texto libre.
+  // Contestada: la recomendada queda en su lugar y limpia; la multi elige etiqueta con coma + otra + texto libre.
   const texto = resultadoRespuestas({
     "¿Dónde corre?": "En el main (Recommended)",
     "¿Qué frutas?": "Manzana, roja, Pera, kiwi",
@@ -291,7 +303,7 @@ test("preguntasDeLlamada y elegidasDe: única, recomendada limpia, varias opcion
   assert.equal(t.preguntas.length, 2);
   assert.deepEqual(
     t.preguntas[0].opciones.map((o) => [o.etiqueta, o.elegida]),
-    [["En el main", true], ["En el worker", false]],
+    [["En el worker", false], ["En el main", true]],
   );
   assert.equal(t.preguntas[0].respuesta, "En el main");
   assert.equal(t.preguntas[0].descartada, false);

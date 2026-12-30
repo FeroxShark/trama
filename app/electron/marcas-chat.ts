@@ -5,6 +5,7 @@ import { separarAdjuntos } from "./adjunto.ts";
 import { leerLimpio } from "./chat-limpio.ts";
 import { leerMensajeDebate } from "./debate-texto.ts";
 import { rutaImagen } from "./imagen-ruta.ts";
+import { porLetra } from "./letra-opcion.ts";
 import { HERRAMIENTA_PREGUNTAS } from "./preguntas.ts";
 import type { EstadoPregunta } from "./preguntas-chat.ts";
 import { leerMensajeRevision } from "./revision-plan-texto.ts";
@@ -226,7 +227,7 @@ export function decisionesDeHerramienta(
       const m = sinMarca(o.label);
       return { id: o.label, etiqueta: m.texto, ...(o.description ? { detalle: o.description } : {}), ...(m.sugerida ? { sugerida: true as const } : {}), ...(o.foto ? { foto: o.foto } : {}) };
     });
-    const opciones = [...ops.filter((o) => o.sugerida), ...ops.filter((o) => !o.sugerida)];
+    const opciones = porLetra(ops, (o) => o.etiqueta);
     let estado: EstadoDecision = "descartada";
     let elegida: string | null = null;
     let elegidas: string[] = [];

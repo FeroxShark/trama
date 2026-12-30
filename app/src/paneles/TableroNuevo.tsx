@@ -8,6 +8,7 @@
 // Reusa las opciones del chat (`.pq-op`, `.pq-otro`, src/hilo/Preguntas.tsx) y las pestañas del kanban (`.tb-vistas`).
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowLeft, Brush, Check, ChevronRight, CircleHelp, Copy, Ellipsis, FlaskConical, Inbox, Send, X, type LucideIcon } from "lucide-react";
+import { porLetra } from "../../electron/letra-opcion";
 import { armarAviso, candidatos, elegirAviso, type LiderAviso } from "../datos/avisar";
 import { fuenteTablero } from "../datos/fuenteTablero";
 import { agrupar, destinoDe } from "../datos/iniciar";
@@ -511,7 +512,7 @@ function Pregunta({ q, x, cands, ocupado, alAvisar }: { q: Pend; x: RespPregunta
   const fotos = useGrupoConFotos(q.opciones);
   const opciones = (
     <div className="pd-ops" {...fotos.atributos} role="radiogroup" aria-label={q.titulo}>
-      {q.opciones.map((o) => (
+      {porLetra(q.opciones, (o) => o.texto).map((o) => (
         <OpcionConFoto key={o.id} grupo={fotos} foto={o.foto} nombre={o.texto} elige>
           <button type="button" role="radio" aria-checked={x.op === o.id} className="pq-op" onClick={() => tocarPregunta(q.id, { op: o.id, otra: "" })}>
             <span className="pq-marca" />
