@@ -63,7 +63,6 @@ import { tableroFijo } from "../datos/fixtures-tablero";
 import { validar } from "../datos/tablero";
 import { muestraTocada } from "../datos/tocado";
 import { useEsperan } from "./esperan";
-import { volverSinAnimar } from "../hilo/abrir-chat/abrir-chat";
 import { resueltosDe } from "./atencion-vigente";
 import { MODO } from "../modo";
 import { apariencia, LETRA_DEF } from "../tipografia";
@@ -2210,7 +2209,7 @@ export function Barra() {
     lugar: abierta ? 1 : misionAdelante ? -1 : 0,
     vista: panel ?? activa,
     // Deslizando manda el gesto: no se le anima nada encima.
-    alMostrarLista: abierta || misionAdelante ? undefined : () => (volverSinAnimar(), volverALista()),
+    alMostrarLista: abierta || misionAdelante ? undefined : () => volverALista(),
     alMostrarChat: abierta ? cerrarChats : misionAdelante ? cerrarMision : undefined,
     alMostrarMision: hayMision && !abierta && !misionAdelante ? alternarConsumo : undefined,
     // Mantener apretado y después mover es arrastrar: si en el medio salió el menú de la fila, se va.

@@ -100,8 +100,8 @@ test("la bandeja de salida corre sus dos pruebas, la de la ventana y la de la we
   assert.ok(r.includes("enviar-ya") && r.includes("enviar-red"), r.join(", "));
 });
 
-test("«se abre» (el renglón que crece hasta ser el chat) corre su prueba", () => {
-  assert.ok(elegir(["app/src/hilo/abrir-chat/abrir-chat.ts"]).pruebas.includes("abrir-chat"));
+test("la lista por proyectos corre la prueba de abrir un chat", () => {
+  assert.ok(elegir(["app/src/barra/ListaGrupos.tsx"]).pruebas.includes("abrir-chat"));
 });
 
 test("lo que no es de la app no corre nada, y una prueba cambiada se corre", () => {

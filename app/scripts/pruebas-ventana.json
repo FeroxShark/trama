@@ -33,7 +33,7 @@
   "abrir-chat": {
    "s": 45,
    "ci": "linux-ventana",
-   "mira": ["src/hilo/abrir-chat/", "src/barra/ListaGrupos.tsx"]
+   "mira": ["src/barra/ListaGrupos.tsx"]
   },
   "avisos-llegan": {
    "s": 60,

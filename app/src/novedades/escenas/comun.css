@@ -97,18 +97,7 @@
 .qce-abiertos .qce-segunda,
 .qce-avisos.qce-abiertos .qce-fondo-alto { opacity: 1; }
 
-/* --- Usos: la lista, la tira y la hoja que sube. --- */
-.qce-e-usos .qce-cab b { display: inline; }
-.qce-chats { left: 8px; right: 8px; top: 68px; display: flex; flex-direction: column; gap: 4px; }
-.qce-chats > div { display: grid; grid-template-columns: 22px 1fr auto; column-gap: 12px; align-items: center; padding: 10px 14px; border-radius: 18px; background: var(--sup-0); }
-.qce-chats > div > span { grid-row: span 2; align-self: start; margin-top: 2px; height: 20px; }
-.qce-chats b { font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.qce-chats time { font-size: 12px; color: var(--texto-3); }
-.qce-chats small { grid-column: 2; font-size: 13px; }
-.qce-chats .qce-av :is(svg, small) { color: var(--aviso); }
-.qce-chats .qce-ok svg { color: var(--ok); }
-.qce-rueda { display: block; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--sup-4); border-top-color: var(--acento); }
-
+/* --- La tira de uso. --- */
 .qce-uso { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 64px; display: flex; align-items: center; gap: 6px; padding: 0 14px; border-radius: 20px; background: var(--sup-2); }
 .qce-uso > b { margin-right: auto; font-size: 14px; }
 .qce-uso > span { display: grid; grid-template-columns: 18px 6px; grid-template-rows: 30px 16px; column-gap: 5px; align-items: end; justify-items: center; width: 48px; }
@@ -118,27 +107,6 @@
 .qce-uso u.qce-poco { background: var(--aviso); }
 .qce-uso small { grid-column: 1 / -1; font-size: 11px; }
 .qce-letra { display: grid; place-items: center; flex: none; border-radius: 6px; color: var(--fondo); font-weight: 700; }
-
-.qce-velo { inset: 0; border-radius: 28px; background: color-mix(in srgb, var(--fondo) 66%, transparent); }
-.qce-hoja { left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 5px; padding: 14px 14px 12px; border-radius: 26px 26px 28px 28px; background: var(--sup-0); box-shadow: inset 0 1px 0 var(--qce-linea); }
-.qce-hoja > strong { margin: 0 4px 3px; font-size: 17px; }
-.qce-sub { display: grid; grid-template-columns: 28px auto 1fr; grid-template-rows: auto 7px auto; gap: 4px 10px; align-items: center; padding: 7px 10px; border-radius: 14px; background: var(--sup-2); }
-.qce-sub .qce-letra { grid-area: 1 / 1 / 4 / 2; width: 28px; height: 28px; font-size: 14px; }
-.qce-sub > b { font-size: 14px; }
-.qce-estado { justify-self: end; display: flex; align-items: center; gap: 5px; font-size: 12.5px; white-space: nowrap; }
-.qce-estado svg { color: var(--ok); }
-.qce-sub.qce-poco .qce-estado,
-.qce-sub.qce-poco .qce-estado svg { color: var(--aviso); }
-.qce-barra { grid-column: 2 / 4; height: 7px; overflow: hidden; border-radius: 4px; background: var(--sup-4); }
-.qce-barra i { display: block; height: 100%; background: var(--acento); transform: scaleX(var(--p)); transform-origin: 0 50%; }
-.qce-sub.qce-poco .qce-barra i { background: var(--aviso); }
-.qce-sub small { grid-column: 2; font-size: 11.5px; white-space: nowrap; }
-.qce-sub small.qce-vuelve { grid-column: 3; justify-self: end; }
-.qce:not([data-cuadro="final"]) .qce-velo { animation: qce-aparece 0.35s ease 0.6s both; }
-.qce:not([data-cuadro="final"]) .qce-hoja { animation: qce-subeHoja 0.45s var(--qce-resorte) 0.6s both; }
-@keyframes qce-subeHoja { from { transform: translateY(105%); } }
-.qce:not([data-cuadro="final"]) .qce-barra i { animation: qce-llena 0.4s var(--qce-resorte) var(--d) both; }
-@keyframes qce-llena { from { transform: scaleX(0); } }
 
 /* --- Estilos: la ventana grande y las tres chicas. --- */
 .qce-e-estilos { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }

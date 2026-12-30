@@ -1,0 +1,35 @@
+/* «Fijados» (fijados.tsx). Cuadro final: el fijado solo, arriba. */
+.qce-app > strong { left: 22px; top: 20px; font-size: 22px; }
+.qce-fj-tit { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 14px; }
+.qce-app > .qce-fj-tit { left: 22px; top: 70px; }
+.qce-fj-caja { left: 12px; right: 12px; top: 98px; height: 60px; border-radius: 20px; box-shadow: inset 0 0 0 1px var(--qce-linea); background: var(--sup-1); }
+.qce-fj-abajo { inset: 0; }
+.qce-fj-abajo > * { position: absolute; }
+.qce-fj-abajo > .qce-fj-tit { left: 22px; top: 176px; }
+.qce-fj-fila { position: absolute; left: 12px; right: 12px; height: 60px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 20px; background: var(--sup-1); }
+.qce-fj-fila > i { width: 28px; height: 28px; }
+.qce-fj-fila > b { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.qce-fj-fila > small { display: grid; justify-items: end; white-space: nowrap; font-size: 13px; color: var(--texto-2); }
+.qce-fj-fila span { grid-area: 1 / 1; display: flex; align-items: center; gap: 5px; }
+.qce-fj-elegido { top: 98px; }
+.qce-fj-uno { top: 204px; }
+.qce-fj-dos { top: 272px; }
+.qce-fj-antes,
+.qce-fj-menu { opacity: 0; }
+.qce-fj-frio { opacity: 0; transform: translateY(24px); }
+.qce-fj-menu { position: absolute; left: 116px; top: 148px; z-index: 4; width: 210px; padding: 6px; border-radius: 16px; background: var(--sup-4); box-shadow: 0 8px 24px var(--sombra); transform-origin: 30% 100%; }
+.qce-fj-menu p { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 10px; border-radius: 11px; }
+.qce-fj-menu p:first-child { background: var(--texto); color: var(--fondo); font-weight: 600; }
+.qce:not([data-cuadro="final"]) .qce-fj-antes { animation: qce-seVa 0.35s ease var(--d) both; }
+.qce:not([data-cuadro="final"]) .qce-fj-menu { animation: qce-fj-menu 1.2s linear var(--d) both; }
+.qce:not([data-cuadro="final"]) .qce-fj-elegido { animation: qce-fj-sube 0.7s var(--qce-resorte) var(--d) both; }
+.qce:not([data-cuadro="final"]) .qce-fj-abajo { animation: qce-fj-baja 0.7s var(--qce-resorte) var(--d) both; }
+.qce:not([data-cuadro="final"]) .qce-fj-frio { animation: qce-fj-frio 0.5s ease-in var(--d) both; }
+@keyframes qce-fj-menu {
+  0% { opacity: 0; transform: scale(0.9); }
+  15%, 85% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+@keyframes qce-fj-sube { from { transform: translateY(138px); } }
+@keyframes qce-fj-baja { from { transform: translateY(-106px); } }
+@keyframes qce-fj-frio { from { opacity: 1; transform: none; } }
