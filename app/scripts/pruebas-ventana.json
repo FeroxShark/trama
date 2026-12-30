@@ -250,6 +250,11 @@
    "motivo": "sólo cuando el cambio la toca",
    "mira": ["src/hilo/Visor.tsx", "src/hilo/VisorImagen.tsx", "src/hilo/VisorArchivo.tsx", "src/hilo/visor-marco.css", "src/hilo/Imagenes.tsx", "src/imagen-animada.ts", "electron/imagen-miniatura.ts", "electron/archivo-ver.ts", "electron/imagenes.ts", "electron/remoto.ts", "electron/remoto-armar.ts", "electron/remoto-config.ts", "electron/remoto-https.ts", "electron/remoto-cliente.ts", "electron/tailnet.ts", "electron/token.ts", "electron/llave.ts", "electron/identidad.ts"]
   },
+  "medio": {
+   "s": 45,
+   "ci": "linux-ventana",
+   "mira": ["src/hilo/Medio.tsx", "src/hilo/medio.css", "src/hilo/medio-menciones.ts", "src/hilo/medio-sonando.ts", "src/hilo/Texto.tsx", "src/hilo/VisorArchivo.tsx", "electron/medio-ruta.ts", "electron/medio-servir.ts", "electron/remoto.ts"]
+  },
   "historial": {
    "s": 3,
    "ci": false,

@@ -5,6 +5,7 @@ import { compactar } from "./compactar";
 import { estilos } from "./estilos";
 import { etapas } from "./etapas";
 import { logo } from "./logo";
+import { medio } from "./medio";
 import { modelos } from "./modelos";
 import { modos } from "./modos";
 import { rayitas } from "./rayitas";
@@ -12,4 +13,4 @@ import { teclado } from "./teclado";
 import { texto } from "./texto";
 import { usos } from "./usos";
 
-export const ESCENAS: readonly Escena[] = [etapas, compactar, logo, ayudante, modelos, rayitas, modos, texto, estilos, usos, teclado];
+export const ESCENAS: readonly Escena[] = [medio, etapas, compactar, logo, ayudante, modelos, rayitas, modos, texto, estilos, usos, teclado];
