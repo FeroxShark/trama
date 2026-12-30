@@ -6801,7 +6801,7 @@ export const en = {
   "qc.e.fijados.fijado": "Menu photos",
   "qc.e.fijados.uno": "Old prices",
   "qc.e.fijados.dos": "Bus map",
-  "qc.e.fijados.calor": "46 min",
+  "qc.e.fijados.calor": "{n} min",
   "qc.e.fijados.frio": "Went cold",
   "qc.e.fijados.hace": "3 days ago",
   "qc.e.medio.frase": "Audio and video now play right in the chat",

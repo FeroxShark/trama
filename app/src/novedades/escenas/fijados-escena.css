@@ -2,7 +2,7 @@
 .qce-app > strong { left: 22px; top: 20px; font-size: 22px; }
 .qce-fj-tit { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 14px; }
 .qce-app > .qce-fj-tit { left: 22px; top: 70px; }
-.qce-fj-caja { left: 12px; right: 12px; top: 98px; height: 60px; border-radius: 20px; box-shadow: inset 0 0 0 1px var(--qce-linea); background: var(--sup-1); }
+.qce-fj-caja { left: 8px; right: 8px; top: 94px; height: 68px; border-radius: 24px; box-shadow: inset 0 0 0 1px var(--qce-linea); background: var(--sup-1); }
 .qce-fj-abajo { inset: 0; }
 .qce-fj-abajo > * { position: absolute; }
 .qce-fj-abajo > .qce-fj-tit { left: 22px; top: 176px; }
@@ -24,7 +24,7 @@
 .qce:not([data-cuadro="final"]) .qce-fj-menu { animation: qce-fj-menu 1.2s linear var(--d) both; }
 .qce:not([data-cuadro="final"]) .qce-fj-elegido { animation: qce-fj-sube 0.7s var(--qce-resorte) var(--d) both; }
 .qce:not([data-cuadro="final"]) .qce-fj-abajo { animation: qce-fj-baja 0.7s var(--qce-resorte) var(--d) both; }
-.qce:not([data-cuadro="final"]) .qce-fj-frio { animation: qce-fj-frio 0.5s ease-in var(--d) both; }
+.qce:not([data-cuadro="final"]) .qce-fj-frio { animation: qce-fj-frio 0.5s ease var(--d) both; }
 @keyframes qce-fj-menu {
   0% { opacity: 0; transform: scale(0.9); }
   15%, 85% { opacity: 1; transform: none; }

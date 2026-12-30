@@ -11,21 +11,21 @@ const ALTO = 360;
 /** Cuándo viaja el renglón, cuándo se enfrían los demás y cuándo se van. */
 const [VIAJA, FRIO, SE_VAN] = [1.9, 2.9, 3.8];
 
-const Calor = () => (
+const Calor = ({ n }: { n: number }) => (
   <>
     <Zap size={14} />
-    {t("qc.e.fijados.calor")}
+    {t("qc.e.fijados.calor", { n })}
   </>
 );
 
 /** Uno de los que quedan abajo: primero caliente, después frío, al final se va. */
-const Otro = ({ k, color, n }: { k: "uno" | "dos"; color: string; n: number }) => (
-  <div className={`qce-fj-fila qce-fj-frio qce-fj-${k}`} style={desde(SE_VAN + n * 0.15)}>
+const Otro = ({ clase, titulo, color, min, n }: { clase: string; titulo: string; color: string; min: number; n: number }) => (
+  <div className={`qce-fj-fila qce-fj-frio ${clase}`} style={desde(SE_VAN + n * 0.15)}>
     <i className="qce-letra" style={{ background: color }} />
-    <b>{t(`qc.e.fijados.${k}`)}</b>
+    <b>{titulo}</b>
     <small>
       <span className="qce-fj-antes" style={desde(FRIO + n * 0.15)}>
-        <Calor />
+        <Calor n={min} />
       </span>
       <span className="qce-aparecer" style={desde(FRIO + n * 0.15)}>
         <Snowflake size={14} />
@@ -67,15 +67,15 @@ function Dibujo(p: DibujoProps) {
             <Zap size={15} />
             {t("calientes.titulo")}
           </h3>
-          <Otro k="uno" color="var(--probar)" n={0} />
-          <Otro k="dos" color="var(--carpeta)" n={1} />
+          <Otro clase="qce-fj-uno" titulo={t("qc.e.fijados.uno")} color="var(--probar)" min={41} n={0} />
+          <Otro clase="qce-fj-dos" titulo={t("qc.e.fijados.dos")} color="var(--carpeta)" min={52} n={1} />
         </div>
         <div className="qce-fj-fila qce-fj-elegido" style={desde(VIAJA)}>
           <i className="qce-letra" style={{ background: "var(--acento)" }} />
           <b>{t("qc.e.fijados.fijado")}</b>
           <small>
             <span className="qce-fj-antes" style={desde(FRIO)}>
-              <Calor />
+              <Calor n={8} />
             </span>
             <span className="qce-aparecer" style={desde(FRIO)}>
               {t("qc.e.fijados.hace")}

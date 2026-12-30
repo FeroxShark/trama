@@ -6787,7 +6787,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "qc.e.fijados.fijado": "Fotos de la carta",
   "qc.e.fijados.uno": "Precios viejos",
   "qc.e.fijados.dos": "Mapa del colectivo",
-  "qc.e.fijados.calor": "46 min",
+  "qc.e.fijados.calor": "{n} min",
   "qc.e.fijados.frio": "Se enfrió",
   "qc.e.fijados.hace": "hace 3 días",
   "qc.e.medio.frase": "Los audios y los videos se escuchan en el chat",
