@@ -533,7 +533,7 @@ async function correrCelularDeVerdad() {
       celu.llega((sid) => {
         if (document.querySelector(".compo .lt")) return true;
         document.querySelector(`[data-lider="${sid}"]`)?.click();
-        if (!document.querySelector(`[data-lider="${sid}"]`)) document.querySelectorAll(".gl-cab[aria-expanded='false']").forEach((b) => b.click());
+        if (!document.querySelector(`[data-lider="${sid}"]`)) document.querySelectorAll(".gl-dem[aria-expanded='false'], .gl-cab[aria-expanded='false']").forEach((b) => b.click());
         return false;
       }, sid);
     ok(await abrir(), `${tag}: se abre el chat de la PC`);
@@ -888,7 +888,7 @@ async function correrNecesita(celu) {
         window.__finMoNec = () => mo.disconnect();
         const b = document.querySelector(`.cal-abrir[data-lider="${sid}"]`);
         if (b) b.click();
-        else document.querySelectorAll(".gl-cab[aria-expanded='false']").forEach((x) => x.click());
+        else document.querySelectorAll(".gl-dem[aria-expanded='false'], .gl-cab[aria-expanded='false']").forEach((x) => x.click());
       }, sidPreg);
       await a.hasta("vuelta al chat con pregunta", (sid) => {
         if (document.querySelector(".lt-necesita[data-necesita]")) return true;

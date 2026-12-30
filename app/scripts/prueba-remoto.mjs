@@ -14,6 +14,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { abrirDemas } from "./desplegar-carpetas.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tailscale = process.env.HILOS_TAILSCALE ?? "tailscale";
@@ -192,6 +193,7 @@ async function pagina(cdpPuerto, url = null) {
   // La lista agrupa por proyecto y lo que no está caliente queda plegado en su carpeta: se despliegan todas, como con el dedo o el mouse
   // (en la computadora, tocar una carpeta quieta abre su menú y de ahí «Ver todos»).
   async function desplegar() {
+    await abrirDemas(en);
     for (const c of (await en(() => [...document.querySelectorAll('.gl-cab[aria-expanded="false"]')].map((e) => e.dataset.carpeta))) ?? []) {
       await en((c) => document.querySelector(`.gl-cab[data-carpeta="${CSS.escape(c)}"][aria-expanded="false"]`)?.click(), c);
       await espera(150);
@@ -263,6 +265,8 @@ try {
     const celu = await pagina(cdpNav, url);
     const pc = await pagina(cdpApp);
     ok(await celu.hasta(() => typeof window.hilos?.lider?.mandar === "function" && !("require" in window), "window.hilos"), "navegador: está window.hilos (y no es Electron)");
+    await celu.hasta(() => !!document.querySelector(".gl-dem"), "la lista");
+    await abrirDemas(celu.en);
     ok(await celu.hasta(() => ["atlas", "brote", "cauce"].every((p) => document.querySelector(`.gl-cab[data-carpeta="${p}"]`)), "carpetas"), "navegador: llegan las carpetas de pa-falso");
     await celu.desplegar();
     ok(await celu.hasta(() => document.querySelectorAll("[data-fila]").length >= 3, "filas"), "navegador: llegan las filas de pa-falso");
@@ -280,7 +284,7 @@ try {
     // En la ventana de la PC aparece ese líder, con lo que contestó.
     // El falso no deja transcript, así que ese chat no queda entre los calientes: está en su carpeta.
     const nuevo = () => document.querySelector("[data-lider]:not([data-lider='s-falso-lider'])")?.dataset.lider;
-    await pc.hasta(() => !!document.querySelector(".gl-cab"), "la barra de la PC");
+    await pc.hasta(() => !!document.querySelector(".gl-cab, .gl-dem"), "la barra de la PC");
     let sid = null;
     for (let i = 0; i < 20 && !sid; i++) {
       await pc.desplegar();

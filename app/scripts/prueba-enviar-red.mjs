@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
 import { carpetaTemporal, esperarYBorrar } from "./temporales.mjs";
+import { abrirDemas } from "./desplegar-carpetas.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -163,7 +164,7 @@ async function celular(navegador) {
   await cdp("Emulation.setDeviceMetricsOverride", { width: 412, height: 915, deviceScaleFactor: 2, mobile: true });
   await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   const red = (cortada = false, subida = SUBIDA) => cdp("Network.emulateNetworkConditions", { offline: cortada, latency: 20, downloadThroughput: -1, uploadThroughput: subida });
-  const cargada = () => hasta(() => !!document.querySelector(".gl-cab[data-carpeta]"), "la app en el celular");
+  const cargada = () => hasta(() => !!document.querySelector(".gl-dem, .gl-cab[data-carpeta]"), "la app en el celular");
   const escribir = (texto) =>
     en((texto) => {
       const c = document.querySelector(".caja textarea");
@@ -189,14 +190,17 @@ async function celular(navegador) {
       await en(() => history.back());
       await llega(async () => !(await en(enUnChat)), "que el chat se vaya", 2).catch(() => null);
     }
-    await hasta(() => !document.elementFromPoint(innerWidth / 2, innerHeight - 40)?.closest(".caja") && !!document.querySelector('.gl-cab[data-carpeta="general"]'), "la lista de chats", 10);
+    await hasta(() => !document.elementFromPoint(innerWidth / 2, innerHeight - 40)?.closest(".caja") && !!document.querySelector('.gl-dem, .gl-cab[data-carpeta="general"]'), "la lista de chats", 10);
   };
   /** Como en el teléfono: en la lista se abre el grupo de los chats sin proyecto y se toca el chat. */
-  const desplegar = (sid) =>
-    en((sid) => {
+  const desplegar = async (sid) => {
+    if (await en((sid) => !!document.querySelector(`[data-lider="${sid}"]`), sid)) return;
+    await abrirDemas(en);
+    await en((sid) => {
       const grupo = document.querySelector('.gl-cab[data-carpeta="general"]');
       if (!document.querySelector(`[data-lider="${sid}"]`) && grupo.getAttribute("aria-expanded") === "false") grupo.click();
     }, sid);
+  };
   const abrirChat = async (sid) => {
     await aLaLista();
     await desplegar(sid);

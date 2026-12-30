@@ -143,7 +143,7 @@ try {
   await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   await cdp("Page.setDownloadBehavior", { behavior: "allow", downloadPath: descargas });
   await cdp("Page.navigate", { url: `http://127.0.0.1:${puerto}/` });
-  ok(await hasta(() => document.querySelectorAll(".gl-cab[data-carpeta]").length >= 1, 30), "llegan los proyectos");
+  ok(await hasta(() => document.querySelectorAll(".gl-dem, .gl-cab[data-carpeta]").length >= 1, 30), "llegan los proyectos");
 
   // --- 1. Un chat nuevo: la persona pega el GIF y después el modelo nombra el suyo ---
   await tocar(centroDe, ".nueva");

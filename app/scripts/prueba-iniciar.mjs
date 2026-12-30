@@ -12,6 +12,7 @@ import path from "node:path";
 import { ponerDueno } from "../src/datos/dueno.ts";
 import { promptIniciar } from "../src/datos/iniciar.ts";
 import { cerrarElectron, lanzarElectron } from "./electron-aislado.mjs";
+import { desplegarCarpetas } from "./desplegar-carpetas.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 // Antes de crear nada en /tmp. Sin CLI no es una falla: se salta.
@@ -216,7 +217,7 @@ const abrirTablero = async () => {
 };
 /** Los líderes de la app en la barra (el `pa` falso trae además uno de terminal), cada uno con la carpeta donde está. */
 // La barra va por carpetas: un líder quieto de una carpeta plegada no se dibuja. Antes de contarlos se abre todo, como lo haría la persona.
-const desplegar = () => en(() => document.querySelectorAll('.lista .gl-masproy[aria-expanded="false"], .lista [data-carpeta][aria-expanded="false"]').forEach((b) => b.click()));
+const desplegar = () => desplegarCarpetas(en);
 const lideres = async () => {
   await desplegar();
   await espera(100);

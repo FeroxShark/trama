@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { abrirDemas } from "./desplegar-carpetas.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 // Corrido desde un worker de pa o un líder, el entorno trae sus marcas (PA_WORKER, HILOS_MOTOR…) y el MCP de la app de
@@ -281,7 +282,9 @@ try {
   await a.hasta(() => !!document.querySelector(".app"), "la app de nuevo");
   await espera(800);
   if (!(await a.en(() => !!document.querySelector(".conv .yo")))) {
-    // El chat quieto vive plegado en su carpeta: la carpeta avisa que te espera y, abierta, lo muestra.
+    // El chat quieto vive plegado en su carpeta, adentro de «Demás proyectos»: los dos avisan que te espera y, abiertos, lo muestran.
+    ok(await a.hasta(() => !!document.querySelector('.gl-dem[aria-expanded="true"], .gl-dem [data-senal="espera"], .calientes [data-senal="espera"]'), "la señal afuera"), "«Demás proyectos» cerrado avisa que te espera");
+    await abrirDemas(a.en);
     ok(await a.hasta(() => [...document.querySelectorAll(".gl-cab")].some((e) => e.querySelector('[data-senal="espera"]')), "la señal"), "la carpeta plegada avisa que te espera");
     await a.en(() => [...document.querySelectorAll(".gl-cab")].find((e) => e.querySelector('[data-senal="espera"]'))?.click());
     await a.hasta(() => [...document.querySelectorAll("[data-lider]")].some((e) => e.textContent.includes("tres preguntas")), "el chat");

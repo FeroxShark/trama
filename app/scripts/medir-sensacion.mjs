@@ -21,6 +21,7 @@ import os from "node:os";
 import path from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { ELECTRON, lanzarElectron } from "./electron-aislado.mjs";
+import { abrirDemas } from "./desplegar-carpetas.mjs";
 
 const APP = path.resolve(import.meta.dirname, "..");
 const arg = (n, d) => (process.argv.includes(n) ? process.argv[process.argv.indexOf(n) + 1] : d);
@@ -669,7 +670,8 @@ await parte("contexto", async () => {
 });
 await parte("lista", async () => {
   const filas = () => en(`() => document.querySelectorAll(".lista [data-lider]").length`);
-  const cual = await en(`() => [...document.querySelectorAll('.lista .gl-cab[aria-expanded="false"]')].at(0)?.closest(".gl-proy")?.querySelector(".gl-nom")?.textContent ?? null`);
+  await abrirDemas((f) => en(String(f)));
+  const cual = await en(`() => [...document.querySelectorAll('.lista .gl-quietos .gl-cab[aria-haspopup="menu"][aria-expanded="false"]')].at(0)?.closest(".gl-proy")?.querySelector(".gl-nom")?.textContent ?? null`);
   if (!cual) return;
   await en((n) => { [...document.querySelectorAll(".lista .gl-proy")].find((g) => g.querySelector(".gl-nom")?.textContent === n).querySelector(".gl-cab").dataset.medida = ""; }, cual);
   for (let k = 0; k < REP * 2; k++) {

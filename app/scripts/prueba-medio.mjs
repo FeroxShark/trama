@@ -199,7 +199,7 @@ try {
   // ---------- El celular ----------
   const c = await pagina(cdpCelu, { ancho: 412, alto: 915, escala: 2, dedo: true });
   await c.cdp("Page.navigate", { url: `http://127.0.0.1:${puerto}/` });
-  ok(await c.hasta(() => !!document.querySelector(".gl-cab[data-carpeta]"), 30), "celular: llega la app");
+  ok(await c.hasta(() => !!document.querySelector(".gl-dem, .gl-cab[data-carpeta]"), 30), "celular: llega la app");
   await c.tocar(".nueva");
   await recorrido(c, "celular", { audios: "celular-audios.png" });
 
@@ -240,7 +240,7 @@ try {
 
   // ---------- La ventana de la PC (carga del disco) ----------
   const pc = await pagina(cdpApp, { ancho: 1920, alto: 1080, escala: 1, dedo: false });
-  ok(await pc.hasta(() => !!document.querySelector(".gl-cab[data-carpeta]"), 30), "PC: la ventana está");
+  ok(await pc.hasta(() => !!document.querySelector(".gl-dem, .gl-cab[data-carpeta]"), 30), "PC: la ventana está");
   await pc.tocar(".nueva");
   await recorrido(pc, "PC", {});
   ok((await pc.en(medios)).some((x) => x.src.startsWith("trama-medio:")), "PC: usa el protocolo propio");

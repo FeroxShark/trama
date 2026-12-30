@@ -13,7 +13,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { desplegarCarpetas } from "./desplegar-carpetas.mjs";
+import { abrirDemas, desplegarCarpetas } from "./desplegar-carpetas.mjs";
 import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
@@ -262,6 +262,8 @@ async function elegir(zona, i, opcion) {
 const desplegar = () => desplegarCarpetas(en);
 
 try {
+  await hasta(() => !!document.querySelector(".gl-dem"), "carpetas");
+  await abrirDemas(en);
   ok(await hasta(() => !!document.querySelector('.gl-cab[aria-expanded="false"]'), "carpetas"), "llegan los proyectos, con lo frío plegado");
   await desplegar();
   // Sueltos quedan el que trabaja y el que espera una respuesta.

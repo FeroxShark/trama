@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFi
 import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { abrirDemas } from "./desplegar-carpetas.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-vigia-")));
@@ -174,12 +175,16 @@ try {
   writeFileSync(path.join(tmp, "pa", "muertos"), "");
   lider.kill("SIGKILL");
   const t0 = Date.now();
-  // Sin nada caliente, su proyecto baja a "Other projects", plegado: la carpeta no puede callar que adentro murieron el líder y su worker.
+  // Sin nada caliente, su proyecto baja a "Other projects", plegado: ni ese renglón ni la carpeta pueden callar que adentro murieron el líder y su worker.
   const CARPETA = '.gl-cab[data-carpeta="brote"]';
-  const senal = await hasta((c) => {
+  const dice = (c) => {
     const e = document.querySelector(`${c} .gl-senal[data-senal="fallo"]`);
     return e?.checkVisibility() && /2 died/i.test(e.innerText) ? e.innerText : null;
-  }, 20, CARPETA);
+  };
+  const renglon = await hasta(dice, 20, '.gl-dem[aria-expanded="false"]');
+  ok(renglon, `"Other projects" cerrado lo dice: ${renglon}`);
+  await abrirDemas(en);
+  const senal = await hasta(dice, 20, CARPETA);
   ok(senal, `la app se entera sola de la muerte y la carpeta plegada lo dice: ${senal} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
   await en((c) => document.querySelector(`${c}[aria-expanded="false"]`)?.click(), CARPETA);
   await hasta((sid) => !!document.querySelector(`[data-lider="${sid}"][data-caido="murio"]`), 5, SID);
