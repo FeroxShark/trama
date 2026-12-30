@@ -57,13 +57,14 @@
   color: var(--texto-1);
   font-weight: 600;
 }
-.eqc-linea > :where(span) {
-  flex-shrink: 3;
-}
 .eqc-linea > :where(i) {
   flex: none;
   color: var(--texto-6);
   font-style: normal;
+}
+/* La palabra de lo que urge se lee entera: se corta el nombre de la tarea. */
+.eqc-linea[data-tono] > :where(span) {
+  flex-shrink: 0;
 }
 .eqc-linea[data-tono="pregunta"] > :where(span) {
   color: var(--decision-texto);

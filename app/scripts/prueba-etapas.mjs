@@ -368,6 +368,7 @@ async function computadora(tema) {
     await espera(4500);
     m = await ver();
     ok(m.tono === "pregunta" && /Probar los precios.*Espera/.test(m.renglon) && !m.pisa.length, `pc: y queda fijo, con su palabra (${m.renglon})`);
+    ok(await a.en(() => { const q = document.querySelector(".eqc-linea:not([data-sale]) > span"); return q.scrollWidth <= q.clientWidth + 1; }), "pc: la palabra no se corta");
     await a.foto("pc-necesita");
 
     await poneme(5, { 1: "ok" });
@@ -480,7 +481,7 @@ async function aparte(ancho, alto, extra, suf) {
 
 /** El GIF de la computadora: la vuelta entera, con la cabecera y el arranque del chat. */
 async function gif() {
-  const a = await abrir(1280, 720);
+  const a = await abrir(1440, 810);
   const poneme = (n, como = {}) => a.en(poner, SID, TAREAS, n, como);
   const mouse = (p) => a.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y, pointerType: "mouse" });
   const tmp = mkdtempSync(path.join(os.tmpdir(), "etapas-gif-"));
@@ -529,9 +530,9 @@ async function gif() {
     await espera(600);
     await poneme(5, { 1: "ok" });
     await espera(3600);
-    await poneme(5, { 2: "pide" });
+    await poneme(5, { 1: "ok", 2: "pide" });
     await espera(2400);
-    await poneme(5, { 0: "ok", 2: "ok", 3: "ok", 4: "ok" });
+    await poneme(5, { 0: "ok", 1: "ok", 2: "ok", 3: "ok", 4: "ok" });
     await espera(6200);
     andando = false;
     await graba;
