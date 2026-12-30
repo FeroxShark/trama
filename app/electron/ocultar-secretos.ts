@@ -13,7 +13,9 @@ const tachar = (t: string) => "•".repeat(t.length);
 // posición del renglón.
 const CUENTA = "(?<=(?:^|[^a-z])(?:max|min|num|total|input|output|prompt|completion)[-_]?token)s";
 const ES_CUENTA = `${CUENTA}["'\`]?\\]?(?:\\s*:\\s*(?:int|number))?(?:\\s*[:=]\\s*|\\s+)["'\`]?\\d[\\d_]*(?![\\w.-])`;
-const NOMBRE_SECRETO = `(?:(?:api|access|private|secret)[-_]?key|token(?!${ES_CUENTA})|secret|p(?:ass(?:w(?:or)?d|(?<![a-z]pass)(?![a-z_-]))|wd(?<=[a-z0-9][_-]pwd)(?![a-z]))|auth(?!or(?!i[sz])|page|sep)(?:orization)?|bearer|credential|cookie)`;
+/** `tokens = [1, 2, 3]`: una lista de números cortos en un renglón tampoco es un valor. */
+const LISTA_DE_NUMEROS = "s[\"'`]?\\s*[:=]\\s*\\[\\s*\\d{1,7}(?:\\s*,\\s*\\d{1,7})*\\s*,?\\s*\\]";
+const NOMBRE_SECRETO = `(?:(?:api|access|private|secret)[-_]?key|token(?!${ES_CUENTA}|${LISTA_DE_NUMEROS})|secret|p(?:ass(?:w(?:or)?d|(?<![a-z]pass)(?![a-z_-]))|wd(?<=[a-z0-9][_-]pwd)(?![a-z]))|auth(?!or(?!i[sz])|page|sep)(?:orization)?|bearer|credential|cookie)`;
 const FORMA_CLAVE = /\b(?:sk-ant-|sk-|pk-|rk-|gh[pousr]_|github_pat_|xox[abprs]-|glpat-|AKIA|AIza|nvapi-)[A-Za-z0-9_-]{10,}|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g;
 // Lo que puede haber entre el nombre y el valor. El tipo (`const token: string = "x"`) va primero; con uno que no es de los comunes el
 // valor tiene que venir entre comillas (`password: hunter2=x` no es un tipo). `==` y `=>` piden comillas: `x => x.id` no asigna nada.
@@ -45,10 +47,10 @@ const RE_ASIGNACION = new RegExp(`(${CON_NOMBRE})(\\s*(?:${ASIGNA}|[=:])\\s*)((?
 const RE_CLAVE_ENV = new RegExp(`(clave[\\w.-]*["'\`]?\\]?)(\\s*(?:${ASIGNA}|=)\\s*)(?:${CADENA}|${SUELTO})`, "gi");
 const BANDERA = `(^|\\s)(--?[\\w-]*(?:${NOMBRE_SECRETO}|clave)[\\w-]*)(\\s+)`;
 const RE_BANDERA = new RegExp(`${BANDERA}(?:${CADENA}|(?!--)(?:[^\\s"'\`&;|]|(?<=\\S)\`(?=\\w))+)`, "gi");
-/** Un tipo a secas después de `:` (`token: string`) no es un valor. */
-const SOLO_TIPO = /^(?:string|str|String|number|boolean|bool|int|bytes|any|unknown|never|null|undefined|None)(?:\[\])?[)|>]*$/;
+/** Un tipo a secas después de `:` (`token: string`), o `true` y `false`, no es un valor. */
+const SOLO_TIPO = /^(?:true|false|string|str|String|number|boolean|bool|int|bytes|any|unknown|never|null|undefined|None)(?:\[\])?[)|>]*$/;
 /** Sin ninguna de estas letras no hay nombre de clave en el renglón, y las reglas por nombre ni se prueban (la mayoría del código). */
-const PINTA = /key|token|secret|pass|pwd|auth|bearer|credential|cookie|clave/i;
+export const PINTA = /key|token|secret|pass|pwd|auth|bearer|credential|cookie|clave/i;
 const ES_NOMBRE = new RegExp(NOMBRE_SECRETO, "i");
 /** Cada nombre del renglón; el grupo 1 es «clave», que sólo cuenta con las formas de asignar. */
 const NOMBRES = new RegExp(`${NOMBRE_SECRETO}|(clave)`, "gi");
@@ -115,10 +117,9 @@ const LETRA = /\p{L}/u;
 
 const empiezaComentario = (s: string, i: number) => (s[i] === "#" || (s[i] === "/" && s[i + 1] === "/")) && (i === 0 || /\s/.test(s[i - 1]!));
 
-/** La comilla que ya venía abierta en `desde` (el nombre está adentro de un texto: `-H "token: x"`), o `""`. */
-function comillaDeAfuera(s: string, desde: number): string {
-  let q = "";
-  for (let i = 0; i < desde; i++) {
+/** La comilla que ya venía abierta en `desde` (el nombre está adentro de un texto: `-H "token: x"`), o `""`. Con `ini` y `q` sigue de ahí. */
+function comillaDeAfuera(s: string, desde: number, ini = 0, q = ""): string {
+  for (let i = ini; i < desde; i++) {
     const c = s[i]!;
     if (c === "\\") i++;
     else if (q) {
@@ -203,12 +204,12 @@ export function reglaDeMain(s: string, tapa: (tapado: string) => string = () => 
     .replace(FORMA_CLAVE, tapa);
 }
 
-// Las únicas salvedades a la regla de antes, por nombre exacto y entero: `author`, `authPage`, `authSep`, `max_tokens` con un número
-// y un tipo (`token: string`). Se le esconde el nombre (con `_`, del mismo largo) sólo para que no lo tome. El número o el tipo tienen
+// Las únicas salvedades a la regla de antes, por nombre exacto y entero: `author`, `authPage`, `authSep`, `max_tokens` (y `maxTokens`)
+// con un número, `tokens` con una lista de números y un tipo, `true` o `false` (`token: string`). Se le esconde el nombre (con `_`, del mismo largo) sólo para que no lo tome. El número o el tipo tienen
 // que ser todo el valor que ella habría tomado: en `token: any|loquesea` no hay salvedad.
 const FIN_DE_VALOR = "[)>|]*(?:$|(?=[\\s,;\\]}&\"']))";
-const SALVEDAD = new RegExp(`(?<![\\w.-])(?:author|authPage|authSep|max_tokens(?=["']?(?:\\s*:\\s*int)?\\s*[:=]\\s*(?:"\\d[\\d_]*"|'\\d[\\d_]*'|\\d[\\d_]*${FIN_DE_VALOR})))(?![\\w.-])`, "g");
-const SALVEDAD_TIPO = new RegExp(`(?<![\\w.-])[\\w.-]+(?=["']?\\s*:\\s*(?:string|str|String|number|boolean|bool|int|bytes|any|unknown|never|null|undefined|None)(?:\\[\\])?${FIN_DE_VALOR})`, "g");
+const SALVEDAD = new RegExp(`(?<![\\w.-])(?:author|authPage|authSep|tokens(?=${LISTA_DE_NUMEROS.slice(1)})|max(?:_t|T)okens(?=["']?(?:\\s*:\\s*int)?\\s*[:=]\\s*(?:"\\d[\\d_]*"|'\\d[\\d_]*'|\\d[\\d_]*${FIN_DE_VALOR})))(?![\\w.-])`, "g");
+const SALVEDAD_TIPO = new RegExp(`(?<![\\w.-])[\\w.-]+(?=["']?\\s*:\\s*(?:true|false|string|str|String|number|boolean|bool|int|bytes|any|unknown|never|null|undefined|None)(?:\\[\\])?${FIN_DE_VALOR})`, "g");
 const guion = (t: string) => "_".repeat(t.length);
 /** Sin `=`, `:`, una bandera ni `bearer`/`basic`, la regla de antes no tiene de dónde agarrarse (las formas las mira la nueva). */
 const PUEDE_MAIN = /[=:]|(?:^|\s)-|(?:bearer|basic)\s/i;
@@ -257,6 +258,7 @@ function porNombre(s: string): string {
   if (t.includes("<")) t = t.replace(RE_ETIQUETA, tras);
   if (asigna(t)) {
     t = taparTextos(t);
+    t = taparLista(t);
     if (ES_AUTORIZACION.test(t)) t = t.replace(RE_AUTORIZACION, tras);
     t = t.replace(RE_ASIGNACION, (m, k: string, sep: string, v: string) => (sep.trim() === ":" && SOLO_TIPO.test(v) ? m : `${k}${sep}${tachar(v)}`));
     if (ES_CLAVE.test(t)) t = t.replace(RE_CLAVE_ENV, (m, k: string, sep: string) => `${k}${sep}${tachar(m.slice(k.length + sep.length))}`);
@@ -321,9 +323,11 @@ export function sinRutaDeGrep(s: string): string {
 }
 
 // El valor puede venir en el renglón de abajo. Una clave con `:` sola cuenta si abre el renglón (YAML, JSON): `if not token:` no.
-const HASTA_EL_FINAL = "\\s*(?:\\(\\s*)?(?:(?://|#|/\\*).*)?$";
+// Un color (`--token-fondo: #111;`) no es un comentario: ahí el valor ya vino.
+const HASTA_EL_FINAL = "\\s*(?:\\(\\s*)?(?:(?://|#(?![\\dA-Fa-f]{3,8}\\s*;)|/\\*).*)?$";
 const PIDE_ACA = new RegExp(`${CIERRE}\\s*(?::\\s*${TIPO}\\s*=|${ASIGNA}|=)${HASTA_EL_FINAL}`, "iy");
-const PIDE_SOLA = new RegExp(`["'\`]?\\s*:${HASTA_EL_FINAL}`, "y");
+/** Con el ancla o el tipo de YAML que puede ir antes de la lista (`tokens: &todos`). */
+const PIDE_SOLA = new RegExp(`["'\`]?\\s*:(?:\\s+(?:&[\\w-]+|!!\\w+)(?!\\S))*${HASTA_EL_FINAL}`, "y");
 /** Un bloque de YAML (`token: |`): el valor es todo lo de abajo con más sangría. */
 const BLOQUE = /["'`]?\s*:\s*[|>][+-]?\d?\s*(?:#.*)?$/y;
 /** Para que algo lo anuncie, el renglón tiene que terminar en `=` o `:` (con su paréntesis o su comentario). */
@@ -343,7 +347,8 @@ export function comillas(s: string, c: string): number {
 }
 
 /**
- * Lo que un renglón deja abierto para los de abajo: `""` si sólo anuncia el valor (`API_KEY =`), `"|"` si abre un bloque de YAML, la
+ * Lo que un renglón deja abierto para los de abajo: `""` si sólo anuncia el valor (`API_KEY =`), `":"` si además puede ser una lista o
+ * un objeto de YAML (`passwords:`), `"|"` si abre un bloque de YAML, la
  * comilla si el valor empezó y no cerró, o `null` si no deja nada.
  */
 export function valorAbajo(renglon: string): string | null {
@@ -355,9 +360,190 @@ export function valorAbajo(renglon: string): string | null {
     const nombre = ES_NOMBRE.test(palabra);
     BLOQUE.lastIndex = PIDE_SOLA.lastIndex = todo.length;
     if ((nombre || ES_CLAVE.test(palabra)) && BLOQUE.test(s)) return "|";
-    if (nombre && PIDE_SOLA.test(s)) return "";
+    if (nombre && PIDE_SOLA.test(s)) return ":";
   }
   if ((ACABA_ASIGNANDO.test(s) && asignacion(s, PIDE_ACA, PIDE_ACA) >= 0) || (s.endsWith(">") && ETIQUETA_SOLA.test(s))) return "";
   const fin = asignacion(s, ASIGNA_ACA, ASIGNA_CLAVE_ACA);
   return fin < 0 ? null : textos(s, fin).abierta;
+}
+
+// Una lista o un objeto con nombre de clave (`API_KEYS = [`, `"tokens": {`) se tapa entero, hasta que cierra.
+
+/** Lo que puede ir entre el `=` y el corchete: `new Set(`, `frozenset(`, `vec!`, `[]string`, `map[string]string`. */
+const CONSTRUYE =
+  "(?:(?:new\\s+)?(?:Object\\.freeze|(?:Weak)?(?:Set|Map)|frozenset|set|list|dict|tuple|array|List\\.of|Set\\.of|Map\\.of|Array\\.(?:of|from)|Arrays\\.asList|vec!)\\s*(?:<[^<>\\n]{0,60}>)?\\s*(?=[\\[{(])|\\[\\d*\\][\\w.*]+\\s*(?=\\{)|map\\[[\\w.]+\\][\\w.*]+\\s*(?=\\{)|&(?:mut\\s+)?(?=\\[))?";
+const TIPO_LARGO = ":[\\w$.\\s|<>\\[\\],&?']{1,120}=(?![=>])";
+/** Después de un nombre de clave: la asignación y el corchete que abre. El paréntesis, sólo con `=` (`token: (ver abajo` es prosa). */
+const ABRE_ACA = new RegExp(`[?!]?${CIERRE}\\s*(?:(?:${TIPO_LARGO}|:=|(?:\\+|\\|\\||\\?\\?)?=(?![=>]))\\s*${CONSTRUYE}[\\[{(]|(?::|(?<=["'\`]\\s*)=>)\\s*[\\[{])`, "iy");
+const EMPIEZA_LISTA = new RegExp(`^\\s*${CONSTRUYE}[\\[{(]`);
+const TIPOS = "(?:string|str|String|number|boolean|bool|int|bytes|any|unknown|never|null|undefined|None|true|false)";
+const CON_TIPO = new RegExp(`(?<![\\w$.-])(?:[A-Za-z_$]+\\??\\s*:\\s*)?${TIPOS}(?![\\w$.-])`, "g");
+const NUMERO_CORTO = /(?<![\w$.-])\d{1,7}(?![\w$.-])/g;
+const PUNTUACION = /^[\s[\]{}(),;|+]*$/;
+/** ¿Un pedazo de lista sin nada que tapar? Corchetes, tipos y, si se llama `tokens`, números cortos. */
+function inofensivo(s: string, numeros: boolean): boolean {
+  if (PUNTUACION.test(s)) return true;
+  const sin = s.replace(CON_TIPO, "");
+  return PUNTUACION.test(numeros ? sin.replace(NUMERO_CORTO, "") : sin);
+}
+
+const PAREJA: Record<string, string> = { "]": "[", "}": "{", ")": "(" };
+const EN_COMENTARIO = /^\s*(?:\/\/|#|\*|\/\*)/;
+/** Lo que puede ir pegado adelante de una comilla que abre (`b"x"`); con otra letra es un apóstrofo (`don't`). */
+const PREFIJO = /^(?:[bfru]|br|rb|fr|rf)$/i;
+
+/**
+ * Una lista u objeto abierto: recorre lo que sigue de a un carácter, una sola vez, hasta el corchete que lo cierra. Los corchetes de
+ * adentro de un texto o de un comentario no cuentan.
+ */
+export class Lista {
+  /** Dónde cerró, contando desde el principio del renglón, o -1. */
+  fin = -1;
+  /** Los renglones enteros que lleva abierta. */
+  renglones = 0;
+  readonly numeros: boolean;
+  /** El archivo que grep puso adelante del renglón que la abrió. */
+  readonly archivo: string;
+  private readonly afuera: string;
+  private readonly comentada: boolean;
+  private pila: string[] = [];
+  private cuantos: Record<string, number> = { "[": 0, "{": 0, "(": 0 };
+  private comilla = "";
+  private comentario: "" | "renglon" | "bloque" = "";
+  private escapa = false;
+  private palabra = "";
+  private previo = "";
+  private leido = 0;
+  private desdeTexto = false;
+
+  constructor(o: { numeros?: boolean; archivo?: string; afuera?: string; comentada?: boolean } = {}) {
+    this.numeros = o.numeros ?? false;
+    this.archivo = o.archivo ?? "";
+    this.afuera = o.afuera ?? "";
+    this.comentada = o.comentada ?? false;
+  }
+
+  /** Lee `s` de `desde` a `hasta`; si cierra, se queda ahí. */
+  leer(s: string, desde: number, hasta = s.length): void {
+    for (let i = desde; i < hasta && this.fin < 0; i++) {
+      this.uno(s[i]!);
+      this.leido++;
+    }
+  }
+
+  private uno(c: string): void {
+    const previo = this.previo;
+    const palabra = this.palabra;
+    this.previo = c;
+    this.palabra = LETRA.test(c) ? (palabra + c).slice(0, 3) : "";
+    if (this.comentario) {
+      if (this.comentario === "bloque" && previo === "*" && c === "/") this.comentario = "";
+      return;
+    }
+    if (this.escapa) this.escapa = false;
+    else if (c === "\\") this.escapa = true;
+    else if (this.comilla) {
+      if (c === this.comilla) this.comilla = "";
+    } else if (c === this.afuera) this.fin = this.leido;
+    else if (COMILLAS.includes(c)) {
+      if (!palabra || PREFIJO.test(palabra)) this.comilla = c;
+    } else if (!this.comentada && ((c === "#" && /^\s?$/.test(previo)) || (c === "/" && previo === "/"))) this.comentario = "renglon";
+    else if (c === "*" && previo === "/") {
+      this.comentario = "bloque";
+      this.previo = "";
+    } else if (c === "[" || c === "{" || c === "(") {
+      this.pila.push(c);
+      this.cuantos[c]!++;
+    } else if (this.cuantos[PAREJA[c]!]) {
+      // Uno suelto que no abrió nada no cierra; uno de afuera cierra también los de adentro que quedaron abiertos.
+      for (let x = ""; x !== PAREJA[c]; ) {
+        x = this.pila.pop()!;
+        this.cuantos[x]!--;
+      }
+      if (!this.pila.length) this.fin = this.leido + 1;
+    }
+  }
+
+  /** Terminó el renglón y sigue abierta. */
+  otroRenglon(): void {
+    if (this.comentario === "renglon") this.comentario = "";
+    this.escapa = false;
+    this.previo = this.palabra = "";
+    this.leido = 0;
+    this.renglones++;
+    this.desdeTexto = this.comilla !== "" || this.comentario !== "";
+  }
+
+  /** ¿El renglón es de otro archivo que el que la abrió (la salida de grep)? */
+  ajeno(renglon: string): boolean {
+    if (!this.archivo) return false;
+    const otro = archivoDeGrep(renglon);
+    return otro !== "" && otro !== this.archivo;
+  }
+
+  /** ¿De este renglón, hasta donde cierra, no hay nada que tapar? */
+  seVe(renglon: string): boolean {
+    return !this.desdeTexto && inofensivo(sinRutaDeGrep(this.fin < 0 ? renglon : renglon.slice(0, this.fin)), this.numeros);
+  }
+}
+
+const archivoDeGrep = (s: string) => s.slice(0, largoDeRuta(s)).replace(/(?::\d+){0,2}:$|-\d+-$/, "");
+
+/** Cada lista con nombre de clave del renglón, ya leída hasta donde cierra: dónde abre, con qué y dónde termina. */
+function* listas(s: string): Generator<{ abre: number; lista: Lista; fin: number }> {
+  if (!PINTA.test(s) || !/[[{(]/.test(s) || !asigna(s)) return;
+  let desde = 0;
+  let mirado = 0;
+  let afuera = "";
+  for (;;) {
+    NOMBRES.lastIndex = desde;
+    const m = NOMBRES.exec(s);
+    if (!m) return;
+    RESTO_DE_PALABRA.lastIndex = NOMBRES.lastIndex;
+    RESTO_DE_PALABRA.exec(s);
+    desde = ABRE_ACA.lastIndex = RESTO_DE_PALABRA.lastIndex;
+    if (!ABRE_ACA.test(s)) continue;
+    const abre = ABRE_ACA.lastIndex - 1;
+    // Sigue desde la lista anterior: volver al principio por cada una era cuadrático.
+    afuera = comillaDeAfuera(s, abre, mirado, afuera);
+    const lista = new Lista({
+      numeros: /^token/i.test(m[0]),
+      archivo: archivoDeGrep(s),
+      afuera,
+      comentada: EN_COMENTARIO.test(sinRutaDeGrep(s)),
+    });
+    lista.leer(s, abre);
+    desde = mirado = lista.fin < 0 ? s.length : abre + lista.fin;
+    yield { abre, lista, fin: desde };
+  }
+}
+
+/** En YAML y JSON los valores pueden ir sin comillas: `passwords: [uno, dos]`. Con `=` lo suelto es código, y los textos ya se tapan. */
+function taparLista(s: string): string {
+  if (!s.includes(":")) return s;
+  const primera = PRIMERA.exec(s);
+  if (!primera || !ES_NOMBRE.test(primera[1]!)) return s;
+  for (const { abre, lista, fin } of listas(s)) {
+    if (s[abre] === "(" || !/^["'`]?\s*:\s*.$/.test(s.slice(primera[0].length, abre + 1))) return s;
+    const hasta = lista.fin < 0 ? fin : fin - 1;
+    if (inofensivo(s.slice(abre + 1, hasta), lista.numeros)) return s;
+    return s.slice(0, abre + 1) + tachar(s.slice(abre + 1, hasta)) + s.slice(hasta);
+  }
+  return s;
+}
+
+/** La lista u objeto con nombre de clave que el renglón deja abierto, o `null`. */
+export function listaAbierta(renglon: string): Lista | null {
+  for (const { lista } of listas(renglon)) if (lista.fin < 0) return lista;
+  return null;
+}
+
+/** Lo mismo cuando el nombre quedó en un renglón de arriba (`API_KEYS =` y abajo `[`). */
+export function listaSuelta(renglon: string): Lista | null {
+  const s = sinRutaDeGrep(renglon);
+  const m = EMPIEZA_LISTA.exec(s);
+  if (!m) return null;
+  const lista = new Lista({ archivo: archivoDeGrep(renglon) });
+  lista.leer(s, m[0].length - 1);
+  return lista.fin < 0 ? lista : null;
 }

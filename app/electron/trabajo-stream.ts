@@ -5,7 +5,7 @@
 import { clavesMovidas } from "./archivos-secretos.ts";
 import { comandoDeClaves, herramientaDeClaves, rutaDeClaves } from "./claves-herramienta.ts";
 import { marcarDeClaves, reglaDeClaves } from "./lider-arma.ts";
-import { comillas, ocultarSecretosCortado, sinRutaDeGrep, valorAbajo } from "./ocultar-secretos.ts";
+import { comillas, listaAbierta, listaSuelta, ocultarSecretosCortado, PINTA, sinRutaDeGrep, valorAbajo, type Lista } from "./ocultar-secretos.ts";
 import { TOPE_LARGO, TOPE_RENGLONES, type EventoTrabajo } from "./trabajo-tipos.ts";
 
 /** Como mucho 8 eventos parciales por segundo. */
@@ -14,6 +14,8 @@ export const CADA_MS = 125;
 export const RENGLONES_SALIDA = 14;
 /** Lo que se guarda de cada renglón antes de taparlo: de sobra sobre `TOPE_LARGO`, para que el recorte no parta un secreto a la vista. */
 const MARGEN = 1000;
+/** Renglones que tapa como mucho una lista con nombre de clave que nunca cierra. */
+export const LISTA_MAX = 500;
 const RUTA_MAX = 4096;
 /** Cuántas herramientas sin resultado y cuántos archivos terminados se recuerdan. */
 const MEMORIA_IDS = 256;
@@ -40,6 +42,9 @@ const sangria = (renglon: string) => {
   return s.length - s.trimStart().length;
 };
 
+/** Dónde empieza la clave: en `  - secret:`, después del guion. */
+const sangriaDeClave = (renglon: string) => /^\s*(?:-\s+)*/.exec(sinRutaDeGrep(renglon))![0].length;
+
 /** Los últimos renglones de un texto que llega de a pedazos. Memoria con tope: `TOPE_RENGLONES` de `MARGEN` caracteres. */
 export class Cola {
   private lineas: string[] = [];
@@ -50,6 +55,14 @@ export class Cola {
   private abierto: string | null = null;
   /** La sangría del renglón que abrió un bloque de YAML (`token: |`): lo de abajo con más sangría va tapado. */
   private bloque: number | null = null;
+  /** El bloque es una lista o un objeto (`passwords:`): también son suyos los guiones a su misma altura. */
+  private guiones = false;
+  /** La sangría de un `passwords:` cuyo primer valor todavía no terminó: después sigue como bloque. */
+  private porAbrir: number | null = null;
+  /** Una lista u objeto con nombre de clave que todavía no cerró. */
+  private lista: Lista | null = null;
+  /** La que dejó abierta lo guardado de un renglón más largo que `MARGEN`: el resto se lee igual, para saber si cierra. */
+  private delLargo: Lista | null | undefined;
   /** Con `entera`, guarda todos los renglones y no sólo los últimos: para un archivo del disco, que ya tiene su tope de tamaño. */
   private readonly entera: boolean;
 
@@ -70,7 +83,13 @@ export class Cola {
 
   private sumar(texto: string, desde: number, hasta: number): void {
     const cabe = MARGEN - this.actual.length;
-    if (cabe > 0 && hasta > desde) this.actual += texto.slice(desde, Math.min(hasta, desde + cabe));
+    if (hasta <= desde) return;
+    if (cabe > 0) this.actual += texto.slice(desde, Math.min(hasta, desde + cabe));
+    if (this.lista) this.lista.leer(texto, desde, hasta);
+    else if (hasta - desde > cabe) {
+      if (this.delLargo === undefined) this.delLargo = listaAbierta(this.actual);
+      this.delLargo?.leer(texto, desde + Math.max(cabe, 0), hasta);
+    }
   }
 
   /** De un renglón más largo que `MARGEN`, lo que su parte no guardada deja abierto para los de abajo. */
@@ -78,22 +97,52 @@ export class Cola {
     const abre = renglon.search(INICIO_PEM) >= 0 ? renglon.lastIndexOf("-----BEGIN ") : -1;
     const cierra = renglon.search(FIN_PEM) >= 0 ? renglon.lastIndexOf("-----END ") : -1;
     if (abre >= 0 || cierra >= 0) this.pem = abre > cierra;
-    if (this.bloque !== null || this.abierto !== null) return;
-    const queda = valorAbajo(renglon.slice(-MARGEN));
-    if (queda === "|") this.bloque = sangria(renglon);
-    else this.abierto = queda;
+    if (this.bloque !== null || this.abierto !== null || this.lista) return;
+    this.abrir(renglon.slice(-MARGEN), renglon);
+  }
+
+  /** Anota lo que `s` (el renglón o su final) deja abierto para los de abajo. */
+  private abrir(s: string, renglon: string): void {
+    this.lista = listaAbierta(s);
+    if (this.lista) return this.lista.otroRenglon();
+    const queda = valorAbajo(s);
+    if (queda === "|") {
+      this.bloque = sangria(renglon);
+      this.guiones = false;
+    } else if (queda === ":") {
+      this.abierto = "";
+      this.porAbrir = sangriaDeClave(renglon);
+    } else this.abierto = queda;
   }
 
   private tapado(): string {
-    const oculto = (this.pem && !INICIO_PEM.test(this.actual)) || (this.actual.trim() !== "" && (this.abierto !== null || this.enBloque()));
+    const oculto = (this.pem && !INICIO_PEM.test(this.actual)) || (this.actual.trim() !== "" && (this.abierto !== null || this.enBloque() || this.enLista()));
     return oculto ? "••••" : this.actual;
   }
 
   private enBloque(): boolean {
-    return this.bloque !== null && sangria(this.actual) > this.bloque;
+    if (this.bloque === null) return false;
+    const van = sangria(this.actual);
+    return van > this.bloque || (this.guiones && van === this.bloque && /^\s*-(?:\s|$)/.test(sinRutaDeGrep(this.actual)));
+  }
+
+  private enLista(): boolean {
+    return !!this.lista && !this.lista.ajeno(this.actual) && !this.lista.seVe(this.actual);
   }
 
   private seguirValor(): void {
+    if (this.lista && !this.lista.ajeno(this.actual)) {
+      const { fin } = this.lista;
+      if (fin < 0) {
+        this.lista.otroRenglon();
+        if (this.lista.renglones > LISTA_MAX) this.lista = null;
+        return;
+      }
+      // Lo que sigue al cierre puede abrir otra: `], "tokens": [`.
+      this.lista = null;
+      return this.abrir(this.actual.slice(fin), this.actual);
+    }
+    this.lista = null;
     // Con un valor pendiente, lo que cuenta es el contenido: sin la ruta que pone grep.
     const s = (this.bloque === null && this.abierto === null ? this.actual : sinRutaDeGrep(this.actual)).trim();
     if (this.bloque !== null) {
@@ -101,17 +150,36 @@ export class Cola {
       this.bloque = null;
     }
     if (this.abierto) {
-      if (comillas(s, this.abierto) % 2) this.abierto = null;
+      if (comillas(s, this.abierto) % 2) {
+        this.abierto = null;
+        this.pasarABloque();
+      }
     } else if (this.abierto === "") {
-      // En blanco, un comentario o sólo el paréntesis: el valor todavía no vino.
-      if (s === "" || s === "(" || /^(?:\/\/|#|\/\*|\*|<!--)/.test(s)) return;
+      // En blanco o un comentario: el valor todavía no vino.
+      if (s === "" || /^(?:\/\/|#|\/\*|\*|<!--)/.test(s)) return;
       const c = /^["'`]/.exec(s)?.[0];
+      // En `passwords:` y abajo otra clave a su altura, el valor estaba vacío: no hay bloque.
+      if (this.porAbrir !== null) {
+        this.bloque = this.porAbrir;
+        this.guiones = true;
+        if (!this.enBloque()) this.porAbrir = null;
+        this.bloque = null;
+      }
       this.abierto = c && comillas(s, c) % 2 ? c : null;
-    } else {
-      const queda = valorAbajo(this.actual);
-      if (queda === "|") this.bloque = sangria(this.actual);
-      else this.abierto = queda;
-    }
+      if (this.abierto) return;
+      this.lista = listaSuelta(this.actual);
+      if (this.lista) {
+        this.lista.otroRenglon();
+        this.porAbrir = null;
+      } else this.pasarABloque();
+    } else this.abrir(this.actual, this.actual);
+  }
+
+  /** Terminó el primer valor de un `passwords:`: los de abajo, mientras siga la sangría, también son suyos. */
+  private pasarABloque(): void {
+    this.bloque = this.porAbrir;
+    this.guiones = true;
+    this.porAbrir = null;
   }
 
   private cerrar(): void {
@@ -119,7 +187,13 @@ export class Cola {
     if (!this.entera && this.lineas.length > TOPE_RENGLONES) this.lineas.shift();
     if (INICIO_PEM.test(this.actual)) this.pem = true;
     if (FIN_PEM.test(this.actual)) this.pem = false;
-    this.seguirValor();
+    if (this.delLargo && !this.lista && this.bloque === null && this.abierto === null) {
+      if (this.delLargo.fin < 0) {
+        this.lista = this.delLargo;
+        this.lista.otroRenglon();
+      }
+    } else this.seguirValor();
+    this.delLargo = undefined;
     this.actual = "";
   }
 
@@ -147,11 +221,19 @@ function desdeUltimos(texto: string, n: number, fin = texto.length): number {
   return corte + 1;
 }
 
+/** Lo mismo, y si puede haber una lista con nombre de clave abierta más arriba, desde donde todavía taparía. */
+function desdeListas(texto: string, n: number, fin = texto.length): number {
+  const corte = desdeUltimos(texto, n, fin);
+  if (!corte) return 0;
+  const lejos = desdeUltimos(texto, n + LISTA_MAX, fin);
+  return PINTA.test(texto.slice(lejos, corte)) ? lejos : corte;
+}
+
 /** La cola de un texto entero: sólo recorre sus últimos renglones. */
 export function colaDeTexto(texto: string): string[] {
   const cola = new Cola();
   // Dos más: el último salto no abre un renglón, y el primero puede necesitar el de arriba (`API_KEY =`).
-  cola.meter(texto.slice(desdeUltimos(texto, TOPE_RENGLONES + 2)));
+  cola.meter(texto.slice(desdeListas(texto, TOPE_RENGLONES + 2)));
   return cola.renglones();
 }
 
@@ -313,7 +395,7 @@ export function renglonesDeSalida(texto: string): string[] {
   while (fin > 0 && /\s/.test(texto[fin - 1]!)) fin--;
   if (!fin) return [];
   const cola = new Cola();
-  cola.meter(texto.slice(desdeUltimos(texto, RENGLONES_SALIDA + 1, fin), fin).replace(ANSI, ""));
+  cola.meter(texto.slice(desdeListas(texto, RENGLONES_SALIDA + 1, fin), fin).replace(ANSI, ""));
   return cola.renglones().slice(-RENGLONES_SALIDA);
 }
 
