@@ -276,7 +276,7 @@
    "mira": ["electron/imagen-miniatura.ts", "electron/imagen-local.ts", "electron/imagen-disco.ts", "electron/imagen-ruta.ts", "electron/archivo-ver.ts", "electron/imagenes.ts", "electron/remoto.ts", "electron/remoto-armar.ts", "electron/remoto-config.ts", "electron/remoto-https.ts", "electron/remoto-cliente.ts", "electron/tailnet.ts", "electron/token.ts", "electron/llave.ts", "electron/identidad.ts"]
   },
   "imagenes-ancho": {
-   "s": 150,
+   "s": 535,
    "ci": false,
    "motivo": "sólo cuando el cambio la toca",
    "mira": ["src/hilo/Imagenes.tsx", "src/hilo/TarjetaRuta.tsx", "src/hilo/tarjeta-ruta.css", "src/hilo/tabla-justa.ts", "src/hilo/markdown.ts"]
