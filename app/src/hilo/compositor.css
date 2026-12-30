@@ -229,7 +229,8 @@
 .cm-ctx b {
   font-weight: 600;
 }
-.cm-ctx:hover {
+.cm-ctx:hover,
+.cm-ctx[data-lista] {
   background: var(--control-relleno);
 }
 .cm-ctx:focus-visible {

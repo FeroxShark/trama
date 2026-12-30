@@ -3024,14 +3024,20 @@ type PropsMensajes = {
   alVolverPunto: () => void;
 };
 
-/** El contexto casi lleno, en el renglón de la caja: al tocarlo compacta (con un paso en curso, el globito dice que hay que esperar). */
+/** El contexto casi lleno, en el renglón de la caja. Se compacta en dos toques, porque está pegado al modelo: el primero dice «Compactar»; el segundo compacta. */
 function MarcaContexto({ pct, compactar, ocupado }: { pct: number; compactar: (() => void) | null; ocupado: boolean }) {
+  const [lista, setLista] = useState(false);
   const dice = [tr("cm.contextoLleno", { pct }), compactar ? (ocupado ? tr("cm.compactarEspera") : tr("cm.compactar")) : null].filter(Boolean).join(" · ");
   const puede = !!compactar && !ocupado;
+  const abierta = lista && puede;
+  const tocar = () => {
+    if (abierta) compactar();
+    setLista(!abierta);
+  };
   return (
-    <button type="button" className="cm-ctx" data-aviso="contexto" aria-label={dice} data-tip={dice} aria-disabled={puede ? undefined : true} onClick={puede ? compactar : undefined}>
+    <button type="button" className="cm-ctx" data-aviso="contexto" data-lista={abierta ? "" : undefined} aria-label={dice} data-tip={dice} aria-disabled={puede ? undefined : true} onClick={puede ? tocar : undefined} onBlur={() => setLista(false)} onPointerLeave={(e) => e.pointerType === "mouse" && setLista(false)}>
       <TriangleAlert size={15} strokeWidth={2} aria-hidden="true" />
-      <b>{pct} %</b>
+      <b>{abierta ? tr("cm.compactar") : `${pct} %`}</b>
     </button>
   );
 }

@@ -2,11 +2,11 @@
 
 ## Sin publicar
 
+- **Abajo del chat hay menos carteles y se ve más conversación.** El panel del líder es un solo renglón mientras no tiene nada que mostrar. El aviso de cupo sale sólo cuando el chat no puede seguir, «Contexto» es una marca chica junto al modelo y ya no aparece la cápsula «N avisos nuevos».
 - **«Mientras dormías».** Si volvés después de varias horas, unas tarjetas te cuentan qué chats trabajaron y te preguntan de a una lo que quedó sin contestar. Si las cerrás, queda una pastilla con las que faltan.
 
 ## 0.4.22
 
-- **Abajo del chat hay menos carteles y se ve más conversación.** El panel del líder es un solo renglón mientras no tiene nada que mostrar. El aviso de cupo sale sólo cuando el chat no puede seguir, «Contexto» es una marca chica junto al modelo y ya no aparece la cápsula «N avisos nuevos».
 - **Los audios y los videos se escuchan en el mismo chat.** En el celular y en la computadora, aunque pesen mucho. Por el celular también se abren las rutas de documentos que antes no se podían tocar.
 - Al contestar una pregunta, tocar una foto sólo la agranda: elegís con el botón de la opción y recién «Enviar» la manda. Lo que escribís se lee entero, y lo que mandaste tiene «Cambiar».
 - **Podés enviar sin esperar la carga.** Tocás Enviar con la foto o el video todavía cargando y seguís con lo tuyo. El mensaje sale solo cuando termina. Si una foto no se puede leer, se ve cuál es por su nombre.
