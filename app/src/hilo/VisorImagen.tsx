@@ -3,12 +3,12 @@
 // con dos toques y cierra tirando; con mouse, se arrastra, el doble clic alterna y Ctrl + rueda agranda (visor-gestos.ts). Girar sólo
 // cambia cómo se ve: copiar y guardar usan el original.
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowRight, Check, ChevronLeft, ChevronRight, Copy, Download, FolderOpen, ImageIcon, Link2, Maximize, RotateCcw, RotateCw, Scan, Share2, SquareArrowOutUpRight, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowDown, ArrowRight, Check, ChevronLeft, ChevronRight, Copy, Download, FolderOpen, ImageIcon, Link2, Maximize, RotateCcw, RotateCw, Scan, Share2, SquareArrowOutUpRight, TriangleAlert, ZoomIn, ZoomOut } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { abribleConSistema } from "../../electron/archivo-ruta";
 import { nombreDe, rutaImagen } from "../../electron/imagen-ruta";
 import type { MotivoImagen } from "../../electron/imagenes";
-import { compartirAnimada, copiarConAviso, copiarImagen } from "../copiar";
+import { AVISO_IMAGEN_MS, compartirAnimada, copiarConAviso, copiarImagen, esCopiarFoto } from "../copiar";
 import { esAnimadaDatos } from "../imagen-animada";
 import { fuente } from "../datos/fuente";
 import { medidaDe } from "../datos/medidas-imagen";
@@ -242,6 +242,7 @@ function VisorImagen({ fotos, i, paso, alCerrar, devolver, pie }: { fotos: reado
   const [limpio, setLimpio] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [guardado, setGuardado] = useState<"ok" | "fallo" | null>(null);
+  const [copiada, setCopiada] = useState<{ ok: boolean } | null>(null);
 
   // El área donde entra la foto (la escena menos la barra y el zoom): con ResizeObserver, sigue a la ventana.
   useLayoutEffect(() => {
@@ -277,7 +278,15 @@ function VisorImagen({ fotos, i, paso, alCerrar, devolver, pie }: { fotos: reado
   useLayoutEffect(() => {
     setAviso(null);
     setGuardado(null);
+    setCopiada(null);
   }, [clave]);
+
+  // La tilde del botón de copiar dura lo que el aviso. Es un objeto nuevo cada vez: copiar de nuevo vuelve a contar.
+  useEffect(() => {
+    if (!copiada) return;
+    const id = window.setTimeout(() => setCopiada(null), AVISO_IMAGEN_MS);
+    return () => window.clearTimeout(id);
+  }, [copiada]);
 
   // El aviso de «Guardada» (o de que falló) se apaga solo.
   useEffect(() => {
@@ -319,10 +328,24 @@ function VisorImagen({ fotos, i, paso, alCerrar, devolver, pie }: { fotos: reado
     );
   };
 
+  // Un GIF o WebP animado no se copia (el portapapeles sólo lleva un cuadro): se comparte el original, o queda Descargar.
+  const copiable = usable && src.startsWith("data:") && !!bytes() && !esAnimadaDatos(bytes()!);
+  const copiarFoto = () => void copiarImagen(bytes()!, imagenes.current.get(clave) ?? null).then((ok) => setCopiada({ ok }));
+
   const icono = { size: 18, strokeWidth: 2, "aria-hidden": true } as const;
   const acciones: Accion[] = [
-    // Un GIF o WebP animado no se copia (el portapapeles sólo lleva un cuadro): se comparte el original, o queda Descargar.
-    ...(usable && src.startsWith("data:") && !(bytes() && esAnimadaDatos(bytes()!)) ? [{ clave: "copiar", texto: t("visor.copiarImagen"), icono: <Copy {...icono} />, alElegir: () => void copiarImagen(bytes()!, imagenes.current.get(clave) ?? null) }] : []),
+    ...(copiable
+      ? [
+          {
+            clave: "copiar",
+            texto: t("visor.copiarImagen"),
+            tip: copiada ? t(copiada.ok ? "visor.copiada" : "visor.noCopioImagen") : t("visor.copiarImagen"),
+            fallo: copiada?.ok === false,
+            icono: !copiada ? <Copy {...icono} /> : copiada.ok ? <Check {...icono} /> : <TriangleAlert {...icono} />,
+            alElegir: copiarFoto,
+          },
+        ]
+      : []),
     ...(usable && src.startsWith("data:") && bytes() && esAnimadaDatos(bytes()!) && typeof navigator !== "undefined" && typeof navigator.share === "function"
       ? [{ clave: "compartir", texto: t("visor.compartir"), icono: <Share2 {...icono} />, alElegir: () => void compartirAnimada(bytes()!).then((r) => r === "no" && guardar()) }]
       : []),
@@ -400,6 +423,13 @@ function VisorImagen({ fotos, i, paso, alCerrar, devolver, pie }: { fotos: reado
         const k = e.key;
         const enBoton = (e.target as Element).closest("button");
         const pagina = medidas.area.alto * 0.85;
+        if (copiable && esCopiarFoto(e, window.getSelection()?.toString() ?? "")) {
+          // Con la tecla apretada no se copia una y otra vez.
+          if (!e.repeat) copiarFoto();
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
         // Con varias imágenes, ← → pasan de una a otra (Shift corre de costado); sin galería, las flechas corren.
         if (paso && (k === "ArrowLeft" || k === "ArrowRight") && !e.shiftKey) pasar(k === "ArrowLeft" ? -1 : 1);
         else if (!usable) return;
