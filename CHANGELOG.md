@@ -1,5 +1,11 @@
 # Cambios
 
+## Sin publicar
+
+- **Fijá un chat y queda siempre arriba.** Con clic derecho, o manteniéndolo apretado en el celular, elegís «Fijar arriba». Pasa a «Fijados» y se queda ahí aunque se enfríe.
+- **Copiar una imagen ahora se nota.** Aparece un aviso con su miniatura, y también anda con Ctrl+C. Si no se puede, te dice qué hacer.
+- **Abrir un chat ya no hace la animación que se veía rota.** Vuelve a abrirse como antes.
+
 ## 0.4.23
 
 - **Un chat se abre desde su renglón.** Al tocarlo en la lista, el renglón crece hasta ser el chat, y su logo y su título se acomodan arriba. En el celular, al volver atrás se achica hasta el mismo lugar. No demora nada, y con «reducir movimiento» no se anima.

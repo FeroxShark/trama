@@ -1,4 +1,4 @@
-// Abrir un chat (src/hilo/abrir-chat/abrir-chat.ts): sin capas ni copias encima. En el celular, el único movimiento es el deslizado de la
+// Abrir un chat: sin capas ni copias encima. En el celular, el único movimiento es el deslizado de la
 // lista y el chat, a la par y de menos de 220 ms. Cómo se ve de verdad lo mira scripts/prueba-abrir-chat.mjs.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";

@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- **Pin a chat and it stays at the top.** Right-click it, or press and hold it on your phone, and choose “Pin to top”. It moves to “Pinned” and stays there even when it goes cold.
+- **Copying an image now shows.** A notice appears with its thumbnail, and Ctrl+C works too. If it can't be copied, it tells you what to do.
+- **Opening a chat no longer plays the animation that looked broken.** It opens the way it used to.
+
 ## 0.4.23
 
 - **A chat opens out of its row.** Tap it in the list and the row grows into the chat, with its logo and title settling at the top. On the phone, going back shrinks it into the same spot. It adds no delay, and with reduced motion on there is no animation.

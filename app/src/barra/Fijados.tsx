@@ -1,6 +1,6 @@
 // «Fijados»: los chats que la persona puso arriba de todo, un renglón fino por chat en una sola pieza (marca del proyecto, nombre y estado).
 // Cada uno aparece sólo acá (`separarAnclados`), sin sus workers. El renglón es un chat como cualquier otro: `data-lider` es el de siempre,
-// así el clic, el menú (clic derecho y toque largo), el renombre y la animación de abrir andan sin código aparte.
+// así el clic, el menú (clic derecho y toque largo) y el renombre andan sin código aparte.
 import { memo, useEffect, useMemo, type ReactNode } from "react";
 import { CircleX, Pin, PinOff } from "lucide-react";
 import { useCompactando } from "../hilo/compactando";

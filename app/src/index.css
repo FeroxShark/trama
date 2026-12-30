@@ -2815,7 +2815,7 @@ ol[data-cifras][data-cifras] {
   opacity: 0;
   pointer-events: none;
   transform: translate(-50%, var(--copia-corre));
-  transition: opacity var(--t-smooth), transform var(--t-smooth) var(--curva-abrir);
+  transition: opacity var(--t-smooth), transform var(--t-smooth) cubic-bezier(0.2, 0, 0, 1);
 }
 .copia-aviso[data-visor] {
   bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));

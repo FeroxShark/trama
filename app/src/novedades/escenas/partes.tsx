@@ -1,6 +1,6 @@
 // Lo que comparten las escenas: el lienzo que manda la animación y las piezas de Trama redibujadas. Todo es decorativo.
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { ArrowLeft, ArrowUp, Check, Cpu, Ellipsis, Mic, PanelRight, Paperclip, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ArrowUp, Cpu, Ellipsis, Mic, PanelRight, Paperclip } from "lucide-react";
 import { t } from "../../i18n";
 import { useIdioma } from "../../i18n/react";
 import type { DibujoProps } from "../tipos";
@@ -145,32 +145,3 @@ export const TiraUso = () => (
     ))}
   </div>
 );
-
-/** La hoja con una fila por suscripción; las barras se llenan de a una desde `d`. */
-export function HojaUso({ d }: { d: number }) {
-  const estados = [t("qc.e.uso.lunes"), t("qc.e.uso.poco"), t("qc.e.uso.sobra"), t("qc.e.uso.sinTope")];
-  const vuelve = [t("qc.e.uso.vuelveHora"), t("qc.e.uso.vuelveSabado"), t("qc.e.uso.vuelveJueves"), ""];
-  return (
-    <>
-      <strong>{t("qc.e.uso.titulo")}</strong>
-      {SUBS.map((s, i) => {
-        const poco = s.usado > 80;
-        return (
-          <div key={s.letra} className={`qce-sub ${poco ? "qce-poco" : ""}`}>
-            <Letra s={s} />
-            <b>{s.nombre ?? t("qc.e.uso.gratis")}</b>
-            <span className="qce-estado">
-              {poco ? <TriangleAlert size={15} /> : <Check size={15} />}
-              {estados[i]}
-            </span>
-            <span className="qce-barra">
-              <i style={desde(d + i * 0.09, { "--p": s.usado / 100 })} />
-            </span>
-            <small>{s.usado ? t("qc.e.uso.usado", { n: s.usado }) : t("qc.e.uso.gratis")}</small>
-            <small className="qce-vuelve">{vuelve[i]}</small>
-          </div>
-        );
-      })}
-    </>
-  );
-}
