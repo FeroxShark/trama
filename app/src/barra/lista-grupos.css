@@ -723,7 +723,6 @@
 }
 
 @media (pointer: coarse), (max-width: 35rem) {
-  .gl-masproy,
   .gl-cab,
   .gl .lp-fila .lp-abrir,
   .gl-todos {

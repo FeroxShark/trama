@@ -176,7 +176,7 @@
 .riel[data-modo="ancho"] .riel-arriba:has(.cab-act) {
   gap: 0;
 }
-.riel[data-modo="ancho"] .riel-arriba:has(.cab-act) .riel-avisos {
+.riel[data-modo="ancho"]:not([data-cabeza]) .riel-arriba:has(.cab-act) .riel-avisos {
   margin-top: -2.25rem;
   pointer-events: none;
 }
@@ -194,13 +194,10 @@
   padding: 0;
 }
 /* A la izquierda queda el logo y a la derecha, plegar: el título no los tapa. */
-.riel[data-modo="ancho"] .riel-avisos .ra-pas .cab-tit,
-.riel[data-modo="ancho"] .riel-avisos .ra-pas .cab-act > .cab-tit {
+.riel[data-modo="ancho"]:not([data-cabeza]) .riel-avisos .ra-pas .cab-tit,
+.riel[data-modo="ancho"]:not([data-cabeza]) .riel-avisos .ra-pas .cab-act > .cab-tit {
   margin: 0 2.25rem 0 2rem;
   pointer-events: none;
-}
-.riel[data-modo="ancho"] .riel-arriba:has(.cab-act) .riel-nombre {
-  opacity: 0;
 }
 /* Los controles del panel (acople-paneles.css) van sólo en el renglón del título: el resto usa la columna entera. */
 .app[data-acople] .acople-panel[data-marco] .riel .ra-pas:has(.cab-act) {
@@ -235,7 +232,7 @@
   display: none;
 }
 @media (pointer: coarse) {
-  .riel[data-modo="ancho"] .riel-arriba:has(.cab-act) .riel-avisos {
+  .riel[data-modo="ancho"]:not([data-cabeza]) .riel-arriba:has(.cab-act) .riel-avisos {
     margin-top: -2.75rem;
   }
 }

@@ -321,27 +321,16 @@
   stroke-dasharray: 2 2.5;
 }
 
-/* El aviso a la vista, debajo de «Trama» en la lista de chats. */
-.riel[data-celular] .riel-cab:has(.ac-aviso) {
-  width: 12rem;
-}
-.riel[data-celular] .riel-cab:has(.ac-aviso) .riel-nombre {
-  line-height: 1.5rem;
-}
+/* El aviso a la vista, en su renglón, debajo de la cabecera de la lista. */
 .riel[data-celular] .ac-aviso {
-  position: absolute;
-  top: 0;
-  left: calc(var(--blanco-dedo) + var(--esp-1));
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: var(--esp-1);
-  max-width: calc(100% - var(--blanco-dedo) - var(--esp-1));
-  height: var(--blanco-dedo);
-  padding-bottom: 0.3125rem;
+  min-height: 2.75rem;
+  margin: 0 var(--esp-3-5);
   color: var(--tinta-acento);
   font-size: 0.875rem;
   font-weight: 500;
-  line-height: 1.25;
   text-align: left;
   white-space: nowrap;
 }

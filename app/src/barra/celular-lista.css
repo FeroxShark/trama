@@ -31,13 +31,6 @@
   height: var(--blanco-dedo);
   translate: none;
 }
-.riel[data-celular] .riel-nombre {
-  top: 0;
-  left: calc(var(--blanco-dedo) + var(--esp-1));
-  font-size: var(--letra-7);
-  line-height: var(--blanco-dedo);
-  opacity: 1;
-}
 .riel[data-celular] .riel-res {
   flex-direction: row;
   justify-content: flex-end;

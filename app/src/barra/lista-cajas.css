@@ -1,0 +1,101 @@
+/* La lista de chats (opción B): una caja por proyecto con sus chats separados por una línea fina. Un solo ritmo de espacios:
+   nada entre chats del mismo proyecto (sólo la línea), `--pr` entre proyectos y `--sec` entre secciones. Arriba, buscador y «+»;
+   los contadores y el historial, un renglón más abajo. Va después de los demás estilos de la barra. */
+.riel { --lado: var(--esp-2-5); --alto-cab: 2.125rem; --fila: 2.75rem; --fina: 1.875rem; --proy: 1.875rem; --wk: 2.375rem; --pr: var(--esp-2); --sec: 1.125rem; --caja: var(--sup-1); --filo: var(--contorno-isla); }
+
+/* --- Cabecera: marca, buscador, «+» y plegar, en un renglón. */
+.riel[data-cabeza] .riel-cab { display: flex; width: 100%; height: auto; min-width: 0; align-items: center; gap: var(--esp-1-5); overflow: visible; padding: var(--esp-1) var(--lado) 0; }
+.riel[data-cabeza] .riel-cab :is(.riel-logo, .riel-modo) { position: relative; top: auto; left: auto; flex: none; translate: none; }
+.riel[data-cabeza] .riel-cab .riel-logo { width: var(--alto-cab); height: var(--alto-cab); }
+.riel[data-cabeza] .riel-cab .riel-modo { width: 1.625rem; height: var(--alto-cab); }
+.riel[data-cabeza] .fila-top { display: flex; min-width: 0; flex: 1; align-items: center; gap: var(--esp-1-5); padding: 0; }
+.riel[data-cabeza] .buscar-caja { display: flex; min-width: 0; height: var(--alto-cab); flex: 1; align-items: center; border-radius: var(--r-md); background: var(--sup-2); }
+.riel[data-cabeza] .buscar-caja:focus-within { box-shadow: inset 0 0 0 1.5px var(--acento); }
+.riel[data-cabeza] .buscar-caja .buscar { height: 100%; min-width: 0; flex: 1; margin: 0; padding: 0 0 0 var(--esp-2-5); border: 0; background: none; box-shadow: none; }
+.riel[data-cabeza] .buscar-caja .buscar kbd[data-atajo] { display: none; }
+.riel[data-cabeza] .buscar-caja :is(.orden-top, .memoria-abrir) { display: grid; width: 1.75rem; height: var(--alto-cab); flex: none; place-items: center; margin: 0; padding: 0; border: 0; border-radius: var(--r-md); background: none; color: var(--texto-3); }
+.riel[data-cabeza] .fila-top .nueva { width: var(--alto-cab); height: var(--alto-cab); flex: none; margin: 0; border: 0; border-radius: var(--r-md); background: var(--acento); color: var(--acento-texto); }
+/* El agarre y «⋯» del panel salen sobre el final del buscador al pasar el mouse. */
+.app[data-acople] .acople-panel[data-marco] .riel[data-cabeza] .acople-marco-controles { top: var(--esp-1); border-radius: var(--r-md); background: var(--sup-2); pointer-events: none; }
+.app[data-acople] .acople-panel[data-marco] .riel[data-cabeza] .riel-arriba:is(:hover, :has(:focus-visible)) .acople-marco-controles,
+.app[data-acople] .acople-panel[data-marco] .riel[data-cabeza] .acople-marco-controles:has([aria-expanded="true"]) { pointer-events: auto; }
+.app[data-acople] .acople-panel[data-marco] .riel[data-cabeza] .ra-pas { padding-right: var(--esp-2); }
+
+/* --- Contadores e historial: sueltos, sin cápsula. */
+.riel.riel[data-cabeza] .riel-res { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--esp-1); margin: var(--esp-1) var(--lado) 0; padding: 0; border: 0; background: none; overflow: visible; }
+.riel.riel[data-cabeza] .riel-res > .riel-r { flex: 0 1 auto; justify-content: flex-start; border: 0; padding: 0 var(--esp-1); }
+.riel.riel[data-cabeza] .riel-res > .historial-abrir { display: grid; width: var(--alto-cab); height: var(--alto-cab); flex: none; place-items: center; margin: 0 0 0 auto; padding: 0; border: 0; background: none; color: var(--texto-3); }
+.barra-col .top { display: flex; align-items: center; }
+.barra-col .top .fila-top { min-width: 0; flex: 1; }
+
+/* --- Secciones: título liso, sin pastilla. */
+.riel .lista > :is(.fijados, .calientes, .lista-plana) { gap: var(--pr); margin: 0 0 calc(var(--sec) - var(--esp-2-5)); padding: 0; }
+.riel .lista > :is(.fijados, .calientes) > .tit-fila { min-height: 1.25rem; margin-bottom: calc(var(--esp-1) - var(--pr)); padding: 0; }
+.riel .lista > :is(.fijados, .calientes) .tit-fila .cal-cab { display: flex; align-items: center; gap: var(--esp-1-5); padding: 0 var(--esp-2); border: 0; background: none; box-shadow: none; color: var(--texto); font-size: var(--letra-5); font-weight: 650; }
+
+/* --- Las cajas: Fijados, cada proyecto, los calientes de un proyecto filtrado y «Demás proyectos». */
+.riel .lista :is(.fj-caja, .gl > .gl-proy, .calientes > .cal-lista, .lista-plana.gl) { margin: 0; padding: 0; overflow: clip; border: 0; border-radius: var(--r-lg); background: var(--caja); box-shadow: none; }
+.riel .lista .cal-lista { gap: 0; }
+.riel .lista .cal-isla.cal-isla { position: relative; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.riel .lista .gl-quietos { margin: 0; padding: 0; border-radius: 0; background: none; }
+/* La línea fina entre renglones, desde donde empieza el texto. */
+.riel .lista :is(.cal-isla, .lp-fila, .fj-fila + .fj-fila, .gl-quietos > .gl-proy)::before { position: absolute; top: 0; right: 0; left: 2.5rem; border-top: 1px solid var(--filo); content: ""; pointer-events: none; }
+.riel .lista .fj-fila + .fj-fila:has(> [aria-current="true"])::before,
+.riel .lista .fj-fila:has(> [aria-current="true"]) + .fj-fila::before { display: none; }
+.riel .lista .fj-abrir { min-height: var(--fina); padding: 0 var(--esp-2-5) 0 var(--esp-2); border-radius: var(--r-md); }
+
+/* El nombre del proyecto, cabeza de su caja. */
+.riel .lista .gl .gl-cab.gl-cab,
+.riel .lista .gl-dem { display: flex; width: 100%; min-height: var(--proy); align-items: center; gap: var(--esp-2); margin: 0; padding: 0 var(--esp-2); border: 0; border-radius: var(--r-md); background: none; box-shadow: none; }
+
+/* El chat: logo, título y rayito; abajo, el estado y, en el celular, el modelo. */
+.riel .lista .cal-isla > .cal-abrir.cal-abrir { display: flex; min-height: var(--fila); align-items: center; gap: var(--esp-2-5); padding: var(--esp-1) var(--esp-2-5) var(--esp-1) var(--esp-2); border-radius: var(--r-md); background-color: transparent; }
+.riel .lista .cal-isla > .cal-abrir[aria-current="true"] { box-shadow: inset 0 0 0 1.5px var(--acento); }
+.riel .lista .cal-isla .cal-cuerpo { flex: 1; }
+.riel .lista .cal-isla .cal-r1 { align-items: flex-start; }
+.riel .lista .cal-isla .cal-tit-chat { display: -webkit-box; flex: 1; overflow: hidden; font-weight: 500; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.riel .lista .cal-isla [aria-current="true"] .cal-tit-chat { font-weight: 700; }
+.riel .lista .cal-isla .cal-r1 .cal-queda { margin-left: 0; color: var(--texto-3); }
+.riel .lista .cal-isla .cal-r2 { gap: var(--esp-2); }
+.riel .lista .cal-isla .cal-r2 .cal-est.cal-est { margin: 0; padding: 0; background: none; font-size: var(--letra-4); }
+.riel .lista .cal-isla .cal-r2 > .marca-modelo { margin-left: auto; }
+
+/* Workers: el plegado a la derecha del segundo renglón y, abajo, cada uno colgado de su línea. */
+.riel .lista .cal-isla > .cal-workers.cal-workers.pozo { display: block; margin: 0; padding: 0; overflow: visible; border: 0; background: none; box-shadow: none; }
+.riel .lista .cal-isla > .cal-workers::before { content: none; }
+.riel .lista .cal-isla > .cal-workers > .cal-wtog { position: absolute; right: 0; width: auto; min-height: 1.75rem; align-items: flex-end; justify-content: flex-end; padding: 0 var(--esp-2-5) var(--esp-1) var(--esp-3); translate: 0 -100%; }
+.riel .lista .cal-isla[data-con-workers] > .cal-abrir .cal-r2 { padding-right: 5.5rem; }
+.riel .lista .cal-isla[data-con-workers] > .cal-abrir .cal-r2 > .marca-modelo { margin-left: 0; }
+.riel .lista .cal-isla .cal-wlista[data-arbol] { margin: 0; padding: 0 var(--esp-2-5) var(--esp-1) var(--esp-4); }
+.riel .lista .cal-isla .cal-wbtn[data-arbol] { min-height: var(--wk); }
+
+/* «Demás proyectos»: un renglón que se despliega. */
+.riel .lista .gl-dem-fila { margin: 0; padding: 0; font: inherit; }
+.riel .lista .gl-dem { color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
+.riel .lista .gl-dem:disabled { cursor: default; }
+.gl-dem .cal-tit { flex: none; font-size: var(--letra-5); font-weight: 650; }
+.gl-dem .cal-n { color: var(--texto-3); }
+.gl-dq,
+.gl-dem-senales { display: flex; min-width: 0; flex: 1; justify-content: flex-end; gap: var(--esp-2); overflow: hidden; color: var(--texto-3); font-size: var(--letra-4); white-space: nowrap; }
+.gl-dq { display: block; text-align: right; text-overflow: ellipsis; }
+.riel .lista .gl-dem[aria-expanded="true"] > .gl-flecha { rotate: 90deg; }
+.riel .lista .gl-dem:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
+
+/* --- El celular: la misma caja, con todo de 44 px o más. */
+@media (max-width: 35rem) {
+  .riel[data-celular] { --lado: var(--esp-3-5); --alto-cab: 2.75rem; --fila: 3.25rem; --fina: 2.75rem; --proy: 2.75rem; --wk: 2.875rem; --pr: var(--esp-2-5); --sec: var(--esp-6); --caja: var(--pieza); --filo: var(--pieza-filo); grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto; row-gap: var(--esp-1-5); }
+  .riel[data-celular] > * { grid-column: 1 / -1; }
+  .riel[data-celular] .riel-cab .riel-logo { margin-left: calc(-1 * var(--esp-2)); }
+  .riel[data-celular] .buscar-caja { border-radius: var(--r-cap); background: var(--caja); }
+  .riel[data-celular] .buscar-caja :is(.orden-top, .memoria-abrir) { width: var(--alto-cab); border-radius: var(--r-cap); }
+  .riel[data-celular] .fila-top .nueva { border-radius: var(--r-cap); }
+  /* Los proyectos y los contadores, sin caja; con un fondo elegido llevan su pieza para leerse (fondo-celular.css). */
+  :root:not([data-fondo]) .riel[data-celular] > .riel-tira-proyectos { margin: 0; padding-left: var(--esp-2); border: 0; background: none; }
+  :root[data-fondo] .riel.riel[data-cabeza][data-celular] .riel-res { border-radius: var(--r-cap); background: var(--pieza); }
+  .riel.riel[data-cabeza][data-celular] .riel-res { align-self: center; justify-self: stretch; margin-top: 0; }
+  .riel.riel[data-cabeza][data-celular] .riel-res > .riel-r { min-width: var(--alto-cab); height: var(--alto-cab); font-size: var(--letra-4); }
+  .riel.riel[data-cabeza][data-celular] .riel-r-t { position: static; display: inline; }
+  .riel[data-celular] .lista .calientes .gl-cab:not(:has(> .gl-senal)) > :is(.gl-nom, .gl-mas) { border: 0; background: none; box-shadow: none; }
+  .riel[data-celular] .lista :is(.cal-isla, .lp-fila, .fj-fila + .fj-fila)::before { left: 3.25rem; }
+  .riel[data-celular] .lista .cal-isla > .cal-workers > .cal-wtog { min-height: 2.75rem; }
+}
