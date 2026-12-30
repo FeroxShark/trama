@@ -55,7 +55,12 @@ const nombreDe = (h: Hilo) => ocultarSecretos(textoLlano(h.titulo || tituloTarea
 function Ficha({ h, u }: { h: Hilo; u: Ubicado | undefined }) {
   // Con lo que hace a la vista, el logo chico toma sus formas (cerebro, consola); sin leer o ya quieto, el logo solo.
   const vivo = u?.paso !== undefined && (u.lugar === "piensa" || u.lugar === "busca" || u.lugar === "escribe" || u.lugar === "prueba" || u.lugar === "revisa");
-  const escena = useMemo<Trabajando | null>(() => (vivo ? { ...escenaDeWorker(u!.paso ?? null), desde: 0, workers: [], resumen: null } : null), [vivo, u?.paso]);
+  const escena = useMemo<Trabajando | null>(() => {
+    if (!vivo) return null;
+    const x = escenaDeWorker(u!.paso ?? null);
+    // Corriendo, el logo chico sería una consola y no se sabría qué modelo es: queda el logo, tecleando.
+    return { ...x, estado: x.estado === "corriendo" ? "escribiendo" : x.estado, desde: 0, workers: [], resumen: null };
+  }, [vivo, u?.paso]);
   return (
     <span className="fr-logo" data-ay={claveAyudante(h.id)} title={nombreDe(h)}>
       {escena ? <LogoHijo modelo={h.modelo} escena={escena} deEntrada /> : <LogoVivo modelo={h.modelo} mov="quieto" tam="mini" />}

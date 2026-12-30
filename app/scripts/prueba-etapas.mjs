@@ -30,7 +30,7 @@ async function abrir(ancho, alto, extra = {}, celular = false) {
     env: {
       ...base,
       HILOS_PRUEBA: "200",
-      HILOS_CAPTURA: "lider-formato",
+      HILOS_CAPTURA: "lider",
       HILOS_CAPTURA_MS: "200000",
       HILOS_VARIANTE: "",
       HILOS_IDIOMA: "es",
@@ -153,7 +153,7 @@ const poner = (sid, tareas, n, como) => {
     const c = como[i];
     window.__hace[id] = Array.isArray(c) ? c : (window.__hace[id] ?? t[2]);
     const dur = { duracion_s: Math.max(1, ahora - window.__inicio) };
-    const extra = c === "ok" ? { estado: "entregado", ...dur } : c === "cola" ? { en_cola: true, cola_motivo: "tope global: 5 workers vivos" } : c === "pide" ? { estado: "falta-info" } : c === "fallo" ? { estado: "murio", ...dur } : c === "revisa" ? { estado: "entregado", revision: "pendiente", ...dur } : {};
+    const extra = c === "ok" ? { estado: "entregado", ...dur } : c === "cola" ? { en_cola: true, cola_motivo: "tope global: 5 workers vivos" } : c === "pide" ? { estado: "falta-info", ...dur } : c === "fallo" ? { estado: "murio", ...dur } : c === "revisa" ? { estado: "entregado", revision: "pendiente", ...dur } : {};
     return { ...base, id, tarea: t[0], titulo: t[0], modelo: t[1], effort: "high", estado: "trabajando", inicio: window.__inicio + (c === "nuevo" ? ahora - window.__inicio : 0), ...extra };
   });
   dispatchEvent(new Event("hilos-prueba"));
@@ -175,11 +175,13 @@ async function celular(ancho, alto, extra, suf) {
   const a = await abrir(ancho, alto, extra, true);
   const poneme = (n, como = {}) => a.en(poner, SID, TAREAS, n, como);
   try {
-    ok(!(await a.en(() => !!document.querySelector(".franja"))), `celular ${ancho}: sin ayudantes no está`);
+    await poneme(0);
+    ok(await a.hasta(() => !document.querySelector(".franja"), 9000), `celular ${ancho}: sin ayudantes no está`);
     await a.foto(`celular-${ancho}-sin${suf}`);
     await poneme(1);
     ok(await a.hasta(() => !!document.querySelector(".franja")), `celular ${ancho}: aparece sola con el primero`);
     ok(await a.hasta(() => document.querySelectorAll('.fr-paso[data-lugar="busca"] .fr-logo').length === 1, 5000), `celular ${ancho}: el que busca queda en Busca`);
+    await espera(1200);
     let m = await a.en(medidas);
     ok(m.alto > 0 && m.alto <= 64 && m.ancho <= 0, `celular ${ancho}: alto ${m.alto} px (máximo 64), sin correrse de costado`);
     ok(m.fondo !== null && m.fondo <= 2, `celular ${ancho}: el chat pegado al final sigue al final (faltan ${m.fondo} px)`);
@@ -263,6 +265,8 @@ async function computadora(tema) {
   const suf = tema === "claro" ? "-claro" : "";
   const poneme = (n, como = {}) => a.en(poner, SID, TAREAS, n, como);
   try {
+    await poneme(0);
+    await a.hasta(() => !document.querySelector(".franja"), 9000);
     await poneme(3);
     ok(await a.hasta(() => !!document.querySelector('.fr-paso[data-lugar="prueba"] .fr-logo'), 6000), `pc ${tema}: aparece sola, cada uno en su etapa`);
     await espera(1200);
@@ -320,6 +324,8 @@ async function gif() {
   const poneme = (n, como = {}) => a.en(poner, SID, TAREAS, n, como);
   const tmp = mkdtempSync(path.join(os.tmpdir(), "etapas-gif-"));
   try {
+    await poneme(0);
+    await a.hasta(() => !document.querySelector(".franja"), 9000);
     const cuadros = [];
     let andando = true;
     const graba = (async () => {

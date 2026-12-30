@@ -173,7 +173,7 @@ button.franja:hover {
     max-width: none;
     height: 64px;
     margin: var(--esp-1) var(--orilla-pieza, 0px) 0;
-    padding: 4px var(--esp-1) 6px;
+    padding: 3px var(--esp-1) 7px;
     border: 1px solid var(--pieza-filo, var(--borde-2));
     border-radius: var(--pieza-radio, var(--r-md));
     background: var(--pieza, var(--capa-card));
@@ -187,7 +187,7 @@ button.franja:hover {
   }
   .franja[data-tira]::after {
     position: absolute;
-    bottom: 1px;
+    bottom: 0;
     left: 50%;
     width: 2.25rem;
     height: 3px;
@@ -245,8 +245,10 @@ button.franja:hover {
   .fr-logo {
     width: 16px;
   }
+  /* Con dos o más renglones manda el ancho de su palabra: las etapas se reparten el resto. */
   .fr-paso.fr-varios {
-    align-items: center;
+    flex: none;
+    align-items: flex-start;
   }
   .fr-renglon b {
     font-size: min(var(--letra-2), 11px);
