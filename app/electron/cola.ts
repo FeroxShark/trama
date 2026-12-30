@@ -21,6 +21,7 @@
 
 import { limpiarRemitente, sacarRotulo, sinRotulos, type Remitente } from "./mensaje-lider.ts";
 import { guardadoSeguro } from "./reintento.ts";
+import type { Aparato } from "./desde-donde.ts";
 
 export type Encolado = {
   id: number;
@@ -39,6 +40,8 @@ export type Encolado = {
   persona?: number;
   /** Lo mismo, de cada mensaje de un lote junto (`juntar`). */
   dichos?: { texto: string; ts: number }[];
+  /** Desde qué aparato lo mandó la persona (electron/desde-donde.ts). Uno guardado de antes no lo trae. */
+  desde?: Aparato;
   /** Es el «Volvió el cupo» de un chat (electron/cierre-chats.ts): al salir se vuelve a mirar si corresponde (`Deps.vale`). */
   cupo?: true;
   /** Lo mandó otro agente por el MCP de Trama, no la persona (electron/mensaje-lider.ts). */
@@ -180,6 +183,8 @@ export function juntar(lote: readonly Encolado[]): Encolado {
   const ultimo = lote[lote.length - 1];
   const modo = lote.find((e) => e.modo !== undefined)?.modo;
   const nombre = lote.find((e) => e.nombre !== undefined)?.nombre;
+  // El aparato desde el que mandó lo último.
+  const desde = lote.findLast((e) => e.desde !== undefined)?.desde;
   return {
     id: ultimo.id,
     texto: partes.join("\n\n---\n\n"),
@@ -192,6 +197,7 @@ export function juntar(lote: readonly Encolado[]): Encolado {
     // El mismo en todo el lote (`loteDe`).
     ...(lote[0].remitente ? { remitente: lote[0].remitente } : {}),
     ...(lote.some((e) => e.persona !== undefined) ? { dichos: lote.flatMap(dichosDe) } : {}),
+    ...(desde ? { desde } : {}),
     ...(lote.some((e) => e.avisos?.length) ? { avisos: lote.flatMap((e) => e.avisos ?? []) } : {}),
   };
 }

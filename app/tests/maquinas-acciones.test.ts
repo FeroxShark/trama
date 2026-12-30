@@ -66,7 +66,9 @@ const dicho = (e: { TRAMA_FALSO_DICHO: string }) =>
   leer(e.TRAMA_FALSO_DICHO)
     .split("\n")
     .filter(Boolean)
-    .map((l) => JSON.parse(l) as { sid: string; texto: string });
+    .map((l) => JSON.parse(l) as { sid: string; texto: string })
+    // Sin la nota que Trama le antepone (desde dónde escribe la persona, desde-donde.ts).
+    .map((x) => ({ ...x, texto: x.texto.replace(/^(?:\[trama\] [\s\S]*?\n\n)+/, "") }));
 
 async function arrancarDell(puerto = 0) {
   const p = spawn(process.execPath, [path.join(raiz, "tests", "fixtures", "motor-otra.ts")], {

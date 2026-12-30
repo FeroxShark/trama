@@ -12,6 +12,8 @@ import { ausenciaSana, diasEnteros, type Ausencia } from "./ausencia.ts";
 import { quitarAusentes, sumarAusentes } from "./plan-dia.ts";
 import { marcarCompactando } from "./compactando.ts";
 import { lineaModoLider, olvidarModoLider } from "./modo-lider.ts";
+import { crearDichoDesde, limpiarNombre, sistemaDe, type Aparato, type Casa } from "./desde-donde.ts";
+import { carpetaBoveda, enBoveda } from "./lideres-mcp.ts";
 import { rutaPlan } from "./cli/reparto.ts";
 import { claudeActual } from "./claude-actual.ts";
 import { leerUsoClaude, llenoSinConfirmar, USO_FRESCO_S } from "./cupo-volvio.ts";
@@ -327,8 +329,23 @@ try {
   // Todavía no hay archivo.
 }
 
-/** Lo que acompaña a un mensaje que escribió la persona: la nota de las preguntas abiertas (no se ve en el chat) y que es suyo (suelta la que frena al líder). */
-type ConNota = { nota?: string; persona?: boolean; remitente?: Remitente };
+/** Desde qué aparato escribe la persona en cada chat (desde-donde.ts): lo último que se le dijo a cada uno. */
+const ARCHIVO_DESDE = path.join(ESTADO, "desde-donde.json");
+const guardarDesde = textoConReintento((json) => escribirAtomico(ARCHIVO_DESDE, json), { fallo: silencio("desde-donde") });
+const dichoDesde = crearDichoDesde((json) => guardarDesde(json).catch(() => {}));
+try {
+  dichoDesde.cargar(readFileSync(ARCHIVO_DESDE, "utf8"));
+} catch {
+  // Todavía no hay archivo.
+}
+/** La máquina donde corren los chats. */
+export const casa = (): Casa => ({ sistema: sistemaDe(process.platform), nombre: limpiarNombre(os.hostname()) });
+/** La nota que sale delante de un mensaje: la de las preguntas abiertas y, si hay que decirlo, desde dónde escribe la persona. */
+const notaDelante = (g: { sid: string; cwd?: string }, texto: string, x: { nota?: string; desde?: Aparato }): string =>
+  dichoDesde.nota({ sid: g.sid, texto, nota: x.nota, desde: x.desde, casa: casa(), privado: enBoveda(g.cwd, carpetaBoveda(process.env, HOME)) }) ?? "";
+
+/** Lo que acompaña a un mensaje que escribió la persona: la nota de las preguntas abiertas (no se ve en el chat), que es suyo (suelta la que frena al líder) y desde qué aparato. */
+type ConNota = { nota?: string; persona?: boolean; remitente?: Remitente; desde?: Aparato };
 /** Quién mandó cada mensaje de otro agente (mensaje-lider.ts): sobrevive a un reinicio. */
 const ARCHIVO_REMITENTES = path.join(ESTADO, "mensajes-lider.json");
 const remitentes = crearRegistroRemitentes({ guardar: (json) => escribirAtomico(ARCHIVO_REMITENTES, json).catch(silencio("mensajes-lider")) });
@@ -1061,6 +1078,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
           x.geminiNotaPedidaCiclo = false;
           // Los de Claude lo hacen con su hook (hook-compactando.mjs).
           if (clase !== "claude") void olvidarModoLider(g.sid, PA_STATE);
+          dichoDesde.olvidar(g.sid);
         }
         // La marca de la lista (compactando.ts): en Claude la pone y la saca su hook. Se saca también al cerrar el turno, por si no llegó a compactar
         // (si falla, Claude no corre su PostCompact y la fila seguiría compactando hasta vencer).
@@ -1675,7 +1693,7 @@ export async function carpetaDe(v: unknown, home = HOME): Promise<string | undef
  * Un líder nuevo con su primer mensaje. Carpeta: la que viene en `carpeta` (elegida a mano, manda siempre); si no viene y `auto` es
  * `true`, el proyecto que nombra el mensaje (`carpeta-auto.ts`, con el registry de esta máquina); si tampoco, `~`. Devuelve su session_id.
  */
-export async function nuevo(x: { modelo: string; effort: string; texto: string; imagenes?: unknown; modo?: string; rol?: string; carpeta?: unknown; auto?: unknown; cuenta?: unknown; ultracode?: unknown; fast?: unknown; permisoAuto?: boolean; remitente?: Remitente }, de?: { sid: string; origen: Origen; ausencia?: Ausencia }): Promise<string> {
+export async function nuevo(x: { modelo: string; effort: string; texto: string; imagenes?: unknown; modo?: string; rol?: string; carpeta?: unknown; auto?: unknown; cuenta?: unknown; ultracode?: unknown; fast?: unknown; permisoAuto?: boolean; remitente?: Remitente; desde?: Aparato }, de?: { sid: string; origen: Origen; ausencia?: Ausencia }): Promise<string> {
   const imagenes = imagenesDe(x.imagenes);
   const texto = textoDe(x.texto, imagenes);
   const modo = modoDe(x.modo);
@@ -1718,7 +1736,7 @@ export async function nuevo(x: { modelo: string; effort: string; texto: string; 
   const p = lanzar(g, false, local, extra);
   p.ocupado = true;
   p.turno = [paraRelevo(dicho)];
-  p.p.stdin!.write(lineaUsuario(modo1 + dicho, imagenes));
+  p.p.stdin!.write(lineaUsuario(modo1 + notaDelante(g, texto, x) + dicho, imagenes));
   alEv(g.sid, { tipo: "estado", ocupado: true, vivo: true });
   alCambio();
   return g.sid;
@@ -1773,7 +1791,7 @@ async function mandarConResumen(x: { sid: string; texto: string; imagenes?: unkn
   }
   const nuevo = await ramificarRelevo(sid, uuid, modelo, effort, g, fam);
   await seguirNombre(sid, nuevo);
-  await mandar({ sid: nuevo, texto: x.texto, imagenes: x.imagenes, modelo, effort, ...(x.nota ? { nota: x.nota.replaceAll(sid, nuevo) } : {}), ...(x.remitente ? { remitente: x.remitente } : {}) });
+  await mandar({ sid: nuevo, texto: x.texto, imagenes: x.imagenes, modelo, effort, ...(x.nota ? { nota: x.nota.replaceAll(sid, nuevo) } : {}), ...(x.remitente ? { remitente: x.remitente } : {}), ...(x.desde ? { desde: x.desde } : {}) });
   return nuevo;
 }
 
@@ -1878,7 +1896,7 @@ export async function mandarDirecto(x: { sid: string; texto: string; imagenes?: 
   p.directos.push({ uuid, texto: texto.trim(), dicho });
   // El puente de Gemini lo entrega en el próximo límite de paso de agy (corta a agy y sigue en la misma conversación) y devuelve el eco.
   // El de Codex no corta el turno: lo pone primero en el que sigue y ahí devuelve el eco.
-  p.p.stdin!.write(lineaUsuario((x.nota ?? "") + dicho, imagenes, p.clase === "gemini" || p.clase === "dsh" || p.clase === "opencode" || p.clase === "codex" || p.clase === "grok", uuid));
+  p.p.stdin!.write(lineaUsuario(notaDelante(g, texto, x) + dicho, imagenes, p.clase === "gemini" || p.clase === "dsh" || p.clase === "opencode" || p.clase === "codex" || p.clase === "grok", uuid));
   // Primero el mensaje y después soltar la pregunta: `claude` lo entrega junto con el resultado de la herramienta que esperaba.
   if (x.persona) soltarPreguntas(sid, p);
 }
@@ -1977,6 +1995,7 @@ async function mandarYa(x: { sid: string; texto: string; imagenes?: unknown; mod
   if (cruza) {
     p = undefined;
     await olvidarModoLider(g.sid, PA_STATE);
+    dichoDesde.olvidar(g.sid);
     // Volviendo a Claude tras un corte: retoma su archivo en el último mensaje que la vista conserva (`--resume-session-at`).
     const desde = await cambiarDeMotor(g, modelo);
     if (desde) extraCruce = { ...extraCruce, desde };
@@ -2008,7 +2027,7 @@ async function mandarYa(x: { sid: string; texto: string; imagenes?: unknown; mod
   const origen = recienTraidos.get(g.sid);
   recienTraidos.delete(g.sid);
   const aviso = origen ? avisoTraido(workersVivos(g.sid), origen) : "";
-  p.p.stdin!.write(lineaUsuario(aviso + lineaDelModo + (x.nota ?? "") + dicho, imagenes));
+  p.p.stdin!.write(lineaUsuario(aviso + lineaDelModo + notaDelante(g, texto, x) + dicho, imagenes));
   alEv(g.sid, { tipo: "estado", ocupado: true, vivo: true });
   if (trabada && !cuentaTrabadaAvisada.has(`${g.sid}:${trabada}`)) {
     cuentaTrabadaAvisada.add(`${g.sid}:${trabada}`);
@@ -2123,7 +2142,7 @@ const lado = (sid: string, fam: Familia) => path.join(ESTADO, fam === "gemini" ?
  * de la rama que sigue. Sirve igual para un líder sin proceso (Murió, Cerrado, o abierto antes en una terminal y ya
  * cerrado). Sólo `claude` (no Gemini ni Ollama ni locales) y nunca a mitad de un turno ni con otro proceso en la sesión.
  */
-export async function rebobinar(x: { sid: string; uuid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; previa?: boolean }): Promise<string | null> {
+export async function rebobinar(x: { sid: string; uuid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; previa?: boolean; desde?: Aparato }): Promise<string | null> {
   const sid = String(x?.sid);
   if (mandando.has(sid)) throw errorT("main.respondiendo");
   mandando.add(sid);
@@ -2141,7 +2160,7 @@ export async function rebobinar(x: { sid: string; uuid: string; texto: string; i
       if (t && (await cadenaHasta(t, String(x.uuid)))?.previa) {
         const nuevo = await ramificar({ sid, uuid: x.uuid, modelo: x.modelo, effort: x.effort });
         await seguirNombre(sid, nuevo);
-        await mandar({ sid: nuevo, texto: x.texto, imagenes: x.imagenes, modelo: x.modelo, effort: x.effort });
+        await mandar({ sid: nuevo, texto: x.texto, imagenes: x.imagenes, modelo: x.modelo, effort: x.effort, ...(x.desde ? { desde: x.desde } : {}) });
         return nuevo;
       }
     }
@@ -2246,7 +2265,7 @@ async function planRelevo(sid: string, uuid: string): Promise<PlanRelevo | null>
  * mensaje (todos los motores) y se anota un corte: la vista esconde lo que había después. El mensaje nuevo abre la sesión fresca con ese relevo.
  * Claude (mensaje de otro tramo) retoma su archivo en su último mensaje anterior (`--resume-session-at`) y el relevo trae sólo lo que falta hasta ahí.
  */
-async function rebobinarRelevo(plan: PlanRelevo, x: { sid: string; uuid: string; texto: string; imagenes?: unknown; modelo: string; effort: string }): Promise<void> {
+async function rebobinarRelevo(plan: PlanRelevo, x: { sid: string; uuid: string; texto: string; imagenes?: unknown; modelo: string; effort: string } & ConNota): Promise<void> {
   const sid = String(x.sid);
   const uuid = String(x.uuid);
   const imagenes = imagenesDe(x.imagenes);
@@ -2298,15 +2317,18 @@ async function rebobinarRelevo(plan: PlanRelevo, x: { sid: string; uuid: string;
     const q = lanzar(g, true, undefined, { desde: propio!.uuid });
     q.ocupado = true;
     q.turno = [texto];
-    q.p.stdin!.write(lineaUsuario(dePersona(texto), imagenes));
+    // Volvió a antes de cuando se le dijo desde dónde escribe.
+    dichoDesde.olvidar(g.sid);
+    q.p.stdin!.write(lineaUsuario(notaDelante(g, texto, x) + dePersona(texto), imagenes));
     alEv(g.sid, { tipo: "estado", ocupado: true, vivo: true });
     alCambio();
     return;
   }
-  await mandarYa({ sid, texto: x.texto, imagenes: x.imagenes, modelo, effort });
+  dichoDesde.olvidar(g.sid);
+  await mandarYa({ sid, texto: x.texto, imagenes: x.imagenes, modelo, effort, ...(x.desde ? { desde: x.desde } : {}) });
 }
 
-async function rebobinarYa(x: { sid: string; uuid: string; texto: string; imagenes?: unknown; modelo: string; effort: string }): Promise<void> {
+async function rebobinarYa(x: { sid: string; uuid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; desde?: Aparato }): Promise<void> {
   const sid = String(x?.sid);
   const uuid = String(x?.uuid);
   if (!SID.test(sid)) throw errorT("main.sesionRara", { v: sid });
@@ -2339,7 +2361,8 @@ async function rebobinarYa(x: { sid: string; uuid: string; texto: string; imagen
   const q = lanzar(g, true, undefined, { desde: uuid });
   q.ocupado = true;
   q.turno = [texto];
-  q.p.stdin!.write(lineaUsuario(dePersona(texto), imagenes));
+  dichoDesde.olvidar(g.sid);
+  q.p.stdin!.write(lineaUsuario(notaDelante(g, texto, x) + dePersona(texto), imagenes));
   alEv(g.sid, { tipo: "estado", ocupado: true, vivo: true });
   alCambio();
 }
@@ -2671,6 +2694,8 @@ async function anotar(
   x: { modelo: string; effort: string; nombre?: unknown; modo: Modo },
 ): Promise<{ ok: true; nuevo: boolean } | { ok: false; motivo: "sinSesion" | "sinCarpeta" }> {
   const ahora = Math.floor(Date.now() / 1000);
+  // Vuelve de una terminal o de un proceso que murió: pudo compactar sin que Trama lo viera.
+  dichoDesde.olvidar(sid);
   const ls = await lideresApp();
   const ya = ls.find((l) => l.sid === sid);
   if (ya) {

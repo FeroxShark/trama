@@ -63,6 +63,12 @@ function textoUsuario(content: unknown): string {
 
 type Dato = { cwd: string | null; primero: string; resumen: string; titulo: string; ia: string; ultimo: string; modelo: string | null; usuarios: number; deTrama: boolean };
 
+/** Sin la nota que Trama le antepone a un mensaje; una cortada por la mitad no dice nada de lo que escribió la persona. */
+const sinNota = (t: string): string => {
+  const s = t.replace(/^(?:\[trama\] [\s\S]*?\n\n)+/, "");
+  return s.startsWith("[trama] ") ? "" : s;
+};
+
 /** Junta lo que dicen las líneas de un trozo (el que viene después pisa al anterior). `parcial`: la primera línea pudo quedar cortada. */
 function recorrer(texto: string, d: Dato, parcial: boolean): void {
   const lineas = texto.split("\n");
@@ -90,11 +96,11 @@ function recorrer(texto: string, d: Dato, parcial: boolean): void {
         if (typeof o.summary === "string" && o.summary.trim() && !d.resumen) d.resumen = o.summary;
         break;
       case "last-prompt":
-        if (typeof o.lastPrompt === "string" && o.lastPrompt.trim()) d.ultimo = o.lastPrompt;
+        if (typeof o.lastPrompt === "string" && sinNota(o.lastPrompt).trim()) d.ultimo = sinNota(o.lastPrompt);
         break;
       case "user": {
         if (o.isSidechain === true) break;
-        const t = o.isMeta === true ? "" : textoUsuario((o.message as { content?: unknown } | undefined)?.content);
+        const t = o.isMeta === true ? "" : sinNota(textoUsuario((o.message as { content?: unknown } | undefined)?.content));
         if (t.trim() && !ES_ETIQUETA.test(t)) {
           d.usuarios++;
           if (!d.primero) d.primero = t;

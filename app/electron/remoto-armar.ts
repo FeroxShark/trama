@@ -17,12 +17,13 @@ import { nodosCelular } from "./celular-nodos.js";
 import { workersRemotosActivos } from "./cli/pa/async.js";
 import type { Env } from "./cli/pa/entorno.js";
 import { identidadEsta } from "./consulta.js";
+import { ipDeVerdad, type QuienEs } from "./desde-donde.ts";
 import { log, silencio } from "./log.js";
 import { contarClientes, escuchar, llamarRemoto, ponerEnlaceRemoto, soltarRemoto } from "./nucleo.js";
 import { ESTADO } from "./pa.js";
 import { crearRemoto, leerConfig, lectorRevocados, REVOCADOS_ARCHIVO } from "./remoto.js";
 import { remotoHttps, type AvisoHttpsRemoto } from "./remoto-https.ts";
-import { permitido, tailnet } from "./tailnet.js";
+import { ipLimpia, permitido, tailnet } from "./tailnet.js";
 import { crearRemotoLocal, IP_LOCAL, modoLocal, puertoLocal } from "./modo-local.js";
 
 /** Cada cuánto se le pregunta a Tailscale por las dudas (y se reintenta escuchar). */
@@ -160,6 +161,21 @@ function armarTailnet(o: OpcionesArmar) {
       desarmar();
     }
     if (!yo) return false;
+    // Desde qué aparato pide cada cliente (desde-donde.ts). El núcleo recibe la IP del socket, que con HTTPS es la de esta máquina.
+    const aparatos = new Map<string, string>();
+    const anotarAparato = (s: http.Server) =>
+      s.prependListener("request", (req: http.IncomingMessage) => {
+        const c = req.headers["x-trama-cliente"];
+        const ip = ipLimpia(req.socket.remoteAddress);
+        if (typeof c !== "string" || !yo.ips.includes(ip)) return;
+        if (aparatos.size > 200) aparatos.clear();
+        aparatos.set(c, ipLimpia(ipDeVerdad(ip, req.headers["x-forwarded-for"], yo.ips)));
+      });
+    const quienEs = async (cliente: string, ip: string | undefined): Promise<QuienEs | null> => {
+      if (!ip) return null;
+      const de = yo.ips.includes(ip) ? (aparatos.get(cliente) ?? ip) : ip;
+      return yo.ips.includes(de) ? { nodo: null, propia: true } : { nodo: await red.quien(de), propia: false };
+    };
     const remoto = crearRemoto({
       dist: o.dist,
       preload: o.preload,
@@ -178,13 +194,18 @@ function armarTailnet(o: OpcionesArmar) {
       },
       ...(corte ? { revocado: (ip: string) => corte.revocado(nodos.get(ip)) } : {}),
       // `tailnet`: aun con el motor en modo local, lo que entra por acá es el celular (no puede lo de la PC).
-      llamar: (canal, args, cliente, ip) => llamarRemoto(canal, args, cliente, ip, { tailnet: true }),
+      llamar: (canal, args, cliente, ip) => llamarRemoto(canal, args, cliente, ip, { tailnet: true, quienEs: () => quienEs(cliente, ip) }),
       consulta: o.consulta,
       identidad: identidadEsta,
       seFue: soltarRemoto,
       changelog: CHANGELOG,
     });
-    const abiertos = await Promise.allSettled(yo.ips.map((ip) => remoto.escuchar(ip, c.puerto)));
+    const abrirEn = async (ip: string) => {
+      const s = await remoto.escuchar(ip, c.puerto);
+      anotarAparato(s);
+      return s;
+    };
+    const abiertos = await Promise.allSettled(yo.ips.map(abrirEn));
     const servidores = abiertos.flatMap((a) => (a.status === "fulfilled" ? [a.value] : []));
     if (!servidores.length) return false;
     const faltan = yo.ips.filter((_, i) => abiertos[i].status === "rejected");
@@ -192,7 +213,7 @@ function armarTailnet(o: OpcionesArmar) {
     const url = `http://${yo.nombre}:${c.puerto}/`;
     const quitarDifusion = escuchar(remoto.difundir);
     const quitarClientes = contarClientes(remoto.conectados);
-    actual = { firma, url, servidores, quitar: () => (quitarDifusion(), quitarClientes()), faltan, abrir: (ip) => remoto.escuchar(ip, c.puerto), cortar: remoto.cortarRevocados };
+    actual = { firma, url, servidores, quitar: () => (quitarDifusion(), quitarClientes()), faltan, abrir: abrirEn, cortar: remoto.cortarRevocados };
     await publicar(actual, yo.nombre, yo.ips, c);
     // Con alguna IP sin abrir devuelve false: el ciclo reintenta pronto en vez de esperar el respaldo de 5 min.
     return !faltan.length;
