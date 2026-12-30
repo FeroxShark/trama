@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
   CONFIG_SIN_CONTESTAR, configSinContestar, crearSinContestar, direccionPanel, enviarAlPanel, finalDe, fondoAbierto, mirarLider, motivoDeTexto, origenDe,
-  pideRespuesta, proximaHora, textoPlano, VENCIDO_MS, type Aviso, type ConfigSinContestar, type DepsSinContestar, type Fuentes, type Mirado,
+  pideRespuesta, preguntaDe, principioDe, proximaHora, textoPlano, VENCIDO_MS, type Aviso, type ConfigSinContestar, type DepsSinContestar, type Fuentes, type Mirado,
 } from "../electron/sin-contestar.ts";
 import { tareasDeFondo } from "../src/hilo/fondo-logica.ts";
 
@@ -437,6 +437,58 @@ test("el texto: plano, el final y hasta 300 letras", () => {
   const t = finalDe("palabra ".repeat(100) + "final");
   assert.ok([...t].length <= 300);
   assert.ok(t.startsWith("…palabra") && t.endsWith("final"));
+});
+
+/** El cierre de un mensaje de verdad: el panel mostraba el medio de la viñeta en vez de la pregunta. */
+const CASO_REAL = `- **Adentro del chat:** pegado arriba de donde escribís, en lugar de «esperando 3 ayudantes». Sería un solo renglón para no taparte la vista, y si lo tocás se abre como en la imagen.
+
+Aparece sólo cuando hay ayudantes trabajando. El mapa de Flow queda igual, para cuando quieras ver el detalle de cada uno.
+
+¿Hago la C así, en los dos lugares?`;
+
+test("la pregunta del mensaje: la última, sola y entera, sin Markdown", () => {
+  const casos: [string, string][] = [
+    [CASO_REAL, "¿Hago la C así, en los dos lugares?"],
+    // Con más texto después, y varias: la última.
+    ["¿Lo publico?\n\nLas pruebas pasaron.", "¿Lo publico?"],
+    ["¿Va la A? Si no, ¿va la **B**?", "¿va la B?"],
+    ["¿Hago la C (¿te acordás?) o la B?", "¿Hago la C (¿te acordás?) o la B?"],
+    ["Quedó. ¿Uso el\nnombre `corto` o [el largo](https://a.test/?b=1)?", "¿Uso el nombre corto o el largo?"],
+    ['¿Dejo el botón "Guardar"?', '¿Dejo el botón "Guardar"?'],
+    ["**¿Sigo?**", "¿Sigo?"],
+    // Inglés: la oración que termina en «?».
+    ["All checks passed. **Should we go with option C, in both places?**\n\nNothing else changed.", "Should we go with option C, in both places?"],
+    ["## Next\nIt works (v0.4.2). Do we ship it, e.g. tonight?", "Do we ship it, e.g. tonight?"],
+    ["Done. (Should I push?)", "Should I push?"],
+    // Adentro de una viñeta, de una lista numerada o de una cita.
+    ["Falta decidir:\n- El color queda.\n- **Tamaño:** ¿grande o chico?\n- La letra queda.", "¿grande o chico?"],
+    ["To decide:\n1. Color stays\n2. Do we keep the size?\n3. Font stays", "Do we keep the size?"],
+    ["> Should we proceed?", "Should we proceed?"],
+    // En código, en una dirección o entre comillas no cuenta.
+    ["¿Lo corro?\n\n```js\nconfirm('¿Seguro?')\nconst a = b ? c : d;\n```", "¿Lo corro?"],
+    ["¿Lo abro? Está en https://ejemplo.test/?a=2 y en `a?b`.", "¿Lo abro?"],
+    ["¿Lo cambio? Antes decía «¿Seguimos?».", "¿Lo cambio?"],
+    // La que se contesta sola no pide nada, y no se lleva puesta a la de antes.
+    ["¿Lo publico? ¿Por qué fallaba? Porque faltaba un permiso.", "¿Lo publico?"],
+    // Sin pregunta: la última oración que pide algo o, si no, el último párrafo.
+    ["Hay dos variantes. Decime **A o B**. Las dos andan.", "Decime A o B."],
+    ["Corré esto:\n\n```sh\n! sudo servicio iniciar\n```", "! sudo servicio iniciar"],
+    ["It is ready. Please confirm the date.\n\nThanks.", "Please confirm the date."],
+    ["Primero.\n\nLa dirección es https://ejemplo.test/?a=2\n\n```js\na ? b : c\n\nd\n```", "La dirección es https://ejemplo.test/?a=2"],
+    ["Quedó listo.\n\nNo hay **nada** más.\n", "No hay nada más."],
+    ["", ""],
+    // Una pregunta lejana pierde contra el pedido del cierre.
+    ["¿Qué encontré? Tres cosas.\n\n" + "Las pruebas pasaron. ".repeat(50) + "\n\nElegí una opción.", "Elegí una opción."],
+  ];
+  for (const [md, esperado] of casos) assert.equal(preguntaDe(md), esperado, md);
+});
+
+test("una pregunta larga se corta al final, nunca al principio", () => {
+  const larga = preguntaDe("Quedó listo. ¿Hago " + "esto y ".repeat(100) + "lo otro?");
+  const corta = principioDe(larga, 300);
+  assert.ok([...corta].length <= 300);
+  assert.ok(corta.startsWith("¿Hago esto y") && /(?:esto|y)…$/.test(corta), corta);
+  assert.equal(principioDe("¿Sigo?", 300), "¿Sigo?");
 });
 
 test("la configuración: topes de minutos y direcciones que no sirven", () => {

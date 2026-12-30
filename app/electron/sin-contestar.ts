@@ -167,6 +167,106 @@ export function textoDePedido(md: string): string {
   return letras.length <= TOPE_TEXTO ? letras.join("") : letras.slice(0, TOPE_TEXTO - 1).join("") + "…";
 }
 
+/** El principio del texto, hasta `tope` letras, cortado en una palabra: lo que falta es siempre el final. */
+export function principioDe(texto: string, tope = TOPE_TEXTO): string {
+  const letras = [...texto];
+  if (letras.length <= tope) return texto;
+  const cabeza = letras.slice(0, tope - 1).join("");
+  const espacio = cabeza.lastIndexOf(" ");
+  return (espacio > cabeza.length - 40 ? cabeza.slice(0, espacio) : cabeza).trimEnd() + "…";
+}
+
+const CERCA = /^ {0,3}(?:`{3}|~{3})/;
+/** Un renglón que no sigue al de arriba: viñeta, título, cita, fila de tabla, cerca de código o comando para correr. */
+const ARRANCA = /^\s*(?:(?:[-*+]|\d+[.)]|#{1,6})\s|>|\||`{3}|~{3}|![ \t])/;
+const TITULO = /^\s*#{1,6}\s/;
+
+/** Dónde empieza y termina el bloque (párrafo, viñeta, título) que tiene la letra `i`. */
+function bloqueDe(md: string, i: number): { inicio: number; fin: number } {
+  let inicio = md.lastIndexOf("\n", i - 1) + 1;
+  const finDe = (desde: number) => (md.indexOf("\n", desde) + 1 || md.length + 1) - 1;
+  let fin = finDe(i);
+  while (inicio > 0 && !ARRANCA.test(md.slice(inicio, finDe(inicio)))) {
+    const previo = inicio >= 2 ? md.lastIndexOf("\n", inicio - 2) + 1 : 0;
+    const renglon = md.slice(previo, inicio - 1);
+    if (!renglon.trim() || TITULO.test(renglon) || CERCA.test(renglon)) break;
+    inicio = previo;
+  }
+  while (fin < md.length && !TITULO.test(md.slice(inicio, fin))) {
+    const hasta = finDe(fin + 1);
+    const renglon = md.slice(fin + 1, hasta);
+    if (!renglon.trim() || ARRANCA.test(renglon)) break;
+    fin = hasta;
+  }
+  return { inicio, fin };
+}
+
+/** Dónde empieza, dentro del bloque, la oración que llega hasta `i`. Una abreviatura («e.g.», «p. ej.») no la corta. */
+function inicioDeOracion(visible: string, inicio: number, i: number): number {
+  const antes = [...visible.slice(inicio, i).matchAll(/(?<!(?<![\p{L}\p{N}])(?:e\.g|i\.e|vs|p|ej|sr|sra|mr|mrs|dr))[.!?…][)\]]*\s+/giu)].at(-1);
+  return antes ? inicio + antes.index + antes[0].length : inicio;
+}
+
+/** Limpia un pedazo cortado del mensaje: sin la viñeta del principio ni una marca que quedó abierta. */
+function limpiarPedazo(pedazo: string): string {
+  const plano = textoPlano(pedazo.replace(/^\s*(?:(?:[-*+]|\d+[.)]|#{1,6})\s+|>\s?)+(?:\[[ xX]\]\s+)?/, ""));
+  const sinAbrir = /^[_\s[]*/.exec(plano)![0].length;
+  const resto = plano.slice(sinAbrir);
+  return resto.startsWith("(") && !resto.includes(")") ? resto.slice(1).trim() : resto.trim();
+}
+
+/** La última pregunta de `visible`, entera: desde su «¿» o, si no tiene, desde que empieza la oración. */
+function ultimaPregunta(md: string, visible: string): { inicio: number; fin: number } | null {
+  for (let i = visible.lastIndexOf("?"); i >= 0; i = i > 0 ? visible.lastIndexOf("?", i - 1) : -1) {
+    // «a?b» y «(?)» no preguntan nada.
+    if (/[\p{L}\p{N}]/u.test(visible[i + 1] ?? "") || md[i - 1] === "(") continue;
+    const parrafo = [...md.slice(0, i).matchAll(/\n[ \t]*\n/g)].at(-1);
+    const piso = parrafo ? parrafo.index + parrafo[0].length : 0;
+    // El «¿» de este «?»: los que ya cerraron otra pregunta no cuentan.
+    let abiertas = 1;
+    let abre = i - 1;
+    for (; abre >= piso; abre--) {
+      if (visible[abre] === "?") abiertas++;
+      else if (visible[abre] === "¿" && --abiertas === 0) break;
+    }
+    const fin = i + 1 + /^[?!]*/.exec(visible.slice(i + 1))![0].length;
+    if (abre >= piso) return { inicio: abre, fin };
+    // Sin «¿», un «?» suelto («a ? b : c») no cierra ninguna oración.
+    if (/\s/.test(md[i - 1] ?? " ")) continue;
+    return { inicio: inicioDeOracion(visible, bloqueDe(md, i).inicio, i), fin };
+  }
+  return null;
+}
+
+/** La última oración que pide algo sin preguntarlo («Decime A o B»). */
+function ultimoPedido(md: string, visible: string): { inicio: number; fin: number } | null {
+  const afirmativo = visible.replace(NEGACION, ocultar);
+  const pedido = PEDIDOS.flatMap((p) => [...afirmativo.matchAll(p)]).sort((a, b) => a.index - b.index).at(-1);
+  if (!pedido) return null;
+  const { inicio, fin } = bloqueDe(md, pedido.index);
+  const sigue = pedido.index + pedido[0].length;
+  const corte = visible.slice(sigue, fin).search(/[.!?](?=\s|$)/);
+  return { inicio: inicioDeOracion(visible, inicio, pedido.index), fin: corte < 0 ? fin : sigue + corte + 1 };
+}
+
+/**
+ * Lo que el mensaje le pregunta al dueño, solo y entero, sin Markdown (lo muestra «Necesita tu respuesta»): la última pregunta; si no hay,
+ * la última oración que pide algo; si tampoco, el último párrafo. No cuenta lo que está en código, en una dirección o entre comillas,
+ * ni la pregunta que se contesta sola. Una pregunta que quedó lejos del cierre pierde contra un pedido que está en el cierre.
+ */
+export function preguntaDe(md: string): string {
+  // La puntuación con la que terminaba la oración de antes se queda: puede ser el «?» de otra pregunta.
+  const visible = hacerVisible(md).replace(AUTO_RESPUESTA, (m) => (/^[.!?;\n]/.test(m) ? m[0] + ocultar(m.slice(1)) : ocultar(m)));
+  const pregunta = ultimaPregunta(md, visible);
+  const pedido = ultimoPedido(md, visible);
+  const cierre = md.length - COLA_TAM;
+  const gana = pregunta && pedido && pregunta.fin < cierre && pedido.fin >= cierre ? pedido : pregunta ?? pedido;
+  const dicho = gana ? limpiarPedazo(md.slice(gana.inicio, gana.fin)) : "";
+  if (dicho) return dicho;
+  const parrafos = md.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[ \t]*$|(?![\s\S]))/gm, "\n\n").split(/\n[ \t]*\n/);
+  return parrafos.map(textoPlano).findLast(Boolean) ?? "";
+}
+
 const nombreDePanel = (s: string) => [...s.replace(/[\x00-\x1f\x7f]+/g, " ").trim()].slice(0, TOPE_NOMBRE).join("").trim();
 
 export type MensajeFondo = {

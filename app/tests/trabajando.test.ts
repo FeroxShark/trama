@@ -219,7 +219,9 @@ test("contestó y sigue solo (workers, fondo o programado) → estado sigue; pre
 
   const pregunta = escena({ desde: null, fin: 9000, ultimoTexto: "Quedó hecho. ¿Publico los cambios ahora?", espera: { motivo: "pregunta", desde: 9000 } });
   assert.equal(pregunta.estado, "esperando");
-  assert.match(pregunta.renglones[0]!.texto, /Publico los cambios ahora/);
+  assert.deepEqual(pregunta.renglones, [{ k: "salida", texto: "¿Publico los cambios ahora?" }], "sólo la pregunta, sin lo de antes");
+  const larga = escena({ desde: null, fin: 9000, ultimoTexto: `Quedó hecho. ¿Publico ${"esto y ".repeat(100)}lo otro?`, espera: { motivo: "pregunta", desde: 9000 } });
+  assert.match(larga.renglones[0]!.texto, /^¿Publico esto y .*…$/, "larga, se corta al final");
   assert.equal(pregunta.opciones, undefined, "no inventa botones si no hay opciones reales");
   // Si ya hay tarjeta de pregunta a la vista, no se duplica.
   assert.equal(armarTrabajando({ ...base, desde: null, fin: 9000, ultimoTexto: "¿Publico?", conTarjetaPregunta: true }), null);

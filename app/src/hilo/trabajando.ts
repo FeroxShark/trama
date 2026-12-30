@@ -4,7 +4,7 @@
 import { antesYDespues, type Prensa } from "./cerebro/prensa-logica.ts";
 import type { EsperaLider, Hilo, HaceLider, Herramienta, Mensaje, Pregunta, SigueSolo } from "../datos/contrato.ts";
 import { terminoTodo } from "../../electron/espera.ts";
-import { pideRespuesta, textoDePedido } from "../../electron/sin-contestar.ts";
+import { pideRespuesta, preguntaDe, principioDe } from "../../electron/sin-contestar.ts";
 import type { EventoTrabajo as DelMotor } from "../../electron/trabajo-tipos.ts";
 import { esEspera } from "./accion-tipo.ts";
 import { clasificarPedido, delegaPa, dichoDe, dominio, iconoDe, limpiarComando, nombreArchivo, ocultarSecretos, recortarDetalle } from "./actividad-logica.ts";
@@ -488,7 +488,7 @@ export function armarTrabajando(d: DatosTrabajando): Trabajando | null {
     const necesita = d.espera?.motivo === "pregunta" || d.espera?.motivo === "pide" || pideEnTexto;
     if (necesita) {
       if (d.conTarjetaPregunta) return null;
-      const preg = d.ultimoTexto ? ocultarSecretos(textoDePedido(d.ultimoTexto)).slice(0, TOPE_LARGO) : "";
+      const preg = d.ultimoTexto ? principioDe(ocultarSecretos(preguntaDe(d.ultimoTexto)), TOPE_LARGO) : "";
       return {
         clave: `esperando:${preg}`,
         estado: "esperando",
