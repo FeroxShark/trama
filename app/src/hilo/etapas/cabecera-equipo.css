@@ -75,7 +75,7 @@
   font-weight: 600;
 }
 .eqc-linea[data-sale] {
-  animation: eqc-sale 0.15s ease-in both;
+  animation: eqc-sale 0.15s ease-out both;
 }
 @keyframes eqc-entra {
   from {
@@ -198,6 +198,10 @@ button.eqc-logos {
 }
 .eqc-uno[data-vivo][data-lugar="revisa"] > .eqc-paso > svg {
   animation: eqc-revisa 2.2s steps(10) infinite;
+}
+/* Sin foco no hay quien lo mire: quietos, como el logo que trabaja. */
+[data-sin-foco] .eqc-uno[data-vivo] > .eqc-paso > svg {
+  animation-play-state: paused;
 }
 /* El que espera saluda al llegar y queda quieto. */
 .eqc-uno[data-lugar="pregunta"] > .eqc-paso > svg {
