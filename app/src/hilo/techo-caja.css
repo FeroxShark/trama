@@ -153,7 +153,7 @@ button.techo-linea {
   scrollbar-width: thin;
 }
 /* Con la escena arriba, la lista abierta cede lo que ella ocupa: entre las dos no pueden empujar la caja. */
-.compo:has(> .lt-panel > .lt:not([data-plegada])) .techo-rollo {
+.compo:has(> .lt-panel > .lt:not([data-plegada], [data-chica])) .techo-rollo {
   max-height: max(6rem, min(24rem, 42vh) - 11rem);
 }
 .techo-parte {

@@ -248,6 +248,10 @@ button.lt-quien-n:focus-visible {
   border-radius: var(--r-xl);
   background: var(--sup-1);
 }
+/* Sin nada que mostrar: un solo renglón, con el logo adelante. */
+.lt[data-chica] > .lt-cab {
+  padding-left: var(--lt-col);
+}
 .lt-hueco {
   overflow: hidden;
   margin: 0 calc(var(--esp-3) * -1);
