@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A chat opens out of its row.** Tap it in the list and the row grows into the chat, with its logo and title settling at the top. On the phone, going back shrinks it into the same spot. It adds no delay, and with reduced motion on there is no animation.
 - **Audio and video play right inside the chat.** On your phone and on your computer, even when the files are large. On your phone you can also open document paths that couldn’t be tapped before.
 - When answering a question, tapping a photo only enlarges it: you pick with the option’s button and only “Send” sends it. What you type stays fully readable, and what you sent has “Change”.
 - **You can send without waiting for the upload.** Tap Send while the photo or video is still loading and carry on. The message goes out on its own when it finishes. If a photo cannot be read, you can tell which one by its name.

@@ -1,0 +1,33 @@
+/* «Se abre» (abrir.tsx): el cuadro final es el chat; la lista, la superficie y el título que viaja terminan escondidos. */
+.qce-ab-lista,
+.qce-ab-placa,
+.qce-ab-titulo {
+  position: absolute;
+  opacity: 0;
+}
+.qce-ab-lista {
+  inset: 0;
+  z-index: 1;
+  border-radius: 28px;
+  background: var(--sup-0);
+}
+.qce-ab-lista strong { position: absolute; left: 24px; top: 28px; font-size: 22px; font-weight: 600; }
+.qce-ab-fila { position: absolute; left: 12px; right: 12px; height: 68px; padding: 23px 20px; border-radius: 20px; background: var(--sup-2); }
+.qce-ab-fila:nth-of-type(1) { top: 76px; }
+.qce-ab-fila:nth-of-type(2) { top: 154px; }
+.qce-ab-fila:nth-of-type(3) { top: 232px; }
+.qce-ab-placa { left: 8px; right: 8px; top: 8px; height: 404px; z-index: 2; border-radius: 26px; background: var(--sup-2); }
+.qce-ab-titulo { left: 56px; top: 24px; z-index: 3; white-space: nowrap; font-size: 16px; }
+.qce:not([data-cuadro="final"]) .qce-ab-lista { animation: qce-seVa 0.2s linear var(--d) both; }
+.qce:not([data-cuadro="final"]) .qce-ab-placa { animation: qce-ab-crece 0.7s cubic-bezier(0.2, 0, 0, 1) var(--d) both; }
+.qce:not([data-cuadro="final"]) .qce-ab-titulo { animation: qce-ab-viaja 0.7s cubic-bezier(0.2, 0, 0, 1) var(--d) both; }
+@keyframes qce-ab-crece {
+  from { opacity: 1; clip-path: inset(146px 4px 190px 4px round 20px); }
+  55% { opacity: 1; }
+  to { opacity: 0; clip-path: inset(0 0 0 0 round 26px); }
+}
+@keyframes qce-ab-viaja {
+  from { opacity: 1; transform: translate(-24px, 153px); }
+  99% { opacity: 1; }
+  to { opacity: 0; transform: none; }
+}

@@ -7,7 +7,7 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { esAngosto } from "../../angosto";
 import { aLaVista, cuadros, empujes, puesto, sinCaja, unir, type Caja } from "./geometria";
-import "./abrir-chat.css";
+import "./abrir-chat-estilos.css";
 
 /** El renglón de un chat en la lista (la de islas, la de un renglón o la clásica). */
 const FILA = ".lista button[data-lider]";

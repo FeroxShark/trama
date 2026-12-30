@@ -55,7 +55,7 @@ test("el CI y el json dicen lo mismo", () => {
   const repartidas = partes(conf, "linux-ventana", n);
   assert.deepEqual(
     [...new Set(repartidas.flatMap((p) => p.pruebas))].sort(),
-    ["achicar-video", "ajustes", "avisos-llegan", "cabecera-pisa", "caja-teclado", "celular", "cerebro", "consola-logo", "dictado-caja", "enviar-red", "escena-trabaja", "etapas", "formato", "medio", "modelos-celu", "modos-logo", "pasos", "pregunta-fotos", "rayitas-celu", "recorrido", "recorrido-real", "repeticion", "rueda-chat", "trabaja-conectado", "worker-escenario"],
+    ["abrir-chat", "achicar-video", "ajustes", "avisos-llegan", "cabecera-pisa", "caja-teclado", "celular", "cerebro", "consola-logo", "dictado-caja", "enviar-red", "escena-trabaja", "etapas", "formato", "medio", "modelos-celu", "modos-logo", "pasos", "pregunta-fotos", "rayitas-celu", "recorrido", "recorrido-real", "repeticion", "rueda-chat", "trabaja-conectado", "worker-escenario"],
   );
   for (const p of repartidas) assert.ok(p.s < 300, `una parte suma ${p.s} s en la PC: en el CI pasaría los 6 min`);
 });
@@ -98,6 +98,10 @@ test("algo que toca todo: lo dice, va el juego corto y el completo queda para el
 test("la bandeja de salida corre sus dos pruebas, la de la ventana y la de la web con red frenada", () => {
   const r = ordenadas(elegir(["app/src/hilo/salida.ts"]));
   assert.ok(r.includes("enviar-ya") && r.includes("enviar-red"), r.join(", "));
+});
+
+test("«se abre» (el renglón que crece hasta ser el chat) corre su prueba", () => {
+  assert.ok(elegir(["app/src/hilo/abrir-chat/abrir-chat.ts"]).pruebas.includes("abrir-chat"));
 });
 
 test("lo que no es de la app no corre nada, y una prueba cambiada se corre", () => {

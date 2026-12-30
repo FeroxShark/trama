@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- **Un chat se abre desde su renglón.** Al tocarlo en la lista, el renglón crece hasta ser el chat, y su logo y su título se acomodan arriba. En el celular, al volver atrás se achica hasta el mismo lugar. No demora nada, y con «reducir movimiento» no se anima.
 - **Los audios y los videos se escuchan en el mismo chat.** En el celular y en la computadora, aunque pesen mucho. Por el celular también se abren las rutas de documentos que antes no se podían tocar.
 - Al contestar una pregunta, tocar una foto sólo la agranda: elegís con el botón de la opción y recién «Enviar» la manda. Lo que escribís se lee entero, y lo que mandaste tiene «Cambiar».
 - **Podés enviar sin esperar la carga.** Tocás Enviar con la foto o el video todavía cargando y seguís con lo tuyo. El mensaje sale solo cuando termina. Si una foto no se puede leer, se ve cuál es por su nombre.
