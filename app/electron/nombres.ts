@@ -9,7 +9,8 @@
 // fijados arriba de la barra, en el orden en que se fijaron (nada que ver con `fijadas`); `anclados_ts`: cuándo.
 // Con otras máquinas (`conMaquinas`) el fijado vive en la dueña del chat: `anclados` se ve con lo de todas, y en el archivo
 // un id con prefijo es uno que todavía no se le pudo mandar; `anclados_soltar`, los que falta soltar allá; `anclados_otras`, lo
-// último que dijo cada una (para que no se pierda con la máquina caída). Sin imports
+// último que dijo cada una (para que no se pierda con la máquina caída); `anclados_relojes`, su hora más alta. De los chats de acá,
+// `anclados_soltados` recuerda cuándo se soltó cada uno: un «fijar» repetido o viejo que llega tarde de otra máquina no lo revive. Sin imports
 // locales (el archivo y la escritura atómica vienen de nucleo.ts): lo prueba
 // `tests/nombres.test.ts`.
 import { readFile } from "node:fs/promises";
@@ -21,16 +22,32 @@ export const TITULO_MAX = 200;
 
 /** Lo que el usuario reordenó arrastrando: lo listado va primero y en ese orden (`src/barra/orden.ts`). */
 export type Orden = { carpetas: string[]; lideres: Record<string, string[]> };
-export type Nombres = { titulos: Record<string, string>; proyectos: Record<string, string>; fijadas: Record<string, string>; ocultos: string[]; anclados: string[]; orden: Orden; anclados_ts?: Record<string, number> };
-/** Un chat fijado en otra máquina, con su id de allá. `ts` (epoch ms): cuándo se fijó; 0, no se sabe (una versión que no lo anota). */
-export type Fijado = { id: string; ts: number };
-/** Lo que falta hacer en la dueña del chat. Al soltar, `ts` es el del fijado que se soltó: si allá lo volvieron a fijar después, queda. */
+export type Nombres = { titulos: Record<string, string>; proyectos: Record<string, string>; fijadas: Record<string, string>; ocultos: string[]; anclados: string[]; orden: Orden; anclados_ts?: Record<string, number>; anclados_reloj?: number; ilegible?: true };
+/**
+ * Un chat fijado en otra máquina, con su id de allá. `ts` (epoch ms): cuándo se fijó; 0, no se sabe (una versión que no lo anota).
+ * `crudo`: la hora como la dijo ella, si estaba tan adelantada que acá se recortó.
+ */
+export type Fijado = { id: string; ts: number; crudo?: number };
+/** Lo fijado en una máquina. `reloj`: la hora del último que soltó; lo que se fije después tiene que ser mayor. */
+export type FijadosDichos = { lista: Fijado[]; reloj: number };
+/** Lo que falta hacer en la dueña del chat, y cuándo se hizo: gana lo último. */
 export type FijadoPendiente = Fijado & { si: boolean };
 /** Las otras máquinas: su id es el prefijo de sus chats. `mandar`: hay algo pendiente para esa. */
 export type OtrasMaquinas = { esta: string; ids: readonly string[]; mandar(maquina: string): void };
 /** Lo que se guarda y no sale del almacén. */
-type Guardado = Nombres & { anclados_ts: Record<string, number>; anclados_soltar: Record<string, number>; anclados_otras: Record<string, Fijado[]> };
-/** Lo que se les avisa a las otras ventanas cuando cambia (el orden va aparte, en `nombres:orden`). */
+type Guardado = Nombres & { anclados_ts: Record<string, number>; anclados_soltar: Record<string, number>; anclados_otras: Record<string, Fijado[]>; anclados_relojes: Record<string, number>; anclados_soltados: Record<string, Soltado>; anclados_pedidos: Record<string, number> };
+/** Uno de acá que se soltó. `pedido`: la hora adelantada con que otra máquina lo había fijado (`anclados_pedidos`), por si la repite.
+ * `crudo`: lo mismo con la hora del «soltar», si se recortó. */
+type Soltado = { ts: number; pedido?: number; crudo?: number };
+/** Cuánto puede adelantarse la hora que dice otra máquina: más que esto se recorta. */
+export const MARGEN_HORA = 60_000;
+/** Cuántos soltados se recuerdan: los últimos. */
+export const SOLTADOS_MAX = 500;
+/** La hora más grande que entiende `Date`. */
+const HORA_MAX = 8.64e15;
+/** Un id de chat, como en el resto del motor (historial.ts, consumo.ts). El de otra máquina lleva una sola vez su prefijo. */
+const SID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const SID_GUARDADO = /^(?:[a-z][a-z0-9-]{0,15}:)?[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;/** Lo que se les avisa a las otras ventanas cuando cambia (el orden va aparte, en `nombres:orden`). */
 export type CambioNombres = Omit<Nombres, "orden">;
 /** Tope de una lista del orden: lo que mande de más un cliente roto no llena el archivo. */
 export const ORDEN_MAX = 2000;
@@ -43,18 +60,29 @@ const mapa = (x: unknown): Record<string, string> =>
 
 const lista = (x: unknown): string[] => (Array.isArray(x) ? [...new Set(x.filter(texto))].slice(0, ORDEN_MAX) : []);
 
-const hora = (x: unknown): number => (typeof x === "number" && Number.isFinite(x) && x > 0 ? x : 0);
+const hora = (x: unknown): number => (typeof x === "number" && Number.isFinite(x) && x > 0 ? Math.min(x, HORA_MAX) : 0);
+const recortar = (ts: number) => Math.min(ts, Date.now() + MARGEN_HORA);
+const crudo = (f: Fijado) => f.crudo ?? f.ts;
 const horas = (x: unknown): Record<string, number> =>
-  x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).flatMap(([k, v]) => (typeof v === "number" ? [[k, hora(v)]] : []))) : {};
+  x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).flatMap(([k, v]) => (typeof v === "number" && SID_GUARDADO.test(k) ? [[k, hora(v)]] : []))) : {};
 const fijados = (x: unknown): Fijado[] =>
-  Array.isArray(x) ? x.flatMap((f) => (texto(f?.id) ? [{ id: f.id, ts: hora(f.ts) }] : [])).slice(0, ORDEN_MAX) : [];
+  Array.isArray(x) ? x.flatMap((f) => (texto(f?.id) && SID.test(f.id) ? [{ id: f.id, ts: hora(f.ts), ...(hora(f.crudo) ? { crudo: hora(f.crudo) } : {}) }] : [])).slice(0, ORDEN_MAX) : [];
+const soltados = (x: unknown): Record<string, Soltado> =>
+  x && typeof x === "object" && !Array.isArray(x)
+    ? Object.fromEntries(Object.entries(x).flatMap(([k, v]) => (SID.test(k) && hora(v?.ts) ? [[k, { ts: hora(v.ts), ...(hora(v.pedido) ? { pedido: hora(v.pedido) } : {}), ...(hora(v.crudo) ? { crudo: hora(v.crudo) } : {}) }]] : [])).slice(-SOLTADOS_MAX))
+    : {};
+/** Los fijados del archivo con su hora. Los de una versión que no la anotaba se numeran: quedan en el orden que se veía, antes que todo lo nuevo. */
+function conHoras(ids: string[], ts: Record<string, number>): Record<string, number> {
+  let antes = 0;
+  return Object.fromEntries(ids.map((id) => [id, (antes = ts[id] || antes + 1)]));
+}
 
-/** Lo fijado en la máquina que contesta (`nombres:leer`, `nombres:cambio`): sólo lo suyo, no lo que juntó de otras. `null`: no lo dice. */
-export function fijadosDe(x: unknown): Fijado[] | null {
-  const n = x as { anclados?: unknown; anclados_ts?: unknown } | null;
-  if (!n || !Array.isArray(n.anclados)) return null;
+/** Lo fijado en la máquina que contesta (`nombres:leer`, `nombres:cambio`): sólo lo suyo, no lo que juntó de otras. `null`: no lo dice, o no pudo leerlo. */
+export function fijadosDe(x: unknown): FijadosDichos | null {
+  const n = x as { anclados?: unknown; anclados_ts?: unknown; anclados_reloj?: unknown; ilegible?: unknown } | null;
+  if (!n || !Array.isArray(n.anclados) || n.ilegible) return null;
   const ts = horas(n.anclados_ts);
-  return lista(n.anclados).filter((id) => !id.includes(":")).map((id) => ({ id, ts: ts[id] ?? 0 }));
+  return { lista: lista(n.anclados).filter((id) => SID.test(id)).map((id) => ({ id, ts: ts[id] ?? 0 })), reloj: hora(n.anclados_reloj) };
 }
 
 /** El orden como se guarda: listas de textos sin repetir; una carpeta sin líderes listados no queda. */
@@ -82,15 +110,16 @@ function versionAjena(crudo: string): boolean {
   }
 }
 
-const VACIO = (): Guardado => ({ titulos: {}, proyectos: {}, fijadas: {}, ocultos: [], anclados: [], anclados_ts: {}, anclados_soltar: {}, anclados_otras: {}, orden: { carpetas: [], lideres: {} } });
+const VACIO = (): Guardado => ({ titulos: {}, proyectos: {}, fijadas: {}, ocultos: [], anclados: [], anclados_ts: {}, anclados_soltar: {}, anclados_otras: {}, anclados_relojes: {}, anclados_soltados: {}, anclados_pedidos: {}, orden: { carpetas: [], lideres: {} } });
 
 /** Lo que hay en el archivo, o `null` si no es un nombres.json de esta versión. */
 function deTexto(crudo: string): Guardado | null {
   try {
     const j = JSON.parse(crudo);
     if (j?.version !== VERSION) return null;
-    return { titulos: mapa(j.titulos), proyectos: mapa(j.proyectos), fijadas: mapa(j.fijadas), ocultos: Array.isArray(j.ocultos) ? j.ocultos.filter(texto) : [], anclados: Array.isArray(j.anclados) ? [...new Set<string>(j.anclados.filter(texto))] : [], anclados_ts: horas(j.anclados_ts), anclados_soltar: horas(j.anclados_soltar),
-      anclados_otras: j.anclados_otras && typeof j.anclados_otras === "object" ? Object.fromEntries(Object.entries(j.anclados_otras).map(([m, v]) => [m, fijados(v)])) : {}, orden: limpiarOrden(j.orden) };
+    const anclados = lista(j.anclados).filter((id) => SID_GUARDADO.test(id));
+    return { titulos: mapa(j.titulos), proyectos: mapa(j.proyectos), fijadas: mapa(j.fijadas), ocultos: Array.isArray(j.ocultos) ? j.ocultos.filter(texto) : [], anclados, anclados_ts: conHoras(anclados, horas(j.anclados_ts)), anclados_soltar: horas(j.anclados_soltar),
+      anclados_otras: j.anclados_otras && typeof j.anclados_otras === "object" ? Object.fromEntries(Object.entries(j.anclados_otras).map(([m, v]) => [m, fijados(v)])) : {}, anclados_relojes: horas(j.anclados_relojes), anclados_soltados: soltados(j.anclados_soltados), anclados_pedidos: horas(j.anclados_pedidos), orden: limpiarOrden(j.orden) };
   } catch {
     return null;
   }
@@ -100,10 +129,16 @@ export function almacenNombres(archivo: string, escribir: (archivo: string, text
   let nombres: Guardado | null = null;
   let avisar: ((c: CambioNombres, junto: boolean) => void) | null = null;
   let otras: OtrasMaquinas | null = null;
+  /** El archivo estaba roto y sin respaldo: que no haya fijados no quiere decir que no los hubiera. */
+  let perdido = false;
 
   /** La otra máquina (de las configuradas) dueña de ese chat; `null`: es de acá, o de una que ya no está. */
   const maquinaDe = (id: string) => otras?.ids.find((m) => id.startsWith(`${m}:`)) ?? null;
   const conocido = (n: Guardado, m: string, pid: string) => n.anclados_otras[m]?.find((f) => `${m}:${f.id}` === pid);
+  /** ¿Se puede guardar? Uno de acá, o de una máquina configurada con su prefijo una sola vez. */
+  const valido = (id: string) => SID.test(id) || SID.test(id.slice((maquinaDe(id)?.length ?? -1) + 1));
+  /** ¿Lo tapa un soltado que falta mandar? No, si allá lo fijaron después. */
+  const tapado = (n: Guardado, pid: string, f: Fijado) => crudo(f) <= (n.anclados_soltar[pid] ?? -1);
   /**
    * Lo que se ve fijado: lo de acá, lo de las otras y lo que falta mandarles. El mismo orden en todos los aparatos: por
    * la hora en que se fijó y, sin hora, por máquina y lugar en su lista.
@@ -114,17 +149,17 @@ export function almacenNombres(archivo: string, escribir: (archivo: string, text
     if (!otras) return n.anclados.map((id) => ({ id, ts: n.anclados_ts[id] ?? 0 }));
     for (const m of otras.ids)
       for (const f of n.anclados_otras[m] ?? []) {
-        const suelto = n.anclados_soltar[`${m}:${f.id}`];
-        if (suelto === undefined || (suelto && f.ts && suelto !== f.ts)) sumar(`${m}:${f.id}`, f.ts, m);
+        if (!tapado(n, `${m}:${f.id}`, f)) sumar(`${m}:${f.id}`, f.ts, m);
       }
     for (const id of n.anclados) sumar(id, n.anclados_ts[id] ?? 0, id.includes(":") ? id.slice(0, id.indexOf(":")) : otras.esta);
     return [...todos.values()].sort((a, b) => a.ts - b.ts || (a.m < b.m ? -1 : a.m > b.m ? 1 : a.lugar - b.lugar)).map(({ id, ts }) => ({ id, ts }));
   }
-  function ver(n: Guardado): Nombres {
+  function ver(n: Guardado, ilegible = perdido): Nombres {
     const { titulos, proyectos, fijadas, ocultos, orden } = n;
     const f = vistos(n);
     const conHora = f.filter((x) => x.ts);
-    return { titulos, proyectos, fijadas, ocultos, anclados: f.map((x) => x.id), ...(conHora.length ? { anclados_ts: Object.fromEntries(conHora.map((x) => [x.id, x.ts])) } : {}), orden };
+    const reloj = Object.values(n.anclados_soltados).reduce((t, s) => Math.max(t, s.ts), 0);
+    return { titulos, proyectos, fijadas, ocultos, anclados: f.map((x) => x.id), ...(conHora.length ? { anclados_ts: Object.fromEntries(conHora.map((x) => [x.id, x.ts])) } : {}), ...(reloj ? { anclados_reloj: reloj } : {}), ...(ilegible ? { ilegible } : {}), orden };
   }
   /** `junto`: lo que cambió es de otra máquina (a las demás no se les devuelve). */
   const cambio = (n: Guardado, junto = false) => {
@@ -132,8 +167,22 @@ export function almacenNombres(archivo: string, escribir: (archivo: string, text
     const { orden: _, ...c } = ver(n);
     avisar(c, junto);
   };
-  /** La hora de uno que se fija ahora: después de todo lo fijado, aunque el reloj de otra máquina esté adelantado. */
-  const ahora = (n: Guardado) => vistos(n).reduce((t, f) => Math.max(t, f.ts + 1), Date.now());
+  /** La hora de uno que se fija ahora: después de todo lo fijado (que ya viene recortado), salvo lo que quedó anotado con un reloj de acá muy adelantado. */
+  const ahora = (n: Guardado) => vistos(n).reduce((t, f) => Math.max(t, Math.min(f.ts + 1, Date.now() + 2 * MARGEN_HORA)), Date.now());
+  /** La hora de algo que se hace ahora con un chat de otra máquina: después de todo lo que ella dijo, según su propio reloj. */
+  function ahoraAlla(n: Guardado, m: string, pid: string) {
+    const dichas = [...(n.anclados_otras[m] ?? []).map(crudo), n.anclados_relojes[m] ?? 0, n.anclados_soltar[pid] ?? 0, n.anclados_ts[pid] ?? 0];
+    return dichas.reduce((t, x) => Math.max(t, x + 1), ahora(n));
+  }
+  /** Recuerda que uno de acá se soltó. `ts`: la hora sin recortar. */
+  function recordar(n: Guardado, id: string, ts: number) {
+    const antes = n.anclados_soltados[id];
+    const pedido = n.anclados_pedidos[id] ?? antes?.pedido;
+    delete n.anclados_pedidos[id];
+    delete n.anclados_soltados[id];
+    n.anclados_soltados[id] = { ts: Math.max(recortar(ts), antes?.ts ?? 0), ...(pedido ? { pedido } : {}), ...(recortar(ts) < ts ? { crudo: ts } : {}) };
+    for (const viejo of Object.keys(n.anclados_soltados).slice(0, -SOLTADOS_MAX)) delete n.anclados_soltados[viejo];
+  }
   /** Suma uno en su lugar según la hora. */
   function poner(n: Guardado, id: string, ts: number) {
     const k = n.anclados.findIndex((x) => (n.anclados_ts[x] ?? 0) > ts);
@@ -171,18 +220,20 @@ export function almacenNombres(archivo: string, escribir: (archivo: string, text
         return { n: (nombres = n), fiel: true };
       }
       // De otra versión: vacío, como siempre. Roto: se prueba el respaldo.
-      if (versionAjena(crudo)) return { n: (nombres = VACIO()), fiel: true };
+      if (versionAjena(crudo)) return (perdido = true), { n: (nombres = VACIO()), fiel: true };
     }
     const bak = await readFile(`${archivo}.bak`, "utf8").then(
       deTexto,
       () => null,
     );
     if (crudo === null && codigo !== "ENOENT") return { n: bak ?? VACIO(), fiel: false };
+    perdido = crudo !== null && !bak;
     return { n: (nombres = bak ?? VACIO()), fiel: true };
   }
 
   async function leer(): Promise<Nombres> {
-    return ver((await cargar()).n);
+    const { n, fiel } = await cargar();
+    return ver(n, perdido || !fiel);
   }
 
   /** Para escribir: el estado real, o nada (se rechaza) si no se pudo leer, antes que pisar lo elegido a mano. */
@@ -211,15 +262,15 @@ export function almacenNombres(archivo: string, escribir: (archivo: string, text
     const n = await paraEscribir();
     const alla = conocido(n, m, pid);
     const falta = n.anclados.includes(pid);
-    const suelto = n.anclados_soltar[pid] !== undefined;
+    const seVe = falta || (!!alla && !tapado(n, pid, alla));
+    if (seVe === si || (si && !valido(pid))) return;
+    const ts = ahoraAlla(n, m, pid);
     if (si) {
-      if (falta || (alla && !suelto)) return;
       delete n.anclados_soltar[pid];
-      poner(n, pid, alla?.ts || ahora(n));
+      poner(n, pid, ts);
     } else {
-      if (!falta && (!alla || suelto)) return;
       // Uno pendiente puede estar yendo en este momento: también se suelta allá.
-      n.anclados_soltar[pid] = alla?.ts ?? n.anclados_ts[pid] ?? 0;
+      n.anclados_soltar[pid] = ts;
       sacar(n, pid);
     }
     cambio(n, true);
@@ -236,12 +287,24 @@ export function almacenNombres(archivo: string, escribir: (archivo: string, text
       if (nombres && (o || habia)) cambio(nombres, true);
     },
     /** Lo que hay fijado ahora en otra máquina, dicho por ella. */
-    async conocer(m: string, lista: Fijado[]) {
+    async conocer(m: string, dichos: Fijado[], reloj = 0) {
+      if (!otras?.ids.includes(m)) return;
       const n = await paraEscribir();
-      if (JSON.stringify(n.anclados_otras[m] ?? []) === JSON.stringify(lista)) return;
+      const previos = n.anclados_otras[m];
+      const lista = fijados(dichos).map((f, i): Fijado => {
+        const pid = `${m}:${f.id}`;
+        const previo = conocido(n, m, pid);
+        // Una versión que no dice la hora: la que ya se le tenía acá o, si es nuevo, su lugar.
+        if (!f.ts) return { id: f.id, ts: previo?.ts || n.anclados_ts[pid] || (previos ? ahora(n) : i + 1) };
+        if (previo && crudo(previo) === f.ts) return previo;
+        const ts = recortar(f.ts);
+        return ts < f.ts ? { id: f.id, ts, crudo: f.ts } : { id: f.id, ts };
+      });
+      if (reloj === (n.anclados_relojes[m] ?? 0) && JSON.stringify(previos) === JSON.stringify(lista)) return;
+      if (reloj) n.anclados_relojes[m] = hora(reloj);
+      else delete n.anclados_relojes[m];
       const antes = JSON.stringify(vistos(n));
-      if (lista.length) n.anclados_otras[m] = lista;
-      else delete n.anclados_otras[m];
+      n.anclados_otras[m] = lista;
       if (JSON.stringify(vistos(n)) !== antes) cambio(n, true);
       await guardar();
     },
@@ -254,12 +317,19 @@ export function almacenNombres(archivo: string, escribir: (archivo: string, text
         ...suyos(n.anclados).map((id) => ({ id: id.slice(m.length + 1), si: true, ts: n.anclados_ts[id] ?? 0 })),
       ];
     },
-    /** Ya se hizo allá (y `conocer` ya lo sabe). Lo que cambió mientras viajaba sigue pendiente. */
-    async cumplir(m: string, hechos: readonly FijadoPendiente[]) {
+    /**
+     * Ya se hizo allá. Lo que cambió mientras viajaba sigue pendiente. `releido`: `conocer` ya lo sabe; si no se pudo releer
+     * (se cortó recién), se anota acá como quedó, así no se manda dos veces.
+     */
+    async cumplir(m: string, hechos: readonly FijadoPendiente[], releido = true) {
       const n = await paraEscribir();
       const antes = JSON.stringify(vistos(n));
       for (const h of hechos) {
         const pid = `${m}:${h.id}`;
+        if (!releido) {
+          const resto = (n.anclados_otras[m] ?? []).filter((f) => f.id !== h.id);
+          n.anclados_otras[m] = h.si ? [...resto, conocido(n, m, pid) ?? { id: h.id, ts: h.ts }] : resto;
+        }
         if (!h.si) n.anclados_soltar[pid] === h.ts && delete n.anclados_soltar[pid];
         else if (n.anclados.includes(pid) && (n.anclados_ts[pid] ?? 0) === h.ts) sacar(n, pid);
       }
@@ -313,26 +383,43 @@ export function almacenNombres(archivo: string, escribir: (archivo: string, text
     },
     /**
      * Fijar un chat arriba (`si`) o soltarlo. El nuevo va al final; repetir no cambia nada. `ts` lo manda otra máquina
-     * (`FijadoPendiente`): cuándo se fijó, o cuál es el fijado que se soltó.
+     * (`FijadoPendiente`): cuándo se hizo. Llega tarde y puede repetirse, así que no pisa algo posterior; lo hecho a mano acá, sí.
      */
     async anclar(sid: unknown, si: unknown, ts?: unknown) {
       if (!texto(sid) || typeof si !== "boolean") return;
       const m = maquinaDe(sid);
       if (m) return anclarAlla(m, sid, si);
       const n = await paraEscribir();
-      if (n.anclados.includes(sid) === si) return;
-      if (si) poner(n, sid, typeof ts === "number" ? hora(ts) : ahora(n));
-      else {
-        const suyo = n.anclados_ts[sid];
-        if (suyo && hora(ts) && suyo !== ts) return;
+      const esta = n.anclados.includes(sid);
+      const deAfuera = typeof ts === "number" ? hora(ts) || 1 : null;
+      const suelto = n.anclados_soltados[sid];
+      if (si) {
+        if (!valido(sid) || (!esta && n.anclados.length >= ORDEN_MAX)) return;
+        if (!esta && deAfuera !== null && suelto && (deAfuera <= suelto.ts || deAfuera === suelto.pedido)) return;
+        // Con la hora adelantada, soltarlo ahora quedaría «antes» de ese pedido: se recuerda cuál era.
+        const adelantado = deAfuera !== null && deAfuera > Date.now();
+        if (adelantado) n.anclados_pedidos[sid] = deAfuera;
+        if (!esta) poner(n, sid, deAfuera !== null ? recortar(deAfuera) : Math.max(ahora(n), (suelto?.ts ?? 0) + 1));
+        else if (!adelantado) return;
+        perdido = false;
+      } else {
+        const suyo = n.anclados_ts[sid] ?? 0;
+        if (deAfuera === null ? !esta : esta && suyo > deAfuera) return;
+        if (SID.test(sid)) recordar(n, sid, deAfuera === null ? Math.max(Date.now(), suyo) : deAfuera);
         sacar(n, sid);
       }
-      cambio(n);
+      if (esta !== si) cambio(n);
       await guardar();
+    },
+    /** ¿Ese «soltar» de otra máquina ya se hizo acá? (Lo repite si se cortó antes de la respuesta.) */
+    async yaSoltado(sid: string, ts: number): Promise<boolean> {
+      const s = (await cargar()).n.anclados_soltados[sid];
+      return !!s && (s.ts >= ts || s.crudo === ts);
     },
     /** La conversación sigue en otro session_id: si estaba fijada, el nuevo ocupa su lugar. */
     async relevarAnclado(de: unknown, a: unknown) {
       if (!texto(de) || !texto(a) || de === a) return;
+      if (!valido(a) || maquinaDe(de) !== maquinaDe(a)) return;
       const n = await paraEscribir();
       // De un chat de otra máquina, lo ya fijado lo releva ella; acá, sólo lo que falta mandarle.
       const soltar = n.anclados_soltar[de];
@@ -341,6 +428,10 @@ export function almacenNombres(archivo: string, escribir: (archivo: string, text
         n.anclados_soltar[a] = soltar;
       } else if (!n.anclados.includes(de)) return;
       const ts = n.anclados_ts[n.anclados.find((x) => x === de || x === a) ?? ""];
+      // Un «fijar» repetido del de antes no lo trae de vuelta al lado del nuevo.
+      const pedido = n.anclados_pedidos[de];
+      if (SID.test(de)) recordar(n, de, n.anclados_ts[de] ?? 0);
+      if (pedido) n.anclados_pedidos[a] = pedido;
       n.anclados = [...new Set(n.anclados.map((x) => (x === de ? a : x)))];
       delete n.anclados_ts[de];
       if (ts) n.anclados_ts[a] = ts;

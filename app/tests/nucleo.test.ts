@@ -123,6 +123,32 @@ test("fijar arriba: se guarda por el canal, y archivar o cerrar el chat (`settle
   await canales.get("nombres:anclar")!({}, "fijo-2", false);
 });
 
+test("fijados que llegan de otra máquina para un chat que siguió en uno limpio: con la hora adelantada también, y repetidos no sueltan el nuevo", async () => {
+  const canales = new Map(nucleo.manejadoresAnotados());
+  const anclar = (...a: unknown[]) => canales.get("nombres:anclar")!({}, ...a);
+  const fijados = async () => ((await canales.get("nombres:leer")!({})) as { anclados: string[] }).anclados;
+  const sigue = path.join(process.env.HILOS_STATE!, "sigue-en.json");
+  const hace = Math.floor(Date.now() / 1000) - 3600;
+  writeFileSync(sigue, JSON.stringify({ version: 1, sigue: [{ de: "viejo", a: "limpio", ts: hace }, { de: "otro", a: "otro-limpio", ts: hace }] }));
+  try {
+    const lejos = Date.now() + 1e11;
+    await anclar("otro", true, lejos);
+    assert.deepEqual(await fijados(), ["otro-limpio"]);
+    await anclar("otro-limpio", false);
+    // Los dos fijados a mano: soltar el viejo, repetido porque se cortó la respuesta, deja el nuevo.
+    for (const ts of [Date.now() + 1000, lejos]) {
+      await anclar("limpio", true);
+      await anclar("viejo", true);
+      await anclar("viejo", false, ts);
+      await anclar("viejo", false, ts);
+      assert.deepEqual(await fijados(), ["limpio"]);
+    }
+  } finally {
+    await anclar("limpio", false);
+    rmSync(sigue);
+  }
+});
+
 test("MCP de Trama: listar, leer y mandar por nombre sobre líderes de verdad; uno con carpeta en la bóveda no existe", async () => {
   const lider = await import("../electron/lider.ts");
   const pedir = (c: string, x: unknown) => nucleo.llamarRemoto(c, [x], "mcp", "127.0.0.1", { local: true }) as Promise<any>;

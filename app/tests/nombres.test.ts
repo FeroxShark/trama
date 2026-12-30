@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
-import { almacenNombres, TITULO_MAX } from "../electron/nombres.ts";
+import { almacenNombres, MARGEN_HORA, SOLTADOS_MAX, TITULO_MAX } from "../electron/nombres.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const tmp = () => path.join(carpetaTemporal("hilos-nombres-"), "nombres.json");
@@ -76,4 +76,69 @@ test("nombres: con otra máquina, lo conocido, lo pendiente y lo soltado sobrevi
   // Lo de adentro no sale, y en el archivo `anclados` sigue siendo una lista de ids.
   assert.deepEqual(Object.keys(await b.leer()).sort(), ["anclados", "anclados_ts", "fijadas", "ocultos", "orden", "proyectos", "titulos"]);
   assert.deepEqual(JSON.parse(readFileSync(f, "utf8")).anclados, ["propio", "pc:z"]);
+});
+
+const OTRAS = { esta: "laptop", ids: ["pc"], mandar: () => {} };
+
+test("nombres: una hora adelantada de afuera se recorta y no arrastra a lo que se fija después", async () => {
+  const a = almacenNombres(tmp(), writeFile);
+  a.conMaquinas(OTRAS);
+  const lejos = Date.now() + 1e11;
+  await a.anclar("x", true, lejos);
+  await a.conocer("pc", [{ id: "y", ts: lejos }]);
+  await a.anclar("propio", true);
+  const { anclados, anclados_ts } = await a.leer();
+  assert.equal(anclados.at(-1), "propio", "el nuevo va al final");
+  for (const id of anclados) assert.ok(anclados_ts![id]! <= Date.now() + MARGEN_HORA + 2, id);
+  // Releer lo mismo no lo corre de lugar.
+  await a.conocer("pc", [{ id: "y", ts: lejos }]);
+  assert.deepEqual((await a.leer()).anclados_ts, anclados_ts);
+  await a.anclar("pc:y", false);
+  assert.ok((await a.pendientes("pc"))[0]!.ts > lejos, "soltarlo allá gana sobre la hora que ella dijo");
+});
+
+test("nombres: sólo se fijan ids de chat, de acá o de una máquina configurada con su prefijo una vez", async () => {
+  const f = tmp();
+  const a = almacenNombres(f, writeFile);
+  a.conMaquinas(OTRAS);
+  for (const id of ["nube:x", "laptop:x", "pc:pc:x", "pc:laptop:x", "pc:", ":x", "a b", "../x", "x".repeat(129), `pc:${"x".repeat(129)}`]) await a.anclar(id, true);
+  await a.conocer("pc", [{ id: "laptop:x", ts: 1 }, { id: "x".repeat(129), ts: 2 }, { id: "bien", ts: 3 }]);
+  await a.conocer("nube", [{ id: "x", ts: 1 }]);
+  await a.anclar("ok", true);
+  await a.relevarAnclado("ok", "nube:ok");
+  assert.deepEqual((await a.leer()).anclados, ["pc:bien", "ok"]);
+  const j = JSON.parse(readFileSync(f, "utf8"));
+  assert.deepEqual([j.anclados, Object.keys(j.anclados_otras)], [["ok"], ["pc"]]);
+});
+
+test("nombres: al actualizar, los fijados sin hora quedan en el orden que se veía, y lo nuevo después", async () => {
+  const f = tmp();
+  writeFileSync(f, JSON.stringify({ version: 1, anclados: ["l1", "pc:x", "l2", "pc:y"] }));
+  const a = almacenNombres(f, writeFile);
+  a.conMaquinas(OTRAS);
+  assert.deepEqual((await a.leer()).anclados, ["l1", "pc:x", "l2", "pc:y"]);
+  // Ya mandados, y la otra (una versión sin hora) los devuelve: siguen en su lugar.
+  const p = await a.pendientes("pc");
+  await a.conocer("pc", [{ id: "x", ts: 0 }, { id: "y", ts: 0 }]);
+  await a.cumplir("pc", p);
+  await a.anclar("l3", true);
+  assert.deepEqual((await a.leer()).anclados, ["l1", "pc:x", "l2", "pc:y", "l3"]);
+  assert.deepEqual(JSON.parse(readFileSync(f, "utf8")).anclados, ["l1", "l2", "l3"]);
+});
+
+test("nombres: lo soltado se recuerda tras reiniciar, con tope", async () => {
+  const f = tmp();
+  const a = almacenNombres(f, async () => {});
+  for (let i = 0; i < SOLTADOS_MAX + 5; i++) await a.anclar(`s${i}`, false, 1000 + i);
+  await a.anclar("s0", true, 1000);
+  await a.anclar("s400", true, 1400);
+  assert.deepEqual((await a.leer()).anclados, ["s0"], "del más viejo ya no se acuerda");
+  const b = almacenNombres(f, writeFile);
+  await b.anclar("x", true, 50);
+  await b.anclar("x", false);
+  const c = almacenNombres(f, writeFile);
+  await c.anclar("x", true, 50);
+  assert.deepEqual((await c.leer()).anclados, []);
+  await c.anclar("x", true);
+  assert.deepEqual((await c.leer()).anclados, ["x"]);
 });

@@ -66,9 +66,9 @@ export type OpcionesMaquinas = {
   alSeguir?(de: string, a: string): void;
   /** Los chats fijados arriba (nombres.ts): lo que dice cada máquina de los suyos y lo que falta mandarle. */
   fijados?: {
-    conocer(maquina: string, lista: Fijado[]): Promise<void>;
+    conocer(maquina: string, lista: Fijado[], reloj: number): Promise<void>;
     pendientes(maquina: string): Promise<FijadoPendiente[]>;
-    cumplir(maquina: string, hechos: readonly FijadoPendiente[]): Promise<void>;
+    cumplir(maquina: string, hechos: readonly FijadoPendiente[], releido: boolean): Promise<void>;
   };
   /** Para probar: cómo se arma el cliente de cada máquina. */
   cliente?: (o: OpcionesMaquina) => ClienteMaquina;
@@ -234,17 +234,17 @@ export function crearMaquinas(o: OpcionesMaquinas) {
 
   /**
    * Lo que tiene fijado. Si mientras volvía la respuesta lo dijo sola, no se sabe cuál es más nueva: se vuelve a pedir.
-   * `false`: no se pudo saber (caída, o una versión que no lo tiene) y queda lo que ya se conocía.
+   * `false`: no se pudo saber (caída, no pudo leer lo suyo, o una versión que no lo tiene) y queda lo que ya se conocía.
    */
   async function leerFijados(x: Otra): Promise<boolean> {
     if (!o.fijados) return false;
     try {
       for (let i = 0; i < 4; i++) {
         const dijo = x.dijoFijados;
-        const lista = fijadosDe(await x.c.pedir("nombres:leer"));
-        if (!lista) return false;
+        const f = fijadosDe(await x.c.pedir("nombres:leer"));
+        if (!f) return false;
         if (dijo !== x.dijoFijados) continue;
-        await o.fijados.conocer(x.m.id, lista);
+        await o.fijados.conocer(x.m.id, f.lista, f.reloj);
         return true;
       }
     } catch (e) {
@@ -265,11 +265,14 @@ export function crearMaquinas(o: OpcionesMaquinas) {
       do {
         x.otroEnvio = false;
         const hechos: FijadoPendiente[] = [];
+        const sePuede = () => x.e.fase === "conectada" && x.e.acceso === "si";
         for (const p of await o.fijados.pendientes(x.m.id)) {
-          if (x.e.fase !== "conectada" || x.e.acceso !== "si") return;
+          if (!sePuede()) break;
           await pasar(x, "nombres:anclar", [p.id, p.si, p.ts]).then(() => hechos.push(p), silencio("maquinas"));
         }
-        if (hechos.length && (await leerFijados(x))) await o.fijados.cumplir(x.m.id, hechos);
+        // Lo que contestó está hecho, aunque se haya cortado a mitad de la tanda y no se pueda releer.
+        if (hechos.length) await o.fijados.cumplir(x.m.id, hechos, sePuede() && (await leerFijados(x)));
+        if (!sePuede()) return;
       } while (x.otroEnvio);
     } catch (e) {
       silencio("maquinas")(e);
@@ -385,10 +388,10 @@ export function crearMaquinas(o: OpcionesMaquinas) {
         releerTablero(x);
         return;
       case "nombres:cambio": {
-        const lista = fijadosDe(d);
-        if (!lista) return;
+        const f = fijadosDe(d);
+        if (!f) return;
         x.dijoFijados++;
-        void o.fijados?.conocer(m, lista).catch(silencio("maquinas"));
+        void o.fijados?.conocer(m, f.lista, f.reloj).catch(silencio("maquinas"));
         return;
       }
     }

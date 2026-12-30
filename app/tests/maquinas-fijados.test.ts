@@ -188,7 +188,7 @@ async function armar(o: { acceso?: "si" | "leer"; viejo?: "sin-hora" | "sin-cana
   aca.alCambiar((c) => vistas.push(c.anclados));
   let avisar!: (e: unknown) => void;
   let evento!: (canal: string, d: unknown) => void;
-  let antesDeContestar: (() => Promise<void>) | null = null;
+  let antesDeContestar: (() => unknown) | null = null;
   /** Una versión anterior: no dice la hora, y no la mira. */
   const como = (c: object) => (o.viejo === "sin-hora" ? { ...c, anclados_ts: undefined } : c);
   alla.alCambiar((c) => o.viejo !== "sin-canal" && evento("nombres:cambio", como(c)));
@@ -222,7 +222,7 @@ async function armar(o: { acceso?: "si" | "leer"; viejo?: "sin-hora" | "sin-cana
     aca, alla, pedidos, vistas, ve,
     conectar: () => avisar({ fase: "conectada", saludo, acceso: o.acceso ?? "si" }),
     caer: () => avisar({ fase: "caida", saludo: null, acceso: "no" }),
-    mientrasViaja: (f: () => Promise<void>) => (antesDeContestar = f),
+    mientrasViaja: (f: () => unknown) => (antesDeContestar = f),
     /** Lo que tiene guardado la laptop de chats de la PC sin mandar. */
     falta: () => aca.pendientes("pc"),
     listo: (ids: string[]) => esperarHasta(async () => String(await ve()) === String(ids) && !(await aca.pendientes("pc")).length),
@@ -289,4 +289,95 @@ test("un pendiente cuyo chat sigue en otro se manda con el nuevo; reiniciar con 
   t.conectar();
   await t.listo(["pc:a", "pc:c"]);
   assert.deepEqual(t.pedidos.map((p) => p[0]), ["c"]);
+});
+
+/** Se cae la conexión después de que la PC hizo lo pedido y antes de que conteste. */
+const cortar = (t: Awaited<ReturnType<typeof armar>>) => () => {
+  t.caer();
+  throw new Error("ECONNRESET");
+};
+
+test("un «fijar» que se repite tras un corte no revive lo que allá ya se soltó; fijarlo de nuevo a mano, sí", async () => {
+  const t = await armar();
+  t.conectar();
+  t.mientrasViaja(cortar(t));
+  await t.aca.anclar("pc:a", true);
+  await esperarHasta(async () => (await t.alla.leer()).anclados.length === 1);
+  await t.alla.anclar("a", false);
+  t.conectar();
+  await t.listo([]);
+  assert.equal(t.pedidos.length, 2, "el pendiente se mandó otra vez");
+  assert.deepEqual((await t.alla.leer()).anclados, []);
+  await t.aca.anclar("pc:a", true);
+  await t.listo(["pc:a"]);
+  await t.alla.anclar("a", false);
+  await t.listo([]);
+  await t.alla.anclar("a", true);
+  await t.listo(["pc:a"]);
+});
+
+test("lo mismo con el reloj de la laptop un día adelantado", async (c) => {
+  const t = await armar();
+  const real = Date.now;
+  // El almacén de la laptop pone la hora al fijar; el de la PC, al recibirlo y al soltarlo.
+  c.mock.method(Date, "now", () => real() + 86_400_000);
+  await t.aca.anclar("pc:a", true);
+  c.mock.restoreAll();
+  t.mientrasViaja(cortar(t));
+  t.conectar();
+  await esperarHasta(async () => (await t.alla.leer()).anclados.length === 1);
+  await t.alla.anclar("a", false);
+  t.conectar();
+  await t.listo([]);
+  assert.deepEqual((await t.alla.leer()).anclados, []);
+  await t.aca.anclar("pc:a", true);
+  await t.listo(["pc:a"]);
+});
+
+test("un corte a mitad de una tanda no manda de nuevo lo que ya contestó", async () => {
+  const t = await armar();
+  await t.aca.anclar("pc:a", true);
+  await t.aca.anclar("pc:b", true);
+  t.mientrasViaja(() => t.caer());
+  t.conectar();
+  await esperarHasta(async () => (await t.falta()).length === 1);
+  assert.deepEqual(await t.ve(), ["pc:a", "pc:b"], "sin parpadear");
+  await t.alla.anclar("a", false);
+  t.conectar();
+  await t.listo(["pc:b"]);
+  assert.deepEqual(t.pedidos.map((p) => p[0]), ["a", "b"]);
+});
+
+test("soltar siempre suelta: fijado en los dos lados sin conexión, y con un soltado viejo pendiente", async () => {
+  const t = await armar();
+  await t.aca.anclar("pc:a", true);
+  await t.alla.anclar("a", true);
+  await t.aca.anclar("pc:a", false);
+  t.conectar();
+  await t.listo([]);
+  assert.deepEqual((await t.alla.leer()).anclados, []);
+
+  // Soltado sin conexión; allá lo volvieron a fijar después, y llega la noticia antes de poder mandar nada.
+  const u = await armar({ acceso: "leer" });
+  await u.alla.anclar("b", true);
+  u.conectar();
+  await esperarHasta(async () => String(await u.ve()) === "pc:b");
+  await u.aca.anclar("pc:b", false);
+  await u.alla.anclar("b", false);
+  await u.alla.anclar("b", true, Date.now() + 5000);
+  await esperarHasta(async () => String(await u.ve()) === "pc:b");
+  await u.aca.anclar("pc:b", false);
+  assert.deepEqual(await u.ve(), []);
+});
+
+test("si la otra máquina no pudo leer lo suyo, queda lo que se conocía", async () => {
+  const { almacenNombres, fijadosDe } = await import("../electron/nombres.ts");
+  const dir = carpetaTemporal("hilos-fijados-r-");
+  // Bloqueado (acá, una carpeta en su lugar) y roto sin respaldo; uno que no existe sí es «no hay».
+  mkdirSync(path.join(dir, "bloqueado.json"));
+  writeFileSync(path.join(dir, "roto.json"), "{roto");
+  const dice = async (f: string) => fijadosDe(await almacenNombres(path.join(dir, f), writeFile).leer());
+  assert.equal(await dice("bloqueado.json"), null);
+  assert.equal(await dice("roto.json"), null);
+  assert.deepEqual(await dice("no-existe.json"), { lista: [], reloj: 0 });
 });

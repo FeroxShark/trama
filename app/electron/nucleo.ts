@@ -68,6 +68,7 @@ import { leerUmbrales } from "./contexto.js";
 import { iconosDe } from "./iconos.js";
 import { guardarYa, leerLeidos, marcarLeido } from "./leidos.js";
 import { tocarPresencia } from "./presencia.js";
+import { MARGEN_HORA } from "./nombres.js";
 import { nombresChats, titulosFijos } from "./titulo-fijo.js";
 import { tituloDeHistorial } from "./titulo-estable.ts";
 import { almacenPendientes } from "./pendientes.js";
@@ -2959,8 +2960,12 @@ export function armarNucleo() {
   manejar("nombres:anclar", async (_e, sid: unknown, si: unknown, ts?: unknown) => {
     let chat = sid;
     // Con hora viene de otra máquina, que pudo no enterarse de que ese chat siguió en uno limpio: va al que sigue.
-    if (typeof ts === "number" && (si || !(await nombres.leer()).anclados.includes(String(sid))))
-      for (const s of leerSigue(ESTADO)) if (s.de === chat && (!si || ts <= s.ts * 1000)) chat = s.a;
+    // Un «soltar» repetido no: el de antes ya se soltó y el que sigue puede estar fijado por su cuenta.
+    if (typeof ts === "number" && (si || (!(await nombres.leer()).anclados.includes(String(sid)) && !(await nombres.yaSoltado(String(sid), ts))))) {
+      // Una hora adelantada no dice nada de cuándo fue: va al chat vigente.
+      const cuando = ts > Date.now() + MARGEN_HORA ? 0 : ts;
+      for (const s of leerSigue(ESTADO)) if (s.de === chat && (!si || cuando <= s.ts * 1000)) chat = s.a;
+    }
     return nombres.anclar(chat, si, ts);
   });
   // El orden que se puso arrastrando: se le avisa a la ventana y al celular, así ninguno pisa al otro con uno viejo.
