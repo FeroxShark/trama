@@ -126,11 +126,24 @@ test("si el cierre informa una familia, sólo rige a los modelos de esa familia"
   assert.equal(cierreRigeAlLider(deOpus, { modelo: "claude-sonnet-5-5" }), false);
 });
 
-test("la acción de seguir aparece después de cerrar y desaparece cuando vuelve el cupo", () => {
-  for (const fase of ["cerrando", "volvio", "retomado"] as const) {
-    assert.doesNotMatch(tarjeta({ fase }), botonSeguir);
-    assert.match(tarjeta({ fase }), /Abrir el resumen/);
-  }
+test("la acción de seguir aparece después de cerrar; cuando vuelve el cupo no queda cartel", () => {
+  assert.doesNotMatch(tarjeta({ fase: "cerrando" }), botonSeguir);
+  assert.match(tarjeta({ fase: "cerrando" }), /Abrir el resumen/);
+  for (const fase of ["volvio", "retomado"] as const) assert.equal(tarjeta({ fase }), "");
+});
+
+test("mientras el chat puede seguir no hay cartel: poco cupo no alcanza, sin cupo sí", () => {
+  const vuelve = Date.now() / 1000 + 3600;
+  const conUso = (pct: number) =>
+    renderToStaticMarkup(h(CupoDelChat, {
+      lider, modelo: lider.modelo, opciones: [], cupos: new Map(), ocupado: false, hayBorrador: false,
+      uso: { version: 1, ts: vuelve - 3600, five_hour: { pct, resets_at: vuelve }, seven_day: null },
+      seguirAbierto: false, abrirSeguir: noop, cerrarSeguir: noop, alSeguir: async () => {}, alElegirModelo: noop, esEnvio: () => true,
+      children: () => null,
+    }));
+  // Con 6 % libre y el chat guardado (el cierre preventivo) se puede seguir escribiendo.
+  assert.equal(conUso(94), "");
+  assert.match(conUso(100), /Claude se quedó sin cupo/);
 });
 
 test("el resumen sigue disponible y el interruptor exige hora y que la persona no haya escrito", () => {

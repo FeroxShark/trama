@@ -43,6 +43,26 @@ export function piezas(n: number, filas: number, angosto: boolean): { ver: numbe
   return { ver, otros: abierta ? n - ver : 0, paso: angosto ? 1 : Math.min(2.5, filas / Math.max(1, lugares)) };
 }
 
+/** Cuánto aguanta el panel con lo último que mostró antes de achicarse (ms): así no sube y baja entre un comando y el siguiente. */
+export const ESPERA_ACHICAR_MS = 4000;
+
+/** ¿Hay algo que poner debajo del título (código, salida, razonamiento, una imagen, páginas o workers)? Sin nada, el panel es un renglón. */
+export function hayQueMostrar(d: Trabajando): boolean {
+  const escrito = () => d.renglones.some((r) => r.texto.trim() !== "");
+  switch (d.estado) {
+    case "buscando":
+      return d.paginas.length > 0;
+    case "delegando":
+      return d.workers.length > 0;
+    case "mirando":
+      return !!d.imagen || escrito();
+    case "pensando":
+      return escrito();
+    default:
+      return d.renglones.length > 0;
+  }
+}
+
 // ---------- la cola de escenas ----------
 
 export type Cola = {

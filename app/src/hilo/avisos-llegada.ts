@@ -2,17 +2,16 @@
 // como un renglón sin caja (lo dibujan Sistema.tsx y TarjetaRemitente.tsx con `marcaAviso` y `Llegada`). Sólo se anima lo que llega
 // con el chat a la vista, de a un vuelo por vez: tres o más juntos son uno solo que dice cuántos (`useLlegadas`,
 // avisos-llegada-logica.ts). Lo que llegó mientras no se miraba (otro aparato, de fondo, el chat cerrado) y lo que llega leyendo más
-// arriba no se mueve: queda en su lugar y una sola cápsula dice cuántos son y lleva al primero (`AvisosNuevos`). Sin el logo a la
-// vista, o con movimiento reducido, el renglón aparece quieto. Sólo `transform` y `opacity`, y al terminar no queda ningún reloj.
+// arriba no se mueve: queda en su lugar, sin ningún cartel encima de la conversación, y el lector de pantalla dice cuántos son. Sin el
+// logo a la vista, o con movimiento reducido, el renglón aparece quieto. Sólo `transform` y `opacity`, y al terminar no queda ningún reloj.
 // Lo prueba `scripts/prueba-avisos-llegan.mjs`.
 import { createElement, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode, type RefObject } from "react";
-import { ArrowDown, ArrowUp, SquareTerminal, type LucideIcon } from "lucide-react";
+import { SquareTerminal, type LucideIcon } from "lucide-react";
 import { t } from "../i18n";
 import { fuente } from "../datos/fuente";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { cuantosAvisos, estaMirando, JUNTOS, queEs, repartir, turno, type Vuelo } from "./avisos-llegada-logica";
 import { vistoDe } from "./estado-chat-abierto";
-import { aireDeSalto } from "./scrollGuardado";
 import { esAviso, type Sistema } from "./sistema-logica";
 import "./avisos-llegada-estilo.css";
 
@@ -98,16 +97,8 @@ export function MarcaAviso({ quien, n, generico, Chapa }: { quien: string | unde
 let gesto = Date.now();
 const mirando = () => estaMirando({ visible: document.visibilityState === "visible", foco: document.hasFocus(), quieto: Date.now() - gesto });
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-  const volvio = (e: Event) => {
-    const estaba = mirando();
+  const volvio = () => {
     gesto = Date.now();
-    // Recién ahora mira: se vuelve a medir qué quedó a la vista.
-    if (!estaba || e.type === "focus") for (const sid of sinVer.keys()) mirarPrimero(sid, true);
-    // Lo que ya estaba a la vista con la cápsula puesta se da por visto recién cuando usa la conversación (o escribe).
-    if (e.type === "focus" || e.type === "pointermove") return;
-    const donde = e.target instanceof Element ? e.target : null;
-    if (donde?.closest(".av-nuevos") || (e.type !== "keydown" && !donde?.closest(".conv-zona"))) return;
-    for (const [sid, p] of [...sinVer]) if (p.aLaVista) verTodos(sid);
   };
   for (const g of ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "focus"]) window.addEventListener(g, volvio, { capture: true, passive: true });
 }
@@ -115,10 +106,10 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
 // ---------- qué apareció en el chat --------------------------------------------------------------------------------------------
 
 /**
- * Un aviso que no estaba visto. `sinVer`: llegó sin que se mirara (va quieto y cuenta en la cápsula); si no, llegó a la vista:
+ * Un aviso que no estaba visto. `sinVer`: llegó sin que se mirara (va quieto y sólo se lo dice el lector); si no, llegó a la vista:
  * `vuela` y cuántos dice (`cuantos`). `n`: cuántos avisos son este renglón; `abajo`: se estaba leyendo el final.
  */
-export type DatosLlegada = { sid: string; llave: string; n: number; sinVer: boolean; vuela: boolean; cuantos: number; abajo: boolean };
+export type DatosLlegada = { llave: string; n: number; sinVer: boolean; vuela: boolean; cuantos: number; abajo: boolean };
 
 const NADA: ReadonlyMap<string, DatosLlegada> = new Map();
 const PEGADO = 8;
@@ -148,128 +139,10 @@ export function useLlegadas(
     const llave = `${sid}:${x.key}`;
     const n = cuantosAvisos(x.s);
     if (que === "vivo") vivas.push({ key: x.key, llave, n });
-    else if (que === "sinVer") r.llegan.set(x.key, { sid, llave, n, sinVer: true, vuela: false, cuantos: 0, abajo: false });
+    else if (que === "sinVer") r.llegan.set(x.key, { llave, n, sinVer: true, vuela: false, cuantos: 0, abajo: false });
   }
-  for (const { aviso, vuela, cuantos } of repartir(vivas)) r.llegan.set(aviso.key, { sid, llave: aviso.llave, n: aviso.n, sinVer: false, vuela, cuantos, abajo });
+  for (const { aviso, vuela, cuantos } of repartir(vivas)) r.llegan.set(aviso.key, { llave: aviso.llave, n: aviso.n, sinVer: false, vuela, cuantos, abajo });
   return r.llegan;
-}
-
-// ---------- lo que falta ver: «N avisos nuevos» --------------------------------------------------------------------------------
-
-type Falta = { n: number; llave: string; anunciar: boolean };
-/** `salio`: el primero estuvo fuera de la vista (llegar a él ya es verlo); `aLaVista`: se ve desde el principio; `arriba`: quedó por encima. */
-type Pendientes = { cajas: Map<Element, Falta>; primero: Element | null; salio: boolean; aLaVista: boolean; arriba: boolean; o: IntersectionObserver | null };
-const sinVer = new Map<string, Pendientes>();
-/** Los que ya se vieron: volver a montarlos no los vuelve a contar. */
-const vistosYa = new Set<string>();
-const oyentesSinVer = new Set<() => void>();
-const avisarSinVer = () => {
-  for (const fn of oyentesSinVer) fn();
-};
-const suscribirSinVer = (fn: () => void) => {
-  oyentesSinVer.add(fn);
-  return () => void oyentesSinVer.delete(fn);
-};
-const totalDe = (sid: string) => [...(sinVer.get(sid)?.cajas.values() ?? [])].reduce((a, x) => a + x.n, 0);
-
-function verTodos(sid: string) {
-  const p = sinVer.get(sid);
-  if (!p) return;
-  for (const x of p.cajas.values()) vistosYa.add(x.llave);
-  p.o?.disconnect();
-  sinVer.delete(sid);
-  avisarSinVer();
-}
-
-/**
- * Sólo se vigila el primero sin ver. Si estaba fuera de la vista, la cápsula cumple cuando la persona llega a él; si ya se veía,
- * igual se muestra (es la que dice cuántos son) y se va cuando usa la conversación.
- */
-function mirarPrimero(sid: string, denuevo = false) {
-  const p = sinVer.get(sid);
-  if (!p) return;
-  let primero: Element | null = null;
-  for (const c of p.cajas.keys()) if (!primero || c.compareDocumentPosition(primero) & Node.DOCUMENT_POSITION_FOLLOWING) primero = c;
-  if (primero === p.primero && !denuevo) return;
-  p.o?.disconnect();
-  p.primero = primero;
-  const zona = primero?.closest(".conv-zona");
-  if (!primero || !zona) return;
-  p.o = new IntersectionObserver(
-    (es) => {
-      const e = es.at(-1);
-      if (!e) return;
-      if (e.isIntersecting && p.salio && mirando()) return verTodos(sid);
-      p.aLaVista = e.isIntersecting;
-      if (!e.isIntersecting) p.salio = true;
-      const arriba = !e.isIntersecting && !!e.rootBounds && e.boundingClientRect.bottom <= e.rootBounds.top;
-      if (arriba === p.arriba) return;
-      p.arriba = arriba;
-      avisarSinVer();
-    },
-    { root: zona },
-  );
-  p.o.observe(primero);
-}
-
-function sacar(sid: string, caja: Element) {
-  const p = sinVer.get(sid);
-  if (!p?.cajas.delete(caja)) return;
-  if (!p.cajas.size) {
-    p.o?.disconnect();
-    sinVer.delete(sid);
-  } else mirarPrimero(sid);
-  avisarSinVer();
-}
-
-function esperarQueSeVea(sid: string, caja: Element, falta: Falta) {
-  const p = sinVer.get(sid) ?? { cajas: new Map<Element, Falta>(), primero: null, salio: false, aLaVista: false, arriba: false, o: null };
-  sinVer.set(sid, p);
-  p.cajas.set(caja, falta);
-  mirarPrimero(sid);
-  avisarSinVer();
-}
-
-const textoNuevos = (n: number) => (n === 1 ? t("av.nuevoUno") : t("av.nuevos", { n }));
-
-/** La cápsula «N avisos nuevos», pegada al pie de la conversación: va dentro de la zona que se desplaza, sin ocupar lugar. */
-export function AvisosNuevos({ sid }: { sid: string }) {
-  // El signo dice para qué lado queda el primero.
-  const v = useSyncExternalStore(
-    suscribirSinVer,
-    () => (sinVer.get(sid)?.arriba ? -totalDe(sid) : totalDe(sid)),
-    () => 0,
-  );
-  const n = Math.abs(v);
-  useEffect(() => () => verTodos(sid), [sid]);
-  // El lector de pantalla lo dice una vez por tanda, con el total.
-  useEffect(() => {
-    const faltan = [...(sinVer.get(sid)?.cajas.values() ?? [])].filter((x) => x.anunciar);
-    // En la pasada en que se registran, `n` todavía es el de antes.
-    if (!faltan.length || n !== totalDe(sid) || !n) return;
-    for (const x of faltan) x.anunciar = false;
-    decir(textoNuevos(n));
-  }, [sid, n]);
-  if (!n) return null;
-  return createElement(
-    "div",
-    { className: "av-nuevos" },
-    createElement(
-      "button",
-      {
-        type: "button",
-        "data-avisos-nuevos": n,
-        onClick: (e: { currentTarget: HTMLElement }) => {
-          const z = e.currentTarget.closest<HTMLElement>(".conv-zona");
-          const primero = sinVer.get(sid)?.primero;
-          if (z && primero) z.scrollTop += primero.getBoundingClientRect().top - z.getBoundingClientRect().top - aireDeSalto(z);
-          verTodos(sid);
-        },
-      },
-      createElement(v < 0 ? ArrowUp : ArrowDown, { size: 14, strokeWidth: 2.2, "aria-hidden": true }),
-      createElement("span", null, textoNuevos(n)),
-    ),
-  );
 }
 
 // ---------- el lector de pantalla ----------------------------------------------------------------------------------------------
@@ -291,11 +164,24 @@ function decir(texto: string) {
   while (voz.childElementCount > 3) voz.firstElementChild!.remove();
 }
 
+const textoNuevos = (n: number) => (n === 1 ? t("av.nuevoUno") : t("av.nuevos", { n }));
+
 /** Tres o más en pocos segundos se dicen una sola vez, con el total, cuando dejan de llegar. */
 let porDecir = 0;
 function decirJuntos(n: number) {
   window.clearTimeout(porDecir);
   porDecir = window.setTimeout(() => decir(textoNuevos(n)), 500);
+}
+
+/** Lo que llegó sin que se mirara se dice una vez por tanda (todo lo que se montó junto), con el total. */
+let sinMirar = 0;
+function decirSinMirar(n: number) {
+  if (!sinMirar)
+    queueMicrotask(() => {
+      decir(textoNuevos(sinMirar));
+      sinMirar = 0;
+    });
+  sinMirar += n;
 }
 
 // ---------- la llegada ---------------------------------------------------------------------------------------------------------
@@ -511,25 +397,19 @@ function animar(caja: HTMLElement, zona: HTMLElement, logo: HTMLElement, cuantos
 function llegar(caja: HTMLElement, datos: DatosLlegada, texto: string): (() => void) | undefined {
   const zona = caja.closest<HTMLElement>(".conv-zona");
   if (!zona) return;
-  const pendiente = () => {
-    if (vistosYa.has(datos.llave)) return;
-    esperarQueSeVea(datos.sid, caja, { n: datos.n, llave: datos.llave, anunciar: datos.sinVer });
-    return () => sacar(datos.sid, caja);
-  };
-  // Ya se animó o se vio llegar en esta sesión: no vuelve a contar.
+  // Ya se animó o se dijo en esta sesión: volver a montarlo no lo repite.
   if (llegadas.has(datos.llave)) return;
-  if (datos.sinVer) return pendiente();
   llegadas.add(datos.llave);
-  if (!aLaVista(zona)) return;
+  if (datos.sinVer) return void decirSinMirar(datos.n);
   // Llegó junto con otros y el que vuela habla por todos.
-  if (!datos.vuela) return datos.abajo ? undefined : pendiente();
+  if (!aLaVista(zona) || !datos.vuela) return;
   const t0 = performance.now();
   const sigue = turno(vuelo, datos.cuantos, t0, DURA);
   vuelo = sigue.vuelo;
   if (vuelo.total >= JUNTOS) decirJuntos(vuelo.total);
   else decir(texto);
-  if (!datos.abajo) return pendiente();
-  if (quieto()) return;
+  // Leyendo más arriba nada se mueve: queda en su lugar.
+  if (!datos.abajo || quieto()) return;
   if (!sigue.vuela) return void sumar(vuelo.total);
   // Se baja ya (lo haría `useSeguir` antes de pintar) para saber cuánto sube lo de antes.
   const s0 = zona.scrollTop;

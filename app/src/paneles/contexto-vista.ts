@@ -24,6 +24,17 @@ export function usadoNeto(d: Desglose, apagados?: Apagados | null): number | nul
 }
 
 /**
+ * La medición del panel se pide recién cuando el líder termina de contestar; el anillo y la marca de la caja cuentan el último pedido. Para que
+ * digan lo mismo, lo usado es el de ahora (`usados`; sin dato, la medición queda como está) y la diferencia se anota en «Mensajes».
+ */
+export function alDia(d: Desglose, usados: number | null | undefined): Desglose {
+  if (!usados || d.usado === null || usados === d.usado) return d;
+  const dif = usados - d.usado;
+  const suma = (id: Categoria) => (id === "mensajes" ? dif : id === "libre" ? -dif : 0);
+  return { ...d, usado: usados, categorias: d.categorias.map((c) => (c.diferido || !suma(c.id) ? c : { ...c, tokens: Math.max(0, c.tokens + suma(c.id)) })) };
+}
+
+/**
  * La lectura de lo usado contra el tope efectivo (la misma cuenta del anillo: `lectura` de src/hilo/contexto-logica.ts, CTX-43): el tope de la
  * corrida o de «Contexto antes de compactar» (`d.tope`) y, sin él, `autoCompact` (el del settings), nunca más que la ventana física.
  * `null`: no se sabe lo usado o la ventana.

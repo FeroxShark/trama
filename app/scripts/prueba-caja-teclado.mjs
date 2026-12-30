@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Prueba de punta a punta del celular con el teclado abierto (CDP, sin ventana, datos inventados): con la pregunta «Te espera», lo que
-// corre, el aviso de que volvió el cupo y un texto de 12 renglones a la vez, la fila de botones de la caja queda entera a la vista y el
+// corre, el cartel de sin cupo y un texto de 12 renglones a la vez, la fila de botones de la caja queda entera a la vista y el
 // texto conserva 3 renglones. El teclado es la ventana más baja (`interactive-widget=resizes-content`, index.html). La pantalla de base
 // es `lider-techo`; la pregunta y el aviso se copian de sus capturas (`lider-permiso` y `lider-cierre`) y se ponen donde los pone Lider.tsx,
 // porque ninguna captura junta las tres cosas.

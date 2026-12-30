@@ -61,6 +61,8 @@ import {
   RAYOS,
   recibir,
   renglonesQueEntran,
+  ESPERA_ACHICAR_MS,
+  hayQueMostrar,
   SALIDA_MS,
   separarNumero,
   TALLE,
@@ -1774,6 +1776,23 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
     useCallback(() => renglonesQueEntran(typeof innerHeight === "number" ? innerHeight : 900, lh), [lh]),
   );
   const plegada = elegida || fija;
+  // Sin nada que mostrar, un renglón. Al vaciarse aguanta un rato con lo último; con contenido (o la escena de un worker) crece en el acto.
+  const lleno = !!d.vivo || hayQueMostrar(d);
+  const [vacia, setVacia] = useState(() => !lleno);
+  const ultima = useRef<Trabajando | null>(null);
+  if (post || d.vivo) ultima.current = null;
+  else if (lleno) ultima.current = d;
+  const debeVacia = post ? true : lleno ? false : vacia;
+  if (debeVacia !== vacia) setVacia(debeVacia);
+  useEffect(() => {
+    if (lleno || vacia || post) return;
+    const espera = window.setTimeout(() => setVacia(true), ESPERA_ACHICAR_MS);
+    return () => window.clearTimeout(espera);
+  }, [lleno, vacia, post]);
+  const chica = !plegada && !lleno && vacia;
+  /** Lo anterior, que sigue a la vista mientras todavía no se achica. */
+  const sostenida = !lleno && !vacia ? ultima.current : null;
+  const mostrada = sostenida ?? d;
   // La escena de un worker y los estados de después del turno no reaccionan.
   const oye = post || d.vivo || d.faltan ? null : senales;
   useUmbrales(oye?.novedad ?? 0);
@@ -1782,8 +1801,8 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   const mira = rea.nota?.tipo === "escucha";
   const todas = filasDe(talle, abierto, entran);
   // El renglón de la reacción sale de la escena: el panel mide lo mismo. Con el equipo va en el título, que nadie quede afuera.
-  const equipo = d.estado === "delegando" && d.workers.length > 0;
-  const filas = rea.nota && !plegada && !equipo ? todas - 1 : todas;
+  const equipo = mostrada.estado === "delegando" && mostrada.workers.length > 0;
+  const filas = rea.nota && !plegada && !chica && !equipo ? todas - 1 : todas;
   const m: Medidas = { angosto, px, lh, tam: talle.logo * px, filas, alto: filas * lh };
 
   const sePliega = !fija;
@@ -1841,10 +1860,10 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
     // Todavía se está leyendo: viaja cuando hay algo que mostrar.
     marco.addEventListener("load", traer, { capture: true, once: true });
     return () => marco.removeEventListener("load", traer, { capture: true });
-  }, [clave, plegada]);
+  }, [clave, plegada, chica]);
 
   // Dónde va el logo: se calcula con lo que ya se dibujó. El viaje entre paradas lo hacen las transiciones del CSS.
-  const medidas = `${m.lh}:${m.tam}:${filas}:${angosto}:${plegada}:${post}:${mira}`;
+  const medidas = `${m.lh}:${m.tam}:${filas}:${angosto}:${plegada}:${post}:${mira}:${chica}:${claveEscena(mostrada)}`;
   const reponer = useRef(() => {});
   /** Si la última parada fue la del equipo y cuándo termina de llegar. */
   const llegada = useRef({ equipo: false, llega: 0 });
@@ -1852,12 +1871,26 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
     const r = raiz.current;
     const c = cuerpo.current;
     const escena = c?.querySelector<HTMLElement>(":scope > .lt-sw:not([data-sale])");
-    if (post || plegada || !r || !c || !escena) return;
+    // En un renglón, el logo va en él, adelante de lo que hace.
+    const cab = chica ? r?.querySelector<HTMLElement>(":scope > .lt-cab") : null;
+    if (!post && !plegada && r && cab) {
+      const o = dentro(cab, r);
+      parada.current = { x: o.x + m.tam / 2, y: o.y + (talle.plegada * m.px) / 2, s: 1 };
+      llegada.current = { equipo: false, llega: 0 };
+      reponer.current = () => {};
+      r.removeAttribute("data-clavado");
+      r.style.setProperty("--lt-viaje", "420ms");
+      ax.current!.style.transform = `translateX(${parada.current.x}px)`;
+      ay.current!.style.transform = `translateY(${parada.current.y}px)`;
+      as.current!.style.transform = "scale(1)";
+      return;
+    }
+    if (post || plegada || chica || !r || !c || !escena) return;
     let origen: Punto;
     const poner = () => {
       origen = dentro(c, r);
-      const plan = planear(r, escena, c, d, m, mira);
-      const equipo = conEquipo(d);
+      const plan = planear(r, escena, c, mostrada, m, mira);
+      const equipo = conEquipo(mostrada);
       const antes = llegada.current;
       const ahora = performance.now();
       // Ya quieto con el equipo, una medida nueva no es un viaje: cambia en el mismo cuadro que los hilos.
@@ -1878,7 +1911,7 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
       if (o.x !== origen.x || o.y !== origen.y) poner();
     };
     if (!plan.recorrido || quieto()) return;
-    const k = `${clave}:${d.renglones.length > 0}`;
+    const k = `${claveEscena(mostrada)}:${mostrada.renglones.length > 0}`;
     if (paseo.current?.clave !== k) paseo.current = { clave: k, desde: performance.now() };
     const ps = plan.recorrido;
     const ult = ps[ps.length - 1]!;
@@ -1909,7 +1942,7 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
     const ojo = new ResizeObserver(() => reponer.current());
     for (const n of [r, r.querySelector(".lt-cab"), cuerpo.current]) if (n) ojo.observe(n);
     return () => ojo.disconnect();
-  }, [post, plegada, enNecesita]);
+  }, [post, plegada, enNecesita, chica]);
 
   // La primera parada se pone sin transición: el logo no cruza la escena desde la esquina. Al volver a desplegar, igual.
   useEffect(() => {
@@ -1945,7 +1978,8 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
     const r = raiz.current?.parentElement?.getBoundingClientRect();
     if (!r) return null;
     const p = parada.current;
-    return { x: r.left + p.x, y: r.bottom - ((talle.cab + talle.pie) * m.px + todas * m.lh) + p.y, lado: m.tam * p.s };
+    const alto = chica ? talle.plegada * m.px : (talle.cab + talle.pie) * m.px + todas * m.lh;
+    return { x: r.left + p.x, y: r.bottom - alto + p.y, lado: m.tam * p.s };
   };
 
   // Cada tramo del viaje. Depende sólo de la fase, así volver a correrlo no lo deja a mitad de camino.
@@ -2155,11 +2189,13 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   const pliegue = { duration: quieta ? 0 : PLIEGUE_S, ease: SUAVE };
   const cara: Cara = !trabajando || formaLogo.tipo !== "logo" ? null : mira ? "ojo" : caraDe(d);
   const tituloVivo = d.vivo || d.faltan ? tituloSigueDe(d) : null;
-  const conFoto = d.estado === "mirando" && !!d.imagen && !plegada;
+  const conFoto = mostrada.estado === "mirando" && !!mostrada.imagen && !plegada && !chica;
   const nota = rea.nota ? textoNota(rea.nota, conFoto && angosto) : null;
   const paso = fraseDe(d);
-  // Plegada no hay renglón de abajo: la reacción va en el del título.
-  const enTitulo = (plegada || equipo) && nota ? nota : null;
+  // Plegada o en un renglón no hay lugar abajo: la reacción va en el del título.
+  const enTitulo = (plegada || chica || equipo) && nota ? nota : null;
+  // Con lo anterior sostenido no entra una escena vacía ni se va otra: queda eso, sin volver a animarse.
+  const enCuerpo = sostenida ? [sostenida] : escenas.filter((e) => e === d || hayQueMostrar(e));
   const dicho = tituloVivo ?? (rea.titulo ? t(`trabaja.r.${rea.titulo}`) : [t(VERBO[d.estado]), d.que].filter(Boolean).join(" "));
   const titulos = enTitulo ? (
     <div className="lt-tit" aria-hidden="true">
@@ -2187,14 +2223,14 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   );
   const estilo = conVar({ "--lt-cab": `${talle.cab}rem`, "--lt-lh": `${talle.lh}rem`, "--lt-tam": `${talle.logo}rem`, "--lt-filas": todas });
   return (
-    <div className="lt" ref={raiz} style={estilo} data-estado={d.estado} data-fase={fase} data-abierto={abierto ? "" : undefined} data-plegada={plegada ? "" : undefined} data-vivo={d.vivo ? "" : undefined} data-nota={nota && !plegada && !equipo ? "" : undefined} data-reaccion={rea.titulo ?? undefined} data-mira={mira ? "" : undefined} data-foto={conFoto ? "" : undefined}>
+    <div className="lt" ref={raiz} style={estilo} data-estado={d.estado} data-fase={fase} data-abierto={abierto ? "" : undefined} data-plegada={plegada ? "" : undefined} data-chica={chica ? "" : undefined} data-vivo={d.vivo ? "" : undefined} data-nota={nota && !plegada && !chica && !equipo ? "" : undefined} data-reaccion={rea.titulo ?? undefined} data-mira={mira ? "" : undefined} data-foto={conFoto ? "" : undefined}>
       <span className="lt-oculto" role="status">
         {nota ? `${dicho}. ${nota.titulo}: ${nota.detalle}` : dicho}
       </span>
       {/* El alto del renglón y el de la escena van con el mismo reloj: la suma sólo crece o sólo baja. */}
-      <motion.div className="lt-cab" initial={false} animate={{ height: (!plegada ? (d.vivo ? talle.vivoCab : talle.cab) : conTeclado ? CON_TECLADO : talle.plegada) * px }} transition={pliegue}>
+      <motion.div className="lt-cab" initial={false} animate={{ height: (!plegada ? (d.vivo ? talle.vivoCab : chica ? talle.plegada : talle.cab) : conTeclado ? CON_TECLADO : talle.plegada) * px }} transition={pliegue}>
         {/* Todo el renglón se toca; «Ver más» y «Detalle» quedan por encima. */}
-        {sePliega ? <button type="button" className="lt-plegar" data-lt-plegar="" aria-expanded={!plegada} aria-controls={plegada ? undefined : id} aria-label={t("trabaja.ahora", { que: dicho })} onClick={alternar} /> : null}
+        {sePliega && !chica ? <button type="button" className="lt-plegar" data-lt-plegar="" aria-expanded={!plegada} aria-controls={plegada ? undefined : id} aria-label={t("trabaja.ahora", { que: dicho })} onClick={alternar} /> : null}
         {tituloVivo ? (
           <div className="lt-tit" aria-hidden="true">
             <div className="lt-t" data-estado="sigue">
@@ -2205,7 +2241,7 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
         ) : (
           titulos
         )}
-        {!plegada && (abierto || hayMas(d, talle)) ? (
+        {!plegada && !chica && (abierto || hayMas(mostrada, talle)) ? (
           <button type="button" className="lt-mas" data-lt-mas="" aria-expanded={abierto} aria-controls={id} onClick={() => setAbierto((v) => !v)}>
             {t(abierto ? "trabaja.verMenos" : "trabaja.verMas")}
           </button>
@@ -2222,10 +2258,10 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
           </span>
         ) : null}
         <RelojEscena desde={d.desde} />
-        {sePliega ? <ChevronDown className="lt-chev" size={15} strokeWidth={2} aria-hidden="true" /> : null}
+        {sePliega && !chica ? <ChevronDown className="lt-chev" size={15} strokeWidth={2} aria-hidden="true" /> : null}
       </motion.div>
       <AnimatePresence initial={false}>
-        {plegada ? null : (
+        {plegada || chica ? null : (
           <motion.div
             key="cuerpo"
             className="lt-hueco"
@@ -2252,8 +2288,8 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
             {/* Las imágenes de un worker de otra máquina se leen en la suya. */}
             <MaquinaDelChat.Provider value={d.vivo?.id?.includes(":") ? d.vivo.id.slice(0, d.vivo.id.indexOf(":")) : maquina}>
             <div className="lt-cuerpo" ref={cuerpo}>
-              {escenas.map((e) => (
-                <div key={claveEscena(e)} className="lt-sw" data-estado={e.estado} data-sale={e !== d ? "" : undefined} inert={e !== d}>
+              {enCuerpo.map((e) => (
+                <div key={claveEscena(e)} className="lt-sw" data-estado={e.estado} data-sale={e !== mostrada ? "" : undefined} inert={e !== d}>
                   <Escena d={e} m={m} conFallo={rea.nota?.tipo === "fallo"} activo={e === d} abiertoMs={abiertoMs} />
                 </div>
               ))}

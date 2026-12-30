@@ -36,7 +36,8 @@ export function cierreDeCaptura(sid: string, variante: string | null, ahora = Ma
     proveedor,
     cuenta: proveedor,
     ventana: "5h",
-    restante: google ? 5 : variante === "rechazada" ? 0 : 4,
+    // Sólo cerrando queda algo: ya cerrado y con cupo el chat puede seguir y no muestra cartel.
+    restante: !cerrando ? 0 : google ? 5 : 4,
     vuelve: google ? vuelve.getTime() / 1000 : ahora + 2 * 3600 + 14 * 60,
     desde: ahora - 600,
     estado: cerrando ? "cerrando" : "cerrado",

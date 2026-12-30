@@ -31,6 +31,7 @@ import {
   type Cola,
   type Fase,
   type Talle,
+  hayQueMostrar,
 } from "../src/hilo/logo-trabaja-logica.ts";
 import type { EstadoTrabajo, RenglonTrabajo, Trabajando } from "../src/hilo/trabajando-tipos.ts";
 
@@ -225,4 +226,15 @@ test("pulidos: la escena dura lo suficiente para leerse y las palabras largas no
   assert.equal(pasoPalabra(45), 20);
   assert.ok(pasoPalabra(200) * 200 <= 900);
   assert.equal(pasoPalabra(0), 90);
+});
+
+test("sin nada que poner debajo del título el panel es un renglón; con código, salida, imagen, páginas o workers, no", () => {
+  const vacia = (estado: Trabajando["estado"], mas: Partial<Trabajando> = {}): Trabajando => ({ clave: "a", estado, que: "npm test", desde: 0, renglones: [], punta: null, paginas: [], imagen: null, workers: [], resumen: null, ...mas });
+  for (const e of ["pensando", "leyendo", "escribiendo", "corriendo", "buscando", "mirando", "delegando"] as const) assert.equal(hayQueMostrar(vacia(e)), false, e);
+  const renglones = [{ k: "salida" as const, texto: "listo" }];
+  for (const e of ["pensando", "leyendo", "escribiendo", "corriendo", "mirando"] as const) assert.equal(hayQueMostrar(vacia(e, { renglones })), true, e);
+  assert.equal(hayQueMostrar(vacia("pensando", { renglones: [{ k: "salida", texto: "  " }] })), false);
+  assert.equal(hayQueMostrar(vacia("mirando", { imagen: "/tmp/foto.png" })), true);
+  assert.equal(hayQueMostrar(vacia("buscando", { paginas: [{ titulo: "a", sitio: "b" }] })), true);
+  assert.equal(hayQueMostrar(vacia("delegando", { workers: [{ id: "w", nombre: "n", modelo: null, paso: null, volvio: false, fallo: false }] })), true);
 });
