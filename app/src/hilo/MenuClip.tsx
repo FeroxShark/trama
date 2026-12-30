@@ -65,6 +65,10 @@ export function MenuClip({
       const m = tope.getBoundingClientRect();
       const arriba = c.top - m.top;
       v.dataset.lado = arriba < v.offsetHeight && m.bottom - c.bottom > arriba ? "abajo" : "arriba";
+      // Un mensaje que se edita en una pantalla baja puede no tener lugar para ningún lado: el chat corre lo que falta, o la última opción
+      // queda cortada contra la caja de abajo.
+      const falta = v.dataset.lado === "abajo" ? v.getBoundingClientRect().bottom - m.bottom : 0;
+      if (falta > 0) tope.scrollTop += Math.ceil(falta);
     }
     cuerpo.current!.style.removeProperty("--tiro");
     cuerpo.current!.querySelectorAll("[data-elegida]").forEach((x) => x.removeAttribute("data-elegida"));
