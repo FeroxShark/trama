@@ -39,7 +39,8 @@ import {
   plataformaDeChat,
   CopiarRuta,
 } from "./TarjetaRuta";
-import { partirProsa, rutaDeCodigo } from "./rutas-mencionadas";
+import { partirProsa, rutaDeCodigo, type RutaMencionada } from "./rutas-mencionadas";
+import { tipoDeArchivo } from "../../electron/archivo-ruta";
 import { esNombreSuelto, partirNombres, planDeNombres, resolverNombres, rutaDeNombre, ultimaCarpeta, type Resueltos } from "./nombres-sueltos";
 import {
   bloques,
@@ -169,7 +170,7 @@ function useNombresResueltos(texto: string, vivo: boolean): Resueltos {
   const cwd = useContext(CarpetaDelChat);
   const maquina = useContext(MaquinaDelChat);
   const plat = plataformaActual();
-  const plan = useMemo(() => (vivo || maquina || !esVentana() ? null : planDeNombres(texto, cwd, plat)), [texto, cwd, maquina, plat, vivo]);
+  const plan = useMemo(() => (vivo || maquina ? null : planDeNombres(texto, cwd, plat)), [texto, cwd, maquina, plat, vivo]);
   const [res, setRes] = useState<Resueltos>(SIN_NOMBRES);
   useEffect(() => {
     if (!plan?.rutas.length) {
@@ -196,13 +197,22 @@ function NombreSuelto({ nombre, codigo }: { nombre: string; codigo: boolean }) {
   return <ArchivoEnLinea item={{ tipo: /\.html?$/i.test(ruta) ? "html" : "archivo", ruta }} texto={nombre} />;
 }
 
+/**
+ * Lo que se puede tocar fuera de la ventana (el celular): sólo lo que muestra el visor. Las carpetas y lo que abre un programa de la
+ * PC quedan como texto, y un `.html` se ve como texto (no hay navegador del sistema a quien pasárselo).
+ */
+function paraElVisor(r: RutaMencionada): RutaMencionada | null {
+  if (esVentana()) return r;
+  return r.tipo === "carpeta" || tipoDeArchivo(r.ruta).tipo === "otro" ? null : { tipo: "archivo", ruta: r.ruta };
+}
+
 /** Un `.html` o un archivo mostrable (no imagen: esas tienen su botón de ver) nombrado en código en línea. */
 function archivoDeCodigo(texto: string, plat: Plataforma) {
   const r = rutaDeCodigo(texto, plat);
   return r &&
     r.tipo !== "carpeta" &&
     !(r.tipo === "archivo" && rutaImagen(texto))
-    ? r
+    ? paraElVisor(r)
     : null;
 }
 
@@ -226,14 +236,13 @@ function enLinea(
       <Carpeta key={i} texto={x.texto} />
     ) : x.tipo === "code" &&
       op.enlaces !== false &&
-      esVentana() &&
       archivoDeCodigo(x.texto, plat) ? (
       <ArchivoEnLinea
         key={i}
         item={archivoDeCodigo(x.texto, plat)!}
         texto={x.texto}
       />
-    ) : x.tipo === "code" && op.enlaces !== false && esVentana() && esNombreSuelto(x.texto) ? (
+    ) : x.tipo === "code" && op.enlaces !== false && esNombreSuelto(x.texto) ? (
       <NombreSuelto key={i} nombre={x.texto} codigo />
     ) : x.tipo === "code" ? (
       <Fragment key={i}>
@@ -252,7 +261,7 @@ function enLinea(
       <Enlace key={i} x={x}>
         {x.texto === x.url ? x.texto : enLinea(x.texto, { enlaces: false, plat })}
       </Enlace>
-    ) : op.enlaces !== false && esVentana() ? (
+    ) : op.enlaces !== false ? (
       <Fragment key={i}>{prosa(x.texto, plat)}</Fragment>
     ) : (
       x.texto
@@ -269,10 +278,12 @@ function prosa(texto: string, plat: Plataforma = plataformaActual()): ReactNode[
           typeof n === "string" ? n : <NombreSuelto key={k} nombre={n.nombre} codigo={false} />,
         )}
       </Fragment>
+    ) : !paraElVisor(p) ? (
+      <Fragment key={j}>{p.ruta}</Fragment>
     ) : p.tipo === "carpeta" ? (
       <Carpeta key={j} texto={p.ruta} />
     ) : (
-      <ArchivoEnLinea key={j} item={p} texto={p.ruta} />
+      <ArchivoEnLinea key={j} item={paraElVisor(p)!} texto={p.ruta} />
     ),
   );
 }
@@ -409,9 +420,12 @@ const Pieza = memo(function Pieza({ b, vivo, cifras }: PropsBloque) {
   if (b.tipo === "cita")
     return (
       <blockquote>
-        {b.bloques.map((x, i) => (
-          <Pieza key={i} b={x} vivo={vivo && i === b.bloques.length - 1} />
-        ))}
+        {/* En una cita no van reproductores: la ruta queda entera. */}
+        <MediosNombrados.Provider value={null}>
+          {b.bloques.map((x, i) => (
+            <Pieza key={i} b={x} vivo={vivo && i === b.bloques.length - 1} />
+          ))}
+        </MediosNombrados.Provider>
       </blockquote>
     );
   if (b.tipo === "term")
