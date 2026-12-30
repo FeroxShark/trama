@@ -65,6 +65,10 @@ type Props = {
   celular?: boolean;
   /** Sólo en el marco: los controles del panel de Chats, en la cabecera. */
   controles?: ReactNode;
+  /** En el marco y en el celular: el buscador con el «+», al lado de la marca (arriba de todo). */
+  buscar?: ReactNode;
+  /** En el marco y en el celular: el historial de chats, al final del renglón de los contadores. */
+  historial?: ReactNode;
 };
 
 /** El color de un proyecto, el mismo en su ficha del riel y en su encabezado de la lista. */
@@ -74,7 +78,7 @@ const ICONO: Record<Exclude<Resumen, "corriendo">, LucideIcon> = { necesita: Han
 const CLAVE_RESUMEN = { necesita: "riel.res.necesita", corriendo: "riel.res.corriendo", integrar: "riel.res.integrar" } as const;
 const CLAVE_GRUPO = { necesita: "riel.res.necesita", corriendo: "riel.res.corriendo", quieto: "riel.grupo.quieto" } as const;
 
-export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, modo, alModo, cuentas, ver, alVer, alTodos, avisos, cupos, pie, contenido, controles, celular }: Props) {
+export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, modo, alModo, cuentas, ver, alVer, alTodos, avisos, cupos, pie, contenido, controles, celular, buscar, historial }: Props) {
   useIdioma();
   const titulos = useTitulos();
   const iconos = useIconos();
@@ -190,8 +194,40 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
       </nav>
     </>
   );
+  // Arriba de todo, el buscador y el «+» (en el marco y en el celular); los contadores van un renglón más abajo, después de los proyectos.
+  const conCabeza = celular || marco;
+  const resumen = (
+    <div className="riel-res" role="group" aria-label={t("riel.res.aria")}>
+      {RESUMENES.map((r) => {
+        const Icono = r === "corriendo" ? null : ICONO[r];
+        const n = cuentas[r];
+        const nombre = t(CLAVE_RESUMEN[r]);
+        return (
+          <button
+            key={r}
+            type="button"
+            className="riel-r"
+            data-res={r}
+            data-cero={n === 0 ? "" : undefined}
+            aria-pressed={ver === r}
+            // Sin nada no filtra (quedaría la lista vacía), pero si era el filtro puesto se puede quitar.
+            aria-disabled={n === 0 && ver !== r ? true : undefined}
+            aria-label={`${nombre}: ${n}`}
+            data-tip={angosto || marco ? `${nombre}: ${n}` : undefined}
+            onClick={() => (n > 0 || ver === r) && alVer(r)}
+          >
+            {Icono ? <Icono strokeWidth={2} aria-hidden="true" /> : <Girando activo={n > 0} strokeWidth={2} />}
+            {/* En la cabecera la palabra es corta, para que entren los tres y el historial; el nombre entero sigue para el lector y el globo. */}
+            <span className="riel-r-t">{conCabeza && r === "integrar" ? t("riel.res.integrarCorto") : nombre}</span>
+            <b>{cuentaCorta(n)}</b>
+          </button>
+        );
+      })}
+      {conCabeza ? historial : null}
+    </div>
+  );
   return (
-    <div className="riel" data-celular={celular ? "" : undefined} data-modo={modo} data-marco={marco ? "" : undefined}>
+    <div className="riel" data-celular={celular ? "" : undefined} data-modo={modo} data-marco={marco ? "" : undefined} data-cabeza={conCabeza ? "" : undefined}>
       <div ref={arriba} className="riel-arriba" data-menu={menu.abierto ? "" : undefined}>
         <div className="riel-cab">
           <button
@@ -206,10 +242,7 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
             {hilos ? <MarcaTejida hilos={hilos} className="riel-marca" /> : <Marca className="riel-marca" />}
             <PanelLeft className="riel-ocultar" size={18} strokeWidth={1.8} aria-hidden="true" />
           </button>
-          <span className="riel-nombre" aria-hidden="true">
-            Trama
-          </span>
-          {celular && !carcasa() && !carcasaActualiza ? <AvisoCelu /> : null}
+          {conCabeza ? buscar : null}
           {alModo ? (
             <button type="button" className="riel-modo" aria-label={etiquetaModo} aria-keyshortcuts="Control+B" data-tip={`${etiquetaModo} · Ctrl+B`} onClick={alModo}>
               {angosto ? <ChevronsRight strokeWidth={1.8} aria-hidden="true" /> : <ChevronsLeft strokeWidth={1.8} aria-hidden="true" />}
@@ -217,6 +250,7 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
           ) : null}
           {marco ? controles : null}
         </div>
+        {celular && !carcasa() && !carcasaActualiza ? <AvisoCelu /> : null}
         {angosto && !celular ? <MiniTejido alTocar={menu.alternar} /> : null}
         <div className="riel-avisos" role="group" aria-label={t("riel.av.menu")}>
           {avisos}
@@ -235,45 +269,27 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
           ) : null}
         </div>
       </div>
-      <div className="riel-res" role="group" aria-label={t("riel.res.aria")}>
-        {RESUMENES.map((r) => {
-          const Icono = r === "corriendo" ? null : ICONO[r];
-          const n = cuentas[r];
-          const nombre = t(CLAVE_RESUMEN[r]);
-          return (
-            <button
-              key={r}
-              type="button"
-              className="riel-r"
-              data-res={r}
-              data-cero={n === 0 ? "" : undefined}
-              aria-pressed={ver === r}
-              // Sin nada no filtra (quedaría la lista vacía), pero si era el filtro puesto se puede quitar.
-              aria-disabled={n === 0 && ver !== r ? true : undefined}
-              aria-label={`${nombre}: ${n}`}
-              data-tip={angosto || marco ? `${nombre}: ${n}` : undefined}
-              onClick={() => (n > 0 || ver === r) && alVer(r)}
-            >
-              {Icono ? <Icono strokeWidth={2} aria-hidden="true" /> : <Girando activo={n > 0} strokeWidth={2} />}
-              <span className="riel-r-t">{nombre}</span>
-              <b>{cuentaCorta(n)}</b>
-            </button>
-          );
-        })}
-      </div>
-      {marco ? (
-        <div className="riel-cont" data-guia="riel">
-          {contenido}
-        </div>
-      ) : (
-        celular ? <div className="riel-tira-proyectos">{proyectos}</div> : proyectos
-      )}
       {celular ? (
         <>
+          <div className="riel-tira-proyectos">{proyectos}</div>
+          {resumen}
           <div className="riel-cont">{contenido}</div>
           <div className="riel-nav-celular">{cupos}{pie}</div>
         </>
-      ) : <>{cupos}{pie}</>}
+      ) : (
+        <>
+          {resumen}
+          {marco ? (
+            <div className="riel-cont" data-guia="riel">
+              {contenido}
+            </div>
+          ) : (
+            proyectos
+          )}
+          {cupos}
+          {pie}
+        </>
+      )}
     </div>
   );
 }

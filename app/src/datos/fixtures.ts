@@ -618,6 +618,10 @@ export const LIDERES_ESTADOS: Lider[] = [
   deActivas("e10", "Carteles de la feria", "apuntes", { origen: "app", actividad: AHORA - 3 * HORA }),
   deActivas("e11", "Ordenar los libros por autor", "libros", { origen: "app", actividad: AHORA - 5 * HORA, pide: true }),
   ...(CON_FIJADOS ? [deActivas("e12", "Lecturas para el club de los jueves", "libros", { origen: "app", actividad: AHORA - 3 * DIA })] : []),
+  // Chats fríos de proyectos calientes: quedan detrás de «N más» en el título de su caja.
+  ...(CON_FIJADOS ? [deActivas("e13", "Comparar macetas", "vivero", { origen: "app", actividad: AHORA - 2 * DIA, cache_vence: null }),
+    deActivas("e14", "Lista de riego", "vivero", { origen: "app", actividad: AHORA - 4 * DIA, cache_vence: null }),
+    deActivas("e15", "Arreglar el banco", "taller", { origen: "app", actividad: AHORA - 5 * DIA, cache_vence: null })] : []),
 ];
 /**
  * `HILOS_VARIANTE=estados-gestos`: además, chats haciendo cosas distintas, para ver el logo de cada uno en la lista (LogoChat.tsx). Nombres inventados.

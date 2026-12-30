@@ -20,6 +20,7 @@ import "./barra/suscripciones-hoja.css";
 import "./paneles/conectar-grok.css";
 import "./barra/riel-lista.css";
 import "./barra/celular-lista.css";
+import "./barra/lista-cajas.css";
 import "./hilo/celular-chat.css";
 import "./hilo/barra-chat.css";
 import "./paneles/celular-paneles.css";

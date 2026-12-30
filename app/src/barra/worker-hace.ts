@@ -6,6 +6,7 @@ import type { Estado, Hilo } from "../datos/contrato.ts";
 import type { VistaPasos } from "../datos/pasos.ts";
 import { textoLlano } from "../hilo/estado-chat-logica.ts";
 import { frasePaso, ultimoConFila } from "../hilo/worker-datos.ts";
+import { t } from "../i18n/index.ts";
 import { colaCorta } from "./cola-motivo.ts";
 
 export type FraseWorker = {
@@ -65,6 +66,8 @@ export function fraseWorkerHace(h: HiloHace, estado: Estado, vista?: VistaPasos 
     if (vista?.hay && vista.pasos.length) {
       const paso = ultimoConFila(vista.pasos);
       if (paso) {
+        // Una foto se dice como foto: sin esto `textoLlano` cambia el nombre del archivo por «un archivo».
+        if (paso.detalle.clase === "leer" && paso.detalle.imagen) return { texto: t(estado === "trabajando" ? "wk.f.mirar.e" : "wk.f.mirar.v", { q: t("wk.unaFoto") }), fijo: false };
         const texto = limpiarFraseWorker(frasePaso(paso, estado === "trabajando"), titulo);
         if (texto) return { texto, fijo: false };
       }
