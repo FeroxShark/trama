@@ -76,7 +76,11 @@ export const nombreDe = (ruta: string): string => ruta.split(/[\\/]/).filter(Boo
  */
 export function claveRutaImagen(x: unknown, plat?: "linux" | "win32" | "darwin"): string | null {
   const r = rutaImagen(x);
-  if (!r) return null;
+  return r ? claveDeRuta(r, plat) : null;
+}
+
+/** La clave comparable de una ruta ya validada (la misma cuenta para imágenes, audio y video: medio-ruta.ts). */
+export function claveDeRuta(r: RutaImagen, plat?: "linux" | "win32" | "darwin"): string | null {
   let s = r.ruta.normalize("NFC");
   if (r.estilo === "posix" && plat === "win32") {
     const m = /^\/([A-Za-z])\/(.+)$/.exec(s);

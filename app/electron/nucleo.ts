@@ -11,6 +11,7 @@ import { crearDiscoImagenes } from "./imagen-disco.ts";
 import { leerImagenConMtime } from "./imagen-local.js";
 import { DISCO_MINIATURAS_MAX, ponerDiscoMiniaturas } from "./imagen-miniatura.ts";
 import { crearAutorizadorImagenes } from "./imagen-autorizada.ts";
+import { abrirMedio, type Apertura as AperturaMedio } from "./medio-servir.ts";
 import { modelosDictado, transcribir } from "./dictado.ts";
 import { MODELO_TURBO } from "./dictado-modelos.ts";
 import { guardarLocal, leerLocales, probarLocal } from "./locales.ts";
@@ -309,6 +310,14 @@ export async function llamarRemoto(canal: string, args: unknown[], cliente: stri
   const fn = (opts?.local ? SOLO_VENTANA_LOCAL : SOLO_VENTANA).has(canal) ? undefined : manejadores.get(canal);
   if (!fn) throw new Error(`canal desconocido: ${canal}`);
   return fn({ remoto: cliente, ...(ip !== undefined ? { ip } : {}), ...(opts?.local ? { navegador: true } : {}), ...(opts?.tailnet ? { tailnet: true } : {}) }, ...args);
+}
+
+/** Lo arma `armarNucleo` (necesita los permisos de las imágenes): abrir un audio o video según quién pide. */
+let medioDe: ((e: Origen, ruta: unknown, sid: unknown) => Promise<AperturaMedio>) | null = null;
+
+/** El audio o video que pide `/medio` (remoto.ts), con los mismos permisos que un pedido de esa conexión. */
+export async function medioRemoto(ruta: string, sid: string | null, ip: string, opts: { local?: boolean; tailnet?: boolean }): Promise<AperturaMedio> {
+  return medioDe ? medioDe({ remoto: "medio", ip, ...(opts.local ? { navegador: true } : {}), ...(opts.tailnet ? { tailnet: true } : {}) }, ruta, sid) : { motivo: "falta" };
 }
 
 /**
@@ -3196,6 +3205,18 @@ export function armarNucleo() {
   manejar("archivo:ver", async (e, ruta: unknown, sid?: unknown) => {
     const id = typeof sid === "string" && sid ? sid : null;
     return leerArchivoVisto(ruta, undefined, undefined, await zonaDe(e), () => autorizarImagen(id, ruta).catch(() => false));
+  });
+  // Un audio o un video (medio-servir.ts): los bytes van por partes, por `/medio` o por el protocolo de la ventana; los permisos son
+  // los de las imágenes. Por el canal sólo se pregunta por qué no se pudo (`null`: se puede leer, así que es el formato).
+  medioDe = async (e, ruta, sid) => {
+    const id = typeof sid === "string" && sid ? sid : null;
+    return abrirMedio(ruta, { zona: await zonaDe(e), puesta: () => autorizarImagen(id, ruta).catch(() => false) });
+  };
+  manejar("medio:motivo", async (e, ruta: unknown, sid?: unknown) => {
+    const m = await medioDe!(e, ruta, sid);
+    if ("motivo" in m) return m.motivo;
+    await m.f.close().catch(() => {});
+    return null;
   });
   // Cuáles de estas rutas existen y si son archivo o carpeta (archivo-existe.ts): para volver tocable un nombre suelto del chat.
   manejar("archivo:existen", async (e, rutas: unknown) => tiposDeRutas(rutas, undefined, undefined, await zonaDe(e)));

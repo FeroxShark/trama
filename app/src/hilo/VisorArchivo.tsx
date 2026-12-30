@@ -1,8 +1,9 @@
 // Lo que no es imagen (PDF, texto, markdown, audio y video), en el mismo marco que las fotos (Visor.tsx): cambia sólo el contenido.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Download, ExternalLink, FileAudio, FileText, FileVideo, FolderOpen, Link2, SquareArrowOutUpRight } from "lucide-react";
 import { abribleConSistema, extensionDe, mimeDeBlob, type ArchivoDeHerramienta, type ArchivoVisto } from "../../electron/archivo-ruta";
 import { nombreDe } from "../../electron/imagen-ruta";
+import { direccionDeMedio, rutaMedio } from "../../electron/medio-ruta";
 import { esTactil } from "../angosto";
 import { copiarConAviso } from "../copiar";
 import { fuente } from "../datos/fuente";
@@ -12,6 +13,8 @@ import { esVentana } from "../puente";
 import { Filas } from "./Diff";
 import { Texto } from "./Texto";
 import { textoFalloImagen } from "./Imagenes";
+import { SidDelChat } from "./maquina-chat";
+import { Medio } from "./Medio";
 import { MarcoVisor, type Accion } from "./Visor";
 import { filasLeidas } from "./worker-datos";
 
@@ -43,6 +46,9 @@ export function VisorArchivo({ a, v, linea, maquina, desde, alCerrar }: { a: Arc
   useIdioma();
   const caja = useRef<HTMLDivElement>(null);
   const url = useUrlDe(v);
+  const sid = useContext(SidDelChat);
+  // Audio y video: el mismo reproductor del chat, sin traer el archivo entero ni tope de peso.
+  const medio = rutaMedio(a.ruta);
   const nombre = nombreDe(a.ruta);
   const [aviso, setAviso] = useState<string | null>(null);
   const Ico = ICONO[a.tipo];
@@ -61,25 +67,27 @@ export function VisorArchivo({ a, v, linea, maquina, desde, alCerrar }: { a: Arc
       () => setAviso(dice),
     );
   };
+  const deBajar = medio ? direccionDeMedio(medio.ruta, sid, location.protocol === "file:") : url;
   const bajar = () => {
     const l = document.createElement("a");
-    l.href = url!;
+    l.href = deBajar!;
     l.download = nombre;
     l.click();
   };
   const icono = { size: 18, strokeWidth: 2, "aria-hidden": true } as const;
   const acciones: Accion[] = [
-    ...(sistema && v ? [{ clave: "sistema", texto: t("archivo.sistema"), aria: t("archivo.abrirSistema", { nombre }), icono: <SquareArrowOutUpRight {...icono} />, alElegir: () => fallo(fuente.archivoAbrir(a.ruta), t("archivo.noAbrio")) }] : []),
+    ...(sistema && (v || medio) ? [{ clave: "sistema", texto: t("archivo.sistema"), aria: t("archivo.abrirSistema", { nombre }), icono: <SquareArrowOutUpRight {...icono} />, alElegir: () => fallo(fuente.archivoAbrir(a.ruta), t("archivo.noAbrio")) }] : []),
     // Fuera de la ventana no hay app del sistema: se baja. Un texto recortado no, que no es el archivo entero.
-    ...(!esVentana() && url && !(v?.tipo === "texto" && v.recortado) ? [{ clave: "bajar", texto: t("visor.descargar"), icono: <Download {...icono} />, alElegir: bajar }] : []),
+    ...(!esVentana() && deBajar && !(v?.tipo === "texto" && v.recortado) ? [{ clave: "bajar", texto: t("visor.descargar"), icono: <Download {...icono} />, alElegir: bajar }] : []),
   ];
   const mas: Accion[] = [
     { clave: "ruta", texto: t("visor.copiarRuta"), icono: <Link2 {...icono} />, alElegir: () => void copiarConAviso(a.ruta) },
-    ...(ventana && v ? [{ clave: "carpeta", texto: t("visor.mostrarCarpeta"), icono: <FolderOpen {...icono} />, alElegir: () => fallo(fuente.carpetaAbrir(a.ruta), t("visor.noAbrioCarpeta")) }] : []),
+    ...(ventana && (v || medio) ? [{ clave: "carpeta", texto: t("visor.mostrarCarpeta"), icono: <FolderOpen {...icono} />, alElegir: () => fallo(fuente.carpetaAbrir(a.ruta), t("visor.noAbrioCarpeta")) }] : []),
   ];
 
   let cuerpo: ReactNode = null;
-  if (v === undefined || v === null)
+  if (medio && !maquina) cuerpo = <Medio ruta={medio.ruta} alt={nombre} />;
+  else if (v === undefined || v === null)
     cuerpo = (
       <div className="visor-estado" role="status" data-falla={v === null ? "" : undefined}>
         {v === null ? t("archivo.noDisponible", { nombre }) : t("archivo.cargando")}
@@ -114,8 +122,6 @@ export function VisorArchivo({ a, v, linea, maquina, desde, alCerrar }: { a: Arc
         </a>
       </div>
     );
-  else if (v.tipo === "audio") cuerpo = url ? <audio className="arch-audio" src={url} controls autoPlay={false} /> : null;
-  else if (v.tipo === "video") cuerpo = url ? <video className="arch-video" src={url} controls playsInline /> : null;
   else if (v.tipo === "markdown")
     cuerpo = (
       <div className="arch-doc arch-md el">
@@ -131,7 +137,7 @@ export function VisorArchivo({ a, v, linea, maquina, desde, alCerrar }: { a: Arc
     );
 
   return (
-    <MarcoVisor tipo={a.tipo} caja={caja} nombre={nombre} ruta={a.ruta} icono={<Ico size={15} strokeWidth={1.8} />} acciones={acciones} mas={mas} aviso={aviso} ocupado={v === undefined} alCerrar={alCerrar} devolver={desde ? () => desde : undefined}>
+    <MarcoVisor tipo={a.tipo} caja={caja} nombre={nombre} ruta={a.ruta} icono={<Ico size={15} strokeWidth={1.8} />} acciones={acciones} mas={mas} aviso={aviso} ocupado={!medio && v === undefined} alCerrar={alCerrar} devolver={desde ? () => desde : undefined}>
       {(menu) => (
         <div
           className="arch-c"

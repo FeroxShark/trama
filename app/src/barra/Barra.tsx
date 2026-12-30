@@ -3,6 +3,7 @@
 // elegido. Cada proyecto con algo activo es una carpeta; adentro, cada líder
 // con sus workers colgando en árbol (src/barra/arbol.ts). Lo cerrado que no
 // cuelga de nadie va a "Cerrados", al fondo.
+import { pausarMedios } from "../hilo/medio-sonando";
 import { publicarSlugs } from "../datos/chat-abierto";
 import {
   Fragment,
@@ -1686,6 +1687,9 @@ export function Barra() {
     setAbierta(true);
   }, []);
   const volverALista = useAtras(angosto && !abierta, aLista);
+  // Al irse del chat (la lista o un panel lo tapan sin desmontarlo) se corta lo que estuviera sonando.
+  const tapado = angosto && abierta;
+  useEffect(() => pausarMedios(), [tapado, panel]);
   useViajeDeVuelta(angosto && abierta, activa?.startsWith(LIDER) ? activa.slice(LIDER.length) : null);
   // Arrastrar el borde: mientras dura se escribe directo en el DOM (ni un
   // render de React por movimiento); el estado se asienta al soltar.

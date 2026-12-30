@@ -1,0 +1,237 @@
+/* El audio y el video de un mensaje (Medio.tsx). Lisos, con los tokens de siempre; lo que se toca mide 44 px. */
+.medio {
+  --toque: 2.75rem;
+  display: flex;
+  width: min(100%, 28rem);
+  margin: var(--esp-1) 0;
+  overflow: hidden;
+  border: 1px solid var(--borde-3);
+  border-radius: var(--radio-3);
+  background: var(--sup-1);
+  color: var(--texto-2);
+  font-size: var(--letra-4);
+  line-height: 1.3;
+  white-space: normal;
+  vertical-align: middle;
+}
+.medio audio {
+  display: none;
+}
+.medio button,
+.medio-otro {
+  display: inline-grid;
+  flex: none;
+  min-width: var(--toque);
+  height: var(--toque);
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-cap);
+  background: transparent;
+  color: var(--texto-2);
+  cursor: pointer;
+}
+.medio button:hover,
+.medio-otro:hover {
+  background: var(--sup-3);
+  color: var(--texto-1);
+}
+.medio :is(button, a, input):focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+.medio .medio-play {
+  width: var(--toque);
+  background: var(--acento-tinte);
+  color: var(--texto-1);
+}
+.medio-nombre {
+  overflow: hidden;
+  color: var(--texto-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.medio-tiempo {
+  flex: none;
+  color: var(--texto-5);
+  font-size: var(--letra-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---- Audio: una fila baja ---- */
+.medio-audio {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--esp-2);
+  padding: var(--esp-1-5) var(--esp-2-5) var(--esp-1-5) var(--esp-1-5);
+}
+.medio-audio .medio-play {
+  grid-row: 1 / span 2;
+}
+.medio-audio .medio-nombre {
+  grid-column: 2 / -1;
+  padding-top: var(--esp-1);
+}
+.medio-audio[data-estado="suena"] {
+  border-color: var(--acento);
+}
+
+/* ---- La barra para adelantar: la pista y lo avanzado abajo, el control del navegador encima y sin pintar ---- */
+.medio-barra {
+  position: relative;
+  display: flex;
+  flex: 1 1 4rem;
+  min-width: 0;
+  height: 1.75rem;
+  align-items: center;
+}
+.medio-pista {
+  position: absolute;
+  right: 0.4375rem;
+  left: 0.4375rem;
+  height: 0.25rem;
+  overflow: hidden;
+  border-radius: var(--r-cap);
+  background: var(--capa-track);
+}
+.medio-pista > span {
+  display: block;
+  width: calc(var(--va) * 100%);
+  height: 100%;
+  background: var(--acento);
+}
+.medio-barra input {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+}
+.medio-barra input:disabled {
+  cursor: default;
+}
+.medio-barra input::-webkit-slider-thumb {
+  width: 0.875rem;
+  height: 0.875rem;
+  appearance: none;
+  border: 0;
+  border-radius: 50%;
+  background: var(--acento);
+}
+@media (pointer: coarse) {
+  .medio-barra {
+    height: var(--toque);
+  }
+}
+
+/* ---- Video: el cuadro con su proporción, y abajo los mandos ---- */
+.medio-video {
+  flex-direction: column;
+  /* Alto máximo como el de las imágenes del chat; muy vertical, no baja del ancho que piden los mandos. */
+  --alto: 18rem;
+  width: min(100%, 28rem, max(17rem, calc(var(--alto) * var(--forma))));
+}
+.medio-cuadro {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-height: var(--alto);
+  aspect-ratio: var(--forma);
+  background: var(--negro);
+}
+.medio-cuadro video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  cursor: pointer;
+}
+.medio .medio-tapa {
+  position: absolute;
+  top: calc(50% - 1.75rem);
+  left: calc(50% - 1.75rem);
+  width: 3.5rem;
+  height: 3.5rem;
+  border: 1px solid var(--borde-5);
+  background: var(--sup-1);
+  color: var(--texto-1);
+}
+.medio-video .medio-nombre {
+  padding: var(--esp-1-5) var(--esp-2-5) 0;
+}
+.medio-mandos {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  padding: var(--esp-1) var(--esp-1-5);
+}
+/* En el celular, a todo el ancho como las imágenes; uno vertical no pasa de una pantalla. */
+@media (max-width: 35rem) {
+  .medio {
+    width: 100%;
+  }
+  .medio-video {
+    --alto: 70dvh;
+    width: min(100%, max(17rem, calc(var(--alto) * var(--forma))));
+  }
+}
+.medio-video:fullscreen {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  justify-content: center;
+  border: 0;
+  border-radius: 0;
+}
+.medio-video:fullscreen .medio-cuadro {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  aspect-ratio: auto;
+}
+
+/* ---- Cuando no se puede ---- */
+.medio[data-estado="falla"] {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--esp-1);
+  padding: var(--esp-1) var(--esp-2-5);
+  border-style: dashed;
+  background: transparent;
+  color: var(--texto-3);
+}
+.medio-falla {
+  display: flex;
+  flex: 1 1 14rem;
+  align-items: center;
+  gap: var(--esp-1-5);
+  padding: var(--esp-1) 0;
+  overflow-wrap: anywhere;
+}
+.medio-falla > svg {
+  flex: none;
+}
+.medio .medio-otro {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  padding: 0 var(--esp-3);
+  border: 1px solid var(--borde-3);
+  text-decoration: none;
+}
+
+/* El visor: el mismo reproductor, con lugar. */
+.arch-c > .medio {
+  flex: none;
+}
+.arch-c > .medio-video {
+  --alto: 70dvh;
+  width: min(100%, 60rem, max(17rem, calc(var(--alto) * var(--forma))));
+}

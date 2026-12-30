@@ -94,6 +94,7 @@ export const CANALES = [
   ["historialChats:borrar", "invoke"],
   ["imagen:leer", "invoke"],
   ["archivo:ver", "invoke"],
+  ["medio:motivo", "invoke"],
   ["archivo:existen", "invoke"],
   ["tarea:salida", "invoke"],
   ["lider:nuevo", "invoke"],

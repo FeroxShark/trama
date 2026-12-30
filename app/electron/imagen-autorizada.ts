@@ -1,4 +1,4 @@
-// El ÚNICO lugar donde se decide si una imagen fuera de la zona remota puede mostrarse al celular o a otra máquina:
+// El ÚNICO lugar donde se decide si una imagen (o un audio o video: medio-servir.ts) fuera de la zona remota puede mostrarse al celular o a otra máquina:
 // nunca abre carpetas enteras; la imagen tiene que estar nombrada en el tablero (foto exacta de un item), en la
 // conversación del líder (Claude, Antigravity, Codex, Grok u OpenCode, incluido su turno en vivo o su pregunta abierta),
 // en el transcript o stream del worker, o en el transcript del subagente.
@@ -8,6 +8,7 @@ import path from "node:path";
 import { accionDeHerramienta, rutaDeHerramienta } from "./archivo-ruta.ts";
 import { sidDeWorker, transcriptDe } from "./consumo.ts";
 import { claveRutaImagen } from "./imagen-ruta.ts";
+import { claveRutaMostrable } from "./medio-ruta.ts";
 import { rutasDePasos, rutasDeTablero, rutasDelLider, type MensajeDeChat } from "./imagenes-nombradas.ts";
 import { conversacionDe, SID } from "./lider-arma.ts";
 import { ArmadorStream } from "./pasos-stream.ts";
@@ -89,7 +90,7 @@ async function buscarStreamWorker(paState: string, id: string): Promise<string |
 export function coincidePasoVivo(paso: PasoVivoMin | null | undefined, pedida: string, plat?: Plataforma): boolean {
   if (!paso || !accionDeHerramienta(paso.nombre)) return false;
   const r = rutaDeHerramienta(paso.nombre, paso.entrada) ?? paso.detalle;
-  return !!r && claveRutaImagen(r, plat) === pedida;
+  return !!r && claveRutaMostrable(r, plat) === pedida;
 }
 
 /**
@@ -197,10 +198,10 @@ export function crearAutorizadorImagenes(o: OpcionesAutorizador) {
   }
 
   return async function autorizar(sid: string | null | undefined, ruta: unknown): Promise<boolean> {
-    const pedida = claveRutaImagen(ruta, plat);
+    const pedida = claveRutaMostrable(ruta, plat);
     if (!pedida) return false;
     // Fotos exactas de preguntas del tablero (panel Tablero, tarjeta de pregunta, Recorrido): nunca abre carpetas enteras.
-    if (await deTablero(pedida)) return true;
+    if (claveRutaImagen(ruta, plat) && (await deTablero(pedida))) return true;
     if (typeof sid !== "string" || !sid) return false;
     const sub = SUB.exec(sid);
     if (sub) return deSubagente(sub[1]!, sub[2]!, pedida);

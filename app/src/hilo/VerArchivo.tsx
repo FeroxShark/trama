@@ -1,6 +1,6 @@
 // Los archivos que una herramienta lee, escribe o edita (la actividad de un worker, de un subagente o de un líder) o que nombra
 // un mensaje: los botones y miniaturas que abren el visor. El visor es uno solo (Visor.tsx: el marco) con dos contenidos: las fotos
-// (VisorImagen.tsx) y lo demás (VisorArchivo.tsx). Los bytes los lee el main por `archivo:ver` (electron/archivo-ver.ts), nunca `file://`.
+// (VisorImagen.tsx) y lo demás (VisorArchivo.tsx). Los bytes los lee el main por `archivo:ver` (electron/archivo-ver.ts), nunca `file://`; el audio y el video, por partes (Medio.tsx).
 import { useAtrasVisor } from "../angosto";
 import { memo, useContext, useEffect, useState, type ReactNode } from "react";
 import { Eye, ImageIcon, SquareArrowOutUpRight } from "lucide-react";
@@ -56,7 +56,8 @@ export function VerArchivo({ a, linea, desde, alCerrar }: { a: ArchivoDeHerramie
   const cerrar = useAtrasVisor(alCerrar);
   const imagen = a.tipo === "imagen";
   const maquina = useContext(MaquinaDelChat);
-  const v = useArchivoVisto(a.ruta, !imagen);
+  // El audio y el video no viajan enteros: el reproductor los pide por partes (Medio.tsx).
+  const v = useArchivoVisto(a.ruta, !imagen && a.tipo !== "audio" && a.tipo !== "video");
   if (imagen || v?.tipo === "imagen") return <Galeria inicial={{ clave: `r:${a.ruta}`, ruta: a.ruta }} desde={desde} alCerrar={cerrar} />;
   return <VisorArchivo a={a} v={v} linea={linea} maquina={maquina} desde={desde} alCerrar={cerrar} />;
 }

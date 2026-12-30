@@ -28,6 +28,8 @@ import { esVentana } from "../puente";
 import type { Plataforma } from "../../electron/rutas";
 import { esComodin, rutaImagen } from "../../electron/imagen-ruta";
 import { ImagenInsertada, ImagenLocal, VerImagenLocal } from "./Imagenes";
+import { Medio } from "./Medio";
+import { rutaMedio } from "../../electron/medio-ruta";
 import { CarpetaDelChat, MaquinaDelChat, TextoVivo } from "./maquina-chat";
 import {
   ArchivoEnLinea,
@@ -86,6 +88,8 @@ function Imagen({ x }: { x: Extract<Trozo, { tipo: "img" }> }) {
         {x.texto || x.url}
       </Enlace>
     );
+  // El mismo formato con un audio o un video: se reproduce ahí.
+  if (rutaMedio(x.url)) return <Medio ruta={rutaMedio(x.url)!.ruta} alt={x.texto} />;
   // Lo que no apunta a una imagen (`vec![0](x)`) o es un patrón (`ciclo_*.png`) es texto, como antes: sin aviso de "no disponible".
   if (esComodin(x.url) || !/\.(?:png|jpe?g|gif|webp|bmp)$/i.test(x.url))
     return <>{`![${x.texto}](${x.url})`}</>;

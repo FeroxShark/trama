@@ -270,6 +270,8 @@ export interface Fuente {
   imagenLocal(ruta: string, maquina?: string, sid?: string, ancho?: number, cuadro?: boolean): Promise<ImagenVista | EnPc | FalloImagen | null>;
   /** Un archivo que leyó, escribió o editó un worker, un subagente o un líder (ruta absoluta), para el visor; `null` si ya no está o no se puede mostrar. */
   archivoVisto(ruta: string, sid?: string): Promise<ArchivoVisto | null>;
+  /** Por qué no se pudo reproducir un audio o video: `null` si el archivo se puede leer (es el formato), `"red"` si no se pudo preguntar. */
+  medioMotivo(ruta: string, sid?: string): Promise<"falta" | "protegida" | "red" | null>;
   /** De cada ruta absoluta, si existe en esta máquina y es archivo o carpeta (`null` si no está): confirma un nombre suelto del chat (`hilo/nombres-sueltos.ts`). */
   archivoExisten(rutas: string[]): Promise<Array<"archivo" | "carpeta" | null>>;
   /** Las últimas líneas de la salida de una tarea de fondo del líder (`Fondo.tsx`); `null` si todavía no hay (o la ruta no es de una tarea). */
@@ -3174,6 +3176,9 @@ const fija: Fuente = {
     // Muestras: existe todo lo que no dice "falta" ni "no-esta"; lo que lleva extensión es archivo.
     return rutas.map((r) => (/falta|no-esta/.test(r) ? null : /\.[A-Za-z0-9]{1,8}$/.test(r) ? "archivo" : "carpeta"));
   },
+  async medioMotivo(ruta) {
+    return /falta|no-esta/.test(ruta) ? "falta" : null;
+  },
   async archivoAbrir() {
     return true;
   },
@@ -4234,6 +4239,14 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   },
   async archivoVisto(ruta, sid) {
     return archivoVistoDe(await m.archivoVer(ruta, sid).catch(() => null));
+  },
+  async medioMotivo(ruta, sid) {
+    try {
+      const x = await m.medioMotivo(ruta, sid);
+      return x === "falta" || x === "protegida" ? x : null;
+    } catch {
+      return "red";
+    }
   },
   async workerVivo(x) {
     return (await m.workerVivo?.(x).catch(() => null)) ?? null;
