@@ -253,7 +253,7 @@
   "medio": {
    "s": 45,
    "ci": "linux-ventana",
-   "mira": ["src/hilo/Medio.tsx", "src/hilo/medio.css", "src/hilo/medio-menciones.ts", "src/hilo/medio-sonando.ts", "src/hilo/Texto.tsx", "src/hilo/VisorArchivo.tsx", "electron/medio-ruta.ts", "electron/medio-servir.ts", "electron/remoto.ts"]
+   "mira": ["src/hilo/Medio.tsx", "src/hilo/reproductor.css", "src/hilo/medio-menciones.ts", "src/hilo/medio-sonando.ts", "src/hilo/Texto.tsx", "src/hilo/VisorArchivo.tsx", "electron/medio-ruta.ts", "electron/medio-servir.ts", "electron/remoto.ts"]
   },
   "historial": {
    "s": 3,

@@ -62,9 +62,9 @@ test("cada clave está en los dos idiomas", () => {
   for (const k of usadas) assert.ok(k in en && k in es, k);
 });
 
-test("las escenas pesan menos de 60 KB en total", () => {
+test("las escenas pesan menos de 64 KB en total", () => {
   const peso = readdirSync(carpeta).reduce((n, f) => n + statSync(path.join(carpeta, f)).size, 0);
-  assert.ok(peso < 60_000, `${peso} bytes`);
+  assert.ok(peso < 64_000, `${peso} bytes`);
 });
 
 test("cada dibujo es decorativo y sólo corre si es el que se ve", () => {

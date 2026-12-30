@@ -167,7 +167,7 @@ async function pagina(cdp_, { ancho, alto, escala, dedo }) {
 
 /** Los reproductores del último mensaje del agente que los tiene. */
 const medios = () =>
-  [...document.querySelectorAll(".conv audio, .conv video")].map((e) => ({ clase: e.tagName, pausado: e.paused, t: e.currentTime, dura: e.duration || 0, listo: e.readyState, src: e.getAttribute("src") ?? "", ancho: e.videoWidth ?? 0, alto: e.closest(".medio").getBoundingClientRect().height }));
+  [...document.querySelectorAll(".conv .el audio, .conv .el video")].map((e) => ({ clase: e.tagName, pausado: e.paused, t: e.currentTime, dura: e.duration || 0, listo: e.readyState, src: e.getAttribute("src") ?? "", ancho: e.videoWidth ?? 0, alto: e.closest(".medio").getBoundingClientRect().height }));
 const alFondo = () => {
   const z = document.querySelector(".conv").parentElement;
   return Math.round(z.scrollHeight - z.scrollTop - z.clientHeight);
@@ -177,13 +177,13 @@ async function recorrido(p, donde, capturas) {
   const lista = (prefijo, nombres) => nombres.map((n) => `![${prefijo} ${n.replace(/\.\w+$/, "").split("_")[1]}](${m(n)})`).join("\n\n");
   // --- Audios ---
   await p.mandar(`Tres músicas:\n\n${lista("Música", ["musica_A.mp3", "musica_B.mp3", "musica_C.mp3"])}`);
-  ok(await p.hasta(() => [...document.querySelectorAll(".conv audio")].filter((a) => a.readyState >= 1).length === 3, 25), `${donde}: los tres audios saben cuánto duran`);
+  ok(await p.hasta(() => [...document.querySelectorAll(".conv .el audio")].filter((a) => a.readyState >= 1).length === 3, 25), `${donde}: los tres audios saben cuánto duran`);
   ok((await p.en(medios)).every((x) => x.pausado), `${donde}: ninguno arranca solo`);
-  await p.tocar(".conv .medio-audio .medio-play", 0);
-  ok(await p.hasta(() => document.querySelectorAll(".conv audio")[0].currentTime > 0.5, 10), `${donde}: el audio A suena y avanza`);
+  await p.tocar(".conv .el .medio-audio .medio-play", 0);
+  ok(await p.hasta(() => document.querySelectorAll(".conv .el audio")[0].currentTime > 0.5, 10), `${donde}: el audio A suena y avanza`);
   const antes = await p.en(alFondo);
-  await p.tocar(".conv .medio-audio .medio-play", 1);
-  ok(await p.hasta(() => { const a = document.querySelectorAll(".conv audio"); return a[0].paused && !a[1].paused && a[1].currentTime > 0.3; }, 10), `${donde}: el B pausa al A`);
+  await p.tocar(".conv .el .medio-audio .medio-play", 1);
+  ok(await p.hasta(() => { const a = document.querySelectorAll(".conv .el audio"); return a[0].paused && !a[1].paused && a[1].currentTime > 0.3; }, 10), `${donde}: el B pausa al A`);
   ok(Math.abs((await p.en(alFondo)) - antes) <= 2, `${donde}: reproducir no mueve el chat`);
   if (capturas.audios) await p.foto(capturas.audios);
 }
@@ -206,19 +206,19 @@ try {
   // --- Tres videos de 62 MB ---
   c.bajado.total = 0;
   await c.mandar(`Tres tomas verticales:\n\n![Toma A](${m("vertical_A.mp4")})\n\n![Toma B](${m("vertical_B.mp4")})\n\n![Toma C](${m("vertical_C.mp4")})`);
-  ok(await c.hasta(() => document.querySelectorAll(".conv video").length === 3, 20), "celular: los tres videos están en el chat");
-  ok(await c.hasta(() => [...document.querySelectorAll(".conv video")].at(-1).videoWidth === 720, 30), "celular: el video muestra su tapa");
+  ok(await c.hasta(() => document.querySelectorAll(".conv .el video").length === 3, 20), "celular: los tres videos están en el chat");
+  ok(await c.hasta(() => [...document.querySelectorAll(".conv .el video")].at(-1).videoWidth === 720, 30), "celular: el video muestra su tapa");
   const v = (await c.en(medios)).filter((x) => x.clase === "VIDEO");
   ok(v.every((x) => x.pausado && x.alto <= 915), `celular: quietos y ninguno pasa de una pantalla (${v.map((x) => Math.round(x.alto)).join(", ")} px)`);
-  await c.tocar(".conv .medio-tapa", -1);
-  ok(await c.hasta(() => { const e = [...document.querySelectorAll(".conv video")].at(-1); return !e.paused && e.currentTime > 1; }, 15), "celular: el video de 62 MB se ve y avanza");
+  await c.tocar(".conv .el .medio-tapa", -1);
+  ok(await c.hasta(() => { const e = [...document.querySelectorAll(".conv .el video")].at(-1); return !e.paused && e.currentTime > 1; }, 15), "celular: el video de 62 MB se ve y avanza");
   ok((await c.en(medios)).filter((x) => !x.pausado).length === 1, "celular: el video pausa al audio");
   await c.foto("celular-video.png");
-  await c.tocar(".conv .medio-video .medio-play", -1);
+  await c.tocar(".conv .el .medio-video .medio-play", -1);
   const pesan = 3 * statSync(m("vertical_A.mp4")).size;
   ok(c.bajado.total > 0 && c.bajado.total < pesan / 2, `celular: bajó ${(c.bajado.total / 1048576).toFixed(0)} MB de ${(pesan / 1048576).toFixed(0)}`);
   await c.mandar(`![Recorrido apaisado](${m("ancho.mp4")})`);
-  ok(await c.hasta(() => [...document.querySelectorAll(".conv video")].at(-1).videoWidth === 1280, 20), "celular: el video apaisado");
+  ok(await c.hasta(() => [...document.querySelectorAll(".conv .el video")].at(-1).videoWidth === 1280, 20), "celular: el video apaisado");
   await c.foto("celular-video-ancho.png");
 
   // --- Rutas entre comillas invertidas, y un .md que se abre ---
@@ -235,7 +235,7 @@ try {
 
   // --- Lo que no se puede ---
   await c.mandar(`![La que borré](${m("no-esta.mp3")})\n\n![Formato roto](${m("roto.mp4")})`);
-  ok(await c.hasta(() => !!document.querySelector('.conv .medio[data-motivo="falta"]') && !!document.querySelector('.conv .medio[data-motivo="formato"] a[download]'), 20), "celular: el cartel dice por qué y ofrece bajarlo");
+  ok(await c.hasta(() => !!document.querySelector('.conv .el .medio[data-motivo="falta"]') && !!document.querySelector('.conv .el .medio[data-motivo="formato"] a[download]'), 20), "celular: el cartel dice por qué y ofrece bajarlo");
   await c.foto("celular-falla.png");
 
   // ---------- La ventana de la PC (carga del disco) ----------
@@ -245,9 +245,9 @@ try {
   await recorrido(pc, "PC", {});
   ok((await pc.en(medios)).some((x) => x.src.startsWith("trama-medio:")), "PC: usa el protocolo propio");
   await pc.mandar(`![Recorrido apaisado](${m("ancho.mp4")})`);
-  await pc.hasta(() => [...document.querySelectorAll(".conv video")].at(-1)?.videoWidth === 1280, 20);
-  await pc.tocar(".conv .medio-tapa", -1);
-  ok(await pc.hasta(() => [...document.querySelectorAll(".conv video")].at(-1).currentTime > 0.5, 15), "PC: el video se ve y avanza");
+  await pc.hasta(() => [...document.querySelectorAll(".conv .el video")].at(-1)?.videoWidth === 1280, 20);
+  await pc.tocar(".conv .el .medio-tapa", -1);
+  ok(await pc.hasta(() => [...document.querySelectorAll(".conv .el video")].at(-1).currentTime > 0.5, 15), "PC: el video se ve y avanza");
   await pc.foto("pc-audio-video.png");
   await pc.en(() => (document.documentElement.dataset.tema = "claro"));
   await pc.foto("pc-claro.png");

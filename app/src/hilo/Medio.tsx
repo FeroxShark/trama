@@ -12,7 +12,7 @@ import { esVentana } from "../puente";
 import { useCerca } from "./imagenes-pedir";
 import { MaquinaDelChat, SidDelChat } from "./maquina-chat";
 import { tomarSonido } from "./medio-sonando";
-import "./medio.css";
+import "./reproductor.css";
 
 type Falla = "falta" | "protegida" | "formato" | "maquina" | "red";
 
