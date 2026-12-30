@@ -6,6 +6,8 @@ import { seguibleLider, seguibleWorker } from "../hilo/seguir-con.ts";
 export type Accion =
   | "renombrar"
   | "mover"
+  | "anclar"
+  | "soltar"
   | "settle"
   | "parar"
   | "seguir"
@@ -60,16 +62,17 @@ export function accionesWorker(h: Pick<Hilo, "rama" | "commits">, estado: Estado
 }
 
 /**
- * Un líder: renombrar, moverlo de carpeta y copiar el id siempre; Settle si
+ * Un líder: renombrar, moverlo de carpeta, fijarlo arriba (o soltarlo, con `anclado`) y copiar el id siempre; Settle si
  * está quieto (`settleDe`: confirma si deja ramas sin integrar o si es de la app, que además se cierra). Seguir con otro modelo si no
  * está respondiendo (#1791). Parar y Borrar sólo a uno de la app: a uno de la terminal no se le escribe. Borrar
  * lo corta si responde y lo saca de la lista: siempre confirma.
  */
-export function accionesLider(l: Pick<Lider, "origen" | "ocupado">, settle: number | null, lugar?: LugarMenu): Opcion[] {
+export function accionesLider(l: Pick<Lider, "origen" | "ocupado">, settle: number | null, lugar?: LugarMenu, anclado = false): Opcion[] {
   const app = l.origen === "app";
   return [
     { a: "renombrar" },
     { a: "mover" },
+    { a: anclado ? "soltar" : "anclar" },
     ...delOrden(lugar),
     ...(settle !== null ? [{ a: "settle", confirmar: settle > 0 || app } as const] : []),
     ...(app && l.ocupado ? [{ a: "parar" } as const] : []),

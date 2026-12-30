@@ -116,6 +116,8 @@ export interface Fuente {
   /** Fijar la carpeta que decidió la barra para un líder (por sus workers o su primer mensaje): ya no se recalcula. No pisa una elegida a mano. */
   guardarFijada(sid: string, slug: string): void;
   guardarOculto(slug: string, si: boolean): void;
+  /** Fijar un chat arriba de la barra, o soltarlo. */
+  guardarAnclado(sid: string, si: boolean): void;
   /** El orden de la barra tras arrastrar (carpetas, y líderes por carpeta): se guarda entero. */
   guardarOrden(orden: Orden): void;
   /** El orden que se guardó desde el otro lado (la ventana o el celular). */
@@ -881,7 +883,7 @@ const ponerProgramados = (e: EstadoProgramados) => {
 };
 
 const leidosFijos: Leidos = {};
-const nombresFijos: Nombres = { titulos: {}, proyectos: {}, ocultos: [], orden: { carpetas: [], lideres: {} } };
+const nombresFijos: Nombres = { titulos: {}, proyectos: {}, ocultos: [], anclados: [], orden: { carpetas: [], lideres: {} } };
 
 // Los líderes con fixtures: la charla vive en memoria y la respuesta llega por
 // pedacitos, como el stream de `claude`.
@@ -2536,6 +2538,7 @@ function nombresDe(x: unknown): Nombres {
     proyectos: mapa(j?.proyectos),
     fijadas: mapa(j?.fijadas),
     ocultos: Array.isArray(j?.ocultos) ? j.ocultos.filter((x): x is string => typeof x === "string") : [],
+    anclados: Array.isArray(j?.anclados) ? j.anclados.filter((x): x is string => typeof x === "string") : [],
     orden: ordenDe(j?.orden),
   };
 }
@@ -2837,6 +2840,9 @@ const fija: Fuente = {
   },
   guardarOculto(slug, si) {
     nombresFijos.ocultos = nombresFijos.ocultos.filter((x) => x !== slug).concat(si ? [slug] : []);
+  },
+  guardarAnclado(sid, si) {
+    nombresFijos.anclados = nombresFijos.anclados.filter((x) => x !== sid).concat(si ? [sid] : []);
   },
   guardarOrden(orden) {
     nombresFijos.orden = orden;
@@ -3861,6 +3867,9 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   },
   guardarOculto(slug, si) {
     void m.nombres.oculto(slug, si).catch(() => {});
+  },
+  guardarAnclado(sid, si) {
+    void m.nombres.anclar(sid, si).catch(() => {});
   },
   guardarOrden(orden) {
     void m.nombres.orden(orden).catch(() => {});

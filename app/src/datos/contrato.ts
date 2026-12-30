@@ -572,9 +572,10 @@ export type Leidos = Record<string, number>;
  * `~/.local/state/hilos/nombres.json` (B20): lo que el usuario le cambió a la barra.
  * `titulos`: id de un run o session_id → título que gana sobre la tarea o el
  * nombre; `proyectos`: session_id → carpeta a la que movió un líder; `ocultos`:
- * carpetas con los workers terminados escondidos; `orden`: lo que reordenó arrastrando.
+ * carpetas con los workers terminados escondidos; `anclados`: los session_id fijados arriba, en el orden en que se fijaron;
+ * `orden`: lo que reordenó arrastrando.
  */
-export type Nombres = { titulos: Record<string, string>; proyectos: Record<string, string>; /** Carpetas que la barra decidió sola y ya no recalcula (`armarArbol`). */ fijadas?: Record<string, string>; ocultos: string[]; orden: Orden };
+export type Nombres = { titulos: Record<string, string>; proyectos: Record<string, string>; /** Carpetas que la barra decidió sola y ya no recalcula (`armarArbol`). */ fijadas?: Record<string, string>; ocultos: string[]; anclados: string[]; orden: Orden };
 
 /**
  * El orden puesto a mano (arrastrando en la barra): `carpetas`, los proyectos en el orden

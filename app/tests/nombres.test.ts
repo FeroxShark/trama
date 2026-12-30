@@ -13,7 +13,7 @@ const tmp = () => path.join(carpetaTemporal("hilos-nombres-"), "nombres.json");
 test("nombres: renombrar persiste y sobrevive a un arranque nuevo", async () => {
   const f = tmp();
   const a = almacenNombres(f, writeFile);
-  assert.deepEqual(await a.leer(), { titulos: {}, proyectos: {}, fijadas: {}, ocultos: [], orden: { carpetas: [], lideres: {} } });
+  assert.deepEqual(await a.leer(), { titulos: {}, proyectos: {}, fijadas: {}, ocultos: [], anclados: [], orden: { carpetas: [], lideres: {} } });
   await a.titulo("20990101-000000-1", "  Login\n  roto  ");
   await a.titulo("sesion-a", "omc v2");
   await a.proyecto("sesion-a", "omc");
@@ -25,6 +25,7 @@ test("nombres: renombrar persiste y sobrevive a un arranque nuevo", async () => 
     proyectos: { "sesion-a": "omc" },
     fijadas: {},
     ocultos: ["atlas"],
+    anclados: [],
     orden: { carpetas: [], lideres: {} },
   });
   assert.equal(JSON.parse(readFileSync(f, "utf8")).version, 1);

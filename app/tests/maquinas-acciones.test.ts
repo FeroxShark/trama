@@ -195,6 +195,30 @@ test("desde la PC se crea un líder en el Dell, se le escribe y se le integra un
   assert.equal(leer(PC.PA_FALSO_LOG), antes.log);
 });
 
+test("un chat de la otra máquina que sigue en otro lo avisa con los dos ids de acá; ramificar no", async () => {
+  const { crearMaquinas } = await import("../electron/maquinas.ts");
+  const { HUELLA, PROTOCOLO } = await import("../electron/maquinas-contrato.ts");
+  const siguen: [string, string][] = [];
+  let aviso: ((e: unknown) => void) | undefined;
+  const saludo = { version: 1, protocolo: PROTOCOLO, huella: HUELLA, maquina: "dell" };
+  const m = crearMaquinas({
+    config: { version: 1, esta: "pc", nombre: "PC", color: null, maquinas: [{ id: "dell", nombre: "Dell", url: "http://127.0.0.2:1" }], malas: [] } as never,
+    alEvento: () => {},
+    alCambio: () => {},
+    alSeguir: (de, a) => void siguen.push([de, a]),
+    cliente: (o) => {
+      aviso = o.alCambiar as never;
+      return { estado: () => ({ fase: "conectada", saludo, acceso: "si" }), pedir: async () => "s2", cerrar() {} };
+    },
+  })!;
+  aviso?.({ fase: "conectada", saludo, acceso: "si" } as never);
+  await m.enrutar("lider:seguirCon", [{ sid: "dell:s1", modelo: "m" }], "v");
+  await m.enrutar("lider:limpio", ["dell:s3"], "v");
+  await m.enrutar("lider:ramificar", [{ sid: "dell:s4", uuid: "u" }], "v");
+  assert.deepEqual(siguen, [["dell:s1", "dell:s2"], ["dell:s3", "dell:s2"]]);
+  m.cerrar();
+});
+
 test("renombrar un chat de la otra máquina lo guarda allá con su id, y borra acá el que hubiera con prefijo", async () => {
   const { crearMaquinas } = await import("../electron/maquinas.ts");
   const { HUELLA, PROTOCOLO } = await import("../electron/maquinas-contrato.ts");

@@ -75,6 +75,7 @@ const puente = {
     titulo: (id: string, titulo: string): Promise<void> => invocar("nombres:titulo", id, titulo),
     proyecto: (sid: string, slug: string | null, fijada?: boolean): Promise<void> => invocar("nombres:proyecto", sid, slug, fijada),
     oculto: (slug: string, si: boolean): Promise<void> => invocar("nombres:oculto", slug, si),
+    anclar: (sid: string, si: boolean): Promise<void> => invocar("nombres:anclar", sid, si),
     orden: (orden: unknown): Promise<void> => invocar("nombres:orden", orden),
     alOrden: oir("nombres:orden"),
     alCambiar: oir("nombres:cambio"),

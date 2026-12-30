@@ -1780,6 +1780,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "menu.renombrar": "Renombrar",
   "menu.renombrarAria": "Título nuevo (Enter guarda, Esc cancela)",
   "menu.mover": "Mover a proyecto…",
+  "menu.anclar": "Fijar arriba",
+  "menu.soltar": "Dejar de fijar",
   "menu.moverAuto": "Automático (sus workers o su primer mensaje)",
   "menu.volver": "Volver",
   "menu.settleSeguro": "¿Archivar dejando {n} sin integrar? Otra vez para confirmar",

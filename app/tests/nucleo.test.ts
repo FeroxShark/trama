@@ -109,6 +109,20 @@ for (const informe of [undefined, false] as const) {
   });
 }
 
+test("fijar arriba: se guarda por el canal, y archivar o cerrar el chat (`settle:`) lo suelta; desarchivar no lo vuelve a fijar", async () => {
+  const canales = new Map(nucleo.manejadoresAnotados());
+  const fijados = async () => ((await canales.get("nombres:leer")!({})) as { anclados: string[] }).anclados;
+  await canales.get("nombres:anclar")!({}, "fijo-1", true);
+  await canales.get("nombres:anclar")!({}, "fijo-2", true);
+  await canales.get("leidos:marcar")!({}, "fijo-1", 100);
+  assert.deepEqual(await fijados(), ["fijo-1", "fijo-2"], "marcar como leído no suelta");
+  await canales.get("leidos:marcar")!({}, "settle:fijo-1", 100);
+  await esperarHasta(async () => (await fijados()).length === 1);
+  await canales.get("leidos:marcar")!({}, "settle:fijo-1", 0);
+  assert.deepEqual(await fijados(), ["fijo-2"]);
+  await canales.get("nombres:anclar")!({}, "fijo-2", false);
+});
+
 test("MCP de Trama: listar, leer y mandar por nombre sobre líderes de verdad; uno con carpeta en la bóveda no existe", async () => {
   const lider = await import("../electron/lider.ts");
   const pedir = (c: string, x: unknown) => nucleo.llamarRemoto(c, [x], "mcp", "127.0.0.1", { local: true }) as Promise<any>;

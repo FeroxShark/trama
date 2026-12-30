@@ -1798,7 +1798,7 @@ async function mandarConResumen(x: { sid: string; texto: string; imagenes?: unkn
 
 /**
  * El chat sigue en un líder nuevo (no es una rama que se pidió: «Empezar con resumen», o editar antes de una compactación): se
- * lleva el nombre, a mano o automático. `origen` se queda: con el automático, el «↳ » lo distingue del chat que quedó atrás.
+ * lleva el nombre, a mano o automático, y el fijado arriba. `origen` se queda: con el automático, el «↳ » lo distingue del chat que quedó atrás.
  */
 async function seguirNombre(de: string, a: string): Promise<void> {
   // En el chat de antes ya no se contesta: la tarjeta se va de todas las vistas y sigue en el nuevo.
@@ -1806,6 +1806,7 @@ async function seguirNombre(de: string, a: string): Promise<void> {
   await titulosFijos.heredar(de, a);
   const aMano = (await nombresChats.leer()).titulos[de];
   if (aMano) await nombresChats.titulo(a, aMano);
+  await nombresChats.relevarAnclado(de, a);
   alCambio();
 }
 
@@ -2501,6 +2502,7 @@ export async function seguirLimpio(sid: string, x: { preparar: (d: ParaLimpio) =
     for (const x of preguntasChat.mover(sid, nuevoSid)) avisarPregunta(sid, x);
     await nombresChats.titulo(sid, nombres.viejo);
     await nombresChats.titulo(nuevoSid, nombres.nuevo);
+    await nombresChats.relevarAnclado(sid, nuevoSid);
     alCambio();
     log.escribir("info", "lider", `chat limpio: ${sid} → ${nuevoSid}`);
     return nuevoSid;

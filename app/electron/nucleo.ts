@@ -1992,6 +1992,8 @@ function armarMaquinas() {
     // Todo lo que nace de allá sale `junto`: a otro motor no vuelve (si no, ida y vuelta sin fin entre las dos).
     alEvento: enviarJunto,
     alEstado: avisarMaquinas,
+    // Un chat de allá que sigue en otro: lo fijado arriba es de acá.
+    alSeguir: (de, a) => void nombresChats.relevarAnclado(de, a).catch(silencio("nombres")),
     alCambio(que) {
       const m = maquinas!;
       if (que === "hilos") {
@@ -2933,7 +2935,12 @@ export function armarNucleo() {
   );
 
   manejar("leidos:leer", () => leerLeidos());
-  manejar("leidos:marcar", (_e, id: string, ts: number) => marcarLeido(id, ts));
+  manejar("leidos:marcar", (_e, id: string, ts: number) => {
+    // Archivar o cerrar un chat lo anota como `settle:<sid>` (`SETTLE`, src/barra/arbol.ts), también el de terminal o el de otra máquina:
+    // ahí se suelta si estaba fijado arriba. Con 0 es desarchivar y no lo vuelve a fijar.
+    if (typeof id === "string" && id.startsWith("settle:") && ts > 0) void nombresChats.anclar(id.slice("settle:".length), false).catch(silencio("nombres"));
+    return marcarLeido(id, ts);
+  });
   alSalir(guardarYa);
   // «Mientras dormías»: la ventana y el celular avisan cuándo la persona usa Trama.
   manejar("presencia:tocar", () => tocarPresencia());
@@ -2946,6 +2953,7 @@ export function armarNucleo() {
   manejar("nombres:titulo", (_e, id: unknown, titulo: unknown) => nombres.titulo(id, titulo).then(() => void avisarSl().catch(silencio("nombres"))));
   manejar("nombres:proyecto", (_e, sid: unknown, slug: unknown, fijada?: unknown) => nombres.proyecto(sid, slug, fijada));
   manejar("nombres:oculto", (_e, slug: unknown, si: unknown) => nombres.oculto(slug, si));
+  manejar("nombres:anclar", (_e, sid: unknown, si: unknown) => nombres.anclar(sid, si));
   // El orden que se puso arrastrando: se le avisa a la ventana y al celular, así ninguno pisa al otro con uno viejo.
   manejar("nombres:orden", async (_e, orden: unknown) => enviar("nombres:orden", (await nombres.orden(orden)).orden));
   // Las carpetas a las que se puede mover un líder: los proyectos del registry.

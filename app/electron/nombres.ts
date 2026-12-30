@@ -5,7 +5,8 @@
 // `fijadas`: session_id → carpeta que la barra decidió sola (por sus workers o su primer mensaje) y que, ya decidida,
 // no se recalcula (`armarArbol`); mover a mano la pisa;
 // `ocultos`: carpetas con los workers terminados escondidos; `orden`: el orden
-// que puso arrastrando (carpetas, y líderes por carpeta). Sin imports
+// que puso arrastrando (carpetas, y líderes por carpeta); `anclados`: los session_id
+// fijados arriba de la barra, en el orden en que se fijaron (nada que ver con `fijadas`). Sin imports
 // locales (el archivo y la escritura atómica vienen de nucleo.ts): lo prueba
 // `tests/nombres.test.ts`.
 import { readFile } from "node:fs/promises";
@@ -17,7 +18,7 @@ export const TITULO_MAX = 200;
 
 /** Lo que el usuario reordenó arrastrando: lo listado va primero y en ese orden (`src/barra/orden.ts`). */
 export type Orden = { carpetas: string[]; lideres: Record<string, string[]> };
-export type Nombres = { titulos: Record<string, string>; proyectos: Record<string, string>; fijadas: Record<string, string>; ocultos: string[]; orden: Orden };
+export type Nombres = { titulos: Record<string, string>; proyectos: Record<string, string>; fijadas: Record<string, string>; ocultos: string[]; anclados: string[]; orden: Orden };
 /** Lo que se les avisa a las otras ventanas cuando cambia (el orden va aparte, en `nombres:orden`). */
 export type CambioNombres = Omit<Nombres, "orden">;
 /** Tope de una lista del orden: lo que mande de más un cliente roto no llena el archivo. */
@@ -56,14 +57,14 @@ function versionAjena(crudo: string): boolean {
   }
 }
 
-const VACIO = (): Nombres => ({ titulos: {}, proyectos: {}, fijadas: {}, ocultos: [], orden: { carpetas: [], lideres: {} } });
+const VACIO = (): Nombres => ({ titulos: {}, proyectos: {}, fijadas: {}, ocultos: [], anclados: [], orden: { carpetas: [], lideres: {} } });
 
 /** Lo que hay en el archivo, o `null` si no es un nombres.json de esta versión. */
 function deTexto(crudo: string): Nombres | null {
   try {
     const j = JSON.parse(crudo);
     if (j?.version !== VERSION) return null;
-    return { titulos: mapa(j.titulos), proyectos: mapa(j.proyectos), fijadas: mapa(j.fijadas), ocultos: Array.isArray(j.ocultos) ? j.ocultos.filter(texto) : [], orden: limpiarOrden(j.orden) };
+    return { titulos: mapa(j.titulos), proyectos: mapa(j.proyectos), fijadas: mapa(j.fijadas), ocultos: Array.isArray(j.ocultos) ? j.ocultos.filter(texto) : [], anclados: Array.isArray(j.anclados) ? [...new Set<string>(j.anclados.filter(texto))] : [], orden: limpiarOrden(j.orden) };
   } catch {
     return null;
   }
@@ -72,7 +73,7 @@ function deTexto(crudo: string): Nombres | null {
 export function almacenNombres(archivo: string, escribir: (archivo: string, texto: string) => Promise<void>, reintento?: number) {
   let nombres: Nombres | null = null;
   let avisar: ((c: CambioNombres) => void) | null = null;
-  const cambio = ({ titulos, proyectos, fijadas, ocultos }: Nombres) => avisar?.({ titulos, proyectos, fijadas, ocultos });
+  const cambio = ({ titulos, proyectos, fijadas, ocultos, anclados }: Nombres) => avisar?.({ titulos, proyectos, fijadas, ocultos, anclados });
 
   /**
    * Lo guardado. Un archivo que falta es "todavía nada" (se recuerda); uno que no se pudo leer (bloqueado un instante, roto a
@@ -180,6 +181,24 @@ export function almacenNombres(archivo: string, escribir: (archivo: string, text
       n.ocultos = n.ocultos.filter((x) => x !== slug);
       if (si) n.ocultos.push(slug);
       if (estaba !== si) cambio(n);
+      await guardar();
+    },
+    /** Fijar un chat arriba (`si`) o soltarlo. El nuevo va al final; repetir no cambia nada. */
+    async anclar(sid: unknown, si: unknown) {
+      if (!texto(sid) || typeof si !== "boolean") return;
+      const n = await paraEscribir();
+      if (n.anclados.includes(sid) === si) return;
+      n.anclados = si ? [...n.anclados, sid] : n.anclados.filter((x) => x !== sid);
+      cambio(n);
+      await guardar();
+    },
+    /** La conversación sigue en otro session_id: si estaba fijada, el nuevo ocupa su lugar. */
+    async relevarAnclado(de: unknown, a: unknown) {
+      if (!texto(de) || !texto(a) || de === a) return;
+      const n = await paraEscribir();
+      if (!n.anclados.includes(de)) return;
+      n.anclados = [...new Set(n.anclados.map((x) => (x === de ? a : x)))];
+      cambio(n);
       await guardar();
     },
     /** El orden entero que quedó tras arrastrar (ya sin lo que no existe); devuelve lo guardado. */

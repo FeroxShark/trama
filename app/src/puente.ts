@@ -60,6 +60,8 @@ export type Main = {
     /** `fijada`: no es una elección sino la carpeta que decidió la barra (no se recalcula); no pisa lo elegido a mano. */
     proyecto(sid: string, slug: string | null, fijada?: boolean): Promise<void>;
     oculto(slug: string, si: boolean): Promise<void>;
+    /** Fijar un chat arriba de la barra, o soltarlo. */
+    anclar(sid: string, si: boolean): Promise<void>;
     /** El orden entero que quedó tras arrastrar. */
     orden(orden: unknown): Promise<void>;
     /** El orden que se guardó (acá o desde el otro lado: la ventana o el celular), sin validar. */

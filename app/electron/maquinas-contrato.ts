@@ -278,6 +278,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "nombres:titulo": "maquina",
   "nombres:proyecto": "local",
   "nombres:oculto": "local",
+  "nombres:anclar": "local",
   "nombres:orden": "local",
   // Los proyectos de la máquina que se elige en el chat nuevo (selector `maquina` en el 1.er argumento; sin él, los de acá).
   "proyectos:carpetas": "maquina",

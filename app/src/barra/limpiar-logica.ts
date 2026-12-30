@@ -1,5 +1,5 @@
 // «Limpiar chats»: qué líderes entran en la lista del diálogo (Limpiar.tsx). Puro, lo prueba tests/limpiar-chats.test.ts.
-// Entra el que lleva más de N días sin actividad y no tiene nada pendiente: sin responder, sin workers vivos, sin subagentes, sin cola,
+// Entra el que lleva más de N días sin actividad, no está fijado arriba y no tiene nada pendiente: sin responder, sin workers vivos, sin subagentes, sin cola,
 // y que no esté abierto en una terminal (a ése no se le toca el proceso). Los que ya salieron (Murió, Cerrado) entran: son justo los que
 // se quieren sacar de la vista. Archivar usa el mismo camino que el botón de cada fila (`settleLiderYa`), así que la conversación
 // queda en disco y se puede retomar.
@@ -32,6 +32,8 @@ export type OpcionesLimpiar = {
   ahora: number;
   /** Los líderes con algo en la cola de mensajes o en camino. */
   conCola: ReadonlySet<string>;
+  /** Los fijados arriba: se dejaron ahí a propósito, no se ofrecen. */
+  anclados?: ReadonlySet<string>;
   /** Sólo los de esta carpeta (el menú de una carpeta); sin esto, todos. */
   proyecto?: string;
 };
@@ -39,6 +41,7 @@ export type OpcionesLimpiar = {
 /** ¿Puede entrar este líder? Sólo el motivo de que no entre cuenta: por eso devuelve un booleano chato y no una razón. */
 export function limpiable(e: EntradaLimpiar, o: OpcionesLimpiar): boolean {
   const l = e.lider;
+  if (o.anclados?.has(l.id)) return false;
   if (o.proyecto !== undefined && e.proyecto !== o.proyecto) return false;
   if (o.ahora - l.actividad <= o.dias * DIA_S) return false;
   if (l.ocupado || l.pide || e.conWorkers || (l.subagentes ?? 0) > 0) return false;

@@ -23,6 +23,8 @@ type Props = {
   entradas: readonly EntradaLimpiar[];
   /** Sólo los de esta carpeta (el menú de una carpeta). */
   proyecto?: string;
+  /** Los chats fijados arriba: no se ofrecen. */
+  anclados?: readonly string[];
   /** Cómo se llama una carpeta en la barra. */
   nombreCarpeta: (proyecto: string) => string;
   /** Archivar estos (el mismo archivar que el botón de cada fila). */
@@ -35,7 +37,7 @@ type Props = {
 
 const textoDias = (n: number) => (n === 1 ? t("limpiar.dia1") : t("limpiar.diasN", { n }));
 
-export function Limpiar({ entradas, proyecto, nombreCarpeta, alArchivar, alCerrar: alCerrarYa, ahora, diasInicial = DIAS_DEFECTO }: Props) {
+export function Limpiar({ entradas, proyecto, anclados, nombreCarpeta, alArchivar, alCerrar: alCerrarYa, ahora, diasInicial = DIAS_DEFECTO }: Props) {
   // Se cierra con la salida corta (movimiento.ts): el fondo se funde y recién entonces se llama a alCerrar.
   const [alCerrar, saliendo] = useSalida(alCerrarYa);
   useIdioma();
@@ -55,8 +57,8 @@ export function Limpiar({ entradas, proyecto, nombreCarpeta, alArchivar, alCerra
   }, []);
   const s = ahora ?? Math.floor(Date.now() / 1000);
   const lista = useMemo(
-    () => (conCola ? candidatosLimpiar(entradas, { dias, ahora: s, conCola, ...(proyecto !== undefined ? { proyecto } : {}) }) : []),
-    [entradas, dias, s, conCola, proyecto],
+    () => (conCola ? candidatosLimpiar(entradas, { dias, ahora: s, conCola, anclados: new Set(anclados), ...(proyecto !== undefined ? { proyecto } : {}) }) : []),
+    [entradas, dias, s, conCola, proyecto, anclados],
   );
   const marcados = aArchivar(lista, destildados);
   useFoco(raiz, { alCerrar, enfocar: "primero" });

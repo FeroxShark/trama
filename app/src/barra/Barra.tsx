@@ -28,7 +28,7 @@ import {
 import { createPortal } from "react-dom";
 import { flushSync } from "react-dom";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
-import { Ellipsis, BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, LoaderCircle, Moon, Target, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, Bug, type LucideIcon, ListFilter, X } from "lucide-react";
+import { Ellipsis, BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, LoaderCircle, Moon, Pin, PinOff, Target, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, Bug, type LucideIcon, ListFilter, X } from "lucide-react";
 import { cerrable, cerrado, comoSettle, GENERAL, VERSION, type Caido, type ChatHistorial, type ConvClaudeCode, type Estado, type Hilo, type Leidos, type Lider, type Nombres, type Orden, type RespuestaLideres } from "../datos/contrato";
 import { compactarFijo, escenaFija, escenaPasos, escenaTecho, fuente, type Maquinas } from "../datos/fuente";
 import { nombreMaquina, puedeMaquina, useMaquinas } from "../maquinas";
@@ -343,7 +343,7 @@ type Renombrando = {
   proyecto?: boolean;
 };
 
-const NOMBRES0: Nombres = { titulos: {}, proyectos: {}, ocultos: [], orden: ORDEN0 };
+const NOMBRES0: Nombres = { titulos: {}, proyectos: {}, ocultos: [], anclados: [], orden: ORDEN0 };
 
 /** La rama (el líder con sus workers) de un líder, o `null` si no está a la vista. */
 function ramaDe(a: DatosArbol, sid: string): Rama | null {
@@ -2446,6 +2446,12 @@ export function Barra() {
   const moverARef = useRef(moverA);
   moverARef.current = moverA;
 
+  /** Fijar un chat arriba de la barra, o soltarlo. Archivarlo o cerrarlo lo suelta solo (`leidos:marcar`, electron/nucleo.ts). */
+  const anclarChat = (sid: string, si: boolean) => {
+    setNombres((n) => ({ ...n, anclados: n.anclados.filter((x) => x !== sid).concat(si ? [sid] : []) }));
+    fuente.guardarAnclado(sid, si);
+  };
+
   const moverLider = (sid: string, slug: string | null) => {
     setNombres((n) => {
       const proyectos = { ...n.proyectos };
@@ -2626,6 +2632,7 @@ export function Barra() {
       if (o.a === "subir" || o.a === "bajar") asentarOrden(pasoOrden(m.de, o.a === "subir" ? -1 : 1));
       else if (o.a === "defecto") ordenPorDefecto();
       else if (o.a === "prioridad") alternarPrioridad();
+      else if (o.a === "anclar" || o.a === "soltar") anclarChat(sid, o.a === "anclar");
       else if (o.a === "settle") settleLiderYa(sid);
       else if (o.a === "parar") void fuente.liderParar(sid).catch(() => {});
       else if (o.a === "seguir") {
@@ -2747,12 +2754,14 @@ export function Barra() {
         const s = settleDe(ramaDe(arbol, de.sid));
         settle = s ?? 0;
         ocupado = l.ocupado;
-        ops = accionesLider(l, s, lugarMenu(de));
+        ops = accionesLider(l, s, lugarMenu(de), nombres.anclados.includes(de.sid));
       }
     } else ops = accionesCarpeta(ocultos.has(de.proyecto), lugarMenu(de), puedeLogo(de.proyecto) ? { propio: !!proyectosReg.find((x) => x.slug === de.proyecto)?.logo } : undefined, puedeBorrar(de.proyecto));
     const texto: Record<Opcion["a"], string> = {
       renombrar: tr("menu.renombrar"),
       mover: tr("menu.mover"),
+      anclar: tr("menu.anclar"),
+      soltar: tr("menu.soltar"),
       settle: tr(como === "integrar" ? "accion.integrar" : "accion.archivar"),
       parar: tr("accion.parar"),
       seguir: tr("menu.seguir"),
@@ -2782,6 +2791,7 @@ export function Barra() {
       seguro: o.confirmar ? seguro[o.a] : undefined,
       peligro: o.peligro,
       sub: o.a === "mover",
+      icono: o.a === "anclar" ? <Pin size={14} aria-hidden /> : o.a === "soltar" ? <PinOff size={14} aria-hidden /> : undefined,
       alElegir: () => hacer(m, o),
     }));
     if (de.tipo === "carpeta") {
@@ -3509,6 +3519,7 @@ export function Barra() {
         {limpiando ? (
           <Limpiar
             entradas={entradasLimpiar(arbolSinBuscar)}
+            anclados={nombres.anclados}
             {...(limpiando.proyecto !== undefined ? { proyecto: limpiando.proyecto } : {})}
             nombreCarpeta={(p) => nombreCarpeta(p, MODO.usuario, tr("barra.home"), titulosReg[p])}
             alArchivar={(sids) => sids.forEach(settleLiderYa)}

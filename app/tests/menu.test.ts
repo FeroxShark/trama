@@ -28,11 +28,16 @@ test("worker: según su estado", () => {
 });
 
 test("líder: los de la app se paran y se borran; los de la terminal no se tocan", () => {
-  assert.deepEqual(as(accionesLider({ origen: "app", ocupado: true }, null)), ["renombrar", "mover", "parar", "copiar", "borrar?"]);
-  assert.deepEqual(as(accionesLider({ origen: "app", ocupado: false }, 0)), ["renombrar", "mover", "settle?", "seguir", "copiar", "borrar?"]);
-  assert.deepEqual(as(accionesLider({ origen: "app", ocupado: false }, 2)), ["renombrar", "mover", "settle?", "seguir", "copiar", "borrar?"]);
-  assert.deepEqual(as(accionesLider({ origen: "terminal", ocupado: true }, null)), ["renombrar", "mover", "copiar"]);
-  assert.deepEqual(as(accionesLider({ origen: "terminal", ocupado: false }, 0)), ["renombrar", "mover", "settle", "seguir", "copiar"]);
+  assert.deepEqual(as(accionesLider({ origen: "app", ocupado: true }, null)), ["renombrar", "mover", "anclar", "parar", "copiar", "borrar?"]);
+  assert.deepEqual(as(accionesLider({ origen: "app", ocupado: false }, 0)), ["renombrar", "mover", "anclar", "settle?", "seguir", "copiar", "borrar?"]);
+  assert.deepEqual(as(accionesLider({ origen: "app", ocupado: false }, 2)), ["renombrar", "mover", "anclar", "settle?", "seguir", "copiar", "borrar?"]);
+  assert.deepEqual(as(accionesLider({ origen: "terminal", ocupado: true }, null)), ["renombrar", "mover", "anclar", "copiar"]);
+  assert.deepEqual(as(accionesLider({ origen: "terminal", ocupado: false }, 0)), ["renombrar", "mover", "anclar", "settle", "seguir", "copiar"]);
+});
+
+test("líder: fijar arriba, o dejar de fijar si ya está", () => {
+  const l = { origen: "terminal", ocupado: false } as const;
+  assert.deepEqual(as(accionesLider(l, null, undefined, true)), ["renombrar", "mover", "soltar", "seguir", "copiar"]);
 });
 
 test("carpeta: nueva tarea aquí y ocultar/mostrar terminados", () => {
@@ -43,9 +48,9 @@ test("carpeta: nueva tarea aquí y ocultar/mostrar terminados", () => {
 test("orden a mano: Subir y Bajar sólo si hay adónde, Orden por defecto sólo si hay algo puesto; los workers no", () => {
   const todo = { sube: true, baja: true, defecto: true };
   const l = { origen: "app", ocupado: false } as const;
-  assert.deepEqual(as(accionesLider(l, 0, todo)), ["renombrar", "mover", "subir", "bajar", "defecto", "prioridad", "settle?", "seguir", "copiar", "borrar?"]);
-  assert.deepEqual(as(accionesLider(l, 0, { sube: false, baja: true, defecto: false })), ["renombrar", "mover", "bajar", "prioridad", "settle?", "seguir", "copiar", "borrar?"]);
-  assert.deepEqual(as(accionesLider(l, 0, { sube: false, baja: false, defecto: false })), [...as(accionesLider(l, 0)).slice(0, 2), "prioridad", ...as(accionesLider(l, 0)).slice(2)]);
+  assert.deepEqual(as(accionesLider(l, 0, todo)), ["renombrar", "mover", "anclar", "subir", "bajar", "defecto", "prioridad", "settle?", "seguir", "copiar", "borrar?"]);
+  assert.deepEqual(as(accionesLider(l, 0, { sube: false, baja: true, defecto: false })), ["renombrar", "mover", "anclar", "bajar", "prioridad", "settle?", "seguir", "copiar", "borrar?"]);
+  assert.deepEqual(as(accionesLider(l, 0, { sube: false, baja: false, defecto: false })), [...as(accionesLider(l, 0)).slice(0, 3), "prioridad", ...as(accionesLider(l, 0)).slice(3)]);
   assert.deepEqual(as(accionesCarpeta(false, { sube: true, baja: false, defecto: true })), ["nueva", "ocultar", "limpiar", "subir", "defecto", "prioridad"]);
   // Con "Activas" prendido el orden a mano sigue (arrastrar, Subir y Bajar): la opción de prioridad no lo esconde.
   const prendido = { sube: true, baja: true, defecto: true, prioridad: true };

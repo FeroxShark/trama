@@ -1791,6 +1791,8 @@ export const en = {
   "menu.renombrar": "Rename",
   "menu.renombrarAria": "New title (Enter saves, Esc cancels)",
   "menu.mover": "Move to project…",
+  "menu.anclar": "Pin to top",
+  "menu.soltar": "Unpin",
   "menu.moverAuto": "Automatic (its workers or first message)",
   "menu.volver": "Back",
   "menu.settleSeguro": "Archive leaving {n} unmerged? Again to confirm",

@@ -61,6 +61,8 @@ export type OpcionesMaquinas = {
   alCambio(que: Cambio): void;
   /** Cambió cómo está una máquina (conectó, se cayó, otra versión): la barra lo dice (`estados`). */
   alEstado?(): void;
+  /** Un chat de allá sigue en otro (ids con prefijo): para pasarle lo que acá se guarda de él. */
+  alSeguir?(de: string, a: string): void;
   /** Para probar: cómo se arma el cliente de cada máquina. */
   cliente?: (o: OpcionesMaquina) => ClienteMaquina;
 };
@@ -95,6 +97,8 @@ export type EstadoOtra = { id: string; nombre: string; color?: string; fase: Est
 
 /** Los canales que devuelven el id de un líder nuevo de esa máquina: vuelve con su prefijo. */
 const ABREN: ReadonlySet<string> = new Set(["lider:nuevo", "lider:seguirCon", "lider:limpio"]);
+/** Los que, si devuelven un sid, es porque el chat del pedido sigue en ese otro (no ramificar: ahí el de antes queda). */
+const SIGUEN: ReadonlySet<string> = new Set(["lider:seguirCon", "lider:limpio", "lider:rebobinar", "lider:mandar", "lider:mandarYa"]);
 
 export function crearMaquinas(o: OpcionesMaquinas) {
   if (!o.config.maquinas.length) return null;
@@ -659,7 +663,14 @@ export function crearMaquinas(o: OpcionesMaquinas) {
       const d = POR_SELECTOR.has(canal) ? porSelector(canal, args) : canal === "contexto:desglose" || canal === "contexto:subagentes" ? porContexto(args) : porId(canal, args);
       if (!d) return null;
       if (canal === "nombres:titulo" && hacerLocal) return titular(d, args, hacerLocal);
-      return pasar(d.x, canal, d.args).then((r) => (ABREN.has(canal) && typeof r === "string" ? pre(d.x.m.id, r) : r));
+      return pasar(d.x, canal, d.args).then((r) => {
+        if (SIGUEN.has(canal) && typeof r === "string") {
+          const x = d.args[0];
+          const de = typeof x === "string" ? x : (x as { sid?: unknown } | null)?.sid;
+          if (typeof de === "string") o.alSeguir?.(`${d.x.m.id}:${de}`, `${d.x.m.id}:${r}`);
+        }
+        return ABREN.has(canal) && typeof r === "string" ? pre(d.x.m.id, r) : r;
+      });
     },
     /** Una vista que se fue: deja de mirar lo de allá. */
     soltar: (vista: string) => void (mirando.has(vista) && mirar(vista, null, null)),

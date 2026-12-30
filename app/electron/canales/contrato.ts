@@ -33,6 +33,7 @@ export const CANALES = [
   ["nombres:titulo", "invoke"],
   ["nombres:proyecto", "invoke"],
   ["nombres:oculto", "invoke"],
+  ["nombres:anclar", "invoke"],
   ["nombres:orden", "invoke"],
   ["nombres:cambio", "on"],
   ["nombres:orden", "on"],
