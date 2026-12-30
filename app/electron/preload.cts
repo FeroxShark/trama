@@ -63,6 +63,9 @@ const puente = {
     /** Cada línea nueva: un worker que arranca o se frena (`EventoPa`). */
     alEventoPa: oir("eventos:pa"),
   },
+  presencia: {
+    tocar: (): Promise<unknown> => invocar("presencia:tocar"),
+  },
   leidos: {
     leer: (): Promise<unknown> => invocar("leidos:leer"),
     marcar: (id: string, ts: number): Promise<void> => invocar("leidos:marcar", id, ts),

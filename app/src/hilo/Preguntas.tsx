@@ -101,7 +101,7 @@ export function PreguntasEnLugar({ lugar }: { lugar: string }) {
 /**
  * Las preguntas pendientes del modelo y del tablero. `alMandar` avisa al líder por la caja del chat.
  */
-export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, enEscena = false, children }: {
+export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, enEscena = false, marcando = false, seguir, children }: {
   sid: string;
   tandas: readonly Tanda[];
   abiertas: readonly Tarjeta[];
@@ -113,6 +113,10 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
   /** `preguntaPanel`: la pregunta armada para la escena «Te necesita» cuando `enEscena` es true. */
   children: (pie: ReactNode, enHoja: (clave: string) => ReactNode, salto: boolean, preguntaPanel?: PreguntaEscena | null) => ReactNode;
   alMandar: (texto: string) => void;
+  /** Toda opción se marca y la manda «Enviar», también con el mouse («Mientras dormías», hilo/dormias/). */
+  marcando?: boolean;
+  /** Con la tarjeta suelta (`enHoja`) y otras de la tanda sin contestar: a dónde lleva «Seguir». */
+  seguir?: () => void;
 }) {
   useIdioma();
   const angosto = useAngosto();
@@ -137,8 +141,9 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
   const corregirEnLaCaja = (pregunta: string, antes: string) =>
     llenarBorrador(chat, sumarAlBorrador(leerBorrador(chat).texto, tr("pregunta.cambiarTexto", { pregunta, respuesta: antes })));
   /** «B, Manta» cuando hubo que marcarla; con un clic, la etiqueta como se ve. */
+  const seMarcaAca = (opciones: Tarjeta["opciones"]) => (marcando ? opciones.length > 0 : seMarca(opciones, esTactil()));
   const comoSeLee = (t: Tarjeta, o: OpcionTarjeta) => {
-    if (!seMarca(t.opciones, esTactil())) return o.etiqueta;
+    if (!seMarcaAca(t.opciones)) return o.etiqueta;
     const r = rotuloDeOpcion(o.etiqueta, o.id, t.opciones.findIndex((x) => x.id === o.id));
     return `${r.letra}, ${r.corto}`;
   };
@@ -247,7 +252,7 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
 
   /** Un clic en una opción. Marcando (`seMarca`) no manda nada: la misma la saca. */
   const elegir = (t: Tarjeta, o: OpcionTarjeta, origen?: HTMLElement | null) => {
-    const marca = seMarca(t.opciones, esTactil());
+    const marca = seMarcaAca(t.opciones);
     if (t.origen === "modelo") {
       const tanda = tandas.find((x) => x.id === t.pedido);
       if (!tanda || t.q === undefined) return;
@@ -352,7 +357,7 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
     const tanda = t.origen === "modelo" ? tandas.find((x) => x.id === t.pedido) : undefined;
     const es = tanda ? esDe(tanda) : null;
     const e = es && t.q !== undefined ? es[t.q] : undefined;
-    const marca = seMarca(t.opciones, esTactil());
+    const marca = seMarcaAca(t.opciones);
     const marcada = marcasItem.get(t.clave);
     /** La primera de la tanda (que no es ésta) que sigue sin respuesta. */
     const falta = tanda && es ? tanda.preguntas.findIndex((q, k) => k !== t.q && respuesta(q, es[k]) === "") : -1;
@@ -373,7 +378,7 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
         otro={e?.otro ?? null}
         marca={marca}
         faltan={falta >= 0}
-        alSeguir={falta >= 0 && !hoja && total > 1 ? () => {
+        alSeguir={falta >= 0 && hoja && seguir ? seguir : falta >= 0 && !hoja && total > 1 ? () => {
           setCambio(true);
           setSeleccion(`${tanda!.id}#${falta}`);
         } : undefined}

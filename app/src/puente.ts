@@ -51,6 +51,7 @@ export type Main = {
     /** Cada línea nueva de `eventos.jsonl` (un worker que arranca o se frena). */
     alEventoPa(fn: (eventos: unknown) => void): Soltar;
   };
+  presencia: { tocar(): Promise<unknown> };
   leidos: { leer(): Promise<Record<string, number>>; marcar(id: string, ts: number): Promise<void> };
   /** Lo que el usuario le cambió a la barra (B20, `~/.local/state/hilos/nombres.json`), sin validar. */
   nombres: {

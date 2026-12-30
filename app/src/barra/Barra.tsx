@@ -220,6 +220,7 @@ import { useLugarFlujo } from "../hilo/flujo/useLugarFlujo";
 
 // El panel de contexto va en un chunk aparte: se carga al abrirlo.
 // La vista del hilo (chat del líder, worker, subagente) va en un chunk aparte.
+const Dormias = lazy(() => traer("Dormias", () => import("../hilo/dormias/Dormias")).then((m) => ({ default: m.Dormias })));
 const Vista = lazy(() => traer("Vista", () => import("../hilo/Vista")).then((m) => ({ default: m.Vista })));
 const PantallaRecorrido = lazy(() => traer("Recorrido", () => import("../recorrido/Conectado")).then((m) => ({ default: m.PantallaRecorrido })));
 const CompartirHoja = lazy(() => traer("CompartirHoja", () => import("../compartir/CompartirHoja")));
@@ -3287,6 +3288,11 @@ export function Barra() {
 
   </div>
   );
+  const dormias = (
+    <Suspense fallback={null}>
+      <Dormias lideres={lideresVistos} hilos={todos} listos={listosPa && listosLideres} sidActivo={sidActivo} slugs={slugsReg} compartiendo={!!compartido} alAbrirChat={abrirLider} alAvisar={avisarLider} />
+    </Suspense>
+  );
   const pantallaRecorrido = (
     <Suspense fallback={<div className="rc rc-espera" />}>
       <PantallaRecorrido lideres={lideresRecorrido} alAbrir={abrirLider} alNuevo={pedirNuevo} alSalir={angosto ? volverDelRecorrido : cerrarRecorrido} />
@@ -3592,6 +3598,7 @@ export function Barra() {
           </Fragment>
         )}
       </div>
+      {dormias}
       {compartido ? (
         <Suspense fallback={null}>
           <CompartirHoja compartido={compartido.c} antes={compartido.antes} lideres={lideresVistos} listos={listosLideres} alAbrirChat={abrirLider} alAbrirNuevo={abrirLiderNuevo} alTerminar={soltarCompartido} />

@@ -20,6 +20,7 @@
 #           apoyo-demo | compactando | mision[HILOS_VARIANTE=contexto|fotos|foto-unica] (el panel «Misión»; con fotos, las de su Tablero) | contexto-panel[HILOS_VARIANTE=refrescado] | contexto-panel-cat | contexto-panel-ayuda | contexto-panel-skills[HILOS_VARIANTE=buscar] | contexto-panel-previa[HILOS_VARIANTE=sin-base] | contexto-panel-sub | orden-arrastrando | orden-menu | orden-prioridad | proyectos | activas[plegada|fijo] | calientes (líderes con el caché caliente) | mover-menu | pc-apagada | pc-prendiendo | pc-prendida   (ver `Captura` en src/modo.ts)
 #           con CELU=412x915, lider-permiso[HILOS_VARIANTE=descrito|largo] (la hoja del celular con lo que dijo que hace, y con un comando de 30 renglones)
 #           lista-celular (con CELU): el teléfono con varios chats y sus workers; HILOS_VARIANTE=chat|mision|pregunta|tres|nada|vacia|muchos|largos|sin-abrir, fria (todo quieto: un proyecto abierto y ocho plegados) y dosmaq, que se juntan con guiones.
+#           dormias[HILOS_VARIANTE=0|1|3[-tarde][-pastilla]] («Mientras dormías», la pila de tarjetas al volver)
 #   DIR=prueba       subcarpeta de bench-resultados/captura/ donde va el PNG (default: la carpeta misma);
 #                    con una "/" es la ruta entera (DIR=/tmp/capturas)
 #   TAM="1920 1200"  tamaño del PNG en px
