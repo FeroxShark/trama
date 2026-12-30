@@ -26,7 +26,8 @@ registerHooks({
 });
 
 const tmp = carpetaTemporal("hilos-nucleo-");
-after(() => rmSync(tmp, { recursive: true, force: true }));
+// El motor de prueba puede estar escribiendo todavía: se reintenta.
+after(() => rmSync(tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 // Lo de la máquina no entra (como en CI): la casa es una vacía de la prueba, y el PATH pierde lo que cae bajo la casa
 // real (~/.local/bin trae el dsh y el agy de la persona, que la prueba ejecutaría). Lo que la app lee de `~` (~/CLAUDE.md
 // con la tabla de routing, ~/.config/trama/perfil.json) y los XDG de la sesión tampoco son de la máquina que corre el test.
