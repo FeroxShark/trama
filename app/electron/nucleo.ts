@@ -2964,7 +2964,12 @@ export function armarNucleo() {
     if (typeof ts === "number" && (si || (!(await nombres.leer()).anclados.includes(String(sid)) && !(await nombres.yaSoltado(String(sid), ts))))) {
       // Una hora adelantada no dice nada de cuándo fue: va al chat vigente.
       const cuando = ts > Date.now() + MARGEN_HORA ? 0 : ts;
-      for (const s of leerSigue(ESTADO)) if (s.de === chat && (!si || cuando <= s.ts * 1000)) chat = s.a;
+      for (const s of leerSigue(ESTADO)) {
+        if (s.de !== chat || (si && cuando > s.ts * 1000)) continue;
+        // Ya se hizo, o se soltó después: no toca al que sigue.
+        if (await nombres.yaSoltado(s.de, ts)) return;
+        chat = s.a;
+      }
     }
     return nombres.anclar(chat, si, ts);
   });
