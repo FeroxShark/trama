@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.23
 
 - **A chat opens out of its row.** Tap it in the list and the row grows into the chat, with its logo and title settling at the top. On the phone, going back shrinks it into the same spot. It adds no delay, and with reduced motion on there is no animation.
 - **Fewer banners under the chat, so you see more of the conversation.** The leader’s panel is a single line while it has nothing to show. The quota notice only appears when the chat cannot go on, “Context” is a small mark next to the model, and the “N new notices” pill is gone.
