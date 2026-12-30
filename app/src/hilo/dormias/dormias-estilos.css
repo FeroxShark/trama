@@ -1,0 +1,436 @@
+/* «Mientras dormías» (Dormias.tsx): la pila de tarjetas al volver y la pastilla. En la computadora, una tarjeta ancha y apaisada; en el
+   celular, a todo el ancho. El movimiento lo lleva motion en Dormias.tsx. */
+.dm {
+  position: fixed;
+  z-index: 80;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--esp-6);
+}
+.dm-velo {
+  position: absolute;
+  inset: 0;
+  background: var(--fondo-modal);
+  animation: dm-entra var(--t-smooth) ease-out both;
+}
+.dm-mazo {
+  position: relative;
+  display: grid;
+  width: min(60rem, 100%);
+  min-width: 0;
+  max-height: 100%;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  padding-bottom: var(--esp-4);
+  outline: none;
+  animation: dm-sube var(--t-smooth) ease-out both;
+}
+.dm-tarjeta,
+.dm-atras {
+  border-radius: var(--r-xl);
+  background: var(--sup-1);
+  box-shadow: inset 0 0 0 1px var(--contorno-isla);
+}
+.dm-tarjeta {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: min(27rem, calc(100dvh - 5rem));
+  max-height: calc(100dvh - 5rem);
+  flex-direction: column;
+  gap: var(--esp-4);
+  padding: var(--esp-6);
+  color: var(--texto-2);
+}
+/* Las de atrás asoman por abajo: se angostan ellas, nunca la de adelante. */
+.dm-atras {
+  position: absolute;
+  z-index: 1;
+  right: var(--esp-4);
+  bottom: var(--esp-2);
+  left: var(--esp-4);
+  height: var(--r-xl);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.dm-atras[data-k="2"] {
+  z-index: 0;
+  right: var(--esp-8);
+  bottom: 0;
+  left: var(--esp-8);
+}
+
+.dm-x {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-cap);
+  background: var(--sup-2);
+  color: var(--texto-1);
+  cursor: pointer;
+}
+.dm-x:hover,
+.dm-fila:hover {
+  background: var(--sup-3);
+}
+.dm :is(.dm-x, .dm-fila, .dm-boton):focus-visible,
+.dm-pastilla:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+
+.dm-logo {
+  display: grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: none;
+  place-items: center;
+}
+.dm-logo svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* La primera tarjeta. */
+.dm-tapa {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-4);
+}
+.dm-tapa > div {
+  flex: 1;
+  min-width: 0;
+}
+.dm-luna {
+  flex: none;
+  color: var(--aviso);
+}
+.dm-tapa h2,
+.dm-listo h2 {
+  margin: 0;
+  color: var(--texto-1);
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.dm-tapa p,
+.dm-listo p {
+  margin: var(--esp-1) 0 0;
+  color: var(--texto-4);
+  font-size: var(--letra-7);
+}
+.dm-filas {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  align-content: start;
+  gap: var(--esp-2);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  overscroll-behavior: contain;
+}
+.dm-filas li {
+  display: flex;
+}
+.dm-fila {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 3.5rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--esp-3);
+  padding: var(--esp-2) var(--esp-4);
+  border: 0;
+  border-radius: var(--r-lg);
+  background: var(--sup-2);
+  color: var(--texto-1);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--letra-7);
+  text-align: left;
+}
+.dm-fila-n {
+  flex: 1 1 9rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+.dm-fila-q {
+  flex: none;
+  margin-left: auto;
+  color: var(--texto-4);
+  font-size: var(--letra-6);
+}
+.dm-fila:is([data-quedo="pregunta"], [data-quedo="espera"], [data-quedo="corto"]) .dm-fila-q {
+  color: var(--decision-texto);
+  font-weight: 600;
+}
+.dm-boton {
+  min-width: 16rem;
+  min-height: 3rem;
+  flex: none;
+  align-self: flex-end;
+  padding: var(--esp-2) var(--esp-6);
+  border: 0;
+  border-radius: var(--r-cap);
+  background: var(--texto-1);
+  color: var(--fondo);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--letra-7);
+  font-weight: 600;
+}
+
+/* Cada pregunta. */
+.dm-cab {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-3);
+}
+.dm-quien {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: var(--esp-2-5);
+  color: var(--texto-3);
+  font-size: var(--letra-7);
+  overflow-wrap: anywhere;
+}
+.dm-n {
+  flex: none;
+  color: var(--texto-4);
+  font-size: var(--letra-6);
+  font-variant-numeric: tabular-nums;
+}
+.dm-cuerpo {
+  min-height: 0;
+  flex: 1;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scroll-padding-bottom: 11rem;
+}
+.dm-pregunta {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  gap: var(--esp-2);
+}
+/* La tarjeta de preguntas, sin su propia isla: la isla es la de la pila. */
+.dm .pide.tp {
+  max-height: none;
+  flex: 1 0 auto;
+  gap: var(--esp-4);
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.dm .pide.tp .tp-q {
+  font-size: 1.375rem;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.dm .tp-icono,
+.dm .tp-nav,
+.dm .tp-cab > .tp-n {
+  display: none;
+}
+.dm .tp-cuerpo {
+  flex: 1 0 auto;
+  gap: var(--esp-4);
+}
+.dm .tp-ctx {
+  color: var(--texto-3);
+  font-size: var(--letra-7);
+}
+.dm .tp-opciones {
+  overflow: visible;
+  margin-inline: 0;
+}
+/* Una al lado de la otra mientras entren. */
+.dm .tp-ops[data-fotos],
+.dm .tp-ops {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--esp-3);
+  padding: var(--esp-0-5);
+}
+.dm .capsula.tp-op {
+  min-height: 3.5rem;
+  align-content: center;
+  justify-content: flex-start;
+  padding: var(--esp-2-5) var(--esp-4);
+  border-radius: var(--r-lg);
+  font-size: var(--letra-7);
+}
+.dm .tp-op-detalle {
+  font-size: var(--letra-6);
+}
+/* Lo que se escribe y «Enviar», siempre a mano aunque las opciones deslicen. */
+.dm .tp-pie {
+  position: sticky;
+  z-index: 2;
+  flex: none;
+  align-content: flex-end;
+  bottom: 0;
+  margin-top: auto;
+  padding-top: var(--esp-2);
+  background: var(--sup-1);
+}
+.dm .tp-campo-fila {
+  max-width: none;
+}
+.dm .tp-enviar {
+  min-height: 2.75rem;
+}
+
+.dm-listo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.dm-listo .dm-x {
+  position: absolute;
+  top: var(--esp-4);
+  right: var(--esp-4);
+}
+.dm-hecho {
+  display: grid;
+  width: 5rem;
+  height: 5rem;
+  margin-bottom: var(--esp-4);
+  place-items: center;
+  border-radius: var(--r-cap);
+  background: var(--sup-2);
+  color: var(--ok);
+}
+
+/* Lo que queda al cerrarla con preguntas sin contestar. */
+.dm-pastilla {
+  position: fixed;
+  z-index: 40;
+  top: calc(env(safe-area-inset-top, 0px) + 5.25rem);
+  left: 50%;
+  display: flex;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: var(--esp-1) var(--esp-4);
+  border: 0;
+  border-radius: var(--r-cap);
+  background: var(--sup-3);
+  box-shadow: inset 0 0 0 1px var(--contorno-isla);
+  color: var(--texto-1);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--letra-6);
+  font-weight: 600;
+  translate: -50% 0;
+  white-space: nowrap;
+  animation: dm-entra var(--t-smooth) ease-out both;
+}
+.dm-pastilla svg {
+  color: var(--aviso);
+}
+
+@media (max-width: 35rem) {
+  .dm {
+    align-items: stretch;
+    padding: max(var(--esp-3), env(safe-area-inset-top, 0px)) var(--esp-3) max(var(--esp-3), env(safe-area-inset-bottom, 0px));
+  }
+  .dm-mazo {
+    width: 100%;
+  }
+  .dm-tarjeta {
+    min-height: 0;
+    max-height: none;
+    padding: var(--esp-4);
+  }
+  .dm-tapa {
+    position: relative;
+    flex-direction: column;
+    gap: var(--esp-3);
+    padding-top: var(--esp-1);
+  }
+  .dm-tapa .dm-x {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+  .dm-boton {
+    min-width: 0;
+    align-self: stretch;
+  }
+  .dm .tp-pie > .tp-enviar {
+    flex: 1 1 100%;
+    justify-content: center;
+    text-align: center;
+  }
+}
+
+/* Pantalla baja: todo más junto, para que entre sin deslizar tanto. */
+@media (max-width: 35rem) and (max-height: 45rem) {
+  .dm-tarjeta {
+    gap: var(--esp-2);
+    padding: var(--esp-3);
+  }
+  .dm-fila {
+    min-height: 2.75rem;
+    padding-block: var(--esp-1);
+  }
+  .dm-quien {
+    gap: var(--esp-2);
+    font-size: var(--letra-5);
+    line-height: 1.3;
+  }
+  .dm-luna {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .dm .pide.tp,
+  .dm .tp-cuerpo {
+    gap: var(--esp-2);
+  }
+  .dm .pide.tp .tp-q {
+    font-size: var(--letra-7);
+  }
+  .dm .tp-ctx {
+    font-size: var(--letra-6);
+  }
+  .dm .tp-pie > .tp-enviar {
+    flex: 1 1 auto;
+  }
+}
+@keyframes dm-entra {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dm-sube {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dm-velo,
+  .dm-mazo,
+  .dm-pastilla {
+    animation: none;
+  }
+}

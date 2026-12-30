@@ -2,6 +2,7 @@
 
 ## 0.4.22
 
+- **«Mientras dormías».** Si volvés después de varias horas, unas tarjetas te cuentan qué chats trabajaron y te preguntan de a una lo que quedó sin contestar. Si las cerrás, queda una pastilla con las que faltan.
 - **Los audios y los videos se escuchan en el mismo chat.** En el celular y en la computadora, aunque pesen mucho. Por el celular también se abren las rutas de documentos que antes no se podían tocar.
 - Al contestar una pregunta, tocar una foto sólo la agranda: elegís con el botón de la opción y recién «Enviar» la manda. Lo que escribís se lee entero, y lo que mandaste tiene «Cambiar».
 - **Podés enviar sin esperar la carga.** Tocás Enviar con la foto o el video todavía cargando y seguís con lo tuyo. El mensaje sale solo cuando termina. Si una foto no se puede leer, se ve cuál es por su nombre.

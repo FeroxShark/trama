@@ -149,6 +149,12 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Sin relojes propios:** la vuelta se mira en el primer toque o foco (`useVuelta`); los «hace 12 m» usan `Reloj` y lo único que gira es `Girando` (`latido.ts`). Nada de animaciones infinitas de CSS.
 - Lo cubre `tests/estado-chat.test.ts`; se mira con `scripts/captura.sh lider-estado HILOS_VARIANTE=<uno|doce|largo|abierta|abierta-doce|abierta-vacio|vuelta>`.
 
+## «Mientras dormías» (2026-12-30)
+
+- **Qué es (`src/hilo/dormias/`, lo puro en `logica.ts`):** al volver con 4 horas o más sin usar Trama en ningún aparato (`electron/presencia.ts`, canal `presencia:tocar`, una vez por ausencia), una pila de tarjetas: qué chats trabajaron y, de a una, las preguntas abiertas (las del modelo y las del tablero, con la cuenta de «Misión») en la tarjeta de siempre, marcando y con «Enviar» aparte.
+- **No se pone encima:** escribiendo, dictando, adjuntando, con un diálogo delante o si entró tocando un aviso, queda sólo la pastilla «Faltan N» (dura ese día). Cerrar nunca contesta ni esconde una pregunta.
+- Lo cubren `tests/dormias.test.ts` y `scripts/prueba-dormias.mjs`; se mira con `scripts/captura.sh dormias HILOS_VARIANTE=<0|1|3>[-tarde][-pastilla]`.
+
 ## Respuestas largas con «Ver todo»
 
 - **De fábrica, apagado (Ferox, 2026-12-23):** un mensaje se ve entero, mida lo que mida. No volver a prenderlo de fábrica. Lo que sigue vale con «Recortadas».

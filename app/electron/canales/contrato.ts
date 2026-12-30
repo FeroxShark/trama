@@ -28,6 +28,7 @@ export const CANALES = [
   ["eventos:pa", "on"],
   ["leidos:leer", "invoke"],
   ["leidos:marcar", "invoke"],
+  ["presencia:tocar", "invoke"],
   ["nombres:leer", "invoke"],
   ["nombres:titulo", "invoke"],
   ["nombres:proyecto", "invoke"],

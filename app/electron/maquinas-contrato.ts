@@ -273,6 +273,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "nvidia:probar": "local",
   "leidos:leer": "local",
   "leidos:marcar": "local",
+  "presencia:tocar": "local",
   "nombres:leer": "local",
   "nombres:titulo": "maquina",
   "nombres:proyecto": "local",

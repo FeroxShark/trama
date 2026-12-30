@@ -53,6 +53,7 @@ import { charlaBoceto, HILOS_BOCETO, ICONOS_BOCETO, LIDERES_BOCETO, PREGUNTA_BOC
 import { DOS_MAQUINAS, hilosEnDos, lideresEnDos, maquinasDos } from "./fixtures-maquinas";
 import { loginGrokValido, type LoginGrok } from "./grok";
 import { charlaDeLaLista, FRIA, HILOS_CELULAR, historialFrio, historialListaA, LIDERES_CELULAR, LISTA_A, pendientesCelular } from "./fixtures-celular";
+import { lideresDormias, pendientesDormias } from "./fixtures-dormias";
 import { ARRANCANDO, EN_COLA, HILOS_DELL, LIDER_CELULAR, LIDER_DELL, PENSANDO_FIJO, charlaCelular, charlaFormato, charlaLarga, charlaRayitasDecisiones, charlaRespuestaLarga, RESPUESTA_LARGA, charlaLimite, charlaCambio, charlaListas, charlaIntermedios, charlaPasos, charlaRegistro, renglonesDeCaptura, charlaLider, charlaNotaCompactar, charlaPensando, charlaDejado, charlaSistema, charlaTabla, conversacion, conversacionSistema, HILOS, HILOS_ACTIVAS, LIDERES_CALIENTES, HILOS_CALIENTES, ESTADOS, LIDERES_ESTADOS, HILOS_ESTADOS, GESTOS, LIDERES_GESTOS, HACE_GESTOS, LIDERES_RENGLONES, HILOS_RENGLONES, HILOS_ATENCION, HILOS_ATENCION_RESUELTO, HILOS_EN_COLA, HILOS_RIEL, HILOS_MEDIAS, HILOS_TERMINADOS, ICONOS, LIDERES, LIDERES_ACTIVAS, LIDERES_ATENCION, LIDERES_ATENCION_RESUELTO, LIDERES_RIEL, LIDER_MUERTO, LIDER_TERMINADOS, FRENADO, TITULOS, USO, USO_CUENTAS, USO_TRES, USO_NIM, USO_FABLE, USO_TODO, USO_TODO_DOS, USO_GOOGLE, USO_REGALO, USO_LISTA, USO_LISTA_JUSTA, usoSeguir, USO_GOOGLE_MARCADO, USO_SIN_CUPO, USO_SIN_HORA, fotoFija, imagenFija, paisajeFijo, localesFalsos, vramFalsa, vramLiberarFalso } from "./fixtures";
 import { anotarMedidas } from "./medidas-imagen";
 import { almacenDelNavegador, crearImagenesDelTelefono } from "./imagenes-telefono";
@@ -103,6 +104,8 @@ export interface Fuente {
   fijarPlanDia(modo: ModoPlanDia, hasta?: VencePlanDia): Promise<EstadoPlanDia>;
   /** Qué abrió el usuario y cuándo (`~/.local/state/hilos/leidos.json`). */
   leidos(): Promise<Leidos>;
+  /** La persona está usando Trama. `desde` (epoch s): no la usaba en ningún aparato desde entonces (una vez por ausencia; electron/presencia.ts). */
+  presenciaTocar(): Promise<{ desde: number | null }>;
   marcarLeido(id: string, ts: number): void;
   /** Títulos, carpetas de líderes y carpetas con los terminados ocultos (B20, `nombres.json`). */
   nombres(): Promise<Nombres>;
@@ -987,7 +990,7 @@ const conEspera = (r: RespuestaLideres): RespuestaLideres =>
       };
 const capturaCupoGoogle = MODO.captura === "lider-cierre" && MODO.variante?.startsWith("google-");
 const lideresFijos = (): RespuestaLideres =>
-  conEspera(
+  MODO.captura === "dormias" ? lideresDormias(MODO.variante) : conEspera(
     MODO.captura === "lider-gemini" || capturaCupoGoogle
       ? conGemini(lideresBase(), capturaCupoGoogle ? "gemini-4-neon" : undefined)
       : MODO.variante === "grok"
@@ -1170,6 +1173,8 @@ function debateFijo(sid: string): EstadoDebate | null {
   return { id: "f-debate", sid, rondas: 2, ronda: 2, fase: vivo ? "corriendo" : "hecho", participantes, lineas, pregunta: null, motivo: vivo ? null : "tope", error: null, inicio: Date.now() - 101_000, fin: vivo ? null : Date.now() };
 }
 /** Los pedidos abiertos de cada líder de ejemplo, como los lleva el motor: la vista los relee y reemplaza los suyos. */
+/** Captura `dormias`: lo contestado no vuelve a figurar abierto al releer. */
+const dormiasContestadas = new Set<string>();
 const abiertosFijos = new Map<string, Extract<EventoLider, { tipo: "permiso" }>[]>();
 const emitir = (sid: string, e: EventoLider) => {
   const suyos = abiertosFijos.get(sid) ?? [];
@@ -2728,6 +2733,7 @@ const fija: Fuente = {
     // Las pruebas del mapa ponen y cambian sus workers (scripts/prueba-flujo.mjs).
     const puestos = (globalThis as { __hilosPrueba?: Hilo[] }).__hilosPrueba;
     if (puestos) return { version: 1, hilos: puestos };
+    if (MODO.captura === "dormias") return { version: 1, hilos: [] };
     const r = hilosDeCaptura();
     return DOS_MAQUINAS ? { ...r, hilos: hilosEnDos(r.hilos, lideresBase().lideres) } : r;
   },
@@ -2803,6 +2809,9 @@ const fija: Fuente = {
   async fijarPlanDia(modo, hasta) {
     planDiaFijo = { ...planDiaFijo, modo, vence: venceFijo(modo, hasta) };
     return planDiaFijo;
+  },
+  async presenciaTocar() {
+    return { desde: null };
   },
   async leidos() {
     return leidosFijos;
@@ -3120,6 +3129,7 @@ const fija: Fuente = {
     return MODO.variante === "rechazo-motor" ? { ok: false, motivo: "Ultracode is not available" } : { ok: true };
   },
   async liderPermiso(sid, id, ok) {
+    if (MODO.captura === "dormias") dormiasContestadas.add(sid);
     emitir(sid, { tipo: "permisoFuera", id });
     if (id === "f-preguntas" || id === "f-preguntas-b") emitir(sid, { tipo: "estado", ocupado: false, vivo: true });
     if (ok && id === "f-plan") emitir(sid, { tipo: "modo", modo: "bypassPermissions" });
@@ -3129,6 +3139,7 @@ const fija: Fuente = {
     return hace ? { ocupado: true, desde: Math.floor(Date.now() / 1000) - 40, hace, trabajo: [] } : null;
   },
   async liderPendientes(sid) {
+    if (MODO.captura === "dormias") return dormiasContestadas.has(sid) ? [] : pendientesDormias(sid, MODO.variante);
     if (MODO.captura === "lista-celular") return pendientesCelular(sid);
     if (MODO.boceto) return sid === CHAT_BOCETO ? [{ tipo: "permiso" as const, id: "f-boceto", herramienta: "AskUserQuestion", detalle: null, plan: null, preguntas: PREGUNTA_BOCETO, tool_use_id: "toolu_b1" }] : [];
     // Captura `mision`: el líder tiene una pregunta abierta en su chat («Tu turno»); con `vacio`, nada.
@@ -3817,6 +3828,11 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
         throw new Error(mensaje(e));
       }),
     );
+  },
+  async presenciaTocar() {
+    // Contra un motor anterior no existe el canal: no hay ausencias que contar.
+    const r = (await m.presencia?.tocar()) as { desde?: unknown } | null | undefined;
+    return { desde: typeof r?.desde === "number" ? r.desde : null };
   },
   async leidos() {
     return m.leidos.leer().catch(() => ({}));

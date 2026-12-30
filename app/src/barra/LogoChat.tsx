@@ -28,7 +28,7 @@ const EMPRESA = { anthropic: "anthropic", openai: "openai", google: "google", ag
 export const ICONO_GESTO: Record<Exclude<Gesto, "quieto" | "piensa" | "corre">, LucideIcon> = { lee: Eye, escribe: Pencil, busca: Search, reparte: Users };
 
 /** La empresa que se pasa a Logo, LogoCerebro y LogoConsola: manda `logoDeModelo`, con respaldo de fabricante y prefijo. */
-function empresaDe(modelo: string | null | undefined): Empresa | "agy" {
+export function empresaDe(modelo: string | null | undefined): Empresa | "agy" {
   const logo = logoDeModelo(modelo);
   if (logo) return logo;
   const m = modelo?.trim().toLowerCase() ?? "";

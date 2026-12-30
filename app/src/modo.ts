@@ -304,6 +304,9 @@ const CAPTURAS = [
   "calientes",
   // La lista del teléfono (`CELU=412x915`) con seis chats, sus workers (uno en cola) y dos máquinas: `HILOS_VARIANTE=claro|chat|mision|pregunta`, `memoria` y `fria`, todo quieto (datos/fixtures-celular.ts).
   "lista-celular",
+  // «Mientras dormías», la pila de tarjetas al volver (src/hilo/dormias/): `HILOS_VARIANTE=0|1|3` preguntas (la primera, con dos fotos paradas),
+  // con `-tarde` si no fue de noche y `-pastilla` si ya se cerró (datos/fixtures-dormias.ts).
+  "dormias",
   // "Mover a proyecto…" de un líder, con la lista larga: el buscador, Automático aparte, el marcado y el dónde está ahora.
   "mover-menu",
   // Trama en dos máquinas: con la otra máquina conectada, la barra con su líder y sus workers y el ícono de máquina en cada líder;

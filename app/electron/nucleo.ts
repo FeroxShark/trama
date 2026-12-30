@@ -67,6 +67,7 @@ import { cuentasClaude } from "./uso-cuentas.ts";
 import { leerUmbrales } from "./contexto.js";
 import { iconosDe } from "./iconos.js";
 import { guardarYa, leerLeidos, marcarLeido } from "./leidos.js";
+import { tocarPresencia } from "./presencia.js";
 import { nombresChats, titulosFijos } from "./titulo-fijo.js";
 import { tituloDeHistorial } from "./titulo-estable.ts";
 import { almacenPendientes } from "./pendientes.js";
@@ -2934,6 +2935,8 @@ export function armarNucleo() {
   manejar("leidos:leer", () => leerLeidos());
   manejar("leidos:marcar", (_e, id: string, ts: number) => marcarLeido(id, ts));
   alSalir(guardarYa);
+  // «Mientras dormías»: la ventana y el celular avisan cuándo la persona usa Trama.
+  manejar("presencia:tocar", () => tocarPresencia());
   // B20: títulos, carpetas de líderes y carpetas con los terminados ocultos (nombres.json).
   const nombres = nombresChats;
   // Mover, renombrar u ocultar en una ventana se ve en las demás y en el celular sin recargar.

@@ -2,6 +2,7 @@
 import type { Escena } from "../tipos";
 import { ayudante } from "./ayudante";
 import { compactar } from "./compactar";
+import { dormias } from "./dormias";
 import { estilos } from "./estilos";
 import { etapas } from "./etapas";
 import { logo } from "./logo";
@@ -13,4 +14,4 @@ import { teclado } from "./teclado";
 import { texto } from "./texto";
 import { usos } from "./usos";
 
-export const ESCENAS: readonly Escena[] = [medio, etapas, compactar, logo, ayudante, modelos, rayitas, modos, texto, estilos, usos, teclado];
+export const ESCENAS: readonly Escena[] = [dormias, medio, etapas, compactar, logo, ayudante, modelos, rayitas, modos, texto, estilos, usos, teclado];
