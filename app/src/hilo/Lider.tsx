@@ -2597,7 +2597,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         {puede ? (
           <div className="caja pozo" data-arrastra={arrastra ? "" : undefined}>
             {clip.menu}
-            {(modo !== MODO_DEFAULT && !modoFijo) || (l && ctx.pct >= 85) || otraCuenta ? (
+            {(modo !== MODO_DEFAULT && !modoFijo) || otraCuenta ? (
               <div className="caja-avisos" role="group" aria-label={tr("cm.avisos")}>
                 {modo !== MODO_DEFAULT && !modoFijo ? (
                   <span data-aviso="permiso" data-modo={modo}>
@@ -2607,17 +2607,6 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                     <button type="button" className="cm-vinc" onMouseDown={(e) => e.preventDefault()} onClick={() => cambiarModo(MODO_DEFAULT)}>
                       {angosto ? tr("cm.volver") : tr("cm.volverA", { modo: tr(ASPECTO[MODO_DEFAULT].clave) })}
                     </button>
-                  </span>
-                ) : null}
-                {l && ctx.pct >= 85 ? (
-                  <span data-aviso="contexto">
-                    <TriangleAlert size={15} strokeWidth={2} aria-hidden="true" />
-                    <b>{tr("cm.contextoLleno", { pct: ctx.pct })}</b>
-                    {app && !ocupado && soportaCompactar(l.modelo) ? (
-                      <button type="button" className="cm-vinc" onClick={compactarAhora}>
-                        {tr("cm.compactar")}
-                      </button>
-                    ) : null}
                   </span>
                 ) : null}
                 {otraCuenta ? (
@@ -2727,6 +2716,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
               onPaste={pegar}
             />
               <div className="barra-der">
+                {l && ctx.pct >= 85 ? <MarcaContexto pct={ctx.pct} compactar={app && soportaCompactar(l.modelo) ? compactarAhora : null} ocupado={ocupado} /> : null}
                 {esLocal(modelo) ? <ContextoLocal modelo={modelo} abierto={MODO.captura === "local-ctx"} /> : null}
                 {l && !enCabecera ? <Contexto sid={sid} modelo={modelo} vence={l.cache_vence ?? null} abierto={MODO.captura === "contexto-abierto"} /> : null}
                 <MenuModelo
@@ -3033,6 +3023,18 @@ type PropsMensajes = {
   puntos: PuntoControl[];
   alVolverPunto: () => void;
 };
+
+/** El contexto casi lleno, en el renglón de la caja: al tocarlo compacta (con un paso en curso, el globito dice que hay que esperar). */
+function MarcaContexto({ pct, compactar, ocupado }: { pct: number; compactar: (() => void) | null; ocupado: boolean }) {
+  const dice = [tr("cm.contextoLleno", { pct }), compactar ? (ocupado ? tr("cm.compactarEspera") : tr("cm.compactar")) : null].filter(Boolean).join(" · ");
+  const puede = !!compactar && !ocupado;
+  return (
+    <button type="button" className="cm-ctx" data-aviso="contexto" aria-label={dice} data-tip={dice} aria-disabled={puede ? undefined : true} onClick={puede ? compactar : undefined}>
+      <TriangleAlert size={15} strokeWidth={2} aria-hidden="true" />
+      <b>{pct} %</b>
+    </button>
+  );
+}
 
 /** Los avisos que cuentan por qué falló el turno: van adentro de la tarjeta, no sueltos arriba. */
 const cuentaFallo = (a: AvisoVisto) => a.clase === "error" || a.clase === "salio";

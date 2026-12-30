@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Prueba de punta a punta de la escena del logo que trabaja arriba de la caja (src/hilo/LogoTrabaja.tsx, CDP, sin ventana, datos
 // inventados: `lider-trabaja`). En la PC y en el celular, sola y junto a dos workers, una tarea de fondo y un mensaje en espera:
-// la caja no se corre ni un píxel, el alto es el mismo en todos los estados y no pasa del tope, crece y se pliega una sola vez, el
+// sin nada que mostrar el panel es un renglón (y aguanta unos segundos antes de volver a serlo), la caja no se corre ni un píxel, el alto es el mismo en todos los estados y no pasa del tope, crece y se pliega una sola vez, el
 // chat sigue abajo (o quieto si el lector subió), plegarla se recuerda y con el teclado del celular abierto queda en un renglón.
 // Lo que cambia se mira en cada cuadro, no sólo al final.
 //   npm run build && python3 ../motor/scripts/guardia_pruebas.py -- node scripts/prueba-escena-trabaja.mjs
@@ -1344,9 +1344,98 @@ async function probarBandeja(vista, { idioma, ancho, letra, modelo, quieta }) {
   }
 }
 
+/** Sin nada que mostrar el panel es un renglón: crece con el contenido, aguanta unos segundos al vaciarse y el chat no salta. */
+async function probarRenglon(vista) {
+  const v = VISTAS[vista];
+  const celu = vista === "celu";
+  const q = `${vista}, renglón:`;
+  const a = await abrir();
+  const { en } = a;
+  const forma = () =>
+    en(() => {
+      const lt = document.querySelector(".compo .lt");
+      const cab = lt.querySelector(":scope > .lt-cab").getBoundingClientRect();
+      const logo = lt.querySelector(".lt-as-caja").getBoundingClientRect();
+      const tit = lt.querySelector(":scope > .lt-cab > .lt-tit").getBoundingClientRect();
+      return {
+        chica: lt.hasAttribute("data-chica"),
+        fase: lt.dataset.fase,
+        hueco: !!lt.querySelector(".lt-hueco"),
+        flecha: !!lt.querySelector(".lt-chev"),
+        salida: lt.querySelectorAll(".lt-su").length,
+        visible: lt.innerText.replace(/\s+/g, " "),
+        logoEnRenglon: logo.top >= cab.top - 2 && logo.bottom <= cab.bottom + 2 && logo.left >= cab.left - 1 && logo.right <= tit.left + 1,
+        logo: Math.round(logo.width),
+        alto: window.__medir().escena,
+      };
+    });
+  try {
+    await a.medida(v.tam, v.escala, celu);
+    await a.quieto(false);
+    await a.cargar("corriendo-vacio");
+    await a.hasta("el logo afuera", () => document.querySelector('.lt[data-fase="fuera"]'));
+    await a.asentado();
+    await espera(700);
+    const uno = await forma();
+    ok(uno.chica && !uno.hueco && !uno.flecha && uno.alto <= (celu ? 48 : 44), `${q} corriendo sin salida es un renglón de ${uno.alto} px`);
+    ok(uno.logoEnRenglon && uno.logo === (celu ? 24 : 32), `${q} el logo va en el renglón, adelante de lo que hace (${uno.logo} px)`);
+    ok((uno.visible.match(/las pruebas/g) ?? []).length === 1, `${q} no repite la frase: «${uno.visible}»`);
+
+    // Llega la salida: crece una vez, hasta lo de siempre, con el chat pegado.
+    await en(() => window.__grabar());
+    await a.poner("corriendo", { clave: "a" });
+    await a.hasta("la salida", () => document.querySelector(".lt-su"));
+    await a.asentado();
+    let cuadros = await en(() => window.__cortar());
+    const lleno = await forma();
+    ok(!lleno.chica && lleno.alto > uno.alto * 2 && lleno.alto <= v.tope, `${q} con salida mide ${lleno.alto} px`);
+    ok(pasos(cuadros.map((c) => c.escena), -1) === 0 && unicos(cuadros.map((c) => c.escena)).length > 2 && cuadros.every((c) => c.alFondo), `${q} crece de a poco, sin bajar, y el chat sigue al final en ${cuadros.length} cuadros`);
+
+    // Se vacía: aguanta con lo último y vuelve a llenarse sin haber subido ni bajado.
+    await en(() => window.__grabar());
+    await a.poner("corriendo", { clave: "a", vacio: true });
+    await espera(2000);
+    const aguanta = await forma();
+    await a.poner("corriendo", { clave: "a" });
+    await espera(1000);
+    cuadros = await en(() => window.__cortar());
+    ok(!aguanta.chica && aguanta.salida > 0 && unicos(cuadros.map((c) => c.escena)).join() === String(lleno.alto), `${q} entre un comando y el siguiente no cambia de alto y sigue la salida (${unicos(cuadros.map((c) => c.escena))})`);
+
+    // Vacío de verdad: a los 4 s se achica, una sola vez.
+    await en(() => window.__grabar());
+    const desde = Date.now();
+    await a.poner("corriendo", { clave: "a", vacio: true });
+    await a.hasta("el renglón", () => document.querySelector(".lt[data-chica]"));
+    const tardo = Date.now() - desde;
+    await a.asentado();
+    cuadros = await en(() => window.__cortar());
+    const otra = await forma();
+    ok(tardo >= 3800 && tardo < 7000, `${q} se achica a los ${(tardo / 1000).toFixed(1)} s`);
+    ok(otra.alto === uno.alto && otra.logoEnRenglon && pasos(cuadros.map((c) => c.escena), 1) === 0 && cuadros.every((c) => c.alFondo), `${q} vuelve a ${otra.alto} px sin subir, con el chat al final`);
+
+    // Leyendo más arriba, el texto no se mueve ni al crecer ni al achicarse.
+    await en(() => (document.querySelector(".conv-zona").scrollTop -= 400));
+    await espera(150);
+    await en(() => window.__grabar());
+    await a.poner("corriendo", { clave: "a" });
+    await a.hasta("la salida", () => document.querySelector(".lt-su"));
+    await a.asentado();
+    await a.poner("corriendo", { clave: "a", vacio: true });
+    await a.hasta("el renglón", () => document.querySelector(".lt[data-chica]"));
+    await a.asentado();
+    cuadros = await en(() => window.__cortar());
+    ok(cuadros[0].leyendo !== null && unicos(cuadros.map((c) => c.leyendo)).length === 1 && !cuadros.some((c) => c.alFondo), `${q} con el lector arriba no le mueve el chat (${unicos(cuadros.map((c) => c.leyendo))})`);
+    ok(unicos(cuadros.map((c) => c.caja)).length === 1, `${q} la caja no se mueve`);
+  } catch (e) {
+    ok(false, `${q} ${e.stack?.split("\n").slice(0, 3).join(" ")}`);
+  } finally {
+    await a.cerrar();
+  }
+}
+
 const vistas = process.env.VISTA ? [process.env.VISTA] : Object.keys(VISTAS);
 for (const vista of vistas)
-  for (const combo of process.env.COMBO ? [process.env.COMBO] : ["solo", "junto", "vivo", "equipo", "centro", "formas", "vida", "manos", "conectado", "bandeja"]) {
+  for (const combo of process.env.COMBO ? [process.env.COMBO] : ["solo", "renglon", "junto", "vivo", "equipo", "centro", "formas", "vida", "manos", "conectado", "bandeja"]) {
     if (combo === "equipo") for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarEquipo(vista, idioma);
     else if (combo === "manos") for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarManos(vista, idioma);
     else if (combo === "vida") for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarVida(vista, idioma);
@@ -1358,6 +1447,7 @@ for (const vista of vistas)
         await probarBandeja(vista, { idioma: "es", quieta: true });
       }
     }
+    else if (combo === "renglon") await probarRenglon(vista);
     else if (combo === "centro") await probarCentro(vista);
     else if (combo === "formas") for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarFormas(vista, idioma);
     else if (combo !== "vivo") await probar(vista, combo);

@@ -208,8 +208,36 @@
 .caja-avisos [data-aviso="permiso"] :is(b, svg) {
   color: var(--ok);
 }
-.caja-avisos [data-aviso="contexto"] :is(b, svg) {
+/* El contexto casi lleno: ícono y porcentaje junto al modelo, sin renglón propio. */
+.cm-ctx {
+  display: inline-flex;
+  min-height: var(--toque);
+  flex: none;
+  align-items: center;
+  gap: var(--esp-1);
+  padding: 0 var(--esp-1-5);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
   color: var(--decision-texto);
+  font: inherit;
+  font-size: var(--letra-5);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cm-ctx b {
+  font-weight: 600;
+}
+.cm-ctx:hover {
+  background: var(--control-relleno);
+}
+.cm-ctx:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+.cm-ctx[aria-disabled] {
+  cursor: default;
 }
 .cm-vinc {
   position: relative;

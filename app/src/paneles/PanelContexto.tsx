@@ -17,6 +17,7 @@ import { fuenteContexto, type Quien } from "../datos/contexto";
 import { crearRefresco, mismoDesglose } from "./contexto-refresco";
 import { tareaDe, tipoDe } from "../barra/piezas";
 import { leerUmbral, suscribirUmbral, umbralLeido } from "../hilo/contextoVivo";
+import { useResumenContextoLider } from "../hilo/flujo/ResumenLiderCab";
 import { MODELO_DEFAULT, MODELOS, modeloDe, nombreModelo, useModelosVivos } from "../hilo/opciones";
 import { useCompactar } from "../hilo/compactar";
 import { useGastoSubagentes } from "../hilo/gasto-sub";
@@ -54,6 +55,7 @@ import {
   type FilaCat,
   type Item,
   type TipoApagado,
+  alDia,
 } from "./contexto-vista";
 import "./contexto-panel.css";
 
@@ -1431,7 +1433,12 @@ export const PanelContexto = memo(function PanelContexto({ lider, workers, alCer
     if (antes.current && !ocupado) setRefresco((n) => n + 1);
     antes.current = ocupado;
   }, [ocupado]);
-  const cargas = useDesgloses(pedidos, refresco);
+  const pedidas = useDesgloses(pedidos, refresco);
+  const enVivo = useResumenContextoLider(lider ?? null).usados;
+  const cargas = useMemo(() => {
+    const x = lider ? pedidas.get(lider.id) : undefined;
+    return x?.d ? new Map(pedidas).set(lider!.id, { ...x, d: alDia(x.d, enVivo) }) : pedidas;
+  }, [pedidas, lider?.id, enVivo]);
   const gasto = useGastoSubagentes(sid, refresco);
   // El enlace de la burbuja de una llamada Agent: despliega al subagente en esta lista (y la lista se desplaza hasta él).
   const pedido = usePedidoSub();
