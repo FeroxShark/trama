@@ -278,6 +278,8 @@ await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: "oscuro" }, {}, async (a) => {
   await espera(600);
   await a.foto("celu-falla.png");
   ok((await a.en(globos))[0]?.estado === "falla", "la que falla lo dice en su globo");
+  const caja = await a.en(() => [...document.querySelectorAll(".salida-rota")].map((e) => ({ w: e.offsetWidth, h: e.offsetHeight, texto: e.textContent, icono: !!e.querySelector("svg") })));
+  ok(caja.length === 1 && caja[0].h >= 60 && caja[0].w >= 80 && caja[0].icono && caja[0].texto.includes("IMG_2041"), `la foto que no se lee es un recuadro con ícono y nombre ${JSON.stringify(caja)}`);
 });
 
 console.log(fallas ? `${fallas} fallas` : "todo bien");
