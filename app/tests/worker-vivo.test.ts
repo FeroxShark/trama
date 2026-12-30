@@ -269,6 +269,20 @@ test("agy: una clave privada y un `token: |` no se ven aunque el tramo empiece a
   assert.doesNotMatch(JSON.stringify(e), secreto);
 });
 
+test("agy: una lista de claves no se ve aunque el tramo empiece adentro, y los renglones no se corren", async () => {
+  const f = path.join(obra, "listas.yaml");
+  const todo = ["uno", "tokens: [", "  hunter1,", `  ${"x".repeat(1500)}, hunter2,`, "  hunter3", "]", "dos", "passwords:", "  - hunter4", "  - hunter5", "tres"];
+  writeFileSync(f, todo.join("\n"));
+  const w = nuevoAgy("20260310-100750-514");
+  for (const [i, desde] of [1, 3, 5, 10].entries()) {
+    w.sumar(agy(i + 1, "DONE", "read_file", { Path: f, StartLine: desde, EndLine: 90 }, "11 lines, 400 bytes"));
+    const t = (await v.leer(w.id))!.paso!.resultado!.texto.split("\n");
+    assert.doesNotMatch(t.join("\n"), /hunter|xxx/);
+    assert.equal(t.length, todo.length - desde + 1);
+    for (const l of ["]", "dos", "tres"]) if (todo.indexOf(l) >= desde - 1) assert.equal(t[todo.indexOf(l) - desde + 1], l);
+  }
+});
+
 test("agy: una ruta de red o de dispositivo no se toca, en ninguna de las dos plataformas, ni por un enlace", async () => {
   const enlace = { isSymbolicLink: () => true, isFile: () => false } as ReturnType<typeof lstatSync> & object;
   for (const plat of ["linux", "win32"] as const) {

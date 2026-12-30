@@ -11,7 +11,7 @@ import { esperarHasta } from "./esperar.ts";
 import type { Hilo, HaceLider, Herramienta } from "../src/datos/contrato.ts";
 import { herramientaDeClaves, type Disco } from "../electron/claves-herramienta.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
-import { colaDeTexto, comandoDeClaves, Cola, CADA_MS, LectorEntrada, paginasDe, renglonesDeSalida, RENGLONES_SALIDA, rutaDeClaves, Trabajo } from "../electron/trabajo-stream.ts";
+import { colaDeTexto, comandoDeClaves, Cola, CADA_MS, LectorEntrada, LISTA_MAX, paginasDe, renglonesDeSalida, RENGLONES_SALIDA, rutaDeClaves, Trabajo } from "../electron/trabajo-stream.ts";
 import { TOPE_LARGO as LARGO_MOTOR, TOPE_RENGLONES as RENGLONES_MOTOR, type EventoTrabajo } from "../electron/trabajo-tipos.ts";
 import { anotar, historial, nuevoChat } from "../electron/privado/registro.ts";
 import { avanzarConv, convNueva, parsearLinea } from "../electron/lider-arma.ts";
@@ -973,4 +973,157 @@ test("un ayudante que cerró a medias o siguió solo ya no cuenta como vivo ni q
     [true, false, "Quedó la mitad lista"],
     [true, false, "Siguió en otra corrida"],
   ]);
+});
+
+/** Cada texto, entero y de a un carácter: sin ningún `hunter`, con los mismos renglones y con los de `seVen` tal cual. */
+function listaTapada(texto: string, ...seVen: string[]) {
+  const deAUno = new Cola();
+  for (const c of texto) {
+    deAUno.meter(c);
+    sinVer(deAUno.renglones());
+  }
+  const salen = colaDeTexto(texto);
+  sinVer(salen);
+  assert.deepEqual(deAUno.renglones(), salen);
+  assert.equal(salen.length, texto.split("\n").length, texto);
+  for (const l of seVen) assert.equal(salen[texto.split("\n").indexOf(l)], l, texto);
+}
+
+test("una lista con nombre de clave se tapa entera, en JS y en Python", () => {
+  listaTapada(`API_KEYS = [\n  "hunter1",\n  "hunter2",\n]\nfin()`, "]", "fin()");
+  listaTapada(`const API_KEYS: string[] = [\n  "hunter1", // don't ]\n  'hunter2',\n];\nfin()`, "];", "fin()");
+  listaTapada(`API_KEYS = (\n    "hunter1",\n    b'hunter2',\n)\nfin()`, ")", "fin()");
+  listaTapada(`const tokens = new Set([\n  "hunter1",\n  "hunter2",\n]);\nfin()`, "]);", "fin()");
+  listaTapada(`tokens := []string{\n\t"hunter1",\n\t"hunter2",\n}\nfin()`, "}", "fin()");
+  // Las comillas y los corchetes de una expresión regular no cuentan; los comentarios tampoco.
+  listaTapada(`const SECRETOS = [\n  /["'/]+\\]/g, // don't\n  [/[^\\s"]+@/, "hunter1"], /* it's ] */\n  // it's ]\n  "hunter2",\n];\nfin()`, "];", "fin()");
+  listaTapada(`API_KEYS =\n[\n  "hunter1",\n  "hunter2",\n]\nfin()`, "]", "fin()");
+});
+
+test("una lista u objeto con nombre de clave se tapa entero en JSON y en YAML, con anidados y corchetes entre comillas", () => {
+  listaTapada(`{\n  "tokens": [\n    "hunter1",\n    "hunter2"\n  ],\n  "ancho": 3\n}`, "  ],", `  "ancho": 3`, "}");
+  listaTapada(`passwords: {\n  ana: hunter1,\n  beto: hunter2\n}\nancho: 3`, "}", "ancho: 3");
+  listaTapada(`"tokens": [\n  { "a": ["hunter1", "]}"] },\n  "hun]ter", "hunter2\\"]",\n  [ "hunter3" ],\n  "hunter4"\n]\nfin: 1`, "]", "fin: 1");
+  // Lo que sigue al cierre abre otra.
+  listaTapada(`"tokens": [\n  "hunter1"\n], "passwords": [\n  "x1", "hunter2",\n  "hunter3"\n]\nfin: 1`, "fin: 1");
+  // En un solo renglón, sin comillas.
+  listaTapada(`passwords: [hunter1, hunter2, hunter3]\nfin: 1`, "fin: 1");
+  // Un renglón más largo de lo que se guarda no pierde la cuenta.
+  listaTapada(`"tokens": ["${"x".repeat(1500)}",\n  "hunter1"\n]\nfin: 1`, "fin: 1");
+  assert.equal(colaDeTexto(`"tokens": ["${"x".repeat(1500)}"]\nuno\ndos`).at(-2), "uno");
+});
+
+test("una lista de YAML con nombre de clave se tapa mientras siga la sangría", () => {
+  listaTapada("passwords:\n  - hunter1\n  - hunter2\n\n  - hunter3\nancho: 3", "ancho: 3");
+  listaTapada("passwords:\n- hunter1\n- hunter2\nancho: 3", "ancho: 3");
+  listaTapada("a:\n  - passwords: # nota\n      - hunter1\n      - hunter2\n    ancho: 3\n  - alto: 2", "    ancho: 3", "  - alto: 2");
+  listaTapada(`passwords: &todos\n  - "hunter1"\n  - "hunter\n    hunter2"\n  - hunter3\nancho: 3`, "ancho: 3");
+  listaTapada("passwords:\n  ana: hunter1\n  beto: hunter2\nancho: 3", "ancho: 3");
+});
+
+test("una lista de claves que empezó arriba de lo que se muestra, o en la salida de grep, también se tapa", () => {
+  const muchos = Array.from({ length: 100 }, (_, i) => `  "hunter${i}",`).join("\n");
+  sinVer(colaDeTexto(`API_KEYS = [\n${muchos}`));
+  sinVer(renglonesDeSalida(`API_KEYS = [\n${muchos}`));
+  const salen = colaDeTexto(`a.ts:3:const API_KEYS = [\na.ts-4-  "hunter1",\na.ts-5-  "hunter2",\nb.ts:9:  const ancho = 3;`);
+  sinVer(salen);
+  assert.equal(salen.at(-1), "b.ts:9:  const ancho = 3;");
+});
+
+test("el código común no se tapa de más por las listas de claves", () => {
+  for (const texto of [
+    `maxTokens: 4096,\nancho: 3`,
+    `tokens = [1, 2, 3]\nancho = 3`,
+    `const colores = [\n  "rojo",\n  "azul",\n];`,
+    `const x = { token: true, ancho: 3 };\nconst y = {\n  token: false,\n  ancho: 3,\n};`,
+    `function f({ token }: {\n  token: string;\n  ancho: number;\n}) {\n  return 1;\n}`,
+    `usar(() => {\n  salir();\n}, [token]);\nfin();`,
+  ])
+    assert.deepEqual(colaDeTexto(texto), texto.split("\n"), texto);
+  // El primer renglón queda como lo dejaba la regla de siempre; los de abajo no se tapan.
+  for (const l of ["const tokens = lista.map((x) => x.id);", "const tokens = lista.map((x) => {", "tokens.forEach((t) => {", "const token = tokens[0];", "const getToken = (x) => {", "if (token === lista[0]) {"])
+    assert.deepEqual(colaDeTexto(`${l}\n  const ancho = "3";\n});`).slice(1), [`  const ancho = "3";`, "});"], l);
+  const abajo = ["  id: string;", "  ancho?: number;", "}", "const alto = 2;"];
+  assert.deepEqual(colaDeTexto(["interface X {", "  tokens: {", ...abajo].join("\n")).slice(2), abajo);
+  // `tokens.css`: cada valor como siempre, y nada más que eso.
+  const css = [":root {", "  --ancho: 3px;", "  --token-fondo: #111;", "  --alto: calc(1px + 2px);", "}", ".token {", "  color: red;", "}"];
+  assert.deepEqual(colaDeTexto(css.join("\n")), css.with(2, "  --token-fondo: ••••;"));
+});
+
+test("una lista de claves que nunca cierra tapa hasta un tope y no traba", async () => {
+  const cola = new Cola(true);
+  cola.meter(`API_KEYS = [\n${"  hunter,\n".repeat(LISTA_MAX)}uno\ndos\n`);
+  const salen = cola.renglones();
+  sinVer(salen);
+  assert.deepEqual(salen.slice(-2), ["uno", "dos"]);
+  const KB500 = 500 * 1024;
+  const llenar = (x: string) => x.repeat(Math.ceil(KB500 / x.length));
+  for (const [nombre, texto] of Object.entries({
+    renglones: `API_KEYS = [\n${llenar('  "hunter",\n')}`,
+    "un renglón": `API_KEYS = [${llenar('"hunter",')}`,
+    corchetes: `API_KEYS = [\n${llenar("[{(")}\n${llenar("]")}`,
+    "abre en cada renglón": llenar("tokens: [\n"),
+    "abre muchas veces por renglón": llenar(`${"tokens: [a], ".repeat(70)}\n`),
+    "tipos sin fin": llenar(`${"token: a|b ".repeat(80)}\n`),
+  })) {
+    const t = performance.now();
+    colaDeTexto(texto);
+    const cola = new Cola();
+    cola.meter(texto);
+    cola.renglones();
+    const ms = performance.now() - t;
+    console.log(`  500 KB, ${nombre}: ${ms.toFixed(0)} ms`);
+    assert.ok(ms < 500, `${nombre}: ${ms.toFixed(0)} ms`);
+  }
+});
+
+test("un nombre corto de Windows no se resuelve si un enlace del camino lleva a la red", () => {
+  const { pedidos, disco } = discoEspia({ "C:\\p\\ENLACE~1": "\\\\ajeno\\compartida" });
+  assert.equal(rutaDeClaves("C:\\p\\ENLACE~1\\a.txt", [], "C:\\p", { plat: "win32", disco }), true);
+  assert.equal(rutaDeClaves("ENLACE~1\\a.txt", [], "C:\\p", { plat: "win32", disco }), true);
+  assert.deepEqual([...new Set(pedidos)].filter((r) => r.includes("ajeno")), []);
+  assert.ok(pedidos.includes("C:\\p\\ENLACE~1"));
+});
+
+test("una lista de números no saca a `tokens` de los nombres de clave para el resto del renglón", () => {
+  listaTapada(`{"tokens": [3, 5], "valor": "hunter2"}\nfin()`, "fin()");
+  sinVer(ocultarSecretos(`{"tokens": [3, 5], "valor": "hunter2"}`));
+});
+
+test("la salvedad de los números vale hasta 4 cifras", () => {
+  for (const l of ["tokens = [482913, 771204]", "tokens: [482913, 771204]", "tokens = [\n  482913,\n  771204\n]", "tokens = [\n  12345\n]"]) {
+    const salen = colaDeTexto(l).join("\n");
+    assert.doesNotMatch(salen, /482913|771204|12345/, `${l} → ${salen}`);
+  }
+  assert.equal(ocultarSecretosCortado("tokens = [1, 4096]"), "tokens = [1, 4096]");
+});
+
+test("los números de una lista se ven sólo en `tokens` y con corchete", () => {
+  for (const l of ["auth_token = (\n  4829\n)", "token = (\n  4829\n)", "token = [\n  4829\n]", "tokens = (\n  4829\n)", "auth_token = (\n  482913\n)"]) {
+    const salen = colaDeTexto(l);
+    assert.equal(salen[1], "••••", l);
+  }
+  assert.equal(colaDeTexto("tokens = [\n  4829\n]")[1], "  4829");
+});
+
+test("el corchete de un comentario pegado a un valor no cierra la lista", () => {
+  for (const pegado of [`"hunter1",# vieja ]`, `"hunter1"# vieja ]`, `CLAVE# vieja ]`, `"hunter1",// vieja ]`])
+    listaTapada(`API_KEYS = [\n  ${pegado}\n  "hunter2",\n]\nfin()`, "]", "fin()");
+});
+
+test("una dirección o una ruta sin comillas no se comen el corchete que cierra", () => {
+  for (const l of ["cookies: [https://x.com]", "cookies: [/api]", "cookies: [/api, /v1, /otra]", "cookies: [/api/v1/x]", "cookies: [\n  https://x.com]", "cookies: [\n  /api]", "cookies:\n  [/api]"])
+    assert.deepEqual(colaDeTexto(`${l}\nancho: 3\nalto: 2`).slice(-2), ["ancho: 3", "alto: 2"], l);
+  assert.deepEqual(colaDeTexto(`cookies: [${"x".repeat(1500)}, /api]\nancho: 3`).at(-1), "ancho: 3");
+});
+
+test("cien mil espacios adentro de una lista no traban", () => {
+  const espacios = " ".repeat(100_000);
+  for (const l of [`tokens = [1${espacios}x`, `tokens: x = set${espacios}x [`]) {
+    const t = performance.now();
+    ocultarSecretos(l);
+    const ms = performance.now() - t;
+    console.log(`  100.000 espacios, ${l.slice(0, 12)}: ${ms.toFixed(0)} ms`);
+    assert.ok(ms < 500, `${l.slice(0, 12)}: ${ms.toFixed(0)} ms`);
+  }
 });

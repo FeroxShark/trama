@@ -91,10 +91,15 @@ export function rutaDeClaves(ruta: string, movidas: readonly string[] = movidasD
   return ruta.split(", ").some((r) => {
     // Con un nombre corto (`X~1`) en una ruta de red, `esSecreto` la resolvería: no se mira y va como de claves.
     if (deRed(r, plat) && /~\d/.test(r)) return true;
-    if (esSecreto(r, movidas)) return true;
+    // Con uno en una ruta de acá también la resuelve, siguiendo enlaces: antes se comprueba que ninguno lleve a la red.
+    const corto = plat === "win32" && /~\d/.test(r);
+    if (corto && !disco) return true;
+    if (!corto && esSecreto(r, movidas)) return true;
     if (!disco) return false;
     try {
-      const visto = seguir(caminos(plat).resolve(cwd, conCasa(r)), plat, disco);
+      const entera = caminos(plat).resolve(cwd, conCasa(r));
+      const visto = seguir(entera, plat, disco);
+      if (corto && (!visto || esSecreto(entera, movidas))) return true;
       return visto !== null && esSecreto(visto.real, movidas);
     } catch {
       return true;
