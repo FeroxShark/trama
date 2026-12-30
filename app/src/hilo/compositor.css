@@ -177,6 +177,7 @@
   color: var(--ambar);
 }
 .barra-c:is([data-nivel="1"], [data-nivel="2"]) .cm-e,
+.barra-c:is([data-nivel="1"], [data-nivel="2"]) .cm-ctx:not([data-lista]) b,
 .barra-c[data-nivel="2"] .cm-n {
   display: none;
 }

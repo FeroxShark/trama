@@ -1903,7 +1903,7 @@ const usoFixture = (): Uso => {
 };
 
 function usoFijo(sid: string): Tokens {
-  const leida = MODO.captura === "contexto-75" || MODO.captura === "contexto-abierto" ? 148_300 : MODO.captura === "contexto-95" ? 188_420 : 58_640;
+  const leida = MODO.captura === "contexto-75" || MODO.captura === "contexto-abierto" ? 148_300 : MODO.captura === "contexto-95" ? 188_420 : MODO.captura === "contexto-panel" && MODO.variante === "lleno" ? 128_640 : 58_640;
   return { input_tokens: 12, cache_creation_input_tokens: 1_688, cache_read_input_tokens: leida + (crecido.get(sid) ?? 0), output_tokens: 642 };
 }
 

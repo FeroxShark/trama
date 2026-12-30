@@ -749,7 +749,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const [cruce, setCruce] = useState<string | null>(null);
   const cruceDatos = cruce ? datosCambio(cruce) : null;
   const caja = useRef<HTMLTextAreaElement>(null);
-  // Un renglón mientras el texto entra; si no, el texto pasa arriba (`data-alta`). Si falta ancho, primero cede el esfuerzo y después el
+  // Un renglón mientras el texto entra; si no, el texto pasa arriba (`data-alta`). Si falta ancho, primero ceden el esfuerzo y el número del contexto, y después el
   // nombre del modelo (`data-nivel`): el nombre accesible los dice siempre. Va por atributo, sin volver a dibujar.
   const barra = useRef<HTMLDivElement>(null);
   const angosto = useAngosto();
@@ -3027,6 +3027,12 @@ type PropsMensajes = {
 /** El contexto casi lleno, en el renglón de la caja. Se compacta en dos toques, porque está pegado al modelo: el primero dice «Compactar»; el segundo compacta. */
 function MarcaContexto({ pct, compactar, ocupado }: { pct: number; compactar: (() => void) | null; ocupado: boolean }) {
   const [lista, setLista] = useState(false);
+  // Sin el segundo toque se olvida sola: en el celular un botón tocado no siempre pierde el foco.
+  useEffect(() => {
+    if (!lista) return;
+    const id = setTimeout(() => setLista(false), 4000);
+    return () => clearTimeout(id);
+  }, [lista]);
   const dice = [tr("cm.contextoLleno", { pct }), compactar ? (ocupado ? tr("cm.compactarEspera") : tr("cm.compactar")) : null].filter(Boolean).join(" · ");
   const puede = !!compactar && !ocupado;
   const abierta = lista && puede;
