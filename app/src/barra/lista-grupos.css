@@ -603,34 +603,6 @@
     padding: 0 var(--esp-2-5);
   }
 
-  .gl-masproy {
-    display: flex;
-    width: 100%;
-    min-height: 1.75rem;
-    align-items: center;
-    gap: var(--esp-1-5);
-    padding: 0 var(--esp-2) 0 calc(1.75rem + var(--esp-4));
-    border: 0;
-    border-radius: var(--r-md);
-    background: none;
-    color: var(--texto-3);
-    font: inherit;
-    font-size: var(--letra-4);
-    text-align: left;
-    cursor: pointer;
-  }
-  .gl-masproy[aria-expanded="true"] > svg {
-    rotate: 180deg;
-  }
-  .gl-masproy:hover {
-    background: var(--capa-hover);
-    color: var(--texto);
-  }
-  .gl-masproy:focus-visible {
-    outline: 2px solid var(--acento);
-    outline-offset: -2px;
-  }
-
   /* El buscador: el campo, el orden y la memoria en una sola cápsula; «Ctrl F», al pasar o al escribir. */
   .barra-col .buscar-caja {
     display: flex;
