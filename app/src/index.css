@@ -3058,10 +3058,9 @@ ol[data-cifras][data-cifras] {
 .tabla [data-al="r"] {
   text-align: right;
 }
-/* Una tabla con imágenes que no entra en su caja (`data-justa`, src/hilo/tabla-justa.ts: en angosto, siempre) no desliza de costado:
-   columnas iguales que achican las imágenes y, si quedarían de menos de 120 px (cada columna pide 138 px con su margen), las celdas
-   van una debajo de la otra con el título de su columna. El umbral es siempre 20em de la caja: su letra (la caja no tiene texto
-   propio) dice cuántos px son según las columnas. */
+/* Una tabla con imágenes que no entra en su caja no desliza de costado (en angosto, nunca). La marca la pone src/hilo/tabla-justa.ts:
+   `columnas`, iguales y con las imágenes achicadas; `apilada`, si así quedarían muy chicas: las celdas van una debajo de la otra con el
+   título de su columna (`data-sin-cabeza`: la cabecera sobra, ya está en cada celda). */
 /* El globo propio se ajusta a lo que dice: con la tabla midiéndose por su caja, quedaría en nada. */
 .yo:has(.tabla[data-justa]) {
   align-self: stretch;
@@ -3069,25 +3068,6 @@ ol[data-cifras][data-cifras] {
 }
 .tabla[data-justa] {
   container-type: inline-size;
-  font-size: 13.8px; /* dos columnas: 276 px */
-}
-.tabla[data-justa]:has(th:nth-child(3)) {
-  font-size: 20.7px; /* tres: 414 px */
-}
-.tabla[data-justa]:has(th:nth-child(4)) {
-  font-size: 27.6px; /* cuatro: 552 px */
-}
-.tabla[data-justa]:has(th:nth-child(5)) {
-  font-size: 34.5px; /* cinco: 690 px */
-}
-.tabla[data-justa]:has(th:nth-child(6)) {
-  font-size: 41.4px; /* seis: 828 px */
-}
-.tabla[data-justa]:has(th:nth-child(7)) {
-  font-size: 100px; /* siete o más: apiladas */
-}
-.tabla[data-justa] > :not(table) {
-  font-size: var(--letra-5);
 }
 .tabla[data-justa] table {
   table-layout: fixed;
@@ -3101,25 +3081,21 @@ ol[data-cifras][data-cifras] {
 .tabla[data-justa] .img-local[data-estado="lista"] img {
   min-width: 0;
 }
-@container (width < 20em) {
-  .tabla[data-justa] :is(table, tbody, tr, td),
-  .tabla[data-justa] thead:has(.img-local) :is(tr, th) {
-    display: block;
-  }
-  /* Los títulos pasan a cada celda; si la cabecera trae imágenes o no hay filas, se queda. */
-  .tabla[data-justa] table:has(tbody tr) thead:not(:has(.img-local)) {
-    display: none;
-  }
-  .tabla[data-justa] tbody tr + tr {
-    border-top: 1px solid var(--borde-3);
-  }
-  .tabla[data-justa] tbody td[data-titulo]:not([data-titulo=""])::before {
-    display: block;
-    color: var(--texto-3);
-    content: attr(data-titulo);
-    font-size: var(--letra-3);
-    font-weight: 600;
-  }
+.tabla[data-justa="apilada"] :is(table, tbody, tr, th, td) {
+  display: block;
+}
+.tabla[data-justa="apilada"][data-sin-cabeza] thead {
+  display: none;
+}
+.tabla[data-justa="apilada"] tbody tr + tr {
+  border-top: 1px solid var(--borde-3);
+}
+.tabla[data-justa="apilada"] tbody td[data-titulo]:not([data-titulo=""])::before {
+  display: block;
+  color: var(--texto-3);
+  content: attr(data-titulo);
+  font-size: var(--letra-3);
+  font-weight: 600;
 }
 :is(.yo, .el, .pregunta, .term) a {
   color: var(--enlace);
