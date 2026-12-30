@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **You can send without waiting for the upload.** Tap Send while the photo or video is still loading and carry on. The message goes out on its own when it finishes.
 - **What your helpers are doing shows at the top of the chat.** A strip with five stages: each helper's logo moves from one to the next, from searching to done. It appears by itself and leaves by itself when they finish. Tap it, or pull it down on your phone, to open the Flow map.
 - **The chat list tells you what each team is up to.** Under the name, how many helpers are at each stage. Down by the message box there is only what the leader is doing.
 - **“Needs your reply” shows the whole question.** It could show a cut-off piece of the message before.

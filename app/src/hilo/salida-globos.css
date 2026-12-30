@@ -104,7 +104,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--acento-texto);
+  color: var(--acento);
   font: inherit;
   cursor: pointer;
 }
