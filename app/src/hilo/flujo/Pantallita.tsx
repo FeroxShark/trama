@@ -142,8 +142,9 @@ export const TarjetaViva = memo(function TarjetaViva({ n, vivos, modelo, ancho, 
 
   const frase = !vista ? n.subtitulo : vista.paso ? mayus(decir(escena?.dicho ?? dichoDe(vista.paso.nombre, vista.paso.entrada))) : tr("trabaja.pensando");
   const larga = ancho >= 400 * u;
-  const corta = escena && escena.estado !== "pensando" ? escena.que : null;
-  const hace = larga || !corta ? frase : corta;
+  // En una tarjeta angosta va el archivo o el comando y, sin él, la primera palabra («Escribiendo»): así no queda cortado.
+  const corta = escena && escena.estado !== "pensando" ? (escena.que ?? frase.split(" ")[0]!) : frase;
+  const hace = larga ? frase : corta;
   const Icono = (escena && ICONOS[escena.estado]) || Brain;
   const grande = !celular && ancho >= 440 * u;
   // El renglón y el aire de la pantalla miden lo mismo que en `flujo-pantalla.css`.
