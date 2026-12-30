@@ -175,3 +175,64 @@ test("lo leído se suelta solo cuando vence, sin que nadie vuelva a pedir", asyn
     mock.timers.reset();
   }
 });
+
+// ---------- Antigravity: su registro trae la ruta, no el texto ----------
+
+const agy = (i: number, state: string, name: string, parameters: object, output?: string) => l({ event: "step_update", step_update: { conversation_id: "c", step_index: i, state, step_type: "tool", tool_name: name, ...(state === "DONE" ? { duration_seconds: 1 } : {}), tool_info: { name, parameters, ...(output ? { output } : {}) } } });
+const nuevoAgy = (id: string) => {
+  const stream = path.join(paState, "atlas", `${id}.stream.jsonl`);
+  writeFileSync(stream, "");
+  writeFileSync(path.join(paState, "atlas", `${id}.hilo`), `inicio=1700000000\nruta_trabajo=${obra}\n`);
+  return { id, sumar: (s: string) => appendFileSync(stream, s) };
+};
+
+test("agy: lo que lee sale del archivo, desde el renglón que pidió y con la clave tapada", async () => {
+  const w = nuevoAgy("20260310-100400-501");
+  const f = path.join(obra, "largo.ts");
+  writeFileSync(f, Array.from({ length: 100 }, (_, i) => (i === 51 ? `const API_KEY = "${SECRETO}";` : `renglon ${i + 1}`)).join("\n"));
+  w.sumar(agy(1, "DONE", "read_file", { Path: f, StartLine: 50, EndLine: 90 }, "41 lines, 400 bytes"));
+  const t = (await v.leer(w.id))!.paso!.resultado!.texto;
+  assert.equal(t.split("\n")[0], "renglon 50");
+  assert.equal(t.split("\n").length, 40);
+  assert.doesNotMatch(t, new RegExp(SECRETO));
+});
+
+test("agy: lo que edita es el último cambio contra la foto de antes; lo que crea, entero", async () => {
+  const w = nuevoAgy("20260310-100500-502");
+  const f = path.join(obra, "edita.ts");
+  const base = Array.from({ length: 30 }, (_, i) => `r${i}`);
+  writeFileSync(f, base.join("\n"));
+  w.sumar(agy(1, "ACTIVE", "edit_file", { Path: f }));
+  assert.deepEqual((await v.leer(w.id))!.paso!.evento, { tipo: "escribe", id: "ac:1", herramienta: "Edit", archivo: f, viejo: [], nuevo: [], entero: true });
+  writeFileSync(f, base.with(3, "primero").with(20, "segundo").join("\n"));
+  w.sumar(agy(1, "DONE", "edit_file", { Path: f }));
+  const e = (await v.leer(w.id))!.paso!.evento!;
+  assert.ok(e.tipo === "escribe");
+  assert.deepEqual([e.viejo, e.nuevo], [["r18", "r19", "r20", "r21", "r22"], ["r18", "r19", "segundo", "r21", "r22"]]);
+
+  const g = path.join(obra, "nuevo.ts");
+  writeFileSync(g, "uno\ndos\n");
+  w.sumar(agy(2, "DONE", "write_file", { Path: g }));
+  const c = (await v.leer(w.id))!.paso!.evento!;
+  assert.ok(c.tipo === "escribe");
+  assert.deepEqual([c.viejo, c.nuevo], [[], ["uno", "dos"]]);
+});
+
+test("agy: ni un archivo de claves ni un enlace a uno se abren, y el resumen no se muestra como si fuera el texto", async () => {
+  const w = nuevoAgy("20260310-100600-503");
+  const env = path.join(obra, ".env");
+  writeFileSync(env, "CLAVE=muysecreta123");
+  const rutas = [env];
+  if (process.platform !== "win32") {
+    symlinkSync(env, path.join(obra, "enlace.txt"));
+    rutas.push(path.join(obra, "enlace.txt"));
+  }
+  let i = 0;
+  for (const r of [...rutas, path.join(obra, "ya-no-esta.ts")])
+    for (const [nombre, salida] of [["read_file", "1 lines, 19 bytes"], ["write_file", undefined]] as const) {
+      w.sumar(agy(++i, "DONE", nombre, { Path: r }, salida));
+      const p = (await v.leer(w.id))!.paso!;
+      assert.doesNotMatch(JSON.stringify(p), /muysecreta|19 bytes/);
+      if (p.evento?.tipo === "escribe") assert.deepEqual(p.evento.nuevo, []);
+    }
+});

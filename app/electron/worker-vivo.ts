@@ -16,6 +16,7 @@ import { ArmadorPasos, ColaDeLineas, type Paso } from "./pasos.ts";
 import { leerSalidaTarea } from "./tarea-salida.ts";
 import { colaDeTexto, paginasDe, renglonesDeSalida } from "./trabajo-stream.ts";
 import { TOPE_RENGLONES } from "./trabajo-tipos.ts";
+import { esResumenDeLectura, textoDelDisco, tramoLeido, ultimoCambio } from "./worker-vivo-disco.ts";
 import type { PasoVivo, PedidoFondo, VistaWorkerVivo } from "./worker-vivo-tipos.ts";
 
 /** Lo que se lee como mucho de una vez, desde el final. */
@@ -28,7 +29,14 @@ export const OLVIDO_MS = 60_000;
 const DETALLE_MAX = 600;
 const ID = /^\d{8}-\d{6}-\d+$/;
 
-type Abierto = { armador: ArmadorPasos | ArmadorStream; cwd: string; usado: number };
+type Abierto = {
+  armador: ArmadorPasos | ArmadorStream;
+  cwd: string;
+  usado: number;
+  /** El archivo como estaba cuando empezó el paso `id` que lo escribe, y el paso ya completado con el disco. */
+  foto?: { id: string; texto: string | null };
+  completo?: { id: string; paso: PasoVivo };
+};
 
 /** Primero se tapa y después se corta: cortada antes, el principio de una clave quedaba a la vista. */
 const recortada = (s: string) => ocultarSecretosCortado(s).slice(0, DETALLE_MAX);
@@ -46,6 +54,15 @@ function leido(texto: string): string {
   return colaDeTexto(primeros).join("\n");
 }
 
+/** Resuelve una ruta relativa contra la carpeta del worker (respeta el formato de `cwd`, Linux o Windows). */
+function resolverRuta(ruta: string, cwd: string): string {
+  const r = ruta.trim();
+  if (!r || !cwd || r.startsWith("/") || r.startsWith("\\") || r.startsWith("~") || /^[A-Za-z]:[\\/]/.test(r)) return ruta;
+  if (/^[A-Za-z]:[\\/]/.test(cwd)) return path.win32.resolve(cwd, r);
+  if (cwd.startsWith("/")) return path.posix.resolve(cwd, r);
+  return ruta;
+}
+
 /** El paso que la escena sabe dibujar, ya tapado; `null` si lo que hizo no es una herramienta (pensó o escribió texto). */
 export function pasoVivo(p: Paso, cwd: string, movidas: readonly string[] = clavesMovidas()): PasoVivo | null {
   const d = p.detalle;
@@ -53,8 +70,9 @@ export function pasoVivo(p: Paso, cwd: string, movidas: readonly string[] = clav
   const listo = p.estado !== "corriendo";
   const base = (nombre: string, detalle: string | null, entrada: Record<string, string>): PasoVivo => ({ id: p.id, nombre, detalle, entrada, resultado: listo ? { texto: "", error } : null, evento: null });
   const conRuta = (nombre: string, ruta: string) => {
-    const secreto = herramientaDeClaves(nombre, { file_path: ruta }, { cwd });
-    const vista = ocultarSecretosCortado(ruta);
+    const llena = resolverRuta(ruta, cwd);
+    const secreto = herramientaDeClaves(nombre, { file_path: llena }, { cwd });
+    const vista = ocultarSecretosCortado(llena);
     return { secreto, ...base(nombre, vista, { file_path: vista }) };
   };
   switch (d.clase) {
@@ -62,7 +80,7 @@ export function pasoVivo(p: Paso, cwd: string, movidas: readonly string[] = clav
       const { secreto, ...paso } = conRuta("Read", d.ruta);
       // De una imagen de claves ni la ruta: la escena la abriría.
       if (secreto) return { ...paso, detalle: null, entrada: {} };
-      if (paso.resultado && !error && d.texto) paso.resultado.texto = leido(d.texto.t);
+      if (paso.resultado && !error && d.texto && !esResumenDeLectura(d.texto.t)) paso.resultado.texto = leido(d.texto.t);
       return paso;
     }
     case "editar":
@@ -102,6 +120,36 @@ export function pasoVivo(p: Paso, cwd: string, movidas: readonly string[] = clav
     default:
       return null;
   }
+}
+
+/** Un paso de archivo cuyo registro no trae el texto (Antigravity), completado con el disco (worker-vivo-disco.ts). */
+async function conDisco(a: Abierto, p: Paso, paso: PasoVivo): Promise<PasoVivo> {
+  const d = p.detalle;
+  if (p.estado === "fallo") return paso;
+  if (d.clase === "leer") {
+    if (p.estado !== "ok" || !d.texto || !esResumenDeLectura(d.texto.t) || !paso.detalle) return paso;
+    if (a.completo?.id === p.id) return a.completo.paso;
+    const texto = await textoDelDisco(resolverRuta(d.ruta, a.cwd), a.cwd);
+    if (texto) paso.resultado = { texto: tramoLeido(texto, d.desde), error: false };
+  } else if (d.clase === "editar" || d.clase === "escribir") {
+    const ev = paso.evento;
+    const trae = d.clase === "editar" ? d.cambios.some((c) => c.viejo.t || c.nuevo.t) : !!d.contenido.t;
+    if (trae || ev?.tipo !== "escribe") return paso;
+    const ruta = resolverRuta(d.ruta, a.cwd);
+    if (p.estado === "corriendo") {
+      if (a.foto?.id !== p.id) a.foto = { id: p.id, texto: await textoDelDisco(ruta, a.cwd) };
+      return paso;
+    }
+    if (a.completo?.id === p.id) return a.completo.paso;
+    // Sin la foto de antes no se sabe qué cambió en una edición; un archivo escrito entero es todo suyo.
+    const antes = a.foto?.id === p.id ? a.foto.texto : d.clase === "escribir" ? "" : null;
+    const despues = antes === null ? null : await textoDelDisco(ruta, a.cwd);
+    const cambio = antes === null || despues === null ? null : ultimoCambio(antes, despues);
+    if (cambio) paso.evento = { ...ev, ...cambio };
+    a.foto = undefined;
+  } else return paso;
+  a.completo = { id: p.id, paso };
+  return paso;
 }
 
 /** El final de lo que escribe una tarea de fondo, como la salida de un comando del líder: si el comando lee claves, sin nada. */
@@ -203,7 +251,8 @@ export function crearWorkerVivo(o: { proyectos: string; paState: string; ahora?:
     if (!poda) podar();
     await a.armador.leer();
     const p = a.armador.pasos.findLast((x) => x.detalle.clase !== "pensar" && x.detalle.clase !== "texto");
-    const paso = p ? pasoVivo(p, a.cwd) : null;
+    const visto = p ? pasoVivo(p, a.cwd) : null;
+    const paso = p && visto && a.armador instanceof ArmadorStream ? await conDisco(a, p, visto) : visto;
     return { id, sello: p ? `${p.id}:${p.estado}:${p.v}` : "", t: p?.t ?? 0, paso };
   }
 

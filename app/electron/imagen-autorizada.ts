@@ -208,12 +208,12 @@ export function crearAutorizadorImagenes(o: OpcionesAutorizador) {
     if (ID_WORKER.test(sid)) return deWorker(sid, pedida);
     if (SID.test(sid)) {
       if (await o.delLider(sid, ruta).catch(() => false)) return true;
-      // Escena de un worker único corriendo bajo el chat del líder (`LogoTrabaja` → `useConWorkers` usa el `sid` del líder).
-      if (o.workersVivosDe && o.workerVivoPaso) {
+      // Escena de un worker corriendo bajo el chat del líder (`LogoTrabaja` o Flow con el `sid` del líder):
+      // `deWorker` mira el paso en vivo y el transcript/stream, así sigue valiendo mientras la cajita sostiene la imagen.
+      if (o.workersVivosDe) {
         for (const wid of o.workersVivosDe(sid)) {
           if (!ID_WORKER.test(wid)) continue;
-          const paso = await o.workerVivoPaso(wid).catch(() => null);
-          if (coincidePasoVivo(paso, pedida, plat)) return true;
+          if (await deWorker(wid, pedida)) return true;
         }
       }
       return false;
