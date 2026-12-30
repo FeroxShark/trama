@@ -9,8 +9,11 @@ import { alScroll, seguidor, seguir, type Seguidor } from "./seguir";
 const TECLAS = new Set(["PageUp", "PageDown", "ArrowUp", "ArrowDown", "Home", "End", " "]);
 const escribe = (n: EventTarget | null) => n instanceof HTMLElement && (n.isContentEditable || /^(?:TEXTAREA|INPUT|SELECT)$/.test(n.tagName));
 
-/** Anota cuándo la persona hizo algo que puede mover el chat: así lo que lo mueve solo no se toma por ella (`recortado`, seguir.ts). */
-function mirarGestos(z: HTMLElement, seg: Seguidor): () => void {
+/**
+ * Anota cuándo la persona hizo algo que puede mover el chat: así lo que lo mueve solo no se toma por ella (`recortado`, seguir.ts).
+ * En toda la ventana: la rueda sobre la caja de escribir o sus avisos también mueve el chat (rueda-chat.ts).
+ */
+function mirarGestos(seg: Seguidor): () => void {
   seg.gesto = -Infinity;
   const ahora = () => void (seg.gesto = performance.now());
   const tecla = (e: KeyboardEvent) => void (TECLAS.has(e.key) && !escribe(e.target) && ahora());
@@ -18,16 +21,16 @@ function mirarGestos(z: HTMLElement, seg: Seguidor): () => void {
   const aprieta = () => void (seg.gesto = Infinity);
   const suelta = (e: PointerEvent) => void (seg.gesto === Infinity && e.button !== 1 && ahora());
   const cual = { passive: true, capture: true } as const;
-  z.addEventListener("wheel", ahora, cual);
-  z.addEventListener("touchmove", ahora, cual);
-  z.addEventListener("pointerdown", aprieta, cual);
+  window.addEventListener("wheel", ahora, cual);
+  window.addEventListener("touchmove", ahora, cual);
+  window.addEventListener("pointerdown", aprieta, cual);
   window.addEventListener("pointerup", suelta, cual);
   window.addEventListener("pointercancel", suelta, cual);
   window.addEventListener("keydown", tecla, cual);
   return () => {
-    z.removeEventListener("wheel", ahora, cual);
-    z.removeEventListener("touchmove", ahora, cual);
-    z.removeEventListener("pointerdown", aprieta, cual);
+    window.removeEventListener("wheel", ahora, cual);
+    window.removeEventListener("touchmove", ahora, cual);
+    window.removeEventListener("pointerdown", aprieta, cual);
     window.removeEventListener("pointerup", suelta, cual);
     window.removeEventListener("pointercancel", suelta, cual);
     window.removeEventListener("keydown", tecla, cual);
@@ -54,7 +57,7 @@ export function useSeguir(zona: RefObject<HTMLElement | null>): Seguidor {
     ro.observe(adentro);
     // Si cambia el alto de la zona (la caja crece, la ventana se achica), el fondo también se corre.
     ro.observe(z);
-    const sinGestos = chat ? mirarGestos(z, seg) : null;
+    const sinGestos = chat ? mirarGestos(seg) : null;
     return () => {
       sinGestos?.();
       z.removeEventListener("scroll", mover);
