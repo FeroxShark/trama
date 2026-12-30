@@ -1,5 +1,13 @@
 # Changes
 
+## Unreleased
+
+- **The picture a helper is looking at now shows large.** When you open it, you see it whole from the moment it starts looking, and also in what it already did.
+- In Flow, each helper has a short title, the same one you see when you open it.
+- In a new chat, the writing box no longer jumps around.
+- The notification on your phone shows the question from the beginning.
+- **Keys are hidden better.** A list of keys is hidden entirely, not just its first line.
+
 ## 0.4.24
 
 - **Pin a chat and it stays at the top.** Right-click it, or press and hold it on your phone, and choose “Pin to top”. It moves to “Pinned” and stays there even when it goes cold.

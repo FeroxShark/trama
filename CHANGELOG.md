@@ -1,5 +1,13 @@
 # Cambios
 
+## Sin publicar
+
+- **La foto que mira un ayudante se ve grande.** Al abrirlo, la ves entera desde que empieza a mirarla, y también en lo que ya hizo.
+- En Flujo, cada ayudante tiene un título corto, el mismo que ves al abrirlo.
+- En un chat nuevo, la caja de escribir ya no salta de lugar.
+- El aviso que llega al celular muestra la pregunta desde el principio.
+- **Las claves quedan mejor tapadas.** Una lista de claves se tapa entera, no sólo el primer renglón.
+
 ## 0.4.24
 
 - **Fijá un chat y queda siempre arriba.** Con clic derecho, o manteniéndolo apretado en el celular, elegís «Fijar arriba». Pasa a «Fijados» y se queda ahí aunque se enfríe.
