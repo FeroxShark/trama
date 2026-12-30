@@ -1116,7 +1116,9 @@ async function largaPc() {
       alto: Math.round(rr.height),
       ultima: entero(ops.at(-1), true),
       campo: entero(document.querySelector(".lt-nec-zona .tp-campo")),
-      enviar: entero(document.querySelector(".lt-nec-zona .tp-enviar")),
+      // «Enviar» está cuando se marca (o la tanda junta respuestas); si no, elegir ya manda.
+      enviar: !document.querySelector(".lt-nec-zona .tp-enviar") || entero(document.querySelector(".lt-nec-zona .tp-enviar")),
+      hayEnviar: !!document.querySelector(".lt-nec-zona .tp-enviar"),
     };
   };
   const sobre = (sel) => {
@@ -1165,7 +1167,7 @@ async function largaPc() {
         });
         for (let i = 0; i < 8; i++) await a.rueda(p.x, p.y, 200);
         const f = await a.en(estado);
-        ok(f.ultima && f.campo && f.enviar, `${que}: última opción, campo y «Enviar» enteros (${[f.ultima, f.campo, f.enviar]})`);
+        ok(f.ultima && f.campo && f.enviar, `${que}: última opción y campo enteros${f.hayEnviar ? ", y «Enviar» también" : " (sin «Enviar»: elegir ya manda)"} (${[f.ultima, f.campo, f.enviar]})`);
         const malas = await a.en(inalcanzables);
         ok(!malas.length, `${que}: se llega a todas las opciones${malas.length ? ` (no a ${malas.join(", ")})` : ""}`);
         if (k === 1) {
