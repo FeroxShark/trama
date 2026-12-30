@@ -132,6 +132,16 @@
   .riel.riel.riel[data-cabeza][data-celular] .riel-res > .riel-r { min-width: var(--alto-cab); }
   .riel.riel.riel[data-cabeza][data-celular] .riel-res > .riel-r > .riel-r-t { font-size: var(--letra-4); }
 }
+/* En un teléfono angosto (360 px) los tres contadores y el historial entran enteros: letra y huecos más chicos. Con la letra agrandada ya no
+   entran las palabras y quedan ícono y número. */
+.riel[data-cabeza][data-celular] .riel-res { container: contadores-celu / inline-size; }
+@container contadores-celu (max-width: 23.9rem) {
+  .riel.riel.riel[data-cabeza][data-celular] .riel-res > .riel-r { margin-right: calc(-1 * var(--esp-1-5)); padding: 0; }
+  .riel.riel.riel[data-cabeza][data-celular] .riel-res > .riel-r > .riel-r-t { font-size: var(--letra-3); }
+}
+@container contadores-celu (max-width: 20rem) {
+  .riel.riel.riel[data-cabeza][data-celular] .riel-res > .riel-r > .riel-r-t { display: none; }
+}
 /* En la columna angosta quedan ícono y número (la palabra sigue en el nombre accesible y en el globo). */
 .riel[data-marco] .riel-res { container: contadores / inline-size; }
 @container contadores (max-width: 17.5rem) {
