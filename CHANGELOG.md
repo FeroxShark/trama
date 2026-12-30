@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.25
 
 - **Mirá en vivo lo que hace cada ayudante.** En Flujo, en la computadora y en el celular, cada uno tiene su pantallita y dice con qué modelo trabaja. Si no entran todas, la lista se desliza en vez de achicarlas.
 - **La lista de chats está más ordenada.** Cada proyecto tiene su caja, el buscador y el «+» quedan arriba de todo, y «Demás proyectos» es un renglón que se abre.

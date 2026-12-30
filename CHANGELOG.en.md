@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.25
 
 - **Watch what each helper is doing, live.** In Flow, on your computer and on your phone, each one has its own small screen and shows the model it works with. If they don't all fit, the list scrolls instead of shrinking them.
 - **The chat list is tidier.** Each project has its own box, search and “+” sit at the very top, and “Other projects” is a single row that opens.
