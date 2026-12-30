@@ -104,7 +104,8 @@ function animar(app: HTMLElement, origen: Origen, fila: HTMLElement | null, ida:
   if (!ida) anda(hilo, [{ transform: "none", visibility: "visible" }, { transform: "none", visibility: "visible" }], { duration: dura * 0.6 });
 
   const chat = caja(hilo);
-  const cajaEscribir = hilo.querySelector<HTMLElement>(".caja-zona");
+  // La caja y no su zona: lo que la acompaña arriba (una pregunta, un aviso) puede llegar después.
+  const cajaEscribir = hilo.querySelector<HTMLElement>(".caja-zona .caja");
   const hasta = sinCaja(chat, cajaEscribir ? cajaEscribir.getBoundingClientRect().top : null);
   const marco = unir(origen.fila, hasta);
   const radioChat = parseFloat(getComputedStyle(hilo).borderTopLeftRadius) || 0;
@@ -175,13 +176,11 @@ function animar(app: HTMLElement, origen: Origen, fila: HTMLElement | null, ida:
       const recorte = { clipPath: `inset(0 0 ${Math.max(0, innerHeight - (hasta.y + hasta.h))}px 0)` };
       anda(barra, [recorte, recorte]);
     }
-    if (fila) {
+    // Los vecinos le hacen lugar sólo a la ida: a la vuelta la lista ya se toca, y un renglón en movimiento se come el toque.
+    if (ida && fila) {
       const { arriba, abajo } = vecinos(fila, cuerpo);
       const d = empujes(origen.fila, chat);
-      for (const [lista, y] of [[arriba, d.arriba], [abajo, d.abajo]] as const) {
-        const corrido = [{ translate: "0 0" }, { translate: `0 ${y}px` }];
-        for (const n of lista) anda(n, ida ? corrido : [...corrido].reverse(), conCurva);
-      }
+      for (const [lista, y] of [[arriba, d.arriba], [abajo, d.abajo]] as const) for (const n of lista) anda(n, [{ translate: "0 0" }, { translate: `0 ${y}px` }], conCurva);
     }
     for (const n of origen.nodos) tapar(n);
   }

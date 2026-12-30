@@ -1,9 +1,10 @@
 /* «Se abre» (abrir-chat.ts): la superficie que crece del renglón al chat y las copias del logo y del título que viajan a la cabecera.
    Todo suelto encima, sin recibir toques. El color del chat y el del renglón los pone el código, leídos de lo que se ve. */
 
-/* Mientras dura, ni la lista ni el chat se deslizan: los mueve esto. */
-.app[data-abre] > :where(.hilo, .ctx-boton),
-.app[data-abre] .barra-cuerpo {
+/* Mientras dura, ni la lista ni el chat se deslizan: los mueve esto. El selector repetido le gana a las reglas de siempre sin
+   depender del orden en que se cargan las hojas. */
+html .app[data-abre][data-abre] > :where(.hilo, .ctx-boton),
+html .app[data-abre][data-abre] .barra-cuerpo {
   transition: none;
 }
 /* En el celular la lista queda entera (fondo incluido) delante del chat, y es ella la que se apaga. */

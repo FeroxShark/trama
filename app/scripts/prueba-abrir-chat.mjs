@@ -54,6 +54,12 @@ async function abrir(ancho, alto, celu, tema) {
   }
   await espera(3000);
   await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
+  if (celu) {
+    // Un teléfono de verdad: el dedo en vez del mouse (`pointer: coarse`), que es lo que prende el deslizar.
+    await cdp("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: 1, mobile: true });
+    await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    await espera(400);
+  }
 
   /** El toque de verdad: el dedo en el celular, el mouse en la computadora. */
   async function tocarEn(x, y) {
@@ -165,7 +171,7 @@ async function recorrido(ancho, alto, celu, tema) {
   ok(iguales(lf, lc), `${tam}: el logo termina en el de la cabecera, sin salto (${dice(lf)} = ${dice(lc)})`);
   ok(!!tf && !!tc && Math.abs(tf.x - tc.x) <= 1 && Math.abs(tf.y - tc.y) <= 1 && Math.abs(tf.h - tc.h) <= 1, `${tam}: el título termina en el de la cabecera, sin salto (${dice(tf)} = ${dice(tc)})`);
   const llega = await seVe(a);
-  const escribir = await a.caja(".hilo .caja-zona");
+  const escribir = await a.caja(".hilo .caja-zona .caja");
   ok(!!llega && (!escribir || llega.y + llega.h <= escribir.y + 1), `${tam}: la superficie no llega a la caja de escribir (${dice(llega)}; la caja en ${escribir && Math.round(escribir.y)})`);
   await a.enPunto(0);
   const texto = await a.caja(".hilo .caja textarea");
@@ -281,7 +287,8 @@ async function recorrido(ancho, alto, celu, tema) {
     await a.cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await espera(600);
     const enLista = await a.en(() => !document.querySelector(".app").hasAttribute("data-oculta"));
-    ok(enLista && (await a.estado()).sueltos === 0, `${tam}: deslizando se vuelve con el gesto de siempre, sin nada encima`);
+    const queda = await a.estado();
+    ok(enLista && queda.sueltos === 0, `${tam}: deslizando se vuelve con el gesto de siempre, sin nada encima (en la lista: ${enLista}; capas ${queda.sueltos})`);
   }
   a.cerrar();
 }
