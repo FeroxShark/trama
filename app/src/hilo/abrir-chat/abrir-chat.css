@@ -1,0 +1,62 @@
+/* «Se abre» (abrir-chat.ts): la superficie que crece del renglón al chat y las copias del logo y del título que viajan a la cabecera.
+   Todo suelto encima, sin recibir toques. El color del chat y el del renglón los pone el código, leídos de lo que se ve. */
+
+/* Mientras dura, ni la lista ni el chat se deslizan: los mueve esto. */
+.app[data-abre] > :where(.hilo, .ctx-boton),
+.app[data-abre] .barra-cuerpo {
+  transition: none;
+}
+/* En el celular la lista queda entera (fondo incluido) delante del chat, y es ella la que se apaga. */
+.app[data-abre] > .barra {
+  background: var(--lienzo);
+}
+/* Con un fondo elegido (fondo.ts), el mismo dibujo que hay detrás. */
+html[data-fondo] .app[data-abre] > .barra {
+  background: var(--fondo-dibujo) center / cover, var(--fondo);
+}
+
+.abrir-capa,
+.abrir-logo,
+.abrir-titulo {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+}
+.abrir-capa {
+  isolation: isolate;
+  background: var(--lienzo);
+}
+/* El color del chat va encima del lienzo (puede ser translúcido) y el del renglón, encima de los dos. */
+.abrir-capa::before,
+.abrir-capa > i {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+.abrir-capa::before {
+  background: var(--abrir-chat, var(--lienzo));
+}
+.abrir-capa > i {
+  background: var(--sup-2);
+}
+.abrir-logo,
+.abrir-titulo {
+  z-index: 61;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+.abrir-logo {
+  display: block;
+  color: var(--texto);
+}
+.abrir-logo svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.abrir-titulo {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

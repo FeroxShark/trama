@@ -109,6 +109,9 @@
   /* --- Movimiento: duraciones (los resortes viven en motion/JS; esto es para lo que se funde en CSS) --- */
   --t-snappy: 0.14s;
   --t-smooth: 0.2s;
+  /* El renglón que se abre hasta ser el chat (hilo/abrir-chat/): sale rápido y asienta suave. */
+  --t-abrir: 0.26s;
+  --curva-abrir: cubic-bezier(0.2, 0, 0, 1);
 
   /* ====================================================================== */
   /* Los nombres de siempre, apuntando a la paleta de arriba. Los sólidos son lo que da cada capa

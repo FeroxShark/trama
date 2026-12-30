@@ -19,7 +19,6 @@ import { CARPETAS } from "./arrastre";
 import { Dibujito } from "./Dibujito";
 import { dichoDeGesto, FraseChat, LogoChat, useGesto } from "./LogoChat";
 import type { GestoChat } from "./gesto-logica";
-import { prepararViaje } from "./vuelo-logo";
 import { callaCompactando, Estado, pintorEstado, Queda, textoQueda, Worker, Workers } from "./Calientes";
 import type { Caliente } from "./calientes-logica";
 import { OTRAS } from "./claude-code";
@@ -270,7 +269,7 @@ const Vivo = memo(function Vivo({ c, elegida, plegada, mueve, workerAbierto, cur
   return (
     <li className="cal-isla" data-estado={c.estado} data-mueve={mueve ? l.id : undefined} data-grupo={mueve ? `caliente:${c.proyecto}` : undefined}>
       {angosto ? (
-        <button type="button" className="cal-abrir" data-lider={l.id} aria-current={elegida ? "true" : undefined} onClick={(e) => (prepararViaje(e.currentTarget), alAbrirLider(l.id))}>
+        <button type="button" className="cal-abrir" data-lider={l.id} aria-current={elegida ? "true" : undefined} onClick={() => alAbrirLider(l.id)}>
           <LogoChat sid={l.id} modelo={l.modelo} estado={c.estado} gesto={g.gesto} marca={g.gesto === "quieto" ? null : <Dibujito g={g} />} />
           <span className="cal-cuerpo">
             <span className="cal-r1">

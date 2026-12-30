@@ -82,28 +82,6 @@
   }
 }
 
-/* El logo que viaja entre la fila y el chat (vuelo-logo.ts), sólo en el celular. */
-.lch-vuela {
-  position: fixed;
-  z-index: 60;
-  top: 0;
-  left: 0;
-  display: block;
-  color: var(--texto);
-  pointer-events: none;
-  transform-origin: 0 0;
-}
-.lch-vuela svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-/* Del toque a que la copia sale, el logo de adentro espera tapado (vuelo-logo.ts). */
-:root[data-lch-viaja] .lt:is([data-fase="fuera"], [data-fase="despide"]) .lt-actor .lt-as-caja {
-  opacity: 0;
-}
-
 /* Con el teclado del celular abierto, el logo que trabaja sube a la cabecera (LogoCabecera.tsx). */
 .lch-cabecera {
   display: grid;

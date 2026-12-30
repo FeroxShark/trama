@@ -26,7 +26,6 @@ import { ICONO_ESTADO, PALABRA_ESTADO, pintorSigue } from "./Espera";
 import { EtiquetaMaquina } from "./Maquina";
 import { Dibujito } from "./Dibujito";
 import { FraseChat, LogoChat, useGesto } from "./LogoChat";
-import { prepararViaje } from "./vuelo-logo";
 import { resumenWorkers } from "./lista-logica";
 import { ayudaWorker, DetalleWorker, MotivoCola } from "./DetalleWorker";
 import { Reloj, tipoDe } from "./piezas";
@@ -257,7 +256,7 @@ const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cu
   return (
     <li className={enMarcha ? "cal-isla recorre-canto" : "cal-isla"} data-en-marcha={enMarcha || undefined} data-estado={c.estado}>
       <Calor vence={vence} ttl={l.cache_ttl_s} forma="brasa" />
-      <button type="button" className="cal-abrir" data-lider={l.id} aria-current={elegida ? "true" : undefined} onClick={(e) => (prepararViaje(e.currentTarget), alAbrirLider(l.id))}>
+      <button type="button" className="cal-abrir" data-lider={l.id} aria-current={elegida ? "true" : undefined} onClick={() => alAbrirLider(l.id)}>
         <span className="cal-logo-aro">
           <Calor vence={vence} ttl={l.cache_ttl_s} forma="aro" />
           <LogoChat sid={l.id} modelo={l.modelo} estado={c.estado} gesto={g.gesto} marca={g.gesto === "quieto" ? null : <Dibujito g={g} />} />
