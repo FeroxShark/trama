@@ -311,6 +311,17 @@ test("corriendo: el comando corto y sin secretos; su salida, sólo cuando es la 
   assert.deepEqual(despues.recien, { dicho: { c: "pruebas" }, fallo: false });
 });
 
+test("un comando ya escrito cuyo detalle todavía no llegó no se ve «corriendo un comando»", () => {
+  // El motor manda primero el mensaje y después lo que hace: la pantalla puede dibujarse entre los dos.
+  const leido = det("c1", "Bash", { command: "sed -n '1,40p' src/carrito.ts" });
+  const escribe = det("c2", "Bash", { command: "cat > src/guardado.ts <<'E'\nexport const n = 1;\nE", description: "Guardar" }, { resultado: undefined });
+  const entre = escena({ hace: hace("Bash", null), pasos: [leido, escribe] });
+  assert.deepEqual([entre.estado, entre.que], ["escribiendo", "guardado.ts"]);
+  const llego = escena({ hace: { que: "herramienta", nombre: "Bash", detalle: escribe.entrada.command as string, desc: "Guardar" }, pasos: [leido, escribe] });
+  assert.equal(entre.clave, llego.clave, "es la misma escena cuando llega el detalle");
+  assert.deepEqual(entre.dicho, llego.dicho);
+});
+
 test("cada herramienta con su estado", () => {
   const casos: [HaceLider | null, string, string | null][] = [
     [null, "pensando", null],
