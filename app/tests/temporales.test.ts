@@ -110,3 +110,15 @@ test("esperarYBorrar que no puede borrar avisa y la prueba no falla", () => {
   assert.equal(hijo.stdout.trim(), "false true");
   assert.match(hijo.stderr, /aviso: no se pudo borrar .*ENOTEMPTY a propósito/);
 });
+
+test("carpetaTemporal también borra una carpeta que quedó sin permisos (podman cortado a la mitad), y no falla", { skip: process.platform === "win32" }, () => {
+  const base = carpetaTemporal("temporales-base-");
+  const modulo = pathToFileURL(path.join(import.meta.dirname, "..", "scripts", "temporales.mjs")).href;
+  const hijo = spawnSync(
+    process.execPath,
+    ["--input-type=module", "-e", `import { chmodSync, mkdirSync } from "node:fs"; const { carpetaTemporal } = await import(${JSON.stringify(modulo)}); const d = carpetaTemporal("x-", ${JSON.stringify(base)}); mkdirSync(d + "/work/work/hondo", { recursive: true }); chmodSync(d + "/work/work", 0);`],
+    { encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(hijo.status, 0, hijo.stderr);
+  assert.deepEqual(readdirSync(base), []);
+});
