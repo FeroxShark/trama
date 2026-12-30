@@ -201,7 +201,21 @@ for (const [nombre, ancho, alto, dedo, inseguro] of [
     await a.en(() => [...document.querySelectorAll(".conv button")].find((b) => b.querySelector("img")).click());
     ok(await a.hasta(() => !!document.querySelector('.visor-img [data-accion="copiar"]') && !!document.querySelector(".visor-img-hoja[data-actual] img[data-lista]"), 10), `${nombre}: la foto abierta se puede copiar`);
     await espera(400);
-    const apretar = () => a.en(() => document.querySelector('.visor-img [data-accion="copiar"]').click());
+    // Un clic o un toque de verdad: sin un gesto de la persona el navegador no deja copiar.
+    const apretar = async () => {
+      const c = await a.en(() => {
+        const r = document.querySelector('.visor-img [data-accion="copiar"]').getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      });
+      if (dedo) {
+        await a.cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [c] });
+        await a.cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      } else {
+        await a.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...c, button: "left", clickCount: 1 });
+        await a.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...c, button: "left", clickCount: 1 });
+      }
+      await a.hasta(() => !!document.querySelector(".copia-aviso[data-visto]"), 3);
+    };
     await apretar();
     await a.foto(nombre);
     const v = await a.en(avisoCopia);
@@ -215,7 +229,8 @@ for (const [nombre, ancho, alto, dedo, inseguro] of [
     const tecla = { modifiers: 2, key: "c", code: "KeyC", windowsVirtualKeyCode: 67 };
     await a.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...tecla });
     await a.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...tecla });
-    ok(await a.hasta(() => !!document.querySelector(".copia-aviso[data-visto]"), 3), `${nombre}: Ctrl+C copia la foto y avisa`);
+    const esperado = inseguro ? "No se pudo copiar la imagen" : "Imagen copiada";
+    ok(await a.hasta((t) => !!document.querySelector(".copia-aviso[data-visto]")?.textContent.startsWith(t), 3, esperado), `${nombre}: Ctrl+C avisa «${esperado}»`);
     await apretar();
     await espera(300);
     ok((await a.en(avisoCopia))?.cuantos === 1, `${nombre}: dos copias seguidas, un solo aviso`);
