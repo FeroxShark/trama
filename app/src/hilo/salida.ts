@@ -273,3 +273,15 @@ export function crearSalida<D>(d: Deps<D>) {
 /** ¿Ya está ese texto en el chat, dicho después de mandarlo? Para no dibujarlo dos veces mientras se confirma. */
 export const yaEnElChat = (m: Pick<PorSalir, "intento">, dichos: readonly { texto: string; ts: number }[]): boolean =>
   !!m.intento && m.intento.desde !== null && dichos.some((x) => x.ts > m.intento!.desde! && `\n${x.texto}\n`.includes(`\n${m.intento!.t}\n`));
+
+/**
+ * ¿`m`, que se estaba mandando a la vista, ya salió pero todavía no aparece en la conversación? `lista`: los que siguen por salir;
+ * `vistos`: los de ésos que se dibujan. Uno que falló o volvió a esperar no es de éstos, ni uno cuyo texto ya estaba (no se sabría cuál es).
+ */
+export const enPuente = <D>(m: PorSalir<D>, clave: string, lista: readonly PorSalir<D>[], vistos: readonly PorSalir<D>[], conversacion: readonly { texto: string; ts: number }[]): boolean =>
+  m.clave === clave &&
+  !!m.intento &&
+  m.intento.desde !== null &&
+  !vistos.some((x) => x.id === m.id) &&
+  !lista.some((x) => x.id === m.id && x.estado !== "mandando") &&
+  !yaEnElChat(m, conversacion);

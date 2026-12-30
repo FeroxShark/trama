@@ -8,15 +8,26 @@ import { useIdioma } from "../i18n/react";
 import { useSubidas } from "./Adjuntar";
 import { avanceDe, medida, type Subida } from "./adjuntar-logica";
 import type { Dicho } from "./envios-borrador";
-import { claveSubidas, yaEnElChat, type Pieza, type PorSalir } from "./salida";
+import { claveSubidas, enPuente, yaEnElChat, type Pieza, type PorSalir } from "./salida";
 import { salida, type Datos } from "./salida-app";
 import { Texto } from "./Texto";
 import { VerFotos } from "./VerArchivo";
 import "./salida-globos.css";
 
-/** `dichos`: lo que ya está en el chat; mientras se confirma, no se dibuja dos veces. */
-export function EnSalida({ lista, dichos }: { lista: readonly PorSalir<Datos>[]; dichos: () => readonly Dicho[] }) {
-  const vistos = lista.filter((m) => !(m.estado === "mandando" && ((m.datos.volver && !m.datos.volver.previa) || yaEnElChat(m, dichos()))));
+/** Lo más que espera uno que ya salió a que aparezca el de verdad: pasado eso, está en la cola o en otro lado. */
+const PUENTE_MS = 1500;
+
+/**
+ * `dichos`: lo que ya está en el chat o en su cola; mientras se confirma, no se dibuja dos veces. `conversacion`: sólo lo que ya se ve en
+ * la conversación. Con el chat libre, un mensaje pasa un instante por la cola antes de entrar: hasta entonces se queda donde está.
+ */
+export function EnSalida({ clave, lista, dichos, conversacion, ocupado }: { clave: string; lista: readonly PorSalir<Datos>[]; dichos: () => readonly Dicho[]; conversacion: () => readonly Dicho[]; ocupado: boolean }) {
+  const porSalir = lista.filter((m) => !(m.estado === "mandando" && ((m.datos.volver && !m.datos.volver.previa) || yaEnElChat(m, dichos()))));
+  const [, redibujar] = useState(0);
+  const saliendo = useRef<readonly PorSalir<Datos>[]>([]);
+  const vence = useRef(new Map<string, number>());
+  const esperan = ocupado ? [] : saliendo.current.filter((m) => enPuente(m, clave, lista, porSalir, conversacion()) && performance.now() < (vence.current.get(m.id) ?? Infinity));
+  const vistos = [...esperan, ...porSalir];
   const marca = useRef<HTMLElement>(null);
   const antes = useRef<readonly string[]>([]);
   // Uno que se va porque entró: el de verdad aparece en su lugar, sin la entrada de un mensaje nuevo (movimiento.ts).
@@ -28,6 +39,13 @@ export function EnSalida({ lista, dichos }: { lista: readonly PorSalir<Datos>[];
       setTimeout(() => delete conv.dataset.releva, 0);
     }
     antes.current = ids;
+    saliendo.current = vistos.filter((m) => m.estado === "mandando");
+    for (const id of vence.current.keys()) if (!ids.includes(id)) vence.current.delete(id);
+    for (const m of esperan) {
+      if (vence.current.has(m.id)) continue;
+      vence.current.set(m.id, performance.now() + PUENTE_MS);
+      setTimeout(() => redibujar((n) => n + 1), PUENTE_MS + 20);
+    }
   });
   return (
     <>

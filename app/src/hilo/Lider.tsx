@@ -1526,7 +1526,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     return cola.suscribir(sid, ver);
   }, [sid]);
   // Lo que falló y volvió a la caja pudo haber llegado igual: si se lo ve en el chat o en la cola, sale de la caja (no se manda dos veces).
-  const dichos = (): Dicho[] => [...items.flatMap((x) => (x.tipo === "yo" ? [{ texto: x.texto, ts: (x.ts ?? 0) * 1000 }] : [])), ...[...encolados, ...camino].map((x) => ({ texto: x.texto, ts: x.persona ?? 0 }))];
+  const conversados = (): Dicho[] => items.flatMap((x) => (x.tipo === "yo" ? [{ texto: x.texto, ts: (x.ts ?? 0) * 1000 }] : []));
+  const dichos = (): Dicho[] => [...conversados(), ...[...encolados, ...camino].map((x) => ({ texto: x.texto, ts: x.persona ?? 0 }))];
   useEffect(() => {
     if (!hayFallados(clave)) return;
     conciliar(clave, dichos());
@@ -2390,7 +2391,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
               </button>
             </div>
           ) : null}
-          <EnSalida lista={enSalida} dichos={dichos} />
+          <EnSalida clave={clave} lista={enSalida} dichos={dichos} conversacion={conversados} ocupado={ocupado} />
           {!l && !items.length && !enSalida.length ? (
             <div className="conv-vacia" data-ido={partio ? "" : undefined}>
               {tr("lider.vacio")}

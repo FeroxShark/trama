@@ -384,13 +384,18 @@ const casos = {
     await c.enviar();
     await c.hasta(() => /Achicando/.test(document.querySelector("[data-salida-pie]")?.textContent ?? ""), "(g) que diga que achica");
     await c.foto("g-achicando.png");
-    // En cada cuadro: si el globo de salida y el mensaje ya mandado se ven a la vez, el mensaje se lee dos veces.
+    // En cada cuadro: si el globo de salida y el mensaje ya mandado se ven a la vez, el mensaje se lee dos veces; si no está ninguno, parpadea.
     await c.en(() => {
       window.__doble = 0;
+      window.__hueco = 0;
+      window.__vistos = [];
       let antes = performance.now();
       const mirar = (t) => {
-        const con = [...document.querySelectorAll(".conv .yo")].filter((e) => e.textContent.includes("el cumple") && e.getClientRects().length).length;
-        if (con > 1) window.__doble += t - antes;
+        const estan = [...document.querySelectorAll(".conv .yo")].filter((e) => e.textContent.includes("el cumple") && e.getClientRects().length);
+        if (estan.length > 1) window.__doble += t - antes;
+        if (!estan.length) window.__hueco += t - antes;
+        const cuales = estan.map((e) => `${e.className} ${e.dataset.estado ?? ""}`.trim()).join(" + ");
+        if (window.__vistos.at(-1)?.[1] !== cuales) window.__vistos.push([Math.round(t), cuales]);
         antes = t;
         requestAnimationFrame(mirar);
       };
@@ -402,8 +407,9 @@ const casos = {
     await c.hasta(() => !document.querySelector(".salida-globo"), "(g) el globo se va");
     await c.hasta(() => [...document.querySelectorAll(".conv .yo")].some((e) => e.textContent.includes("el cumple")), "(g) el mensaje en el chat");
     await c.foto("g-llego.png");
-    const doble = Math.round(await c.en(() => window.__doble));
-    ok(doble < 100, `(g) al salir, el mensaje no se ve dos veces (${doble} ms)`);
+    const { doble, hueco, vistos } = await c.en(() => ({ doble: Math.round(window.__doble), hueco: Math.round(window.__hueco), vistos: JSON.stringify(window.__vistos) }));
+    ok(doble < 100, `(g) al salir, el mensaje no se ve dos veces (${doble} ms)${doble ? ` ${vistos}` : ""}`);
+    ok(!hueco, `(g) al salir, el mensaje no desaparece (${hueco} ms)${hueco ? ` ${vistos}` : ""}`);
     const rutas = [...delChat(sid).join("\n").matchAll(RUTA)].map((m) => m[1]);
     const mb = (f) => statSync(f).size / 1048576;
     ok(rutas.length === 1 && mb(GRANDE) > 25 && mb(rutas[0]) <= 25, `(g) llegó un solo video y entra en el tope (${mb(GRANDE).toFixed(1)} → ${rutas.map((r) => mb(r).toFixed(1)).join(", ")} MB)`);

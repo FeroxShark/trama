@@ -217,3 +217,15 @@ test("el primer mensaje de un chat nuevo: lo que se escribió después lo sigue"
   await subir();
   assert.deepEqual(motor.envios.map((e) => [e.canal, e.sid]), [["nuevo", null], ["encolar", "n"]]);
 });
+
+test("uno que ya salió se queda en su lugar hasta que aparece en la conversación, y ninguno más", async () => {
+  const { enPuente } = await import("../src/hilo/salida.ts");
+  const m = { id: "a", clave: "lider:1", estado: "mandando", intento: { t: "hola", desde: 10 } } as any;
+  assert.equal(enPuente(m, "lider:1", [], [], []), true, "salió y todavía no entró");
+  assert.equal(enPuente(m, "lider:1", [m], [], [{ texto: "hola", ts: 5 }]), true, "está en la cola: el de antes no es éste");
+  assert.equal(enPuente(m, "lider:1", [], [], [{ texto: "hola", ts: 11 }]), false, "ya entró");
+  assert.equal(enPuente(m, "lider:1", [m], [m], []), false, "sigue dibujado");
+  assert.equal(enPuente(m, "lider:1", [{ ...m, estado: "falla" }], [], []), false, "falló: se dibuja como falla");
+  assert.equal(enPuente(m, "lider:2", [], [], []), false, "es de otro chat");
+  assert.equal(enPuente({ ...m, intento: { t: "hola", desde: null } }, "lider:1", [], [], []), false, "no se sabría cuál es");
+});
