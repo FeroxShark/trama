@@ -194,3 +194,19 @@ test("mensajes programados: el que no se pudo programar por el disco queda guard
   await assert.rejects(p.programar({ sid: "s1", texto: "mañana", cuando: Date.now() + 3_600_000, modelo: "claude-opus-5-5", effort: "high" }), /ENOSPC/);
   await esperarHasta(() => !!json?.includes("mañana"), { tope: 15_000 });
 });
+
+// La prueba de la prueba: así falló una vez en el CI, 15 s esperando un temporal que no iba a llegar.
+test("la falla inventada no cuenta los temporales de antes", { timeout: 10_000 }, async () => {
+  const { escribirAtomico } = await import("../electron/pa.ts");
+  const f = path.join(tmp, "otra", "lideres.json"); // de los que miran antes: con el archivo ilegible no intentan escribir
+  mkdirSync(path.dirname(f), { recursive: true });
+  // Uno que ya estaba y se va mientras se pide guardar.
+  const viejo = `${f}.1.1.tmp`;
+  writeFileSync(viejo, "{}");
+  await fallaUnaVez(f, () => rmSync(viejo));
+  assert.equal(existsSync(f), false, "deja el lugar libre");
+  // Una escritura de antes, en vuelo: termina bien y no se toma por la que falla.
+  let anterior = "en vuelo";
+  void escribirAtomico(f, "{}").then(() => (anterior = "bien"), () => (anterior = "falló"));
+  await fallaUnaVez(f, () => assert.equal(anterior, "bien"));
+});
