@@ -172,6 +172,34 @@ test("planificarDeslizar: chat de Anteriores sube a Calientes (desde vacío), bl
   assert.deepEqual(por.get("l:4"), { clave: "l:4", dy: 36, fundir: false, capa: 0 });
 });
 
+test("planificarDeslizar: al fijar, el chat viaja hasta arriba y «Calientes» baja sin sumar dos veces", () => {
+  const antes: EntradaFirma[] = [{ clave: "l:a", bloque: "cal" }, { clave: "l:b", bloque: "cal" }];
+  const despues: EntradaFirma[] = [{ clave: "l:b", bloque: "fij" }, { clave: "l:a", bloque: "cal" }];
+  const pos = (y: number, bloque: Pos["bloque"]): Pos => ({ y, h: 40, bloque });
+  const entrada = {
+    antesOrden: antes,
+    despuesOrden: despues,
+    antesPos: new Map([["l:a", pos(40, "cal")], ["l:b", pos(90, "cal")]]),
+    despuesPos: new Map([["l:b", pos(30, "fij")], ["l:a", pos(110, "cal")]]),
+    rangoMedidoAntes: null,
+    bloqueAnteriores: { antes: null, despues: null },
+    bloqueCalientes: { antes: 0, despues: 70 },
+    ventana: { arriba: 0, alto: 600 },
+    reducir: false,
+  };
+  const plan = planificarDeslizar(entrada);
+  assert.equal(plan.apareceFijados, true);
+  assert.equal(plan.dyBloqueCalientes, -70);
+  // El fijado sube desde donde estaba, por encima de todo.
+  assert.deepEqual(plan.chats.find((c) => c.clave === "l:b"), { clave: "l:b", dy: 60, fundir: false, capa: 2 });
+  // El que queda en «Calientes» baja junto con su bloque: no necesita nada propio.
+  assert.equal(plan.chats.find((c) => c.clave === "l:a"), undefined);
+  // Con menos movimiento no viaja nada.
+  const quieto = planificarDeslizar({ ...entrada, reducir: true });
+  assert.equal(quieto.dyBloqueCalientes, 0);
+  assert.deepEqual(quieto.chats.map((c) => c.dy), [0]);
+});
+
 test("planificarDeslizar: chat de Calientes vuelve a Anteriores y sus vecinos suben", () => {
   const plan = planificarDeslizar({
     antesOrden: ordenDe([["l:3", "cal"], ["l:4", "cal"], ["l:1", "ant"], ["l:2", "ant"]]),

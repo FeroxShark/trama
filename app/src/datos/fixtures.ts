@@ -562,7 +562,10 @@ export const HILOS_ATENCION: RespuestaHilos = {
 const deB = (id: string) => ({ jefe: `nombre-${id}`, jefe_id: `s-act-${id}` });
 /** `HILOS_VARIANTE=estados`: los datos de `LIDERES_ESTADOS`. */
 export const ESTADOS = MODO.variante?.includes("estados") === true;
-export const CALIENTES_ABIERTO = ESTADOS ? "s-act-e4" : "s-act-q4";
+/** `HILOS_VARIANTE=estados-fijados`: cuatro chats fijados arriba (corriendo, quieto hace días, te necesita y terminado). */
+export const CON_FIJADOS = ESTADOS && MODO.variante?.includes("fijados") === true;
+export const FIJADOS_MUESTRA = CON_FIJADOS ? ["s-act-e4", "s-act-e12", "s-act-e1", "s-act-e3"] : [];
+export const CALIENTES_ABIERTO = CON_FIJADOS ? "s-act-e1" : ESTADOS ? "s-act-e4" : "s-act-q4";
 export const CALIENTES_ABIERTO_ANTERIORES = "s-act-f2";
 export const LIDERES_CALIENTES: Lider[] = [
   deActivas("q1", "revisar-cobros", "atlas", { actividad: AHORA - 9 * MIN, cache_vence: AHORA + 47 * MIN + COLCHON, pide: true, espera: { motivo: "pide", desde: (AHORA - 14 * MIN) * 1000 }, effort: "high" }),
@@ -614,6 +617,7 @@ export const LIDERES_ESTADOS: Lider[] = [
   deActivas("e9", "Clases de guitarra", "taller", { modelo: "codex:gpt-6.2-sol", actividad: AHORA - 7 * MIN, cache_vence: null }),
   deActivas("e10", "Carteles de la feria", "apuntes", { origen: "app", actividad: AHORA - 3 * HORA }),
   deActivas("e11", "Ordenar los libros por autor", "libros", { origen: "app", actividad: AHORA - 5 * HORA, pide: true }),
+  ...(CON_FIJADOS ? [deActivas("e12", "Lecturas para el club de los jueves", "libros", { origen: "app", actividad: AHORA - 3 * DIA })] : []),
 ];
 /**
  * `HILOS_VARIANTE=estados-gestos`: además, chats haciendo cosas distintas, para ver el logo de cada uno en la lista (LogoChat.tsx). Nombres inventados.

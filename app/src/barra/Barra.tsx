@@ -158,6 +158,8 @@ import { Archivados } from "./Archivados";
 import { Calientes, useVencimiento } from "./Calientes";
 import { calientesDe, entradasCalientes, sinCalientes, sinSueltos, sueltosCalientes, workersRecorribles } from "./calientes-logica";
 import { DeslizarChats } from "./deslizar-chats";
+import { separarAnclados } from "./anclados-logica";
+import { Fijados } from "./Fijados";
 import { contextoDeslizar, entradasFirma, firmaTexto } from "./deslizar-chats-logica";
 import { ResumenWorkers } from "./ResumenWorkers";
 import { apartar, SIN_APARTAR } from "./sin-terminar";
@@ -964,13 +966,19 @@ export function Barra() {
     () => filtrarResumen(filtrarArbol(arbol, filtroVigente), verVigente, { resueltos: resueltosParaFilas, integrar }),
     [arbol, filtroVigente, verVigente, resueltosParaFilas, integrar],
   );
+  // Los fijados van arriba de todo y sólo ahí: «Calientes», los sueltos y los grupos parten de `arbolResto`. Con un filtro del resumen
+  // puesto no se separan: esa vista es para actuar y cada chat tiene que mostrar sus workers.
+  const { anclados: fijados, resto: arbolResto } = useMemo(
+    () => (verVigente ? { anclados: [], resto: arbolVisto } : separarAnclados(arbolVisto, nombres.anclados)),
+    [arbolVisto, nombres.anclados, verVigente],
+  );
   // «Calientes» (arriba de la lista): los chats que esperan, corren o tienen el caché tibio, con lo que dejan los filtros. Buscando no hay
   // bloque (la búsqueda muestra todo en la lista). Cada chat va sólo ahí: la lista de abajo parte del árbol sin ellos.
   const ticCalientes = useVencimiento(lideresVistos, arbolVisto.carpetas);
-  const calientes = useMemo(() => (buscando ? [] : calientesDe(arbolVisto.carpetas, Math.floor(Date.now() / 1000))), [arbolVisto, buscando, ticCalientes]);
+  const calientes = useMemo(() => (buscando ? [] : calientesDe(arbolResto.carpetas, Math.floor(Date.now() / 1000))), [arbolResto, buscando, ticCalientes]);
   // Y los chats sueltos (sin líder) que esperan una decisión o corren: también arriba, con los calientes.
-  const sueltos = useMemo(() => (buscando ? [] : sueltosCalientes(arbolVisto.carpetas, resueltosParaFilas)), [arbolVisto, buscando, resueltosParaFilas]);
-  const arbolLista = useMemo(() => sinSueltos(sinCalientes(arbolVisto, calientes), sueltos), [arbolVisto, calientes, sueltos]);
+  const sueltos = useMemo(() => (buscando ? [] : sueltosCalientes(arbolResto.carpetas, resueltosParaFilas)), [arbolResto, buscando, resueltosParaFilas]);
+  const arbolLista = useMemo(() => sinSueltos(sinCalientes(arbolResto, calientes), sueltos), [arbolResto, calientes, sueltos]);
   const [calPlegados, setCalPlegados] = useState<ReadonlySet<string>>(new Set());
   const plegarCaliente = useCallback((sid: string) => setCalPlegados((s) => (s.has(sid) ? new Set([...s].filter((k) => k !== sid)) : new Set(s).add(sid))), []);
   // Con el mouse encima nada se va de la lista: lo que se iba espera a que salga (`retener`).
@@ -1029,8 +1037,11 @@ export function Barra() {
   const ordenDibujado = [...vivos, ...demas].map((g) => g.proyecto);
   const manual = hayOrdenManual(nombres.orden);
   const ordenChats = useMemo(
-    () => (plano ? firmaGrupos(vivos, demas, grupoAbierto, activa) : entradasFirma(entradasCalientes(calientes, sueltos), [])),
-    [calientes, sueltos, plano, vivos, demas, verVigente, aperturas, activa],
+    () => [
+      ...fijados.map((f) => ({ clave: `l:${f.lider.id}`, bloque: "fij" as const })),
+      ...(plano ? firmaGrupos(vivos, demas, grupoAbierto, activa) : entradasFirma(entradasCalientes(calientes, sueltos), [])),
+    ],
+    [fijados, calientes, sueltos, plano, vivos, demas, verVigente, aperturas, activa],
   );
   const firmaChats = useMemo(() => firmaTexto(ordenChats), [ordenChats]);
   const corteChats = useMemo(
@@ -2405,7 +2416,7 @@ export function Barra() {
     if (!el) return;
     const r = el.getBoundingClientRect();
     // El campo llega hasta el borde de la fila: el título puede crecer.
-    const f = (el.closest<HTMLElement>(".w, .lw, .lp-chat, .cal-isla, .cal-w") ?? el).getBoundingClientRect();
+    const f = (el.closest<HTMLElement>(".w, .lw, .lp-chat, .cal-isla, .cal-w, .fj-fila") ?? el).getBoundingClientRect();
     const caja = { left: r.left, top: r.top, width: Math.max(r.width, f.right - r.left - 8), height: r.height };
     setRenombrando({ id, valor, original, caja, letra: getComputedStyle(el).font, origen });
   };
@@ -2451,6 +2462,12 @@ export function Barra() {
     setNombres((n) => ({ ...n, anclados: n.anclados.filter((x) => x !== sid).concat(si ? [sid] : []) }));
     fuente.guardarAnclado(sid, si);
   };
+
+  /** La chinche del renglón fijado. Sin mouse, el foco sigue al chat hasta donde vuelve a quedar en la lista. */
+  const soltarFijado = useCallback((sid: string, teclado: boolean) => {
+    anclarChat(sid, false);
+    if (teclado) requestAnimationFrame(() => lista.current?.querySelector<HTMLElement>(`[data-lider="${CSS.escape(sid)}"]`)?.focus());
+  }, []);
 
   const moverLider = (sid: string, slug: string | null) => {
     setNombres((n) => {
@@ -2754,7 +2771,10 @@ export function Barra() {
         const s = settleDe(ramaDe(arbol, de.sid));
         settle = s ?? 0;
         ocupado = l.ocupado;
-        ops = accionesLider(l, s, lugarMenu(de), nombres.anclados.includes(de.sid));
+        const lugar = lugarMenu(de);
+        // Arriba van en el orden en que se fijaron: ahí no hay qué subir ni bajar.
+        const fijado = fijados.some((f) => f.lider.id === de.sid);
+        ops = accionesLider(l, s, lugar && fijado ? { ...lugar, sube: false, baja: false } : lugar, nombres.anclados.includes(de.sid));
       }
     } else ops = accionesCarpeta(ocultos.has(de.proyecto), lugarMenu(de), puedeLogo(de.proyecto) ? { propio: !!proyectosReg.find((x) => x.slug === de.proyecto)?.logo } : undefined, puedeBorrar(de.proyecto));
     const texto: Record<Opcion["a"], string> = {
@@ -3054,7 +3074,7 @@ export function Barra() {
   }, [faltaTanda, topeRamas, busqueda]);
   // El historial y el orden van en el renglón del primer título que haya; sin títulos (cargando, lista vacía), en un renglón propio.
   const dondeControles =
-    calientes.length + sueltos.length > 0 ? "calientes" : !hilos ? "fila" : plano && demas.length > 0 ? "plana" : fichasDibujadas.length > 0 ? "carpeta" : "fila";
+    calientes.length + sueltos.length > 0 ? "calientes" : !hilos ? "fila" : plano && demas.length > 0 ? "plana" : fichasDibujadas.length > 0 ? "carpeta" : fijados.length > 0 ? "fijados" : "fila";
   const controles = (
     <div className="tit-controles">
       {/* El historial de chats (archivados y cerrados), a la vista y no sólo en el menú de orden o con Ctrl+H. */}
@@ -3141,6 +3161,16 @@ export function Barra() {
     ) : null}
     {dondeControles === "fila" ? <div className="resumen">{controles}</div> : null}
     <DeslizarChats lista={lista} orden={ordenChats} firma={firmaChats} contexto={corteChats} activo={animarChats}>
+    <Fijados
+      fijados={fijados}
+      enGrupos={plano}
+      controles={dondeControles === "fijados" ? controles : null}
+      nombreDe={nombreDeTira}
+      liderAbierto={sidActivo}
+      resueltos={resueltosLista}
+      alAbrir={abrirLider}
+      alSoltar={soltarFijado}
+    />
     {plano ? null : (
     <Calientes
       controles={dondeControles === "calientes" ? controles : null}
@@ -3205,7 +3235,7 @@ export function Barra() {
         />
       ) : null}
       <AnimatePresence mode="popLayout" initial={false}>
-        {(plano ? entradasPlana.length === 0 && calientes.length === 0 && sueltos.length === 0 && extrasCC.length === 0 : grupos.length === 0 && extrasCC.length === 0) ? (
+        {fijados.length === 0 && (plano ? entradasPlana.length === 0 && calientes.length === 0 && sueltos.length === 0 && extrasCC.length === 0 : grupos.length === 0 && extrasCC.length === 0) ? (
           <motion.div
             key="vacio"
             layout="position"

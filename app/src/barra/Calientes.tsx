@@ -211,7 +211,7 @@ export function Calientes({ items, sueltos = [], accionesSuelta, nombreDe, lider
 }
 
 /** El estado de una tarjeta, a la derecha del título: ícono y palabra; nunca sólo el color. */
-export function Estado({ sid, estado, pintor }: { sid: string; estado: EstadoCaliente; pintor?: Pintor | null }) {
+export function Estado({ sid, estado, pintor, breve = false }: { sid: string; estado: EstadoCaliente; pintor?: Pintor | null; /** En un renglón fino: «Te necesita» en vez de «Necesita tu respuesta». */ breve?: boolean }) {
   // Compactando (la marca de compactando.ts): lo dice en vez de «Corriendo», como la fila. Si necesita algo, se cortó o terminó, manda eso.
   const compacta = useCompactando(sid);
   if (compacta !== null && !callaCompactando(estado))
@@ -224,7 +224,7 @@ export function Estado({ sid, estado, pintor }: { sid: string; estado: EstadoCal
   return (
     <span className="cal-est" data-estado={estado}>
       {estado === "corre" ? <Girando size={14} strokeWidth={2} /> : <Icono size={14} strokeWidth={2} aria-hidden="true" />}
-      {pintor ? <Reloj pintor={pintor} /> : estado === "reciente" ? null : <span className="cal-est-t">{tr(PALABRA_ESTADO[estado])}</span>}
+      {pintor ? <Reloj pintor={pintor} /> : estado === "reciente" ? null : <span className="cal-est-t">{tr(breve && estado === "espera" ? "calientes.pideCorto" : PALABRA_ESTADO[estado])}</span>}
     </span>
   );
 }

@@ -54,7 +54,7 @@ import { DOS_MAQUINAS, hilosEnDos, lideresEnDos, maquinasDos } from "./fixtures-
 import { loginGrokValido, type LoginGrok } from "./grok";
 import { charlaDeLaLista, FRIA, HILOS_CELULAR, historialFrio, historialListaA, LIDERES_CELULAR, LISTA_A, pendientesCelular } from "./fixtures-celular";
 import { lideresDormias, pendientesDormias } from "./fixtures-dormias";
-import { ARRANCANDO, EN_COLA, HILOS_DELL, LIDER_CELULAR, LIDER_DELL, PENSANDO_FIJO, charlaCelular, charlaFormato, charlaLarga, charlaRayitasDecisiones, charlaRespuestaLarga, RESPUESTA_LARGA, charlaLimite, charlaCambio, charlaListas, charlaIntermedios, charlaPasos, charlaRegistro, renglonesDeCaptura, charlaLider, charlaNotaCompactar, charlaPensando, charlaDejado, charlaSistema, charlaTabla, conversacion, conversacionSistema, HILOS, HILOS_ACTIVAS, LIDERES_CALIENTES, HILOS_CALIENTES, ESTADOS, LIDERES_ESTADOS, HILOS_ESTADOS, GESTOS, LIDERES_GESTOS, HACE_GESTOS, LIDERES_RENGLONES, HILOS_RENGLONES, HILOS_ATENCION, HILOS_ATENCION_RESUELTO, HILOS_EN_COLA, HILOS_RIEL, HILOS_MEDIAS, HILOS_TERMINADOS, ICONOS, LIDERES, LIDERES_ACTIVAS, LIDERES_ATENCION, LIDERES_ATENCION_RESUELTO, LIDERES_RIEL, LIDER_MUERTO, LIDER_TERMINADOS, FRENADO, TITULOS, USO, USO_CUENTAS, USO_TRES, USO_NIM, USO_FABLE, USO_TODO, USO_TODO_DOS, USO_GOOGLE, USO_REGALO, USO_LISTA, USO_LISTA_JUSTA, usoSeguir, USO_GOOGLE_MARCADO, USO_SIN_CUPO, USO_SIN_HORA, fotoFija, imagenFija, paisajeFijo, localesFalsos, vramFalsa, vramLiberarFalso } from "./fixtures";
+import { ARRANCANDO, EN_COLA, HILOS_DELL, LIDER_CELULAR, LIDER_DELL, PENSANDO_FIJO, charlaCelular, charlaFormato, charlaLarga, charlaRayitasDecisiones, charlaRespuestaLarga, RESPUESTA_LARGA, charlaLimite, charlaCambio, charlaListas, charlaIntermedios, charlaPasos, charlaRegistro, renglonesDeCaptura, charlaLider, charlaNotaCompactar, charlaPensando, charlaDejado, charlaSistema, charlaTabla, conversacion, conversacionSistema, HILOS, HILOS_ACTIVAS, LIDERES_CALIENTES, HILOS_CALIENTES, ESTADOS, FIJADOS_MUESTRA, LIDERES_ESTADOS, HILOS_ESTADOS, GESTOS, LIDERES_GESTOS, HACE_GESTOS, LIDERES_RENGLONES, HILOS_RENGLONES, HILOS_ATENCION, HILOS_ATENCION_RESUELTO, HILOS_EN_COLA, HILOS_RIEL, HILOS_MEDIAS, HILOS_TERMINADOS, ICONOS, LIDERES, LIDERES_ACTIVAS, LIDERES_ATENCION, LIDERES_ATENCION_RESUELTO, LIDERES_RIEL, LIDER_MUERTO, LIDER_TERMINADOS, FRENADO, TITULOS, USO, USO_CUENTAS, USO_TRES, USO_NIM, USO_FABLE, USO_TODO, USO_TODO_DOS, USO_GOOGLE, USO_REGALO, USO_LISTA, USO_LISTA_JUSTA, usoSeguir, USO_GOOGLE_MARCADO, USO_SIN_CUPO, USO_SIN_HORA, fotoFija, imagenFija, paisajeFijo, localesFalsos, vramFalsa, vramLiberarFalso } from "./fixtures";
 import { anotarMedidas } from "./medidas-imagen";
 import { almacenDelNavegador, crearImagenesDelTelefono } from "./imagenes-telefono";
 import type { ImagenVista } from "../hilo/imagenes-pedir";
@@ -883,7 +883,7 @@ const ponerProgramados = (e: EstadoProgramados) => {
 };
 
 const leidosFijos: Leidos = {};
-const nombresFijos: Nombres = { titulos: {}, proyectos: {}, ocultos: [], anclados: [], orden: { carpetas: [], lideres: {} } };
+const nombresFijos: Nombres = { titulos: {}, proyectos: {}, ocultos: [], anclados: [...FIJADOS_MUESTRA], orden: { carpetas: [], lideres: {} } };
 
 // Los líderes con fixtures: la charla vive en memoria y la respuesta llega por
 // pedacitos, como el stream de `claude`.

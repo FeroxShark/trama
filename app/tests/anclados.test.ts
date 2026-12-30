@@ -7,7 +7,7 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { almacenNombres, type CambioNombres } from "../electron/nombres.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
-import { separarAnclados } from "../src/barra/anclados-logica.ts";
+import { estadoFijado, separarAnclados } from "../src/barra/anclados-logica.ts";
 import { armarArbol } from "../src/barra/arbol.ts";
 import { limpiable } from "../src/barra/limpiar-logica.ts";
 import { aRiel } from "../src/barra/riel-logica.ts";
@@ -97,4 +97,17 @@ test("limpiar: un fijado viejo no se ofrece", () => {
   const o = { dias: 3, ahora: AHORA, conCola: new Set<string>() };
   assert.equal(limpiable(e, o), true);
   assert.equal(limpiable(e, { ...o, anclados: new Set(["a"]) }), false);
+});
+
+test("estadoFijado: el renglón dice lo del chat y lo de sus workers, que arriba no se listan", () => {
+  const rama = (l: Lider, estados: string[] = []) =>
+    ({ tipo: "lider", clave: `lider:${l.id}`, lider: l, vivas: estados.map((estado, i) => ({ estado, h: { id: `w${i}`, jefe_id: l.id, en_cola: false, inicio: AHORA, fin: null } })), viejas: [] }) as unknown as Parameters<typeof estadoFijado>[0];
+  const listo = { espera: { motivo: "listo" as const, desde: (AHORA - 60) * 1000 } };
+  assert.equal(estadoFijado(rama(L("quieto", { actividad: AHORA - 3 * 86400 }))), null);
+  assert.equal(estadoFijado(rama(L("pide", { pide: true }))), "espera");
+  assert.equal(estadoFijado(rama(L("listo", listo))), "listo");
+  assert.equal(estadoFijado(rama(L("corre", listo), ["trabajando"])), "corre");
+  assert.equal(estadoFijado(rama(L("decide"), ["trabajando", "decision"])), "espera");
+  assert.equal(estadoFijado(rama(L("decide"), ["decision"]), new Set(["w0"])), null);
+  assert.equal(estadoFijado(rama(L("caido", { caido: "murio", pide: true }), ["trabajando"])), null);
 });

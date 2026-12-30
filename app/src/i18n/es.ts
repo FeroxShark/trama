@@ -106,6 +106,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "barra.terminadosN": "{n} terminados",
   "barra.enMarcha": "{n} en marcha",
   "barra.nuevaEn": "Chat nuevo en {p}",
+  "fijados.titulo": "Fijados",
+  "fijados.aria": "Chats fijados arriba",
   "calientes.titulo": "Calientes",
   "calientes.aria": "Chats que necesitan tu respuesta, terminaron, corren, siguen solos, tienen el caché tibio o usaste hace poco",
   "calientes.tip": "Acá aparecen los chats que necesitan tu respuesta, los que se cortaron, los que terminaron, los que corren, los que siguen solos y los que tienen el caché tibio. Si el motor no indica cuándo vence, el chat queda acá una hora desde la última actividad.",

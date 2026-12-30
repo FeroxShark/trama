@@ -109,6 +109,8 @@ export const en = {
   "barra.terminadosN": "{n} done",
   "barra.enMarcha": "{n} running",
   "barra.nuevaEn": "New chat in {p}",
+  "fijados.titulo": "Pinned",
+  "fijados.aria": "Chats pinned to the top",
   "calientes.titulo": "Hot",
   "calientes.aria": "Chats that need your answer, are done, running, will continue on their own, warm or recently active",
   "calientes.tip": "Chats that need your answer, stopped, are done, running, will continue on their own or have a warm cache appear here. When the engine gives no cache expiry, chats stay here for an hour after their last activity.",

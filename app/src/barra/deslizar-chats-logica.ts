@@ -3,8 +3,8 @@
 // (nunca desde 3000 px) y calcula el plan de FLIP (y el fundido corto en prefers-reduced-motion). La prueba `tests/deslizar-chats.test.ts`.
 import { gruposPlanos, type EntradaPlana } from "./lista-plana-logica.ts";
 
-/** Bloque de la lista en el que vive un chat: arriba («Calientes») o abajo («Anteriores»). */
-export type BloqueChat = "cal" | "ant";
+/** Bloque de la lista en el que vive un chat: arriba de todo («Fijados»), «Calientes» o abajo («Anteriores»). */
+export type BloqueChat = "fij" | "cal" | "ant";
 
 /** Entrada de la firma de orden: clave única del chat (`l:<sid>` o `s:<id>`) y su bloque. */
 export type EntradaFirma = { clave: string; bloque: BloqueChat };
@@ -37,6 +37,8 @@ export type PlanEntrada = {
   rangoMedidoAntes: { min: number; max: number } | null;
   /** Posición vertical del bloque `.lista-plana` antes y después (en coords de scroll), si existía/existe. */
   bloqueAnteriores: { antes: number | null; despues: number | null };
+  /** La de «Calientes», que baja o sube cuando «Fijados» crece o se achica arriba. */
+  bloqueCalientes?: { antes: number | null; despues: number | null };
   /** Encabezados de grupo de «Por proyecto» (`g:<proyecto>` -> y en coords de scroll). */
   gruposAntes?: ReadonlyMap<string, number>;
   gruposDespues?: ReadonlyMap<string, number>;
@@ -49,8 +51,12 @@ export type PlanDeslizar = {
   dyBloqueAnteriores: number;
   /** Si `.lista-plana` sube un nivel de apilado mientras un chat baja a ella (para pasar sobre vecinos de «Calientes»). */
   elevarBloqueAnteriores: boolean;
+  /** Desplazamiento del bloque «Calientes» entero. */
+  dyBloqueCalientes: number;
   /** Si el encabezado de «Calientes» recién apareció (pasó de vacío a tener chats): fundido corto. */
   apareceCalientes: boolean;
+  /** Lo mismo con el de «Fijados». */
+  apareceFijados: boolean;
   chats: PasoDeslizar[];
   grupos: { clave: string; dy: number }[];
 };
@@ -166,7 +172,7 @@ export function clavesSaltadoras(
       saltan.add(e.clave);
     }
   }
-  for (const bloque of ["cal", "ant"] as const) {
+  for (const bloque of ["fij", "cal", "ant"] as const) {
     const enDespues = new Set<string>();
     for (const e of despues) if (e.bloque === bloque && bloqueAntes.get(e.clave) === bloque) enDespues.add(e.clave);
     if (enDespues.size < 2) continue;
@@ -201,7 +207,9 @@ export function clavesSaltadoras(
 export function planificarDeslizar(e: PlanEntrada): PlanDeslizar {
   const { antesOrden, despuesOrden, antesPos, despuesPos, rangoMedidoAntes, bloqueAnteriores, gruposAntes, gruposDespues, ventana, reducir } = e;
   const vistaAbajo = ventana.arriba + ventana.alto;
-  const apareceCalientes = !antesOrden.some((x) => x.bloque === "cal") && despuesOrden.some((x) => x.bloque === "cal");
+  const aparece = (b: BloqueChat) => !antesOrden.some((x) => x.bloque === b) && despuesOrden.some((x) => x.bloque === b);
+  const apareceCalientes = aparece("cal");
+  const apareceFijados = aparece("fij");
   const { cambioBloque, saltan } = clavesSaltadoras(antesOrden, despuesOrden);
   const antesIndice = new Map<string, number>();
   for (let i = 0; i < antesOrden.length; i++) antesIndice.set(antesOrden[i].clave, i);
@@ -214,7 +222,7 @@ export function planificarDeslizar(e: PlanEntrada): PlanDeslizar {
       if (!dentroDeVista(posD.y, posD.h, ventana)) continue;
       if (saltan.has(clave) || !antesIndice.has(clave)) chats.push({ clave, dy: 0, fundir: true, capa: 0 });
     }
-    return { dyBloqueAnteriores: 0, elevarBloqueAnteriores: false, apareceCalientes, chats, grupos: [] };
+    return { dyBloqueAnteriores: 0, elevarBloqueAnteriores: false, dyBloqueCalientes: 0, apareceCalientes, apareceFijados, chats, grupos: [] };
   }
 
   let dyBloqueAnteriores = 0;
@@ -227,13 +235,19 @@ export function planificarDeslizar(e: PlanEntrada): PlanDeslizar {
     }
   }
 
+  let dyBloqueCalientes = 0;
+  const cal = e.bloqueCalientes;
+  if (cal && cal.antes !== null && cal.despues !== null && ventana.alto > 0 && Math.abs(cal.antes - cal.despues) > UMBRAL_PX) {
+    dyBloqueCalientes = acotar(cal.antes - cal.despues, ventana.alto);
+  }
+
   const chats: PasoDeslizar[] = [];
   let bajaAAnteriores = false;
 
   for (const [clave, posD] of despuesPos) {
     const posA = antesPos.get(clave);
     const visibleDespues = dentroDeVista(posD.y, posD.h, ventana);
-    const dyPadre = posD.bloque === "ant" ? dyBloqueAnteriores : 0;
+    const dyPadre = posD.bloque === "ant" ? dyBloqueAnteriores : posD.bloque === "cal" ? dyBloqueCalientes : 0;
     const cruza = cambioBloque.has(clave);
     const salta = saltan.has(clave);
     const capa: 0 | 1 | 2 = cruza ? 2 : salta ? 1 : 0;
@@ -298,7 +312,9 @@ export function planificarDeslizar(e: PlanEntrada): PlanDeslizar {
   return {
     dyBloqueAnteriores,
     elevarBloqueAnteriores: dyBloqueAnteriores !== 0 && bajaAAnteriores,
+    dyBloqueCalientes,
     apareceCalientes,
+    apareceFijados,
     chats,
     grupos,
   };

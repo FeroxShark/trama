@@ -1,4 +1,4 @@
-// Transiciones FLIP para los chats de la barra («Calientes» y «Anteriores»): cuando un chat cambia de bloque o de puesto, se desliza
+// Transiciones FLIP para los chats de la barra («Fijados», «Calientes» y «Anteriores»): cuando un chat cambia de bloque o de puesto, se desliza
 // desde donde estaba y los vecinos se acomodan. Sin cambio de firma no mide nada (cero costo de layout en redibujos comunes).
 // Sólo `transform` (translateY) y `opacity`, tiempos y curva de `movimiento.ts`, sin bloquear clics y conservando el foco del teclado.
 import { Component, type ReactNode, type RefObject } from "react";
@@ -39,7 +39,10 @@ type Medida = {
   rango: { min: number; max: number } | null;
   bloqueAnt: number | null;
   antEl: HTMLElement | null;
+  bloqueCal: number | null;
+  calEl: HTMLElement | null;
   calCab: HTMLElement | null;
+  fijCab: HTMLElement | null;
   grupos: Map<string, number>;
   nodosGrupos: Map<string, HTMLElement>;
   ventana: VentanaLista;
@@ -171,7 +174,12 @@ function medirLista(lista: HTMLElement, orden: readonly EntradaFirma[], activos:
     }
   };
 
+  const fijEl = lista.querySelector<HTMLElement>(".fijados");
+  const fijCab = fijEl?.querySelector<HTMLElement>(".cal-cab") ?? null;
+  if (fijEl) medirTramo([...fijEl.querySelectorAll<HTMLElement>(".fj-fila")], "fij");
+
   const calEl = lista.querySelector<HTMLElement>(".calientes");
+  const bloqueCal = calEl ? toY(calEl.getBoundingClientRect().top) : null;
   const calCab = calEl?.querySelector<HTMLElement>(".cal-cab") ?? null;
   if (calEl) medirTramo([...calEl.querySelectorAll<HTMLElement>(".cal-isla, .cal-suelta, .lp-fila")], "cal");
 
@@ -205,7 +213,10 @@ function medirLista(lista: HTMLElement, orden: readonly EntradaFirma[], activos:
     rango: maxIdx >= minIdx ? { min: minIdx, max: maxIdx } : null,
     bloqueAnt,
     antEl,
+    bloqueCal,
+    calEl,
     calCab,
+    fijCab,
     grupos,
     nodosGrupos,
     ventana,
@@ -252,6 +263,7 @@ export class DeslizarChats extends Component<PropsDeslizarChats> {
       despuesPos: despues.pos,
       rangoMedidoAntes: snap.medida.rango,
       bloqueAnteriores: { antes: snap.medida.bloqueAnt, despues: despues.bloqueAnt },
+      bloqueCalientes: { antes: snap.medida.bloqueCal, despues: despues.bloqueCal },
       gruposAntes: snap.medida.grupos,
       gruposDespues: despues.grupos,
       ventana: despues.ventana,
@@ -260,6 +272,14 @@ export class DeslizarChats extends Component<PropsDeslizarChats> {
 
     if (plan.apareceCalientes && despues.calCab) {
       this.animar(despues.calCab, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.fundido, easing: "ease-out" }, 0, false);
+    }
+
+    if (plan.apareceFijados && despues.fijCab) {
+      this.animar(despues.fijCab, [{ opacity: 0 }, { opacity: 1 }], { duration: DUR.fundido, easing: "ease-out" }, 0, false);
+    }
+
+    if (plan.dyBloqueCalientes !== 0 && despues.calEl) {
+      this.animar(despues.calEl, [{ transform: `translateY(${plan.dyBloqueCalientes}px)` }, { transform: "none" }], { duration: DUR.entra, easing: CURVA_SUAVE }, 0, false);
     }
 
     if (plan.dyBloqueAnteriores !== 0 && despues.antEl) {
@@ -304,7 +324,10 @@ export class DeslizarChats extends Component<PropsDeslizarChats> {
     if (typeof el.animate !== "function") return;
     const zPrev = capa > 0 ? el.style.zIndex : null;
     const posPrev = conPosition ? el.style.position : null;
-    if (capa > 0) el.style.zIndex = String(capa);
+    if (capa > 0) {
+      el.style.zIndex = String(capa);
+      el.setAttribute?.("data-viaja", "");
+    }
     if (conPosition) el.style.position = "relative";
 
     let anim: Animation;
@@ -316,6 +339,7 @@ export class DeslizarChats extends Component<PropsDeslizarChats> {
       } catch {
         if (zPrev !== null) el.style.zIndex = zPrev;
         if (posPrev !== null) el.style.position = posPrev;
+        if (capa > 0) el.removeAttribute?.("data-viaja");
         return;
       }
     }
@@ -324,6 +348,7 @@ export class DeslizarChats extends Component<PropsDeslizarChats> {
     const limpiar = () => {
       if (limpio) return;
       limpio = true;
+      if (capa > 0) el.removeAttribute?.("data-viaja");
       if (zPrev !== null) el.style.zIndex = zPrev;
       if (posPrev !== null) el.style.position = posPrev;
       const idx = this.activas.findIndex((a) => a.anim === anim);
