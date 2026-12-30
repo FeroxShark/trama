@@ -241,7 +241,7 @@ test("avisos que llegan en pleno vuelo: el número que suman se va con el vuelo"
   documento.createElement = (x) => Object.assign(crear.call(documento, x), { caja: medida });
   const aviso = (llave: string) =>
     montar(
-      h(Llegada, { texto: "llegó", llega: { sid: "s", llave, n: 1, sinVer: false, vuela: true, cuantos: 1, abajo: true }, children: h("div", { className: "av-fila", "data-n": "ok" }, h("i", { "data-av-marca": "" })) }),
+      h(Llegada, { texto: "llegó", llega: { llave, n: 1, sinVer: false, vuela: true, cuantos: 1, abajo: true }, children: h("div", { className: "av-fila", "data-n": "ok" }, h("i", { "data-av-marca": "" })) }),
       div("", zona, medida),
     );
   const vs = [];

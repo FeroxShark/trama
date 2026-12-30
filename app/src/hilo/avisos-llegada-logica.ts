@@ -1,5 +1,5 @@
-// Qué pasa con cada aviso que aparece en un chat (avisos-llegada.ts): vuela al logo, queda quieto o espera en la cápsula «N avisos
-// nuevos». La animación es sólo para lo que llega con el chat a la vista; lo demás nunca hace desfile.
+// Qué pasa con cada aviso que aparece en un chat (avisos-llegada.ts): vuela al logo, o queda quieto en su lugar de la
+// conversación. La animación es sólo para lo que llega con el chat a la vista; lo demás nunca hace desfile.
 import { llegoAhora, MARGEN_LLEGADA, type Sistema } from "./sistema-logica.ts";
 
 /** Sin un gesto en este rato no se cuenta como que la persona está mirando, aunque la ventana tenga el foco. */

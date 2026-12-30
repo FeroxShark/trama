@@ -150,7 +150,7 @@ import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll
 import { useCompactando } from "./compactando";
 import { usePrensa } from "./cerebro/LogoPrensa";
 import { useSeguir } from "./useSeguir";
-import { AvisosNuevos, useLlegadas, type DatosLlegada } from "./avisos-llegada";
+import { useLlegadas, type DatosLlegada } from "./avisos-llegada";
 import { useChatEscritorio } from "./rueda-chat";
 import { cola, comandoCrudo, comandosAgy, comandosClaude, confirmar, contestado, correrBase, enCurso, enviado, escuchar, estilosClaude, fallo, mensajesVistos, paralelasDelTurno, parando, ponerEstilos, ponerFoto, ponerPedidosAlDia, ponerModo, suscribir, suscribirComandos, suscribirEstilos, type FinTurno, type Pedido } from "./vivo";
 import { ASPECTO, esModo, MODO_DEFAULT, siguienteModo, type Modo } from "./modos";
@@ -2411,7 +2411,6 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
             </div>
           ) : null}
         </div>
-        <AvisosNuevos sid={sid} />
       </div>
 
       {conCabecera && sid ? <Rayitas key={sid} sid={sid} clave={clave} zona={zona} datos={datosRayitas} desde={pag ? pag.desde : null} cola={pag?.parcial ? (pag.colaInicio ?? 0) : null} alPedirCola={colaVista} alIr={irAMensaje} enHoja={enHoja} /> : null}

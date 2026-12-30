@@ -2,7 +2,7 @@
 // Prueba de ventana de cómo llegan los avisos al chat (src/hilo/avisos-llegada.ts; CDP, sin ventana, datos inventados:
 // `lider-trabajando` + `turno`). En el celular y en la PC: lo que ya estaba aparece quieto; un aviso que llega vuela al logo y queda
 // como renglón una sola vez, sólo con transform y opacity y sin nada infinito; volver al chat no lo repite; leyendo más arriba nada
-// se mueve y sale «1 aviso nuevo»; varios juntos; sin logo a la vista o con movimiento reducido aparece quieto.
+// se mueve ni tapa la conversación; lo que llega sin mirar queda quieto y sólo lo dice el lector; varios juntos; sin logo a la vista o con movimiento reducido aparece quieto.
 //   npm run build && python3 ../motor/scripts/guardia_pruebas.py -- node scripts/prueba-avisos-llegan.mjs
 //   FOTOS=<carpeta>: además deja la captura de la PC, la del celular y el GIF del celular con los cinco avisos.
 import { execFileSync } from "node:child_process";
@@ -118,7 +118,7 @@ const estado = () =>
       esperando: document.querySelectorAll(".av-lugar[data-llega]").length,
       gesto: document.querySelectorAll(".av-gesto").length,
       voz: [...document.querySelectorAll("[data-av-voz] p")].map((p) => p.textContent),
-      nuevos: document.querySelector("[data-avisos-nuevos]")?.textContent ?? null,
+      capsula: !!document.querySelector("[data-avisos-nuevos], .av-nuevos"),
       visible: lugares.every((l) => getComputedStyle(l).opacity === "1"),
       opacidades: lugares.map((l) => `${getComputedStyle(l).opacity} ${l.getAnimations({ subtree: false }).map((a) => a.animationName ?? a.transitionProperty).join()}`),
     };
@@ -142,7 +142,7 @@ try {
     await medida(...medidas);
     await cargar();
     let e = await estado();
-    ok(quietos(e) && !e.nuevos, `${vista}: al abrir, todo quieto (${JSON.stringify(e)})`);
+    ok(quietos(e) && !e.capsula, `${vista}: al abrir, todo quieto (${JSON.stringify(e)})`);
 
     await llega("ok");
     await espera(250);
@@ -200,15 +200,11 @@ try {
     await llega("mal");
     await espera(400);
     e = await estado();
-    ok(e.scroll === antes && !e.fichas && !e.anims && e.nuevos === "1 aviso nuevo", `${vista}: leyendo arriba no se mueve (${antes} → ${e.scroll}) y avisa «${e.nuevos}»`);
+    ok(e.scroll === antes && !e.fichas && !e.anims && !e.capsula && e.voz.length === 1, `${vista}: leyendo arriba no se mueve (${antes} → ${e.scroll}), sin cartel encima, y lo dice («${e.voz[0]}»)`);
     await llega("ok");
     await espera(400);
     e = await estado();
-    ok(e.scroll === antes && e.nuevos === "2 avisos nuevos", `${vista}: con otro, «${e.nuevos}»`);
-    await en(() => document.querySelector("[data-avisos-nuevos]").click());
-    await espera(400);
-    e = await estado();
-    ok(!e.nuevos && e.falta < 8 && quietos(e), `${vista}: al bajar se va la cápsula y están quietos (${JSON.stringify(e)})`);
+    ok(e.scroll === antes && !e.capsula && e.voz.length === 2 && e.lugares === 2, `${vista}: con otro, igual (${e.lugares} lugares, ${JSON.stringify(e.voz)})`);
 
     // Sin mirar (la ventana de fondo): llegan nueve y no hay desfile; una sola cápsula, dicha una vez.
     await cargar();
@@ -217,17 +213,12 @@ try {
     await espera(900);
     e = await estado();
     ok(e.lugares === 9 && quietos(e), `${vista}: sin mirar, los nueve quedan quietos (${e.lugares}, ${e.fichas} fichas, ${e.anims} animaciones)`);
-    ok(e.nuevos === "9 avisos nuevos" && e.voz.length === 1 && e.voz[0] === "9 avisos nuevos", `${vista}: una sola cápsula y dicho una vez («${e.nuevos}», ${JSON.stringify(e.voz)})`);
+    ok(!e.capsula && e.voz.length === 1 && e.voz[0] === "9 avisos nuevos", `${vista}: sin cartel, y dicho una vez con el total (${JSON.stringify(e.voz)})`);
     if (fotos) await foto(`${vista}-sin-ver`);
     await en(() => ((document.hasFocus = window.__foco), window.dispatchEvent(new Event("focus"))));
     await espera(300);
     e = await estado();
-    ok(e.nuevos === "9 avisos nuevos" && !e.anims, `${vista}: al volver a mirar sigue la cápsula y nada se mueve («${e.nuevos}»)`);
-    await en(() => document.querySelector("[data-avisos-nuevos]").click());
-    await espera(500);
-    e = await estado();
-    const [arriba, altoZona] = await en(() => [Math.round(document.querySelector(".conv > .av-lugar").getBoundingClientRect().top - document.querySelector(".conv-zona").getBoundingClientRect().top), document.querySelector(".conv-zona").clientHeight]);
-    ok(!e.nuevos && arriba >= 0 && arriba < altoZona, `${vista}: la cápsula lleva al primero (a ${arriba} px del borde) y se va`);
+    ok(e.lugares === 9 && quietos(e) && !e.capsula && e.voz.length === 1, `${vista}: al volver a mirar siguen en su lugar y nada se mueve ni se repite (${e.anims} animaciones)`);
 
     // Con otro chat abierto: al volver, lo mismo.
     await cargar();
@@ -241,11 +232,7 @@ try {
     await hasta("la vuelta", () => !!document.querySelector(".conv > .av-lugar"));
     await espera(900);
     e = await estado();
-    ok(quietos(e) && e.nuevos === "9 avisos nuevos", `${vista}: al entrar al chat, quietos y una cápsula («${e.nuevos}», ${e.lugares} lugares)`);
-    await en(() => document.querySelector(".conv-zona").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
-    await espera(200);
-    e = await estado();
-    ok(!e.nuevos, `${vista}: al usar la conversación con ellos a la vista, la cápsula se va`);
+    ok(quietos(e) && !e.capsula && e.lugares === 9 && e.voz.join() === "9 avisos nuevos", `${vista}: al entrar al chat, quietos, sin cartel y dichos una vez (${e.lugares} lugares, ${JSON.stringify(e.voz)})`);
 
     // Movimiento reducido.
     await quieto(true);
