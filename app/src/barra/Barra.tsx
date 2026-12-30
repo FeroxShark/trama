@@ -63,7 +63,7 @@ import { tableroFijo } from "../datos/fixtures-tablero";
 import { validar } from "../datos/tablero";
 import { muestraTocada } from "../datos/tocado";
 import { useEsperan } from "./esperan";
-import { useAbrirChat, volverSinAnimar } from "../hilo/abrir-chat/abrir-chat";
+import { volverSinAnimar } from "../hilo/abrir-chat/abrir-chat";
 import { resueltosDe } from "./atencion-vigente";
 import { MODO } from "../modo";
 import { apariencia, LETRA_DEF } from "../tipografia";
@@ -1691,8 +1691,6 @@ export function Barra() {
   // Al irse del chat (la lista o un panel lo tapan sin desmontarlo) se corta lo que estuviera sonando.
   const tapado = angosto && abierta;
   useEffect(() => pausarMedios(), [tapado, panel]);
-  // Del renglón al chat y, en el celular, de vuelta (hilo/abrir-chat/).
-  useAbrirChat(raiz, { sid: activa?.startsWith(LIDER) ? activa.slice(LIDER.length) : null, enLista: angosto && abierta, panel });
   // Arrastrar el borde: mientras dura se escribe directo en el DOM (ni un
   // render de React por movimiento); el estado se asienta al soltar.
   const arrastrar = (e: PunteroReact<HTMLDivElement>) => {

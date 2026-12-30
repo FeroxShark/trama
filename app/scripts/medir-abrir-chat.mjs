@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Cuánto tarda abrir un chat desde la lista, en el celular o en la computadora: del toque al chat pintado. Intercala toques de
-// dedo (`detail: 1`, el que anima: «se abre», src/hilo/abrir-chat/) con toques de teclado (`detail: 0`, que abre sin animar).
+// dedo (`detail: 1`) con toques de teclado (`detail: 0`). Para comparar con la 0.4.23, que animaba los del dedo, `RAIZ`.
 // Sin ventanas ni datos de la persona. `npm run build && node scripts/medir-abrir-chat.mjs`
 // Para comparar: `RAIZ=<otra carpeta app ya compilada>` mide esa; `TAM="1366 768"` la computadora; `TOQUES` cuántos (10).
 import { mkdtempSync, mkdirSync, realpathSync } from "node:fs";
@@ -74,7 +74,7 @@ const volver = async () => {
   await espera(700);
 };
 await volver();
-const tandas = { "teclado (sin animar)": { detail: 0 }, "dedo (animando)": { detail: 1 } };
+const tandas = { "teclado": { detail: 0 }, "dedo": { detail: 1 } };
 for (const t of Object.values(tandas)) Object.assign(t, { ms: [], pintado: [], toque: [], listo: 0, anima: 0 });
 // Los primeros toques no cuentan: pagan lo que todavía está frío. El orden se invierte en cada vuelta, para que ninguna quede siempre primera.
 for (let i = -2; i < TOQUES; i++) {

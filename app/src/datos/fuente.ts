@@ -1241,8 +1241,12 @@ function charlaRemitente(): Mensaje[] {
 const charlas = new Map<string, Mensaje[]>();
 /** El `uuid` inventado del mensaje `i` de una charla de muestra (el de un transcript de verdad lo trae `claude`). */
 const uuidFijo = (sid: string, i: number) => `00000000-0000-4000-9000-${sid.slice(-8)}${String(i).padStart(4, "0")}`;
+/** `eternos` y `tarda` (scripts/prueba-abrir-chat.mjs), con guiones en `HILOS_VARIANTE`: chats de cientos de mensajes, y que llegan tarde como los de otra máquina. */
+const ETERNOS = /(?:^|-)eternos(?:-|$)/.test(MODO.variante ?? "");
+const TARDA_MS = /(?:^|-)tarda(?:-|$)/.test(MODO.variante ?? "") ? 700 : 0;
 const charla = (sid: string) => {
   let c = charlas.get(sid);
+  if (!c && ETERNOS) charlas.set(sid, (c = charlaLarga(LIDERES.lideres[0]!.id, 600 + 30 * (sid.charCodeAt(sid.length - 1) % 8))));
   if (!c) charlas.set(sid, (c = MODO.boceto ? charlaBoceto() : MODO.captura === "lista-celular" ? charlaDeLaLista() : MODO.real ? charlaReal([265, 193, 331].map((tono) => imagenFija(960, 600, tono))) : MODO.captura === "lider-sistema" ? MODO.variante?.startsWith("remitente") ? charlaRemitente() : charlaSistema(sid, MODO.variante === "ocho", MODO.variante === "medias") : MODO.captura === "lider-nota-compactar" ? charlaNotaCompactar(sid) : MODO.captura === "lider-tablero-dejado" ? charlaDejado(sid) : MODO.captura === "lider-avisos" ? charlaLimite(sid) : MODO.captura === "lider-cambio-motor" ? charlaCambio(sid) : MODO.captura === "lider-imagenes" ? charlaImagenes(sid) : MODO.captura === "lider-preguntas" && MODO.variante === "contestada" ? charlaPreguntaContestada() : MODO.captura === "lider-preguntas" && MODO.variante === "terminada" ? charlaPreguntaTerminada() : MODO.captura === "mision" && MISION_LLENA && !MODO.real ? charlaMision(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "fondo" ? charlaConFondo(sid) : MODO.captura === "lider-techo" || (MODO.captura === "lider-trabaja" && vTecho() !== "nada") ? charlaTecho(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "turno" ? charlaLarga(sid, 90) : MODO.captura === "lider-editar" ? charlaEditar(sid) : MODO.captura === "lider-revision" ? charlaRevision(sid) : MODO.captura === "lider-tabla" ? charlaTabla(sid) : MODO.captura === "lider-larga" ? charlaRespuestaLarga(sid) : MODO.captura === "lider-listas" ? charlaListas(sid, MODO.variante === "numeros") : MODO.captura === "lider-pensando" && MODO.variante !== "vivo" ? charlaPensando(sid) : MODO.captura === "lider-intermedios" ? charlaIntermedios(sid) : MODO.captura === "lider-pasos" ? charlaPasos(sid, MODO.variante) : MODO.captura === "lider-registro" ? charlaRegistro(sid) : MODO.captura === "lider-formato" ? (MODO.variante === "larga" ? charlaLarga(sid) : MODO.variante === "paginada" ? charlaLarga(sid, 900) : MODO.variante === "rayitas-decisiones" ? charlaRayitasDecisiones(sid) : charlaFormato(sid, MODO.variante === "pegado")) : MODO.captura === "lider-celular" ? charlaCelular(sid) : MODO.captura === "lider-limpio" ? charlaLimpio(sid, MODO.variante) : charlaLider(sid)));
   return c;
 };
@@ -3257,6 +3261,7 @@ const fija: Fuente = {
   async liderConversacion(sid, antes, opts) {
     if (MODO.captura === "leyendo") return new Promise<RespuestaHilo>(() => {});
     if (MODO.variante === "rayitas-3000") return paginaLenta(sid, antes, opts, (i) => uuidFijo(sid, i));
+    if (TARDA_MS) await new Promise((r) => setTimeout(r, TARDA_MS));
     const c = charla(sid);
     const hasta = Math.min(c.length, antes ?? c.length);
     // La conversación larga llega entera: lo que se mide es pintarla, no paginarla.
