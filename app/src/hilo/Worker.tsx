@@ -3,7 +3,7 @@
 // vista de un subagente (Subagente.tsx). Los pasos los arma el main de su transcript (src/hilo/usePasos.ts); lo que se saca de ellos
 // (frases, grupos, tramos, cambios, rutas) es de worker-datos.ts. A un worker no se le escribe: acá sólo se mira, y se lo para.
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject, startTransition, useEffect } from "react";
-import { ArrowRightLeft, Check, ChevronRight, Copy, Ellipsis, FileText, GitCommitHorizontal, Info, LoaderCircle, MessageSquare, Square, Timer, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { ArrowRightLeft, Check, ChevronRight, Copy, Ellipsis, FileText, GitCommitHorizontal, ImageIcon, Info, LoaderCircle, MessageSquare, Square, Timer, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import { comoSettle, type Estado, type Hilo } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
 import type { Detalle, Paso, TipoPaso, VistaPasos } from "../datos/pasos";
@@ -29,7 +29,9 @@ import { Filas } from "./Diff";
 import { BotonRepeticion } from "./Repeticion";
 import { Escenario } from "./worker-escenario/Escenario";
 import { comoHerramientas, escenaDe } from "./worker-escenario/escenario-logica";
-import { EnlaceArchivo, EnlaceTexto, FotoArchivo } from "./VerArchivo";
+import { EnlaceArchivo, EnlaceTexto } from "./VerArchivo";
+import { ImagenLocal } from "./Imagenes";
+import { rutaImagen } from "../../electron/imagen-ruta";
 import { defDe } from "./modelos";
 import { MODELOS_WORKER, modeloDe } from "./opciones";
 import { SeguirCon } from "./SeguirCon";
@@ -87,6 +89,8 @@ import { Tooltip } from "../ui/apoyo";
 /** El dibujo de cada tipo de paso: pensar y texto son propios; las herramientas salen del mapa único de ./accion-tipo.ts. */
 const PROPIOS: Record<string, LucideIcon> = { pensar: Ellipsis, texto: MessageSquare };
 const ICONO = (t: TipoPaso): LucideIcon => (TIPO_DE_CLAVE[t] ? iconoAccion(TIPO_DE_CLAVE[t]) : (PROPIOS[t] ?? iconoAccion("otra")));
+/** El de un paso: mirar una foto no lleva el de leer. */
+const iconoDe = (p: Paso): LucideIcon => (p.detalle.clase === "leer" && p.detalle.imagen ? ImageIcon : ICONO(p.tipo));
 
 const compacto = (n: number) => new Intl.NumberFormat(locale(), { notation: "compact", maximumFractionDigits: 1 }).format(n);
 
@@ -314,7 +318,17 @@ function crudoDe(p: Paso, cwd: string | null): { linea: ReactNode; copia: string
         copia: d.comando.t,
       };
     case "leer":
-      return ruta("Read", d.ruta, "leer");
+      // Una foto ya se ve grande abajo: la ruta va sola, sin «Read» ni la miniatura al lado.
+      return d.imagen
+        ? {
+            linea: (
+              <EnlaceTexto ruta={rutaEnCwd(d.ruta, cwd) ?? d.ruta} className="wk-ruta" tip={t("wk.abrirArchivo", { ruta: d.ruta })}>
+                {rutaRelativa(d.ruta, cwd)}
+              </EnlaceTexto>
+            ),
+            copia: d.ruta,
+          }
+        : ruta("Read", d.ruta, "leer");
     case "editar":
       return ruta("Edit", d.ruta, "editar");
     case "escribir":
@@ -332,6 +346,20 @@ function crudoDe(p: Paso, cwd: string | null): { linea: ReactNode; copia: string
   }
 }
 
+/**
+ * La foto que miró o está mirando, lo más grande que entre en su caja. La carga, el motivo si no se puede ver y el visor al
+ * tocarla son los de las imágenes del chat (./Imagenes.tsx).
+ */
+function FotoPaso({ ruta }: { ruta: string }) {
+  const nombre = nombreDeArchivo(ruta);
+  // Una ruta relativa sin carpeta no se ubica, y de una AVIF o una HEIC no hay cómo pedir los bytes: se dice.
+  return (
+    <div className="wk-foto">
+      {rutaImagen(ruta) ? <ImagenLocal key={ruta} ruta={ruta} alt={nombre} /> : <p className="wk-vacio">{t("wk.fotoFormato", { nombre })}</p>}
+    </div>
+  );
+}
+
 /** El cuerpo de un paso: el diff, lo escrito, lo leído, los resultados o la salida. */
 function cuerpoDe(p: Paso, cwd: string | null, vive: boolean, colgado: boolean, corte: number | null): ReactNode {
   const d: Detalle = p.detalle;
@@ -347,10 +375,7 @@ function cuerpoDe(p: Paso, cwd: string | null, vive: boolean, colgado: boolean, 
       );
     case "leer":
       return d.imagen ? (
-        <div className="wk-ag">
-          <p className="wk-vacio">{t("wk.sinSalida")}</p>
-          {archivoDeRuta(d.ruta, "leer") ? <FotoArchivo a={archivoDeRuta(d.ruta, "leer")!} /> : null}
-        </div>
+        <FotoPaso ruta={rutaEnCwd(d.ruta, cwd) ?? d.ruta} />
       ) : (
         <>
           <Filas filas={filasLeidas(d.texto?.t ?? "", d.desde)} lang={extension(d.ruta)} />
@@ -403,7 +428,7 @@ function cuerpoDe(p: Paso, cwd: string | null, vive: boolean, colgado: boolean, 
           {d.pasos.length ? (
             <ul className="wk-sub">
               {d.pasos.map((s) => {
-                const S = ICONO(s.tipo);
+                const S = iconoDe(s);
                 return (
                   <li key={s.id}>
                     <S size={13} strokeWidth={1.8} />

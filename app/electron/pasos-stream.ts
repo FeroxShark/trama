@@ -14,6 +14,7 @@
 // Sin Electron: lo prueba `tests/pasos-stream.test.ts` con un stream de agy con la forma real.
 import { stat } from "node:fs/promises";
 import { ColaDeLineas, TOPES, contarDiff, cortar, encabezadoVacio, lineasDe, type Cambio, type CambioPasos, type Detalle, type Encabezado, type Paso, type VistaPasos, type ArchivoTocado } from "./pasos.ts";
+import { ES_IMAGEN } from "./imagen-ruta.ts";
 import { sumaVacia, totalDe, type Suma } from "./transcripts.ts";
 
 const obj = (x: unknown): Record<string, unknown> | null => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : null);
@@ -40,8 +41,6 @@ const textoDe = (x: unknown): string => {
 
 /** Que un archivo se haya escrito hace menos de esto es "se está escribiendo ahora": ahí la hora real de la línea es la del archivo. */
 const FRESCO_MS = 5000;
-
-const ES_IMAGEN = /\.(?:png|jpe?g|gif|webp|bmp|avif|heic)$/i;
 
 type Categoria = "correr" | "leer" | "buscar" | "editar" | "escribir" | "otro";
 /** De qué clase es una herramienta, por su nombre (agy, opencode, codex, grok y dsh las llaman distinto). */
@@ -507,7 +506,7 @@ export class ArmadorStream {
       paso = this.agregar({ ...base, tipo: "correr", titulo: una(comando, TOPES.titulo), detalle: { clase: "correr", comando: cortar(comando, TOPES.entrada * 4), descripcion: str(e.Description) || str(e.description) || null, salida: null, codigo: null, interrumpido: false, fondo: e.WaitMsBeforeAsync !== undefined || e.run_in_background === true } });
     } else if (cat === "leer") {
       const ruta = rutaDe(e);
-      paso = this.agregar({ ...base, tipo: "leer", titulo: ruta, detalle: { clase: "leer", ruta, desde: nat(e.StartLine) ?? nat(e.offset), lineas: null, total: null, imagen: false, texto: null } });
+      paso = this.agregar({ ...base, tipo: "leer", titulo: ruta, detalle: { clase: "leer", ruta, desde: nat(e.StartLine) ?? nat(e.offset), lineas: null, total: null, imagen: ES_IMAGEN.test(ruta), texto: null } });
     } else if (cat === "buscar") {
       const patron = primero(e, ["Query", "query", "Pattern", "pattern", "Url", "URL", "url", "SearchPattern"]);
       const ruta = primero(e, ["SearchPath", "SearchDirectory", "Path", "path", "DirectoryPath"]) || null;
@@ -546,7 +545,6 @@ export class ArmadorStream {
       p.estado = error ? "fallo" : "ok";
       p.error = error;
       if (det.clase === "leer" && !error) {
-        det.imagen = ES_IMAGEN.test(det.ruta);
         if (!det.imagen) {
           det.texto = cortar(salida, TOPES.lectura);
           det.lineas = lineasDe(salida);

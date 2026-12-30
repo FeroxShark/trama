@@ -12,6 +12,12 @@ export const TIPO_POR_EXT: Readonly<Record<string, string>> = {
   bmp: "image/bmp",
 };
 
+/**
+ * ¿La ruta que abre un worker es de una imagen? Con esto su paso es «mirar» desde que empieza, sin esperar el resultado. Más
+ * ancha que `TIPO_POR_EXT`: una AVIF o una HEIC también se miran, aunque acá no se puedan mostrar.
+ */
+export const ES_IMAGEN = /\.(?:png|jpe?g|gif|webp|bmp|avif|heic)$/i;
+
 export type RutaImagen = {
   /** `win32`: empieza con una unidad (`C:\`); `posix`: con `/`. */
   estilo: "win32" | "posix";

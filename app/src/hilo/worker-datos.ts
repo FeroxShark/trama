@@ -34,7 +34,7 @@ export function frasePaso(p: Paso, vive = true): string {
       return f(p, vive, "comando");
     }
     case "leer":
-      return f(p, vive, "leer", { q: base(d.ruta) || t("wk.unArchivo") });
+      return f(p, vive, d.imagen ? "mirar" : "leer", { q: base(d.ruta) || t("wk.unArchivo") });
     case "editar":
       return f(p, vive, "editar", { q: base(d.ruta) || t("wk.unArchivo") });
     case "escribir":

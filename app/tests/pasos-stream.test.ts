@@ -170,6 +170,15 @@ test("grok: lo que lee, corre y edita, con su salida; una imagen va sin texto", 
   assert.ok(foto!.clase === "leer" && foto.imagen && foto.texto === null);
 });
 
+test("stream: una ruta de imagen ya es «mirar» antes de tener resultado", async () => {
+  const ruta = path.join(tmp, "mirando.stream.jsonl");
+  writeFileSync(ruta, JSON.stringify({ type: "assistant", message: { id: "m1", content: [{ type: "tool_use", id: "1", name: "read_file", input: { target_file: "/o/foto.webp" } }] } }) + "\n");
+  const a = new ArmadorStream(ruta, { inicio: 0 });
+  await a.leer();
+  const d = a.pasos[0]!.detalle;
+  assert.ok(a.pasos[0]!.estado === "corriendo" && d.clase === "leer" && d.imagen);
+});
+
 test("opencode y codex: herramientas con su salida (opencode con hora real)", async () => {
   const f = path.join(tmp, "oc.stream.jsonl");
   const T = 1794485452690;

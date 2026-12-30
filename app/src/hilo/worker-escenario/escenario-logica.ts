@@ -190,7 +190,7 @@ export function imagenesDe(pasos: readonly Paso[]): { n: number; ruta: string }[
   const porRuta = new Map<string, number>();
   for (const p of pasos) {
     const d = p.detalle;
-    if (d.clase !== "leer" || !d.imagen) continue;
+    if (d.clase !== "leer" || !d.imagen || p.estado === "fallo") continue;
     porRuta.delete(d.ruta);
     porRuta.set(d.ruta, p.n);
   }

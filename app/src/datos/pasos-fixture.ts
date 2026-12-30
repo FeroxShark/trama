@@ -222,7 +222,7 @@ const CONSIGNA_ATLAS = "Auditá los índices de la tabla rutas en la base de atl
 const CWD_ATLAS = "/home/usuario/proy/atlas";
 
 /** `pensando`: el último paso es un pensamiento sin terminar; `muchos`: la de `trabajando` con 300 pasos más (la línea de tiempo no se amontona). */
-export type VarianteHilo = "trabajando" | "trabado" | "termino" | "fallo" | "pensando" | "muchos";
+export type VarianteHilo = "trabajando" | "trabado" | "termino" | "fallo" | "pensando" | "muchos" | "foto" | "foto-ancha" | "foto-falta";
 
 /** Una corrida con cada cosa que la vista sabe contar: pensamientos cortos y largos, búsquedas y lecturas seguidas, ediciones, un commit y, según `variante`, cómo termina. */
 export function pasosHiloFijos(id: string, variante: VarianteHilo): VistaPasos {
@@ -285,7 +285,15 @@ export function pasosHiloFijos(id: string, variante: VarianteHilo): VistaPasos {
   // Los que siguen corriendo se corren al ahora: el paso en curso lleva lo que dice la captura (con el reloj quieto, siempre lo mismo).
   let correrA: number | null = null;
 
-  if (variante === "pensando") {
+  if (variante === "foto" || variante === "foto-ancha" || variante === "foto-falta") {
+    // Miró una foto y ahora mira otra: una parada y una apaisada, en los dos lugares (el de ahora y un paso viejo).
+    const mirar = (ruta: string, seg: number | null, mas: Partial<Paso> = {}) => hacer("leer", ruta, seg, { clase: "leer", ruta, desde: null, lineas: null, total: null, imagen: true, texto: null }, mas);
+    const [parada, apaisada] = ["/muestra/fotos/900x1400-25.png", "/muestra/fotos/1600x900-210.png"];
+    mirar(variante === "foto-ancha" ? parada : apaisada, 2);
+    bash("npm run captura -- rutas", "Saca la captura de la pantalla", 12, "lista");
+    correrA = 6;
+    mirar(variante === "foto" ? parada : variante === "foto-ancha" ? apaisada : "/muestra/fotos/falta.png", null, { estado: "corriendo" });
+  } else if (variante === "pensando") {
     correrA = 12;
     pasos.push(paso("pensar", "", reloj, null, { clase: "pensar" }, { estado: "corriendo" }));
   } else if (variante === "trabajando" || variante === "muchos") {

@@ -167,6 +167,54 @@
   flex: 1;
   overflow: auto;
 }
+/* ---- La foto que está mirando: entera, lo más grande que entre ---- */
+.wk-foto {
+  display: flex;
+  min-height: 12rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--esp-2);
+}
+.wk-foto > .wk-vacio {
+  text-align: center;
+}
+.wk-foto .img-local[data-estado="lista"] img {
+  max-width: 100%;
+  max-height: 24rem;
+}
+/* En la escena y en el detalle la caja manda: la foto la llena sin recortarse ni estirarse. */
+:is(.esc-paso, .esc-det-paso) .wk-cuerpo:has(> .wk-foto) {
+  display: flex;
+  flex-direction: column;
+}
+:is(.esc-paso, .esc-det-paso) .wk-foto {
+  position: relative;
+  flex: 1;
+}
+:is(.esc-paso, .esc-det-paso) .wk-foto .img-local:is([data-estado="lista"], [data-estado="hueco"]) {
+  position: absolute;
+  inset: var(--esp-2);
+  display: flex;
+  width: auto;
+  max-width: none;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+:is(.esc-paso, .esc-det-paso) .wk-foto .img-local[data-estado="lista"] img {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: contain;
+}
+/* En la PC la caja toma lo que sobra, que a veces es poco: con una foto se le da alto de verdad. */
+.esc-escena:has(.wk-foto) {
+  min-height: min(38rem, 74vh);
+}
+
 .esc-vacio {
   margin: 0;
   color: var(--apagado);
@@ -614,6 +662,22 @@
   }
   .esc-obj {
     height: 17rem;
+  }
+  /* Con una foto la caja crece hasta su forma: a lo ancho entera, y una parada hasta casi la pantalla. */
+  .esc-escena:has(.wk-foto) {
+    min-height: 0;
+  }
+  .esc-obj:has(.wk-foto) {
+    height: auto;
+    min-height: 17rem;
+  }
+  .esc-paso .wk-foto .img-local:is([data-estado="lista"], [data-estado="hueco"]) {
+    position: static;
+    width: 100%;
+  }
+  .esc-paso .wk-foto .img-local[data-estado="lista"] img {
+    height: auto;
+    max-height: 52svh;
   }
   /* La pregunta se ve entera: con sus opciones una debajo de otra no entra en el alto fijo. */
   .esc-obj[data-que="pregunta"] {

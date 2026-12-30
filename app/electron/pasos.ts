@@ -10,6 +10,7 @@
 // Todo lo largo se corta con su marca (`Cortado`: lo que queda, el tamaño original y si se recortó).
 // Sin Electron: lo prueba `tests/pasos.test.ts` con transcripts falsos.
 import path from "node:path";
+import { ES_IMAGEN } from "./imagen-ruta.ts";
 import { silencio } from "./log.ts";
 import { abrirTranscript, type Abierto } from "./transcript-zst.ts";
 import { sumaVacia, totalDe, type Suma } from "./transcripts.ts";
@@ -606,7 +607,7 @@ export class ArmadorPasos {
     switch (nombre) {
       case "Read": {
         const ruta = str(e.file_path);
-        paso = this.agregar({ ...base, tipo: "leer", titulo: ruta, detalle: { clase: "leer", ruta, desde: nat(e.offset), lineas: null, total: null, imagen: false, texto: null } });
+        paso = this.agregar({ ...base, tipo: "leer", titulo: ruta, detalle: { clase: "leer", ruta, desde: nat(e.offset), lineas: null, total: null, imagen: ES_IMAGEN.test(ruta), texto: null } });
         break;
       }
       case "Grep":
@@ -700,7 +701,8 @@ export class ArmadorPasos {
     switch (det.clase) {
       case "leer": {
         const f = obj(r?.file);
-        det.imagen = imagenes > 0 || r?.type === "image";
+        // Un fallo no dice qué había: sigue valiendo lo que decía la ruta.
+        if (!mal) det.imagen = imagenes > 0 || r?.type === "image";
         if (!mal && !det.imagen) {
           const cuerpo = texto || str(f?.content);
           det.texto = cortar(cuerpo, TOPES.lectura);

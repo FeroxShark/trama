@@ -90,7 +90,8 @@ function CabObjeto({ p, dicho }: { p: Paso; dicho: string }) {
   // Un comando se nombra con su frase, que suele estar en el título de abajo («Trabado: corre los tests»): una vez alcanza. Un archivo se
   // queda: su encabezado lleva además cuánto cambió.
   const archivo = d.clase === "leer" || d.clase === "editar" || d.clase === "escribir" || d.clase === "buscar";
-  if (!archivo && dicho.toLocaleLowerCase().includes(nombre.toLocaleLowerCase())) return null;
+  // De una foto, igual: «Mirando m.png» ya está abajo y ese renglón le come alto.
+  if ((!archivo || clase === "mirar") && dicho.toLocaleLowerCase().includes(nombre.toLocaleLowerCase())) return null;
   return (
     <div className="esc-obj-cab">
       <Icono size={15} strokeWidth={2} aria-hidden="true" />

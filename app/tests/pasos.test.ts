@@ -6,6 +6,10 @@ import { appendFileSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ArmadorPasos, ColaDeLineas, TOPES, contarDiff, cortar, type Detalle, type Paso } from "../electron/pasos.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
+import { frasePaso } from "../src/hilo/worker-datos.ts";
+import { cambiarIdioma } from "../src/i18n/index.ts";
+
+cambiarIdioma("es");
 
 const tmp = carpetaTemporal("hilos-pasos-");
 const T0 = Date.parse("2026-03-10T12:00:00Z");
@@ -84,6 +88,17 @@ test("leyó una imagen: sin texto, marcada", async () => {
   const d = det(a.pasos[0], "leer");
   assert.equal(d.imagen, true);
   assert.equal(d.texto, null);
+});
+
+test("una ruta de imagen ya es «mirar» desde que empieza, y un fallo no la vuelve texto", async () => {
+  const mirando = await leer(tarea("t") + asist("m1", uso("tu1", "Read", { file_path: "/x/m.PNG" }), 1));
+  assert.deepEqual([mirando.pasos[0].estado, det(mirando.pasos[0], "leer").imagen, frasePaso(mirando.pasos[0])], ["corriendo", true, "Mirando m.PNG"]);
+  const fallo = await leer(tarea("t") + asist("m1", uso("tu1", "Read", { file_path: "/x/m.png" }), 1) + resultado("tu1", "File does not exist.", 2, undefined, true));
+  assert.equal(det(fallo.pasos[0], "leer").imagen, true);
+  // Si la respuesta vino como texto, no era una imagen: se lee.
+  const texto = await leer(tarea("t") + asist("m1", uso("tu1", "Read", { file_path: "/x/m.png" }), 1) + resultado("tu1", "version https://git-lfs", 2, { type: "text" }));
+  const d = det(texto.pasos[0], "leer");
+  assert.deepEqual([d.imagen, d.texto?.t, frasePaso(texto.pasos[0])], [false, "version https://git-lfs", "Leyó m.png"]);
 });
 
 test("buscó: patrón, ruta y cuántos resultados", async () => {
