@@ -87,10 +87,14 @@
    "motivo": "sólo cuando el cambio la toca",
    "mira": ["src/barra/ActualizarCelu.tsx", "src/barra/actualizar-celu.css", "src/barra/AvisoCelu.tsx", "electron/actualizacion-trama.ts", "electron/actualizador.ts", "electron/clave-pc.ts", "electron/remoto.ts", "electron/remoto-armar.ts", "electron/remoto-config.ts", "electron/remoto-https.ts", "electron/remoto-cliente.ts", "electron/tailnet.ts", "electron/token.ts", "electron/llave.ts", "electron/identidad.ts", "scripts/motor-actualizar-falso.mjs"]
   },
+  "achicar-video": {
+   "s": 60,
+   "ci": "linux-ventana",
+   "mira": ["src/datos/achicar-video", "src/datos/achicar-cargar.ts", "scripts/achicar-video/"]
+  },
   "enviar-red": {
    "s": 22,
-   "ci": false,
-   "motivo": "sólo cuando el cambio la toca",
+   "ci": "linux-ventana",
    "mira": ["src/hilo/salida.ts", "src/hilo/salida-app.ts", "src/hilo/salida-marca.ts", "src/hilo/SalidaGlobos.tsx", "src/hilo/adjuntar-logica.ts", "src/datos/sin-mandar.ts", "src/datos/subir-por-partes.ts", "electron/archivos.ts", "electron/remoto-cliente.ts"]
   },
   "enviar-ya": {

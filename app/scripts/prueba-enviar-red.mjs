@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Enviar con adjuntos por el camino de verdad: la web del celular (412×915) servida por la app, los archivos subiendo en partes por una red
 // frenada y un `claude` falso que anota lo que le llega. Cada caso en su chat y su perfil, todos a la vez: (a) Enviar en el acto y un texto
-// atrás, (b) cambiar de chat, (c) recargar, (d) cortar la red 5 s y (e) Cancelar. Se compara contra lo que recibió el agente: en orden, una
+// atrás, (b) cambiar de chat, (c) recargar, (d) cortar la red 5 s, (e) Cancelar y
+// (g) un video de verdad de más de 25 MB, que se achica en la página. Se compara contra lo que recibió el agente: en orden, una
 // sola vez y con los archivos enteros. La lógica suelta: tests/salida.test.ts. Sin red ni Chrome de por medio: prueba-enviar-ya.mjs.
 //   npm run build && python3 "$PA_GUARDIA" -- node scripts/prueba-enviar-red.mjs
 //   FOTOS=<carpeta>   además deja las capturas        SOLO=a,d   corre sólo esos casos
@@ -38,6 +39,11 @@ const FOTO = path.join(tmp, "m/obra.jpg");
 const VIDEO = path.join(tmp, "m/recorrida.mp4");
 execFileSync("convert", ["-size", "4000x3000", "xc:gray50", "+noise", "Random", "-quality", "90", FOTO], { timeout: 60000, stdio: "ignore" });
 writeFileSync(VIDEO, randomBytes(8 * 1024 * 1024));
+const GRANDE = path.join(tmp, "m/cumple.mp4");
+if (!process.env.SOLO || process.env.SOLO.split(",").includes("g")) {
+  // 20 s de 1080p con ruido y sonido: unos 30 MB, por encima del tope de un adjunto.
+  execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=30:d=20", "-f", "lavfi", "-i", "sine=f=440:d=20", "-vf", "noise=alls=20:allf=t+u", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-b:v", "13000k", "-minrate", "13000k", "-maxrate", "13000k", "-bufsize", "13000k", "-c:a", "aac", "-shortest", GRANDE], { timeout: 60000, stdio: "ignore" });
+}
 const huella = (b) => createHash("sha256").update(b).digest("hex");
 const HUELLA_VIDEO = huella(readFileSync(VIDEO));
 const DICHO = path.join(tmp, "dicho.jsonl");
@@ -232,7 +238,7 @@ async function celular(navegador) {
     await hasta(() => !window.__vieja, "la recarga");
     await cargada();
   };
-  return { cdp, en, hasta, red, abrir, recargar, chatNuevo, aLaLista, abrirChat, escribir, enviar, mandarConAdjuntos, globos, aMitad, salio, enElChat, foto, partes };
+  return { cdp, en, hasta, red, abrir, recargar, chatNuevo, aLaLista, abrirChat, poner, escribir, enviar, mandarConAdjuntos, globos, aMitad, salio, enElChat, foto, partes };
 }
 
 /** Lo que la app hace con la foto antes de mandarla (src/hilo/adjuntos.ts, `prepararImagen`): a 2000 px de lado y JPEG 0,85. */
@@ -356,6 +362,42 @@ const casos = {
     await c.recargar();
     await c.abrirChat(sid);
     ok((await c.globos()).length === 0 && delChat(sid).length === 1, "(e) tras recargar tampoco sale");
+  },
+
+  async g(c) {
+    const sid = await c.chatNuevo("caso g: hola");
+    await c.red(false, SUBIDA * 3);
+    await c.poner("fotos", [GRANDE]);
+    await c.hasta(() => document.querySelectorAll(".adj-ficha").length === 1, "(g) la ficha del video");
+    await c.escribir("caso g: el cumple");
+    await c.enviar();
+    await c.hasta(() => /Achicando/.test(document.querySelector("[data-salida-pie]")?.textContent ?? ""), "(g) que diga que achica");
+    await c.foto("g-achicando.png");
+    // En cada cuadro: si el globo de salida y el mensaje ya mandado se ven a la vez, el mensaje se lee dos veces.
+    await c.en(() => {
+      window.__doble = 0;
+      let antes = performance.now();
+      const mirar = (t) => {
+        const con = [...document.querySelectorAll(".conv .yo")].filter((e) => e.textContent.includes("el cumple") && e.getClientRects().length).length;
+        if (con > 1) window.__doble += t - antes;
+        antes = t;
+        requestAnimationFrame(mirar);
+      };
+      requestAnimationFrame(mirar);
+    });
+    await c.hasta(() => /Subiendo/.test(document.querySelector("[data-salida-pie]")?.textContent ?? ""), "(g) que diga que sube", 90);
+    await c.foto("g-subiendo.png");
+    await llega(() => delChat(sid).some((t) => t.includes("el cumple")), "(g) el video al agente", 60);
+    await c.hasta(() => !document.querySelector(".salida-globo"), "(g) el globo se va");
+    await c.hasta(() => [...document.querySelectorAll(".conv .yo")].some((e) => e.textContent.includes("el cumple")), "(g) el mensaje en el chat");
+    await c.foto("g-llego.png");
+    const doble = Math.round(await c.en(() => window.__doble));
+    ok(doble < 100, `(g) al salir, el mensaje no se ve dos veces (${doble} ms)`);
+    const rutas = [...delChat(sid).join("\n").matchAll(RUTA)].map((m) => m[1]);
+    const mb = (f) => statSync(f).size / 1048576;
+    ok(rutas.length === 1 && mb(GRANDE) > 25 && mb(rutas[0]) <= 25, `(g) llegó un solo video y entra en el tope (${mb(GRANDE).toFixed(1)} → ${rutas.map((r) => mb(r).toFixed(1)).join(", ")} MB)`);
+    const sonda = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,codec_name:format=duration", "-of", "json", rutas[0]], { encoding: "utf8" }));
+    ok(Math.abs(Number(sonda.format.duration) - 20) < 0.5 && sonda.streams.some((x) => x.codec_type === "audio"), `(g) dura lo mismo y tiene sonido (${Number(sonda.format.duration).toFixed(1)} s, ${sonda.streams.map((x) => x.codec_name).join(" + ")})`);
   },
 };
 
