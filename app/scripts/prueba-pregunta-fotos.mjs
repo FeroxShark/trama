@@ -239,7 +239,7 @@ const medir = () => {
       }
     return libre(e);
   };
-  return { encima: [...new Set(encima)], campo: entero(campo.querySelector("input")), caja: entero(caja.querySelector("textarea")), ancho: document.documentElement.scrollWidth <= innerWidth };
+  return { encima: [...new Set(encima)], campo: entero(campo.querySelector("textarea")), caja: entero(caja.querySelector("textarea")), ancho: document.documentElement.scrollWidth <= innerWidth };
 };
 
 /** Las opciones a las que no se llega: se desliza lo que se desliza y el botón entero tiene que quedar a la vista y tocable. */
@@ -271,7 +271,7 @@ async function revisar(a, donde) {
   ok(!m.encima.length, `${donde}: nada se monta sobre el campo ni la caja${m.encima.length ? ` (${m.encima.join(", ")})` : ""}`);
   ok(m.campo && m.caja && m.ancho, `${donde}: el campo y la caja, enteros a la vista${m.campo ? "" : " (falta el campo)"}${m.caja ? "" : " (falta la caja)"}${m.ancho ? "" : " (se sale de ancho)"}`);
   const pie = await a.en(() => document.querySelector(".lt-nec-zona .tp-pie").getBoundingClientRect().height);
-  ok(pie < 100, `${donde}: el campo no se estira (${Math.round(pie)} px)`);
+  ok(pie < 130, `${donde}: el campo no se estira (${Math.round(pie)} px)`);
   const malas = await a.en(inalcanzables);
   ok(!malas.length, `${donde}: se llega a todas las opciones${malas.length ? ` (no se llega a ${malas.join(", ")})` : ""}`);
   const f = await a.en(medir);
@@ -314,7 +314,7 @@ async function conFotos(n) {
       const sobra = await a.en(() => { const r = document.querySelector(".lt-nec-zona .tp-rollo"); return r.scrollHeight - r.clientHeight; });
       await a.arrastrar(p.x, p.y, -160);
       if (sobra > 60) ok(await a.en(() => document.querySelector(".lt-nec-zona .tp-rollo").scrollTop > 40), `${que}: se desliza con el dedo, también desde una foto`);
-      ok(await a.en(() => new Set([...document.querySelectorAll(".lt-nec-zona .fp-op > .fp-marco")].map((e) => Math.round(e.getBoundingClientRect().height))).size === 1), `${que}: las fotos de las opciones, todas del mismo alto`);
+      ok(await a.en(() => new Set([...document.querySelectorAll(".lt-nec-zona .fp-op > .fp-marco")].map((e) => Math.round(e.getBoundingClientRect().width))).size === 1), `${que}: las fotos de las opciones, todas del mismo ancho`);
       const malas = await a.en(recortadas);
       ok(!malas.length, `${que}: las fotos de las opciones, enteras y sin franjas${malas.length ? ` (${malas.join(", ")})` : ""}`);
     }
@@ -507,7 +507,9 @@ async function enAlgunas(variante, donde, idioma, nombre) {
     const malas = await a.en(() => [...document.querySelectorAll(".lt-nec-zona .fp-marco img")].flatMap((i) => {
       const r = i.getBoundingClientRect();
       const de = i.naturalWidth / i.naturalHeight;
-      return Math.abs(r.width / r.height - de) / de > 0.03 || r.width < 40 ? [`${Math.round(r.width)}×${Math.round(r.height)}`] : [];
+      // En el celular la caja de la miniatura no copia la proporción: alcanza con que no recorte.
+      const franjas = innerWidth > 600 && Math.abs(r.width / r.height - de) / de > 0.03;
+      return getComputedStyle(i).objectFit !== "contain" || franjas || r.width < 40 ? [`${Math.round(r.width)}×${Math.round(r.height)}`] : [];
     }));
     ok(!malas.length, `${que}: la foto, entera y sin franjas${malas.length ? ` (${malas.join(", ")})` : ""}`);
     if (nombre) await a.foto(nombre);

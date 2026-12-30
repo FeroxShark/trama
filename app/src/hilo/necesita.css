@@ -726,3 +726,15 @@
     width: 4rem;
   }
 }
+/* Con el teclado abierto y marcando, el campo y «Enviar» comparten renglón: así las opciones siguen teniendo lugar. */
+@media (max-width: 35rem) and (max-height: 40rem) {
+  .lt-nec-zona .tp[data-escena][data-marca] .tp-pie > .tp-campo-fila {
+    flex: 1 1 9rem;
+  }
+  .lt-nec-zona .tp[data-escena][data-marca] .tp-pie > .capsula.tp-enviar[data-marca] {
+    flex: 0 1 8.5rem;
+  }
+  .lt-nec-zona .tp[data-escena][data-marca][data-escribiendo] .tp-saltar {
+    display: none;
+  }
+}
