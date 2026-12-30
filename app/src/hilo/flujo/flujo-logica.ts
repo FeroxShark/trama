@@ -4,6 +4,7 @@
 import type { Estado, Hilo, Lider } from "../../datos/contrato";
 import type { Subagente } from "../../../electron/subagentes";
 import type { EncargoOrquestador } from "../../../electron/orquestador-texto";
+import { tituloTarea } from "../../../electron/titulo-tarea.ts";
 
 export type EstadoNodo = "lider" | "orq" | "run" | "decision" | "error" | "verify" | "ok" | "queue" | "pausa";
 export type TipoNodo = "lider" | "orquestador" | "subagente" | "worker";
@@ -132,7 +133,7 @@ export type ParamsGrafo = {
   subagentes: readonly Subagente[];
   /** Encargos del Orquestador de fondo del líder (sin ellos el mapa queda igual que antes). */
   orquestadores?: readonly EncargoOrquestador[];
-  /** Títulos legibles ya resueltos para los workers (p. ej. `tareaDe(h)`). */
+  /** Cómo nombrar a un worker sin título ni tarea (p. ej. `tareaDe(h)`: «Arrancando…»). */
   tituloWorker: (h: Hilo) => string;
   /** Formateador de tiempo relativo/transcurrido. */
   tiempoWorker: (h: Hilo, est: Estado) => string;
@@ -593,7 +594,8 @@ function construirNodoWorker(h: Hilo, estHilo: Estado, est: EstadoNodo, x: numbe
     id: `w:${h.id}`,
     tipo: "worker",
     estado: est,
-    titulo: p.tituloWorker(h),
+    // El mismo nombre corto que adentro del worker; sin tarea, lo que diga la barra.
+    titulo: h.titulo || tituloTarea(h.tarea) || p.tituloWorker(h),
     subtitulo,
     modelo,
     contexto,

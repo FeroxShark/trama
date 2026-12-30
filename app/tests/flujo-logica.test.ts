@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import type { Estado, Hilo, Lider } from "../src/datos/contrato.ts";
 import type { Subagente } from "../electron/subagentes.ts";
 import type { EncargoOrquestador } from "../electron/orquestador-texto.ts";
+import { tituloTarea } from "../electron/titulo-tarea.ts";
 import { etiquetarWorkersSinLider, novedadesDe, pasosDeVista, SIN_HECHOS, sumarHechos, trazoDe } from "../src/hilo/flujo/flujo-etiquetas.ts";
 import { tDe } from "../src/i18n/index.ts";
 import {
@@ -702,4 +703,28 @@ test("con la medida vacía el mapa queda igual que sin ella", () => {
       const { altoCaja: _, ...sin } = hacer(4, alto);
       assert.deepEqual(m, sin, `${forma}, ${alto}`);
     }
+});
+
+test("el worker se llama en Flow como adentro: el título corto, no el brief", () => {
+  const brief = "Objetivo: hacer las texturas finales del conjunto blanco, las que van a la venta.\nArchivos: texturas/";
+  const titulos = (extra: Partial<Hilo>) =>
+    armarGrafo({
+      lider: lider(),
+      liderNuevo: false,
+      actividadLider: null,
+      contextoLider: "",
+      cacheLider: "",
+      workers: [hilo("w1", { tarea: brief, ...extra })],
+      estadoWorker: (h) => h.estado,
+      subagentes: [],
+      tituloWorker: (h) => h.tarea,
+      tiempoWorker: () => "",
+      modeloCorto: (m) => m ?? "",
+      textos: TEXTOS,
+    }).nodos.find((n) => n.tipo === "worker")!.titulo;
+  assert.equal(titulos({ titulo: "Texturas finales del conjunto" }), "Texturas finales del conjunto");
+  assert.equal(titulos({}), tituloTarea(brief));
+  assert.ok(!titulos({}).startsWith("Objetivo"));
+  // Sin tarea todavía, lo que diga la barra («Arrancando…»).
+  assert.equal(titulos({ tarea: "" }), "");
 });
