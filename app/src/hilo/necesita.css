@@ -223,6 +223,15 @@
   overflow-y: auto;
   scrollbar-width: thin;
 }
+/* En el celular el título largo va adentro de `.tp-rollo` (Preguntas.tsx): sin tope ni deslizado propio, y la navegación en su renglón. */
+.lt-nec-zona .tp[data-escena] .tp-rollo > .tp-q {
+  flex: none;
+  max-height: none;
+  overflow: visible;
+}
+.lt-nec-zona .tp[data-escena] > .tp-cab:has(> .tp-nav:only-child) {
+  justify-content: flex-end;
+}
 .lt-nec-zona .tp[data-escena] .tp-cuerpo {
   gap: var(--esp-2);
   margin-inline-start: 0;

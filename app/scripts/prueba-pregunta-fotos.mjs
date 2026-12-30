@@ -902,7 +902,7 @@ const casos = process.env.ANTES
       () => enElChat("412"),
       () => enElChat("pc"),
     ];
-/** La tanda del título de ~330 letras (`larga`): en el celular se desliza con el título en un solo rollo, y la última opción y el campo
+/** La tanda del título de ~330 letras (`tanda-larga`): en el celular se desliza con el título en un solo rollo, y la última opción y el campo
  *  quedan enteros arriba de la caja y se tocan. Con el dedo de verdad, desde el título, una opción y el fondo; las cuatro preguntas. */
 async function larga() {
   const a = await abrir("tanda-larga", CELU);
@@ -966,10 +966,6 @@ async function larga() {
       await a.en(arriba);
       await a.quieta();
       const e = await a.en(estado);
-      if (process.env.VER) console.log(que, JSON.stringify(e), await a.en(() => {
-        const q = document.querySelector(".lt-nec-zona .tp-q");
-        return { tituloVisible: q.clientHeight, tituloEntero: q.scrollHeight, bandeja: Math.round(document.querySelector(".lt-nec-zona .tp").getBoundingClientRect().height) };
-      }));
       ok(e.n.startsWith(`${k} `), `${que}: es la pregunta ${k} (${e.n})`);
       if (e.largo) ok(e.ancho >= e.carta * 0.9, `${que}: la navegación no le saca ancho al título (${e.ancho} de ${e.carta} px)`);
       ok(!e.anidados.length, `${que}: un solo deslizado${e.anidados.length ? ` (también ${e.anidados.join(", ")})` : ""}`);
@@ -1000,6 +996,14 @@ async function larga() {
       if (k < 4) await tocarEl('.lt-nec-zona .tp-nav [aria-label="Siguiente pregunta"], .lt-nec-zona .tp-nav-btn:last-child');
     }
   };
+  // En una pantalla baja la bandeja arranca plegada: se abre tocándola, como la persona.
+  const desplegada = async () => {
+    await a.quieta();
+    if (await a.en(() => !!document.querySelector(".lt-nec-zona .tp-rollo"))) return;
+    await tocarEl(".lt-necesita[data-plegada] .lt-plegar");
+    ok(await a.hasta(() => !!document.querySelector(".lt-nec-zona .tp-rollo")), "larga: la bandeja plegada se abre de un toque");
+    await a.quieta();
+  };
   const volver = async () => {
     for (let k = 4; k > 1; k--) await tocarEl(".lt-nec-zona .tp-nav-btn", 0);
   };
@@ -1007,12 +1011,16 @@ async function larga() {
     await a.quieta();
     await tanda("412x915", "larga-412");
     await volver();
-    await a.pantalla(360, 640, true);
-    await tanda("360x640", "larga-360");
+    // 660 y no 640: hasta 40rem de alto Trama lo toma como teclado abierto y deja la bandeja plegada.
+    await a.pantalla(360, 660, true);
+    await desplegada();
+    await tanda("360x660", "larga-360");
     await volver();
     await a.pantalla(412, 915, true);
+    await desplegada();
     await tocarEl(".lt-nec-zona .tp-campo");
     await a.pantalla(412, 560, true);
+    await desplegada();
     await tanda("412x915 con teclado", "larga-teclado");
     // En la última, tocar de verdad la última opción la marca.
     await hastaAbajo();
@@ -1020,8 +1028,12 @@ async function larga() {
     ok(await a.hasta(() => [...document.querySelectorAll(".lt-nec-zona .tp-op")].at(-1)?.getAttribute("aria-pressed") === "true"), "larga: tocar la última opción la marca");
     await volver();
     await a.pantalla(1100, 700, false);
+    await desplegada();
     await revisar(a, "larga, PC 1100x700");
     await a.foto("larga-pc-1100");
+  } catch (e) {
+    await a.foto("larga-cortada");
+    throw e;
   } finally {
     a.cerrar();
   }

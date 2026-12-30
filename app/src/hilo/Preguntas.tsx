@@ -645,6 +645,13 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
       ) : null;
   /** La foto de la pregunta va chica, al lado del contexto, así las opciones se ven sin deslizar: siempre si ellas traen fotos; si no, sólo en el celular. */
   const chica = t.foto && t.opciones.length ? (fotos.hay ? "fotos" : "texto") : undefined;
+  // En el celular, un título que no entra en un par de renglones se desliza con las opciones (un solo rollo) y la navegación queda sola arriba.
+  const tituloEnRollo = enEscena && angosto && !sinTitulo && t.pregunta.length > 60;
+  const titulo = (
+    <h3 key={t.clave} className="tp-q" data-larga={t.pregunta.length > 120 || undefined} data-cambio={animar || undefined}>
+            {plegada ? t.pregunta : <EnLinea texto={t.pregunta} />}
+          </h3>
+  );
   /** Lo que se lee y se elige. En «Te necesita» se desliza adentro de su lugar: el título y el campo quedan siempre a la vista. */
   const lectura = (
     <>
@@ -716,11 +723,9 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
   return (
     <FotosElegibles opciones={marca && !ocupada ? t.opciones.flatMap((o, k) => (o.foto ? [{ ruta: o.foto.ruta, nombre: nombreDeMarca(k), elegida: marcadas.includes(k), elegir: () => alElegir(o, null) }] : [])) : []}>
     <section className="pide tp isla" data-marca={marca || undefined} data-escribiendo={escribiendo || undefined} data-origen={t.origen} data-compacta={compacta || undefined} data-hoja={hoja || undefined} data-escena={enEscena || undefined} data-plegada={plegada || undefined} data-vista={(vista && !plegada) || undefined} style={vista ? ({ "--fp-ancha": anchaDe(fotos, t.opciones) } as CSSProperties) : undefined} aria-label={tr("pregunta.titulo")} aria-busy={ocupada || undefined}>
-      {sinTitulo ? null : <div className="tp-cab">
+      {sinTitulo || (tituloEnRollo && total < 2) ? null : <div className="tp-cab">
         {compacta ? null : <CircleHelp className="tp-icono ico-renglon" size={18} strokeWidth={2} aria-hidden="true" />}
-        <h3 key={t.clave} className="tp-q" data-larga={t.pregunta.length > 120 || undefined} data-cambio={animar || undefined}>
-          {plegada ? t.pregunta : <EnLinea texto={t.pregunta} />}
-        </h3>
+        {tituloEnRollo ? null : titulo}
         {navegacion ? (
           <nav className="tp-nav" aria-label={tr("pregunta.navegar")}>
             <button
@@ -761,8 +766,9 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
         </button>}
       </div>}
       <div key={t.clave} id={id} className="tp-cuerpo" data-con-opciones={t.opciones.length > 0 || undefined} data-cambio={animar || undefined} hidden={plegada}>
-        {enEscena && (contexto || t.foto || t.opciones.length) ? (
+        {enEscena && (tituloEnRollo || contexto || t.foto || t.opciones.length) ? (
           <div className="tp-rollo">
+            {tituloEnRollo ? titulo : null}
             {lectura}
             <div className="tp-borde" aria-hidden="true" />
           </div>
