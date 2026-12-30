@@ -244,14 +244,16 @@ try {
     await quieto(false);
 
     // Sin logo a la vista (la escena plegada): el renglón aparece quieto en su lugar.
+    // Sin nada que mostrar la escena es un renglón sin flecha: se deja plegada como la guarda la app.
+    await en(() => localStorage.setItem("trama.escena-plegada", "si"));
     await cargar();
-    await en(() => document.querySelector('[data-lt-plegar][aria-expanded="true"]').click());
     await hasta("la escena plegada", () => !!document.querySelector(".compo .lt[data-plegada]"));
     await espera(600);
     await llega("ok");
     await espera(400);
     e = await estado();
     ok(quietos(e) && e.lugares === 1 && e.falta < 8, `${vista}: con la escena plegada aparece quieto (${JSON.stringify(e)})`);
+    await en(() => localStorage.removeItem("trama.escena-plegada"));
     await en(() => document.querySelector('[data-lt-plegar][aria-expanded="false"]')?.click());
   }
   if (fotos) {
