@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Enviar con adjuntos a medio cargar (CDP, sin ventana, datos inventados), en el celular (412 px) y en la computadora: el globo aparece al
 // toque, la caja queda libre, lo de atrás espera, se cambia de chat y vuelve, y sale un solo mensaje con todo. La lógica: tests/salida.test.ts.
+// Al final, un video de 60 MB con un achicador de mentira: achica, sube y sale una vez; Cancelar lo pausa (tests/adjuntar-video.test.ts).
 //   npm run build && node scripts/prueba-enviar-ya.mjs
 //   FOTOS=<carpeta>   además deja las capturas
 import { execFileSync } from "node:child_process";
@@ -280,6 +281,97 @@ await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: "oscuro" }, {}, async (a) => {
   ok((await a.en(globos))[0]?.estado === "falla", "la que falla lo dice en su globo");
   const caja = await a.en(() => [...document.querySelectorAll(".salida-rota")].map((e) => ({ w: e.offsetWidth, h: e.offsetHeight, texto: e.textContent, icono: !!e.querySelector("svg") })));
   ok(caja.length === 1 && caja[0].h >= 60 && caja[0].w >= 80 && caja[0].icono && caja[0].texto.includes("IMG_2041"), `la foto que no se lee es un recuadro con ícono y nombre ${JSON.stringify(caja)}`);
+});
+
+// Un video que no entra: el achicador y la subida son de mentira y los mueve la prueba.
+const GRANDE = path.join(carpeta, "recorrida por la obra.mp4");
+writeFileSync(GRANDE, Buffer.alloc(60 * 1024 * 1024));
+const deMentira = () => {
+  const MB = 1024 * 1024;
+  window.__video = { veces: 0, cortes: 0 };
+  window.tramaAchicadorDePrueba = (f, o) =>
+    new Promise((ok, mal) => {
+      window.__video.veces++;
+      window.__video.avance = (parte) => o.avance({ hecho: parte, total: 1 });
+      window.__video.listo = () => ok(new File([new Uint8Array(18 * MB)], f.name.replace(/\.\w+$/, ".mp4"), { type: "video/mp4" }));
+      window.__video.mal = (motivo) => mal(Object.assign(new Error(motivo), { name: "ErrorVideo", motivo }));
+      o.senal.addEventListener("abort", () => (window.__video.cortes++, window.__video.mal("cortado")));
+    });
+  window.tramaSubidaDePrueba = (bytes, control) =>
+    new Promise((ok) => {
+      window.__video.subir = (mb) => control?.avance?.(mb * MB, bytes);
+      window.__video.subido = ok;
+    });
+};
+const pie = () => document.querySelector("[data-salida-pie] [role]")?.textContent ?? "";
+const conPie = (texto) => (document.querySelector("[data-salida-pie] [role]")?.textContent ?? "").includes(texto);
+const hayVideo = (paso) => !!window.__video?.[paso];
+const videoEn = (paso, x) => window.__video[paso](x);
+
+await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: "oscuro" }, {}, async (a) => {
+  await a.en(deMentira);
+  await a.poner("archivos", [GRANDE]);
+  await a.hasta(hayVideo, "avance");
+  await a.en(escribir, "La recorrida de hoy");
+  await espera(300);
+  // Los cuadros del recorrido, con cuánto dura cada uno en el video de muestra (centésimas de segundo).
+  let k = 0;
+  const cuadro = async (cs) => fotos && (await a.foto(`gif-${String(++k).padStart(2, "0")}-${cs}.png`));
+  await cuadro(140);
+  if (fotos) writeFileSync(path.join(fotos, "enviar.json"), JSON.stringify(await a.centro(".caja .prim")));
+  await a.en(enviar);
+  await espera(600);
+  for (const parte of [0.04, 0.17, 0.4, 0.66, 0.88]) {
+    await a.en(videoEn, "avance", parte);
+    await espera(250);
+    if (parte === 0.4) {
+      ok((await a.en(pie)).includes("Achicando el video… 40 %"), `video: dice que achica (${await a.en(pie)})`);
+      await a.foto("celu-achicando.png");
+    }
+    await cuadro(parte === 0.4 ? 130 : 80);
+  }
+  await a.en(videoEn, "listo");
+  await a.hasta(hayVideo, "subir");
+  for (const mb of [0, 3, 8, 13, 17]) {
+    await a.en(videoEn, "subir", mb);
+    await espera(250);
+    if (mb === 3) {
+      ok((await a.en(pie)).includes("Subiendo… 3 de 18 MB"), `video: después dice que sube (${await a.en(pie)})`);
+      await a.foto("celu-subiendo.png");
+    }
+    await cuadro(mb === 3 ? 130 : 70);
+  }
+  await a.en(videoEn, "subido");
+  // El chat de muestra tarda un momento en juntar el eco del mensaje con el de la conversación.
+  await espera(3200);
+  await cuadro(220);
+  const sale = () => [...document.querySelectorAll(".conv .yo:not(.salida-globo)")].filter((e) => e.textContent.includes("La recorrida de hoy")).length;
+  ok((await a.en(globos)).length === 0 && (await a.en(sale)) === 1, "video: sale una sola vez");
+});
+
+await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: "oscuro" }, {}, async (a) => {
+  await a.en(deMentira);
+  await a.poner("archivos", [GRANDE]);
+  await a.hasta(hayVideo, "avance");
+  await a.en(videoEn, "avance", 0.4);
+  await espera(300);
+  ok(await a.hasta(() => document.querySelector(".adj-ficha .adj-espera")?.textContent.includes("Achicando el video… 40 %")), "video en la caja: dice que achica");
+  await a.foto("caja-achicando.png");
+  await a.en(escribir, "La recorrida de hoy");
+  await a.en(enviar);
+  await espera(400);
+  await a.en(() => [...document.querySelectorAll(".salida-acciones button")].find((b) => b.textContent === "Cancelar").click());
+  await espera(600);
+  const caja = () => ({ cortes: window.__video.cortes, ficha: document.querySelector('.adj-ficha[data-estado="pausa"]')?.textContent ?? "", motivo: !!document.querySelector(".adj-motivo") });
+  const c = await a.en(caja);
+  ok(c.cortes === 1 && c.ficha.includes("En pausa") && c.ficha.includes("Seguir") && !c.motivo, `video: Cancelar lo corta y queda en pausa ${JSON.stringify(c)}`);
+  await a.foto("caja-pausa.png");
+  await a.en(enviar);
+  ok(await a.hasta(() => window.__video.veces === 2), "video: Enviar lo arranca de nuevo");
+  await a.en(videoEn, "mal", "sin-soporte");
+  ok(await a.hasta(conPie, "Este aparato no puede achicar este video"), `video: el motivo, en palabras (${await a.en(pie)})`);
+  await espera(1200);
+  await a.foto("celu-motivo.png");
 });
 
 console.log(fallas ? `${fallas} fallas` : "todo bien");
