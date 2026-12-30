@@ -30,6 +30,11 @@
   ]
  ],
  "pruebas": {
+  "abrir-chat": {
+   "s": 100,
+   "ci": "linux-ventana",
+   "mira": ["src/hilo/abrir-chat/", "src/barra/ListaGrupos.tsx"]
+  },
   "avisos-llegan": {
    "s": 60,
    "ci": "linux-ventana",

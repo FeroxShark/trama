@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- **Un chat se abre desde su renglón.** Al tocarlo en la lista, el renglón crece hasta ser el chat, y su logo y su título se acomodan arriba. En el celular, al volver atrás se achica hasta el mismo lugar. No demora nada, y con «reducir movimiento» no se anima.
 - **Abajo del chat hay menos carteles y se ve más conversación.** El panel del líder es un solo renglón mientras no tiene nada que mostrar. El aviso de cupo sale sólo cuando el chat no puede seguir, «Contexto» es una marca chica junto al modelo y ya no aparece la cápsula «N avisos nuevos».
 - **«Mientras dormías».** Si volvés después de varias horas, unas tarjetas te cuentan qué chats trabajaron y te preguntan de a una lo que quedó sin contestar. Si las cerrás, queda una pastilla con las que faltan.
 

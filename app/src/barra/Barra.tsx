@@ -63,7 +63,7 @@ import { tableroFijo } from "../datos/fixtures-tablero";
 import { validar } from "../datos/tablero";
 import { muestraTocada } from "../datos/tocado";
 import { useEsperan } from "./esperan";
-import { useViajeDeVuelta } from "./vuelo-logo";
+import { useAbrirChat, volverSinAnimar } from "../hilo/abrir-chat/abrir-chat";
 import { resueltosDe } from "./atencion-vigente";
 import { MODO } from "../modo";
 import { apariencia, LETRA_DEF } from "../tipografia";
@@ -1691,7 +1691,8 @@ export function Barra() {
   // Al irse del chat (la lista o un panel lo tapan sin desmontarlo) se corta lo que estuviera sonando.
   const tapado = angosto && abierta;
   useEffect(() => pausarMedios(), [tapado, panel]);
-  useViajeDeVuelta(angosto && abierta, activa?.startsWith(LIDER) ? activa.slice(LIDER.length) : null);
+  // Del renglón al chat y, en el celular, de vuelta (hilo/abrir-chat/).
+  useAbrirChat(raiz, { sid: activa?.startsWith(LIDER) ? activa.slice(LIDER.length) : null, enLista: angosto && abierta, panel });
   // Arrastrar el borde: mientras dura se escribe directo en el DOM (ni un
   // render de React por movimiento); el estado se asienta al soltar.
   const arrastrar = (e: PunteroReact<HTMLDivElement>) => {
@@ -2199,7 +2200,8 @@ export function Barra() {
     activo: deslizarActivo,
     lugar: abierta ? 1 : misionAdelante ? -1 : 0,
     vista: panel ?? activa,
-    alMostrarLista: abierta || misionAdelante ? undefined : volverALista,
+    // Deslizando manda el gesto: no se le anima nada encima.
+    alMostrarLista: abierta || misionAdelante ? undefined : () => (volverSinAnimar(), volverALista()),
     alMostrarChat: abierta ? cerrarChats : misionAdelante ? cerrarMision : undefined,
     alMostrarMision: hayMision && !abierta && !misionAdelante ? alternarConsumo : undefined,
     // Mantener apretado y después mover es arrastrar: si en el medio salió el menú de la fila, se va.
