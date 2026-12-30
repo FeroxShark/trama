@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Prueba del visor de imágenes: con la captura `lider-imagenes` (variante `visor`: abierto y con la imagen sin llegar) y por CDP, a 1280 px con
 // mouse y a 360 px táctil: dice "Cargando imagen…", tiene su botón de cerrar (44 px con el dedo) y se cierra con el botón, con Esc y tocando afuera.
+// Con la variante `galeria`, a 1366x768 y 412x915: copiar la imagen (botón y Ctrl+C) lo avisa sobre la foto sin tapar botones, y por http pelado
+// (sin contexto seguro) dice que no se pudo.
 // Todo son fixtures: nada toca `pa` ni datos de verdad.
 //   npm run build && node scripts/prueba-visor.mjs        (FOTOS=<carpeta> deja capturas)
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
@@ -19,7 +21,7 @@ const ok = (cond, que) => {
   if (!cond) fallas++;
 };
 
-async function app(ancho, alto, dedo) {
+async function app(ancho, alto, dedo, { variante = "visor", inseguro = false } = {}) {
   const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-visor-")));
   const puerto = 9300 + Math.floor(Math.random() * 600);
   const proc = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
@@ -28,7 +30,7 @@ async function app(ancho, alto, dedo) {
       HILOS_PRUEBA: "60",
       HILOS_CAPTURA: "lider-imagenes",
       HILOS_CAPTURA_MS: "120000",
-      HILOS_VARIANTE: "visor",
+      HILOS_VARIANTE: variante,
       HILOS_IDIOMA: "es",
       HILOS_TAM: `${ancho} ${alto}`,
       HILOS_STATE: path.join(tmp, "hilos"),
@@ -81,6 +83,8 @@ async function app(ancho, alto, dedo) {
   await cdp("Page.enable");
   await cdp("Emulation.setDeviceMetricsOverride", { width: ancho, height: alto, deviceScaleFactor: dedo ? 2 : 1, mobile: dedo });
   if (dedo) await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  // Lo que ve un celular que entra por http pelado.
+  if (inseguro) await cdp("Page.addScriptToEvaluateOnNewDocument", { source: "Object.defineProperty(window, 'isSecureContext', { get: () => false })" });
   await cdp("Page.reload");
   const cerrar = async () => {
     ws.close();
@@ -157,6 +161,64 @@ for (const [que, ancho, alto, dedo] of [
     await a.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     await a.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     ok(await a.hasta(() => !document.querySelector(".visor-img"), 5), "Esc lo cierra");
+  } finally {
+    await a.cerrar();
+  }
+}
+// Copiar la imagen: se nota, y si no se pudo también.
+const avisoCopia = () => {
+  const a = document.querySelector(".copia-aviso[data-visto]");
+  if (!a) return null;
+  const r = a.getBoundingClientRect();
+  const pisa = (e) => {
+    const b = e.getBoundingClientRect();
+    return b.width > 0 && !(r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom);
+  };
+  const f = document.querySelector(".visor-img-hoja[data-actual] img").getBoundingClientRect();
+  a.style.pointerEvents = "auto";
+  const arriba = a.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  a.style.pointerEvents = "";
+  return {
+    texto: a.textContent,
+    miniatura: a.querySelector("img")?.getBoundingClientRect().width ?? 0,
+    entero: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+    sobreLaFoto: r.left < f.right && r.right > f.left && r.top >= f.top && r.top < f.bottom,
+    pisados: [...document.querySelectorAll(".visor-img button, .visor-img-zoom")].filter(pisa).length,
+    arriba,
+    cuantos: document.querySelectorAll(".copia-aviso").length,
+    boton: document.querySelector('.visor-img [data-accion="copiar"]')?.getAttribute("data-tip"),
+  };
+};
+
+for (const [nombre, ancho, alto, dedo, inseguro] of [
+  ["pc", 1366, 768, false, false],
+  ["celu", 412, 915, true, false],
+  ["falla", 412, 915, true, true],
+]) {
+  const a = await app(ancho, alto, dedo, { variante: "galeria", inseguro });
+  try {
+    ok(await a.hasta(() => !!document.querySelector(".conv [data-foto], .conv button img"), 15), `${nombre}: hay fotos en el chat`);
+    await a.en(() => [...document.querySelectorAll(".conv button")].find((b) => b.querySelector("img")).click());
+    ok(await a.hasta(() => !!document.querySelector('.visor-img [data-accion="copiar"]') && !!document.querySelector(".visor-img-hoja[data-actual] img[data-lista]"), 10), `${nombre}: la foto abierta se puede copiar`);
+    await espera(400);
+    const apretar = () => a.en(() => document.querySelector('.visor-img [data-accion="copiar"]').click());
+    await apretar();
+    await a.foto(nombre);
+    const v = await a.en(avisoCopia);
+    ok(v?.entero && v.sobreLaFoto && v.arriba && v.pisados === 0, `${nombre}: el aviso se ve entero sobre la foto, sin tapar botones ni quedar tapado: ${JSON.stringify(v)}`);
+    if (inseguro) ok(v?.texto.startsWith("No se pudo copiar la imagen") && v.miniatura === 0, `${nombre}: dice que no se pudo y qué hacer`);
+    else ok(v?.texto === "Imagen copiada" && v.miniatura === 32 && v.boton === "Imagen copiada", `${nombre}: dice «Imagen copiada», con la miniatura y la tilde en el botón`);
+    await espera(2600);
+    ok(await a.en(() => !document.querySelector(".copia-aviso[data-visto]")), `${nombre}: se va solo`);
+    // Ctrl+C con la foto abierta y nada seleccionado.
+    await a.en(() => document.querySelector(".visor-img").focus());
+    const tecla = { modifiers: 2, key: "c", code: "KeyC", windowsVirtualKeyCode: 67 };
+    await a.cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...tecla });
+    await a.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...tecla });
+    ok(await a.hasta(() => !!document.querySelector(".copia-aviso[data-visto]"), 3), `${nombre}: Ctrl+C copia la foto y avisa`);
+    await apretar();
+    await espera(300);
+    ok((await a.en(avisoCopia))?.cuantos === 1, `${nombre}: dos copias seguidas, un solo aviso`);
   } finally {
     await a.cerrar();
   }
