@@ -1056,24 +1056,35 @@ test("una lista de claves que nunca cierra tapa hasta un tope y no traba", async
   const salen = cola.renglones();
   sinVer(salen);
   assert.deepEqual(salen.slice(-2), ["uno", "dos"]);
-  const KB500 = 500 * 1024;
-  const llenar = (x: string) => x.repeat(Math.ceil(KB500 / x.length));
-  for (const [nombre, texto] of Object.entries({
-    renglones: `API_KEYS = [\n${llenar('  "hunter",\n')}`,
-    "un renglón": `API_KEYS = [${llenar('"hunter",')}`,
-    corchetes: `API_KEYS = [\n${llenar("[{(")}\n${llenar("]")}`,
-    "abre en cada renglón": llenar("tokens: [\n"),
-    "abre muchas veces por renglón": llenar(`${"tokens: [a], ".repeat(70)}\n`),
-    "tipos sin fin": llenar(`${"token: a|b ".repeat(80)}\n`),
-  })) {
-    const t = performance.now();
-    colaDeTexto(texto);
-    const cola = new Cola();
-    cola.meter(texto);
-    cola.renglones();
-    const ms = performance.now() - t;
-    console.log(`  500 KB, ${nombre}: ${ms.toFixed(0)} ms`);
-    assert.ok(ms < 500, `${nombre}: ${ms.toFixed(0)} ms`);
+  // Lo que importa es que no crezca al cuadrado: con cuatro veces más texto, un recorrido lineal tarda ~4 veces y uno cuadrático ~16. Un tope en
+  // milisegundos dependía de la máquina (145 acá, 588 en el Windows del CI).
+  const llenar = (x: string, kb: number) => x.repeat(Math.ceil((kb * 1024) / x.length));
+  const casos: Record<string, (kb: number) => string> = {
+    renglones: (kb) => `API_KEYS = [\n${llenar('  "hunter",\n', kb)}`,
+    "un renglón": (kb) => `API_KEYS = [${llenar('"hunter",', kb)}`,
+    corchetes: (kb) => `API_KEYS = [\n${llenar("[{(", kb)}\n${llenar("]", kb)}`,
+    "abre en cada renglón": (kb) => llenar("tokens: [\n", kb),
+    "abre muchas veces por renglón": (kb) => llenar(`${"tokens: [a], ".repeat(70)}\n`, kb),
+    "tipos sin fin": (kb) => llenar(`${"token: a|b ".repeat(80)}\n`, kb),
+  };
+  const medir = (texto: string) => {
+    let mejor = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const t = performance.now();
+      colaDeTexto(texto);
+      const cola = new Cola();
+      cola.meter(texto);
+      cola.renglones();
+      mejor = Math.min(mejor, performance.now() - t);
+    }
+    return mejor;
+  };
+  for (const [nombre, armar] of Object.entries(casos)) {
+    const chico = medir(armar(125));
+    const grande = medir(armar(500));
+    const dice = `${nombre}: ${chico.toFixed(0)} ms con 125 KB, ${grande.toFixed(0)} con 500`;
+    console.log(`  ${dice}`);
+    assert.ok(grande < chico * 8 + 50, dice);
   }
 });
 
