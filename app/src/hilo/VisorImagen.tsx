@@ -8,7 +8,7 @@ import { useReducedMotion } from "motion/react";
 import { abribleConSistema } from "../../electron/archivo-ruta";
 import { nombreDe, rutaImagen } from "../../electron/imagen-ruta";
 import type { MotivoImagen } from "../../electron/imagenes";
-import { AVISO_IMAGEN_MS, compartirAnimada, copiarConAviso, copiarImagen, esCopiarFoto } from "../copiar";
+import { AVISO_IMAGEN_MS, compartirAnimada, copiarConAviso, copiarImagen, esCopiarFoto, prepararAviso } from "../copiar";
 import { esAnimadaDatos } from "../imagen-animada";
 import { fuente } from "../datos/fuente";
 import { medidaDe } from "../datos/medidas-imagen";
@@ -280,6 +280,8 @@ function VisorImagen({ fotos, i, paso, alCerrar, devolver, pie }: { fotos: reado
     setGuardado(null);
     setCopiada(null);
   }, [clave]);
+
+  useEffect(() => prepararAviso(), []);
 
   // La tilde del botón de copiar dura lo que el aviso. Es un objeto nuevo cada vez: copiar de nuevo vuelve a contar.
   useEffect(() => {

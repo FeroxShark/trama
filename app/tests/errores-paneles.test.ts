@@ -110,6 +110,7 @@ function documentoFalso() {
   const creados: Div[] = [];
   const doc = {
     body: { appendChild: (el: Div) => ((el.isConnected = true), creados.push(el)) },
+    querySelector: () => null,
     createElement: () => {
       const attrs = new Set<string>();
       const el: Div = {
@@ -119,8 +120,12 @@ function documentoFalso() {
         attrs,
         isConnected: false,
         offsetWidth: 0,
+        style: { removeProperty() {} },
         setAttribute: (k: string) => attrs.add(k),
         removeAttribute: (k: string) => attrs.delete(k),
+        // Lo que dice un elemento es lo que dicen sus hijos, como en el navegador.
+        append: (...n: Div[]) => void (el.textContent += n.map((x) => x.textContent).join("")),
+        replaceChildren: (...n: Div[]) => void (el.textContent = n.map((x) => x.textContent).join("")),
       };
       return el;
     },
@@ -146,7 +151,8 @@ test("copiarConAviso dice Copiado cuando copia y avisa cuando no pudo; un solo e
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: {} });
   (doc as Record<string, unknown>).execCommand = () => false;
   doc.body.appendChild = () => 0; // el campo escondido del camino viejo no cuenta como cartel
-  (doc as Record<string, unknown>).createElement = () => ({ style: {}, setAttribute() {}, focus() {}, setSelectionRange() {}, remove() {} });
+  const crear = doc.createElement;
+  (doc as Record<string, unknown>).createElement = (que: string) => (que === "textarea" ? { style: {}, setAttribute() {}, focus() {}, setSelectionRange() {}, remove() {} } : crear());
   assert.equal(await copiarConAviso("abc"), false);
   assert.equal(creados.length, 1, "reusa el mismo cartel");
   assert.equal(creados[0].textContent, es["codigo.noCopio"]);

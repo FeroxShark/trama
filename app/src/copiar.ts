@@ -58,8 +58,9 @@ function elemento(): HTMLElement {
   }
   return aviso;
 }
-// Puesto de antemano: un lector de pantalla anuncia lo que cambia en un `status` que ya estaba.
-if (typeof document !== "undefined" && document.body) elemento();
+
+/** Deja puesto el aviso, vacío: un lector de pantalla anuncia lo que cambia en un `status` que ya estaba (lo llama el visor). */
+export const prepararAviso = (): void => void elemento();
 
 type Cosas = { miniatura?: string; detalle?: string; foto?: Element | null };
 
