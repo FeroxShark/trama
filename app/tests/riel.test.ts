@@ -472,7 +472,7 @@ test("Riel con contenido: marco sin «Todos» ni fichas, con el contenido y los 
   assert.equal(s.length, 3);
   for (const [i, nombre, n] of [[0, "Te necesita", 0], [1, "Corriendo", 1], [2, "Para integrar", 4]] as const) {
     assert.match(s[i]!, new RegExp(`aria-pressed="false"[^>]*aria-label="${nombre}: ${n}"`));
-    assert.match(s[i]!, new RegExp(`<svg.*<span class="riel-r-t">${nombre}</span><b>${n}</b>`), "ícono, palabra y número");
+    assert.match(s[i]!, new RegExp(`<svg.*<span class="riel-r-t">${nombre === "Para integrar" ? "Integrar" : nombre}</span><b>${n}</b>`), "ícono, palabra y número");
   }
   assert.match(s[0]!, /aria-disabled="true"/, "en cero no filtra");
   assert.match(segmentos(dibujarRiel({ contenido: "x", ver: "necesita" }))[0]!, /aria-pressed="true"/);
