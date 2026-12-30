@@ -960,7 +960,15 @@ async function larga() {
     }
     return a.en(estado);
   };
-  const tanda = async (donde, foto) => {
+  /** Abre el teclado como en el teléfono: se toca el campo y la ventana mide menos. */
+  const conTeclado = async () => {
+    await a.pantalla(412, 915, true);
+    await desplegada();
+    await tocarEl(".lt-nec-zona .tp-campo");
+    await a.pantalla(412, 560, true);
+    await a.quieta();
+  };
+  const tanda = async (donde, foto, teclado = false) => {
     for (let k = 1; k <= 4; k++) {
       const que = `larga ${k} de 4, ${donde}`;
       await a.en(arriba);
@@ -993,7 +1001,10 @@ async function larga() {
       ok(f.ultima, `${que}: la última opción, entera arriba de la caja y tocable`);
       ok(f.campo, `${que}: el campo propio, entero arriba de la caja y tocable`);
       if (k === 1 && foto) await a.foto(`${foto}-abajo`);
-      if (k < 4) await tocarEl('.lt-nec-zona .tp-nav [aria-label="Siguiente pregunta"], .lt-nec-zona .tp-nav-btn:last-child');
+      if (k === 4) break;
+      await tocarEl(".lt-nec-zona .tp-nav-btn:last-child");
+      // Al pasar de pregunta el foco se va del campo y el teléfono cierra el teclado: se lo vuelve a abrir.
+      if (teclado) await conTeclado();
     }
   };
   // En una pantalla baja la bandeja arranca plegada: se abre tocándola, como la persona.
@@ -1016,12 +1027,8 @@ async function larga() {
     await desplegada();
     await tanda("360x660", "larga-360");
     await volver();
-    await a.pantalla(412, 915, true);
-    await desplegada();
-    await tocarEl(".lt-nec-zona .tp-campo");
-    await a.pantalla(412, 560, true);
-    await desplegada();
-    await tanda("412x915 con teclado", "larga-teclado");
+    await conTeclado();
+    await tanda("412x915 con teclado", "larga-teclado", true);
     // En la última, tocar de verdad la última opción la marca.
     await hastaAbajo();
     await tocarEl(".lt-nec-zona .tp-op", -1);
