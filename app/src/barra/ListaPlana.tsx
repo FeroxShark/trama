@@ -1,7 +1,7 @@
 // El renglón de un chat frío en la lista por proyecto (`ListaGrupos.tsx`): el de un líder y el de un chat sin líder. Los botones conservan las
 // señales de teclado, menú y edición de siempre (`data-lider`, `wbtn`, `data-titulo`).
 import { memo, useMemo, type ReactNode } from "react";
-import { CircleQuestionMark, CircleX, GitMerge, Hand } from "lucide-react";
+import { ArrowUpFromLine, CircleQuestionMark, CircleX, GitMerge, Hand } from "lucide-react";
 import { useAngosto } from "../angosto";
 import type { Lider } from "../datos/contrato";
 import { MarcaModelo } from "../ui/MarcaModelo";
@@ -17,6 +17,7 @@ import { cierre as cierreDe, Reloj, tareaDe, textoEstado, tipoDe } from "./pieza
 import "./lista-plana.css";
 import { adelanto } from "../hilo/adelanto";
 import { useCompactando } from "../hilo/compactando";
+import { useSinSalir } from "../hilo/salida-marca";
 import { PrensaEnLugar } from "../hilo/cerebro/LogoPrensa";
 import { empresaDe } from "../hilo/LogoTrabaja";
 
@@ -54,13 +55,15 @@ export const RenglonLider = memo(function RenglonLider({ l, integrar, nombre, el
   // En la computadora el chat abierto dice en su segundo renglón con qué modelo y esfuerzo habla; los demás, en el globo.
   const detalle = !useAngosto() && elegido && !!l.modelo?.trim() ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" tip={false} /> : null;
   const compacta = useCompactando(l.caido ? null : l.id) !== null;
+  // Algo suyo sigue en la bandeja de salida (salida.ts): se dice también acá, al lado de su estado.
+  const sinSalir = useSinSalir(`lider:${l.id}`);
   const palabra = l.caido ? tr(l.caido === "murio" ? "estado.fallo" : "lider.cerrado") : null;
   const esf = esfuerzoDe(l.modelo, l.effort);
   const tip = [titulo, tr("ficha.proyecto", { v: nombre }), l.modelo ? tr("ficha.modelo", { v: `${l.modelo}${esf ? ` · ${esf.nivel}` : ""}` }) : null, l.remota ? tr("lider.celular") : null].filter(Boolean).join("\n");
   return (
     <div className={elegido ? "lp-chat isla-elegida" : "lp-chat"}>
       <button type="button" className="lp-abrir" data-lider={l.id} data-caido={l.caido} data-tip={tip} aria-current={elegido ? "true" : undefined} onClick={() => alAbrir(l.id)}>
-        <Renglon titulo={titulo} maquina={l.maquina} detalle={detalle} estado={palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{l.caido === "murio" ? <CircleX size={14} strokeWidth={2} aria-hidden="true" /> : null}{palabra}</span> : estadoLider(l) === "espera" ? <span className="lp-est" data-tipo="decision"><Hand size={14} strokeWidth={2} aria-hidden="true" />{tr("calientes.pide")}</span> : <PrensaEnLugar compactando={compacta} sid={l.id} empresa={empresaDe(l.modelo)} envolver={(logo) => <span className="lp-est" data-compactando="">{logo}{tr("hace.compactando")}</span>} sino={integrar ? paraIntegrar() : null} />} marca={l.remota ? <span className="celular" role="img" aria-label={tr("lider.celular")}><IcCelular size={14} strokeWidth={1.8} aria-hidden /></span> : null} cuando={cuando} />
+        <Renglon titulo={titulo} maquina={l.maquina} detalle={detalle} estado={<>{palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{l.caido === "murio" ? <CircleX size={14} strokeWidth={2} aria-hidden="true" /> : null}{palabra}</span> : estadoLider(l) === "espera" ? <span className="lp-est" data-tipo="decision"><Hand size={14} strokeWidth={2} aria-hidden="true" />{tr("calientes.pide")}</span> : <PrensaEnLugar compactando={compacta} sid={l.id} empresa={empresaDe(l.modelo)} envolver={(logo) => <span className="lp-est" data-compactando="">{logo}{tr("hace.compactando")}</span>} sino={integrar ? paraIntegrar() : null} />}{sinSalir ? <span className="lp-est" data-sin-salir=""><ArrowUpFromLine size={14} strokeWidth={2} aria-hidden="true" />{tr("salida.marca")}</span> : null}</>} marca={l.remota ? <span className="celular" role="img" aria-label={tr("lider.celular")}><IcCelular size={14} strokeWidth={1.8} aria-hidden /></span> : null} cuando={cuando} />
       </button>
       {acciones}
     </div>

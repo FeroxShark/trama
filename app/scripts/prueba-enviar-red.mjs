@@ -175,9 +175,22 @@ async function celular(navegador) {
     await hasta((t) => [...document.querySelectorAll(".conv .el")].some((e) => e.textContent.includes(`eco: ${t}`)), `la respuesta a «${texto}»`, 30, texto);
     return sid;
   };
+  /** En el celular el chat tapa la lista: con uno adelante (la caja está abajo de la pantalla), Atrás vuelve. */
+  const aLaLista = async () => {
+    const enUnChat = () => !!document.elementFromPoint(innerWidth / 2, innerHeight - 40)?.closest(".caja");
+    if (await en(enUnChat)) await en(() => history.back());
+    await hasta(() => !document.elementFromPoint(innerWidth / 2, innerHeight - 40)?.closest(".caja") && !!document.querySelector('.gl-cab[data-carpeta="general"]'), "la lista de chats", 10);
+  };
+  /** Como en el teléfono: en la lista se abre el grupo de los chats sin proyecto y se toca el chat. */
   const abrirChat = async (sid) => {
-    await hasta((sid) => { const f = document.querySelector(`[data-lider="${sid}"]`); f?.click(); return !!f; }, `el chat ${sid} en la lista`, 30, sid);
-    await hasta((sid) => document.querySelector(`[data-lider="${sid}"]`)?.getAttribute("aria-current") === "true", "el chat abierto", 30, sid);
+    await aLaLista();
+    await en((sid) => {
+      const grupo = document.querySelector('.gl-cab[data-carpeta="general"]');
+      if (!document.querySelector(`[data-lider="${sid}"]`) && grupo.getAttribute("aria-expanded") === "false") grupo.click();
+    }, sid);
+    await hasta((sid) => { const f = document.querySelector(`[data-lider="${sid}"]`); f?.click(); return !!f; }, `el chat ${sid} en la lista`, 10, sid);
+    await hasta(() => !!document.elementFromPoint(innerWidth / 2, innerHeight - 40)?.closest(".caja"), "el chat abierto", 10);
+    await hasta((sid) => document.querySelector(`[data-lider="${sid}"]`)?.getAttribute("aria-current") === "true", "el chat abierto", 10, sid);
   };
   const poner = async (cual, archivos) => {
     const doc = (await cdp("DOM.getDocument", { depth: -1 })).result.root.nodeId;
@@ -219,7 +232,7 @@ async function celular(navegador) {
     await hasta(() => !window.__vieja, "la recarga");
     await cargada();
   };
-  return { cdp, en, hasta, red, abrir, recargar, chatNuevo, abrirChat, escribir, enviar, mandarConAdjuntos, globos, aMitad, salio, enElChat, foto, partes };
+  return { cdp, en, hasta, red, abrir, recargar, chatNuevo, aLaLista, abrirChat, escribir, enviar, mandarConAdjuntos, globos, aMitad, salio, enElChat, foto, partes };
 }
 
 /** Lo que la app hace con la foto antes de mandarla (src/hilo/adjuntos.ts, `prepararImagen`): a 2000 px de lado y JPEG 0,85. */
@@ -272,7 +285,11 @@ const casos = {
     await c.aMitad();
     await c.abrirChat(otro);
     ok((await c.globos()).length === 0, "(b) en otro chat no se ve el globo");
-    ok(await c.en((sid) => !!document.querySelector(`[data-lider="${sid}"]`)?.closest("li, [data-fila], div")?.parentElement?.querySelector("[data-sin-salir]"), sid), "(b) la lista marca «sin salir»");
+    // La fila se lee en la lista.
+    await c.aLaLista();
+    ok(await c.hasta((sid) => document.querySelector(`[data-lider="${sid}"] [data-sin-salir]`)?.textContent === "sin salir", "(b) la marca «sin salir»", 5, sid).catch(() => false), "(b) la lista marca «sin salir» en su chat");
+    await c.foto("b-lista.png");
+    await c.abrirChat(otro);
     await c.aMitad(1);
     ok(delChat(sid).length === 1, "(b) todavía no salió");
     await c.abrirChat(sid);
@@ -362,6 +379,7 @@ try {
         console.log(`     (${nombre}) ${((Date.now() - t0) / 1000).toFixed(1)} s`);
       } catch (e) {
         ok(false, `(${nombre}) se cortó: ${e.stack?.split("\n").slice(0, 3).join(" ")}`);
+        console.log(`     (${nombre}) lista: ${JSON.stringify(await c?.en(() => [...document.querySelectorAll("[data-lider]")].map((e) => [e.getAttribute("data-lider").slice(0, 8), e.className, e.getClientRects().length, e.getAttribute("aria-current"), e.textContent.slice(0, 30)])).catch(() => null))}`);
         console.log(`     (${nombre}) partes: ${c?.partes.hechas}; globos: ${JSON.stringify(await c?.globos().catch(() => null))}`);
         console.log(`     (${nombre}) al agente: ${JSON.stringify(dichos().filter((d) => d.texto.includes(`caso ${nombre}`)).map((d) => d.texto.slice(0, 200)))}`);
         await c?.foto(`${nombre}-falla.png`).catch(() => {});
