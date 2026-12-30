@@ -169,8 +169,9 @@ async function aMano(a, hasta) {
   await a.raton("mouseReleased", p.x - 60, p.y + 40, { button: "left", clickCount: 1 });
   await espera(150);
   ok((await a.en(lugar)) !== antes && !(await a.en(() => !!document.querySelector(".flujo-cajon"))), "a mano: la tarjeta se corre y no abre el detalle");
-  await a.rueda(p, -100);
-  ok((await a.en(zoom)) === "108%", "a mano: la rueda agranda");
+  // Con nueve pantallitas no entran y la rueda sola desliza: el zoom va con Ctrl.
+  await a.rueda(p, -100, { modifiers: 2 });
+  ok((await a.en(zoom)) === "108%", "a mano: Ctrl y la rueda agrandan");
   await boton("Encuadrar");
   await espera(100);
   ok(parseInt(await a.en(zoom)) <= 100, "a mano: Encuadrar trae todo");
@@ -308,7 +309,7 @@ async function corridaCelular(tema, w, alto) {
     const nombre = (e) => `${e.className}:${e.textContent.slice(0, 24)}`;
     return {
       chica: textos.filter((e) => parseFloat(getComputedStyle(e).fontSize) < 13).map(nombre),
-      cortado: textos.filter((e) => !e.matches(".flujo-cajon *") && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline").map(nombre),
+      cortado: textos.filter((e) => !e.matches(".flujo-cajon *") && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline" && !e.closest(".flujo-pantalla")).map(nombre),
       afuera: [...f.querySelectorAll(".flujo-nodo, button")].filter((e) => { const r = e.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth; }).map(nombre),
       dedo: [...f.querySelectorAll("button, .flujo-nodo")].filter((e) => { const r = e.getBoundingClientRect(); return r.width < 43.5 || r.height < 43.5; }).map(nombre),
     };

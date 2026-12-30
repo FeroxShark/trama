@@ -249,7 +249,8 @@ export function ubicarEnColumnas(nodos: readonly NodoFlujo[], aristas: readonly 
   const conPasos = !tope && vivos > 0 && vivos <= TOPE_CON_PASOS && rica.h <= Math.max(elegida.h, m.alto) + 1;
   const { columnas, altos, filas, total, h } = conPasos ? rica : elegida;
   const carta = Math.max(M.cartaMin * u, Math.min((tope ? M.pantallaColumna : M.carta) * u, libre / columnas - calle - sangria));
-  const yLider = Math.max(margen, Math.min((h - M.altoLider * u) / 2, h - pie - M.altoLider * u));
+  // Si con pantallitas hay que deslizar, el líder queda arriba: a media altura del mapa no se vería.
+  const yLider = tope && h > m.alto + 1 ? margen : Math.max(margen, Math.min((h - M.altoLider * u) / 2, h - pie - M.altoLider * u));
   cajas.set(lider.id, { x: margen, y: yLider, w: M.lider * u, h: M.altoLider * u });
   // Los pocos, a la altura del líder.
   let y = Math.max(margen, Math.min(yLider + (M.altoLider * u - total) / 2, h - margen - total));

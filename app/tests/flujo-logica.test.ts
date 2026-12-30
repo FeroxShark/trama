@@ -753,6 +753,12 @@ test("arriba y flotando: con pantallitas no se achica con zoom", () => {
     }
 });
 
+test("arriba y flotando, al deslizar el líder queda arriba y a la vista", () => {
+  const { mapa } = encajarEnColumnas(ramas(9).nodos, ramas(9).aristas, { ancho: 900, alto: 320, caja: conCajas(9, M.cajaMax) }, { modo: "baja" });
+  assert.ok(mapa.h > 320);
+  assert.equal(mapa.cajas.get("L")!.y, M.margen);
+});
+
 test("la pantallita es sólo del que trabaja y la pidió", () => {
   const nodos = [nodoMapa("L", "lider"), nodoMapa("a"), nodoMapa("b", "ok"), nodoMapa("c", "decision"), nodoMapa("d")];
   const m = ubicarMapa(nodos, ["a", "b", "c", "d"].map((id) => cable("L", id)), { ancho: 700, alto: 2000, caja: new Map([["a", 200], ["b", 200], ["c", 200]]) });
