@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.24
 
 - **Pin a chat and it stays at the top.** Right-click it, or press and hold it on your phone, and choose “Pin to top”. It moves to “Pinned” and stays there even when it goes cold.
 - **Copying an image now shows.** A notice appears with its thumbnail, and Ctrl+C works too. If it can't be copied, it tells you what to do.

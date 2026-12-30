@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.24
 
 - **Fijá un chat y queda siempre arriba.** Con clic derecho, o manteniéndolo apretado en el celular, elegís «Fijar arriba». Pasa a «Fijados» y se queda ahí aunque se enfríe.
 - **Copiar una imagen ahora se nota.** Aparece un aviso con su miniatura, y también anda con Ctrl+C. Si no se puede, te dice qué hacer.
