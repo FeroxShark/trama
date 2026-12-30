@@ -22,7 +22,7 @@ const tarea = (listos: string[][], mala: (f: File) => boolean = () => false): Ta
 });
 
 test("cada opción abre su selector, y el de la computadora queda como estaba", () => {
-  assert.deepEqual(SELECTORES.fotos, { accept: "image/*", multiple: true });
+  assert.deepEqual(SELECTORES.fotos, { accept: "image/*,video/*", multiple: true });
   assert.deepEqual(SELECTORES.camara, { accept: "image/*", capture: "environment" });
   assert.deepEqual(SELECTORES.archivos, { multiple: true });
   assert.deepEqual(SELECTORES.escritorio, { multiple: true });

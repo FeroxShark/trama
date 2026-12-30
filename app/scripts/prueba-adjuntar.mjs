@@ -201,7 +201,7 @@ await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: "oscuro" }, {}, async (a) => {
   const antes = await a.en(() => Math.round(document.querySelector(".caja").getBoundingClientRect().top));
   ok(await a.abrirMenu(), "tocar el clip abre el menú");
   const ops = await a.en(medidas);
-  ok(ops.map((x) => x.n).join() === "clip,Fotos,Cámara,Archivos" || ops.map((x) => x.n).join() === "Fotos,Cámara,Archivos,clip", `las tres opciones: ${ops.map((x) => `${x.n} ${x.w}×${x.h}`).join(", ")}`);
+  ok(ops.map((x) => x.n).join() === "clip,Fotos y videos,Cámara,Archivos" || ops.map((x) => x.n).join() === "Fotos y videos,Cámara,Archivos,clip", `las tres opciones: ${ops.map((x) => `${x.n} ${x.w}×${x.h}`).join(", ")}`);
   ok(ops.every((x) => x.w >= 48 && x.h >= 48 && x.dentro), "blancos de 48 px o más, enteros en la pantalla");
   const est = await a.en(() => ({ foco: document.activeElement.tagName, texto: document.querySelector(".caja textarea").value, caja: Math.round(document.querySelector(".caja").getBoundingClientRect().top), exp: document.querySelector(".caja .clip").getAttribute("aria-expanded"), nombre: document.querySelector(".caja .clip").getAttribute("aria-label") }));
   ok(est.foco === "TEXTAREA" && est.texto === "Mirá cómo quedó" && est.caja === antes, `el texto, el teclado y la caja quedan como estaban ${JSON.stringify(est)}`);
@@ -210,7 +210,7 @@ await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: "oscuro" }, {}, async (a) => {
 
   await a.tocarSel('.adj-op[data-op="fotos"]');
   let s = await a.abierto(0);
-  ok(s?.cual === "fotos" && s.accept === "image/*" && s.capture === null && s.modo === "selectMultiple", `Fotos abre en el mismo toque: ${JSON.stringify(s)}`);
+  ok(s?.cual === "fotos" && s.accept === "image/*,video/*" && s.capture === null && s.modo === "selectMultiple", `Fotos abre en el mismo toque: ${JSON.stringify(s)}`);
   ok(await a.menu(false), "el menú se cierra al elegir la opción (y por lo tanto queda cerrado si se cancela)");
   ok((await a.en(fichas)) === 0, "cancelar el selector no adjunta nada");
 

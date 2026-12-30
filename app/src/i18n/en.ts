@@ -2009,7 +2009,7 @@ export const en = {
   "compartir.muyGrande": "Nothing was saved: it is too large. The limit is 100 MB.",
   "compartir.lleno": "Not saved: too many shared things are waiting. Open Trama, pick a chat or discard them, and share again.",
   "adjuntar.titulo": "Attach",
-  "adjuntar.fotos": "Photos",
+  "adjuntar.fotos": "Photos & videos",
   "adjuntar.camara": "Camera",
   "adjuntar.archivos": "Files",
   "adjuntar.pegar": "Paste image",
