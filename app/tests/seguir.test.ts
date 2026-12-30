@@ -154,6 +154,23 @@ test("termina la respuesta: algo se achica y vuelve a crecer en el mismo cuadro,
   }
 });
 
+test("si termina midiendo más que antes, lo que se movió solo tampoco suelta; con la rueda recién girada, sí", () => {
+  for (const avisa of [seguir, alScroll]) {
+    for (const gesto of [-Infinity, performance.now()]) {
+      const z = recorta(677, 316);
+      const s = seguidor();
+      s.gesto = gesto;
+      bajar(z, s);
+      z.scrollHeight = 657;
+      assert.equal(z.scrollTop, 341);
+      z.scrollHeight = 697;
+      avisa(z, s);
+      assert.equal(s.pegado, gesto === -Infinity);
+      assert.equal(z.scrollTop, gesto === -Infinity ? 381 : 341);
+    }
+  }
+});
+
 test("un salto a propósito para arriba suelta aunque algo se achique a la vez", () => {
   const z = recorta(3000, 400);
   const s = seguidor();

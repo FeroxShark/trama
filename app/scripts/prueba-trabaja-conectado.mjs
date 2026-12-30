@@ -981,7 +981,7 @@ async function correrComandos(celu) {
     while (Date.now() - t0 < 30_000) {
       const m = await a.en(() => {
         const lt = document.querySelector(".compo .lt");
-        return { estado: lt?.dataset.estado ?? null, texto: lt?.textContent ?? "", equipo: document.querySelectorAll(".franja .fr-logo").length > 0 };
+        return { estado: lt?.dataset.estado ?? null, texto: lt?.textContent ?? "", equipo: !!document.querySelector(".franja") };
       });
       if (m.estado) {
         if (m.estado !== desde.estado) (desde = { estado: m.estado, t: Date.now() }), vistos.push({ estado: m.estado, texto: m.texto });

@@ -207,9 +207,9 @@ async function probar(vista, combo) {
         const n = document.querySelector(".techo-cuerpo");
         return n && { workers: [...n.querySelectorAll(".techo-f-n")].map((x) => x.textContent), parar: n.querySelectorAll(".techo-parar").length, cola: document.querySelector(".band-marco").textContent };
       });
-      const equipo = await en(() => document.querySelectorAll(".franja .fr-logo").length);
+      const equipo = await en(() => document.querySelector(".franja")?.getAttribute("aria-label") ?? "");
       ok(!["Buscador de mapas", "Textos en inglés"].some((w) => abierto.workers.some((x) => x.includes(w))) && abierto.workers.length >= 2 && abierto.parar >= 2, `${q} el techo abre con lo del líder y sin ayudantes: ${abierto.workers.join(" / ")}, ${abierto.parar} Parar`);
-      ok(equipo >= 2, `${q} los ayudantes están arriba, en la franja (${equipo})`);
+      ok(/En cola: 1/.test(equipo) && /Piensa: 1/.test(equipo), `${q} los ayudantes están arriba, en la franja (${equipo})`);
       ok(/mirá también los audios/.test(abierto.cola), `${q} el mensaje en espera sigue ahí`);
       ok((await en(() => window.__medir())).escena === altos[0], `${q} con el techo abierto la escena mide lo mismo`);
       await a.tocar(".techo-linea");

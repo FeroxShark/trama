@@ -11,9 +11,11 @@ export type Zona = { scrollTop: number; readonly scrollHeight: number; readonly 
 /**
  * `top`: dónde quedó el scroll la última vez que se miró (lo que baje de ahí, lo subió el usuario).
  * `alto`: cuánto medía el contenido esa vez (para saber si estaba al final antes de que creciera).
+ * `gesto`: cuándo hizo la persona algo que puede mover el scroll (rueda, dedo, teclas; `performance.now()`), `Infinity` mientras lo hace; sin
+ * definir, no se sabe (sólo lo mira el chat: useSeguir.ts).
  * `agarrado`: el usuario tiene la barra de desplazamiento apretada (rueda-chat.ts): no se le mueve nada.
  */
-export type Seguidor = { pegado: boolean; top: number; alto: number; agarrado?: boolean; vista?: number; leyendo?: boolean; piso?: Piso; sostenido?: boolean; anclaje?: (pegado: boolean) => void };
+export type Seguidor = { pegado: boolean; top: number; alto: number; agarrado?: boolean; gesto?: number; vista?: number; leyendo?: boolean; piso?: Piso; sostenido?: boolean; anclaje?: (pegado: boolean) => void };
 
 /**
  * Lo de adentro, para dejarle un piso: `poner` le da `px` más de alto que ahora y `sacar` lo devuelve a su medida. Sólo lo tiene el
@@ -97,14 +99,19 @@ function margen(z: Zona, s: Seguidor) {
   s.sostenido = true;
 }
 
+/** Cuánto después de un gesto lo que se mueve todavía puede ser de la persona (ms). */
+const GESTO_MS = 1000;
+
 /**
- * Venía pegado y quedó más arriba porque algo se achicó o la zona creció: el navegador recorta el scroll y, si en el mismo cuadro vuelve a
- * crecer algo, queda a unos píxeles del final. No fue la persona. Más de media pantalla ya es un salto a propósito.
+ * Venía pegado y quedó más arriba sin que fuera la persona: algo se achicó (o la zona creció), el navegador recortó el scroll y, en el mismo
+ * cuadro, algo volvió a crecer: queda a unos píxeles del final. El alto de antes y el de ahora no alcanzan para saberlo (puede terminar
+ * midiendo más que antes): también lo es si nadie tocó la rueda, la pantalla ni el teclado. Más de media pantalla ya es un salto a propósito.
  */
 function recortado(z: Zona, s: Seguidor): boolean {
   if (!s.pegado || s.agarrado) return false;
   const vista = s.vista ?? z.clientHeight;
-  return s.top - z.scrollTop < vista / 2 && (z.scrollHeight < s.alto || z.clientHeight > vista);
+  if (s.top - z.scrollTop >= vista / 2) return false;
+  return z.scrollHeight < s.alto || z.clientHeight > vista || (s.gesto !== undefined && performance.now() - s.gesto > GESTO_MS);
 }
 
 /** Al fondo sí o sí (mandó un mensaje, abrió la vista) y, desde ahí, siguiendo. */
