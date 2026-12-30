@@ -248,6 +248,8 @@ try {
   }
   await a.dedo.levantar();
   await espera(350);
+  // En una máquina lenta la vista previa del paso anterior puede estar todavía yéndose, y Misión tardar en entrar.
+  await a.hasta(() => !document.querySelector(".ray-dial") && !document.querySelector(".ray-tarjeta") && !document.getAnimations().some((x) => x.playState === "running" && Number.isFinite(x.effect?.getComputedTiming().endTime)), 40);
   st = await a.en(info);
   ok(!st.dial && !st.tarjeta, "celu 412: deslizar de costado desde el borde no abre el dial ni la tarjeta");
   if (await a.en(() => document.querySelector(".app")?.hasAttribute("data-mision"))) {
@@ -497,7 +499,7 @@ try {
   await e.hasta(() => !!document.querySelector(".ray-tarjeta:not([data-corta]) .tp"), 40);
   st = await e.en(info);
   const mision = await e.en(() => !!document.querySelector(".app")?.hasAttribute("data-mision"));
-  ok(st.tarjeta && /Enviar/.test(st.tarjeta.texto) && st.tarjeta.cabe && !mision, "celu 412 en vivo: tocar la marca abre la pregunta para contestarla ahí, sin abrir Misión");
+  ok(st.tarjeta && /Marcá una opción/.test(st.tarjeta.texto) && st.tarjeta.cabe && !mision, "celu 412 en vivo: tocar la marca abre la pregunta para contestarla ahí, sin abrir Misión");
 } finally {
   await e.cerrar();
 }

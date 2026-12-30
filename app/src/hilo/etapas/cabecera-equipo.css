@@ -5,10 +5,27 @@
 .migas[data-equipo] > .ruta {
   flex: 0 1 auto;
 }
+/* Angosta, los ayudantes necesitan el lugar y los botones no pueden caer debajo del botón del panel: se van el reloj de la caché, el
+   proyecto y la palabra del esfuerzo (el modelo y el esfuerzo se leen enteros abajo, en la caja). */
+@container cab (max-width: 36rem) {
+  .migas[data-equipo] :is(.cache, .cab-lider > span:first-child, .cab-lider .mm-palabra) {
+    display: none;
+  }
+  .migas[data-equipo]:has(.cab-lider) > .ruta {
+    min-width: 7.5rem;
+  }
+  .migas[data-equipo] > .eqc {
+    min-width: min(var(--eqc-min), 6.25rem);
+  }
+  .migas[data-equipo] > * + * {
+    margin-inline-start: calc(-1 * var(--esp-1));
+  }
+}
 .eqc {
   position: relative;
   display: flex;
   flex: 1 1 0;
+  min-width: var(--eqc-min);
   height: 2.25rem;
   align-items: center;
   justify-content: flex-end;

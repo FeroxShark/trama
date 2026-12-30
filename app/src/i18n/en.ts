@@ -2086,7 +2086,7 @@ export const en = {
   "pregunta.plegar": "Collapse",
   "pregunta.desplegar": "View question",
   "pregunta.respuestaDecision": "My answer to the worker's DECISION: {respuesta}",
-  "pregunta.escribi": "or type your answer",
+  "pregunta.escribi": "or type yours",
   "pregunta.escribiLibre": "Type your answer",
   "pregunta.verMas": "show more",
   "pregunta.verMenos": "show less",

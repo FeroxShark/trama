@@ -2,7 +2,7 @@
 // un solo botón que abre y cierra el mapa de Flujo, y a la izquierda un renglón que aparece sólo cuando hace falta (el señalado, el
 // que pide algo, el que terminó, el que llegó), en el lugar libre entre el título y los logos. No cambia el alto de la cabecera.
 // Cuándo está: useFranja.ts. Lo que decide qué se muestra: etapas-logica.ts.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import type { Hilo } from "../../datos/contrato";
 import { t } from "../../i18n";
 import { useIdioma } from "../../i18n/react";
@@ -267,7 +267,7 @@ export function EquipoCabecera({ hilos, abiertoMs, alAbrir, apretado }: Props) {
   const minimos = Math.min(3, presentes.length);
 
   return (
-    <span className="eqc" ref={raiz} data-nueva={nueva ? "" : undefined} style={{ minWidth: `${minimos * HUECO_REM + (presentes.length > 3 ? 2 : 0.5)}rem` }}>
+    <span className="eqc" ref={raiz} data-nueva={nueva ? "" : undefined} style={{ "--eqc-min": `${minimos * HUECO_REM + (presentes.length > 3 ? 2 : 0.5)}rem` } as CSSProperties}>
       <Dice r={renglon} />
       {alAbrir ? (
         <button type="button" className="eqc-logos" data-flujo="" aria-label={rotulo} aria-pressed={apretado} onClick={alAbrir} onPointerLeave={soltar} onFocus={(e) => conTeclado(e.currentTarget)} onBlur={soltar} onKeyDown={flechas}>

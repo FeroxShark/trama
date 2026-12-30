@@ -289,6 +289,8 @@ const casos = {
     const sid = await c.chatNuevo("caso b: hola");
     await c.mandarConAdjuntos("caso b: foto y video");
     await c.aMitad();
+    // Más despacio mientras se pasea por los chats: en una máquina lenta la carga terminaba antes de poder mirarla.
+    await c.red(false, SUBIDA / 8);
     await c.abrirChat(otro);
     ok((await c.globos()).length === 0, "(b) en otro chat no se ve el globo");
     // La fila se lee en la lista.
@@ -303,6 +305,7 @@ const casos = {
     ok(g.length === 1 && g[0].estado === "cargando", `(b) al volver sigue cargando ${JSON.stringify(g.map((x) => x.estado))}`);
     // Y se va otra vez: tiene que salir sin que se lo mire.
     await c.abrirChat(otro);
+    await c.red();
     await llega(() => delChat(sid).some((t) => t.includes("foto y video")), "(b) que salga sin mirarlo", 45);
     await c.abrirChat(sid);
     await c.hasta(() => !document.querySelector(".salida-globo") && [...document.querySelectorAll(".conv .yo")].some((e) => e.textContent.includes("foto y video")), "(b) el mensaje en el chat");

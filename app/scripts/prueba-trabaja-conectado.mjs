@@ -821,6 +821,12 @@ async function correrNecesita(celu) {
       window.__clicMs = performance.now();
       btn.click();
     });
+    // Con el dedo, tocar la opción sólo la marca: sale con «Enviar».
+    if (celu) {
+      await a.hasta("Enviar prendido", () => { const b = document.querySelector(".lt-nec-zona .tp-enviar[data-marca]"); return !!b && !b.disabled; });
+      ok((await a.en(() => window.__respMs)) === null, `${tag}: marcar la opción no la manda`);
+      await a.en(() => { window.__clicMs = performance.now(); document.querySelector(".lt-nec-zona .tp-enviar[data-marca]").click(); });
+    }
     await a.hasta("opción voló al logo", () => window.__vuelosOp.some((v) => v.salio));
     const vueloInfo = await a.en(() => ({
       respMs: window.__respMs,

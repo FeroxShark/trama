@@ -735,7 +735,7 @@ try {
   // --- Te necesita sin líder: "Pasárselo a un líder" abre uno con la DECISION entera -----
   await clic('[data-fila="20261003-100400-55555"] .wbtn');
   ok(await hasta(() => !!document.querySelector(".pie-worker [data-pasar]"), "Pasárselo"), "Te necesita: hay Pasárselo a un líder");
-  ok(await en(() => !document.querySelector(".caja-zona textarea")), "y no hay caja para responderle");
+  ok(await en(() => !document.querySelector(".caja-zona textarea:not(.tp-campo)")), "y no hay caja para responderle");
   ok(await clic(".pie-worker [data-pasar]"), "clic en Pasárselo");
   ok(
     await hasta(
