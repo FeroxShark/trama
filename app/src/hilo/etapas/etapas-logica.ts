@@ -116,6 +116,47 @@ export function caben<T>(ids: readonly T[], lugares: number): { ver: T[]; resto:
   return { ver: ids.slice(0, n), resto: ids.slice(n) };
 }
 
+// ---------- los logos de la cabecera (la computadora) ----------
+
+/** Cuántos logos como mucho en la cabecera; los demás van en «+N». */
+export const MAX_CABECERA = 6;
+/** Cuánto se queda con su tilde el que terminó mientras otros siguen (ms). */
+export const QUEDA_LISTO_MS = 3000;
+/** Cuánto se nombra solo al recién llegado (ms). */
+export const NOMBRA_NUEVO_MS = 2000;
+
+/** El que pide algo: no puede quedar escondido y se nombra mientras dure. */
+export const urge = (l: Lugar): boolean => l === "pregunta" || l === "fallo";
+
+/** Los primeros `max` y el resto. Si uno que urge quedaba afuera, entra en el lugar del último que no urge; el orden no cambia. */
+export function aLaVista<T>(todos: readonly T[], max: number, urgente: (x: T) => boolean): { ver: T[]; resto: T[] } {
+  const dentro = todos.slice(0, max);
+  for (const x of todos.slice(max)) {
+    if (!urgente(x)) continue;
+    let k = dentro.length - 1;
+    while (k >= 0 && urgente(dentro[k]!)) k--;
+    if (k < 0) break;
+    dentro.splice(k, 1);
+    dentro.push(x);
+  }
+  const ver = todos.filter((x) => dentro.includes(x));
+  return { ver, resto: todos.filter((x) => !dentro.includes(x)) };
+}
+
+export type Dice = { id: string } | { todos: number } | null;
+
+/**
+ * De quién habla el renglón de la cabecera: el señalado con el mouse o el teclado; si no, el que pide algo; con todos listos, el
+ * cierre; si no, el que acaba de terminar y después el que acaba de llegar.
+ */
+export function queDecir(d: { senalado: string | null; urgente: string | null; listos: number; total: number; termino: string | null; llego: string | null }): Dice {
+  if (d.senalado) return { id: d.senalado };
+  if (d.urgente) return { id: d.urgente };
+  if (d.total > 1 && d.listos === d.total) return { todos: d.total };
+  if (d.termino) return { id: d.termino };
+  return d.llego ? { id: d.llego } : null;
+}
+
 /** Cuántos hay en cada lugar que tiene a alguien: primero el camino y después lo aparte. */
 export function cuentaPorLugar(lugares: Iterable<Lugar>): { lugar: Lugar; n: number }[] {
   const n = new Map<Lugar, number>();

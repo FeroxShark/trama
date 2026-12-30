@@ -1,8 +1,8 @@
-// La franja de arriba del chat: cinco etapas en fila (Busca, Escribe, Prueba, Revisa, Listo) con el logo de cada ayudante en la que
-// está, y aparte lo que no va por el camino (piensa, en cola, espera, frenado, falló). Tocarla abre el mapa de Flujo.
-// Lo que se mueve es sólo `transform` y `opacity`, una vez por cambio de etapa; quieta no gasta. Cuándo está: useFranja.ts.
-import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useAngosto } from "../../angosto";
+// La franja de arriba del chat en el celular: cinco etapas en fila (Busca, Escribe, Prueba, Revisa, Listo) con el logo de cada ayudante
+// en la que está, y aparte lo que no va por el camino (piensa, en cola, espera, frenado, falló). Tocarla abre el mapa de Flujo. En la
+// computadora los logos van en la cabecera (EquipoCabecera.tsx), que usa las piezas de acá. Lo que se mueve es sólo `transform` y
+// `opacity`, una vez por cambio de etapa; quieta no gasta. Cuándo está: useFranja.ts.
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { modeloCorto } from "../../barra/ficha";
 import type { Hilo } from "../../datos/contrato";
 import { t } from "../../i18n";
@@ -20,10 +20,10 @@ import { useLugares, type Ubicado } from "./etapas-vivo";
 import { ICONO_LUGAR } from "./iconos";
 import "./franja-estilos.css";
 
-/** Los que ya salieron del líder: no vuelven a salir al volver a un chat ni al esconder y mostrar la franja. */
+/** Los que ya salieron del líder: no vuelven a salir al volver a un chat ni al esconder y mostrar a los ayudantes. */
 const salieron = new Set<string>();
 
-const quieto = () => MODO.quieto || matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const quieto = () => MODO.quieto || matchMedia("(prefers-reduced-motion: reduce)").matches;
 const VIAJE_MS = 460;
 const NACE_MS = 620;
 const CURVA = "cubic-bezier(.3,0,.1,1)";
@@ -50,9 +50,79 @@ function logoDelLider(casa: Element | null): DOMRect | null {
   return null;
 }
 
-const nombreDe = (h: Hilo) => ocultarSecretos(textoLlano(h.titulo || tituloTarea(h.tarea))) || (modeloCorto(h.modelo) ?? "");
+/**
+ * Cada logo (`[data-ay]`) viaja desde donde estaba; el nuevo sale del logo del líder. `raiz` necesita `position` propia.
+ * `aLaDerecha`: los logos cuelgan del borde derecho, así que se miden desde ahí.
+ */
+export function useViajes(raiz: RefObject<HTMLElement | null>, hilos: readonly Hilo[], abiertoMs: number, aLaDerecha = false) {
+  const antes = useRef(new Map<string, Punto>());
+  useLayoutEffect(() => {
+    const c = raiz.current;
+    if (!c) return;
+    const corre = aLaDerecha ? c.offsetWidth : 0;
+    const medir = (n: HTMLElement) => {
+      const p = dentro(n, c);
+      return { x: p.x - corre, y: p.y };
+    };
+    const ahora = new Map<string, Punto>();
+    const nuevos: { n: HTMLElement; id: string }[] = [];
+    for (const n of c.querySelectorAll<HTMLElement>("[data-mas]")) {
+      const p = medir(n);
+      for (const id of n.dataset.mas!.split(" ")) ahora.set(id, p);
+    }
+    for (const n of c.querySelectorAll<HTMLElement>("[data-ay]")) {
+      const id = n.dataset.ay!;
+      const a = medir(n);
+      const de = antes.current.get(id);
+      ahora.set(id, a);
+      if (!de) nuevos.push({ n, id });
+      else if ((de.x !== a.x || de.y !== a.y) && !quieto()) n.animate?.([{ transform: `translate(${de.x - a.x}px,${de.y - a.y}px)` }, { transform: "none" }], { duration: VIAJE_MS, easing: CURVA });
+    }
+    antes.current = ahora;
+    let k = 0;
+    for (const { n, id } of nuevos) {
+      const h = hilos.find((x) => claveAyudante(x.id) === id);
+      const recien = !!h?.inicio && h.inicio * 1000 >= abiertoMs - MARGEN_VUELO_MS && !salieron.has(id);
+      salieron.add(id);
+      if (!recien || quieto()) continue;
+      const lider = logoDelLider(c.closest(".hilo"));
+      const r = n.getBoundingClientRect();
+      const de = lider ? `translate(${lider.x + lider.width / 2 - r.x - r.width / 2}px,${lider.y + lider.height / 2 - r.y - r.height / 2}px)` : `translate(0,${r.height * 3}px)`;
+      n.animate?.([{ transform: `${de} scale(1.5)`, opacity: 0 }, { opacity: 1, offset: 0.2 }, { transform: "none", opacity: 1 }], { duration: NACE_MS, delay: Math.min(360, k++ * 110), easing: CURVA, fill: "backwards" });
+    }
+    // Sin lista de dependencias: cualquier cambio de lugar o de ancho se mide en el mismo cuadro.
+  });
+}
 
-function Ficha({ h, u }: { h: Hilo; u: Ubicado | undefined }) {
+/** La que aparece con el chat ya abierto se funde; entrando a un chat con ayudantes está puesta. */
+export function useNueva(hilos: readonly Hilo[], abiertoMs: number): boolean {
+  const [nueva] = useState(() => hilos.every((h) => h.inicio * 1000 >= abiertoMs - MARGEN_VUELO_MS && !salieron.has(claveAyudante(h.id))));
+  return nueva;
+}
+
+export const nombreDe = (h: Hilo) => ocultarSecretos(textoLlano(h.titulo || tituloTarea(h.tarea))) || (modeloCorto(h.modelo) ?? "");
+
+/** Los ayudantes agrupados por el lugar en que están. */
+export function porLugar(hilos: readonly Hilo[], lugares: ReadonlyMap<string, Ubicado>): Map<Lugar, Hilo[]> {
+  const en = new Map<Lugar, Hilo[]>();
+  for (const h of hilos) {
+    const l = lugares.get(h.id)?.lugar ?? "piensa";
+    en.set(l, [...(en.get(l) ?? []), h]);
+  }
+  return en;
+}
+
+/** Las etapas y quiénes, en palabras: lo que oye quien no ve los logos. `accion`: lo que hace tocarlos, si se puede. */
+export function rotuloEquipo(en: ReadonlyMap<Lugar, readonly Hilo[]>, accion: string | null): string {
+  const dicho = [...ETAPAS, ...APARTES]
+    .filter((l) => en.has(l))
+    .map((l) => t(`etapas.dicho`, { etapa: t(`etapas.${l}`), n: en.get(l)!.length, quienes: en.get(l)!.map(nombreDe).join(", ") }))
+    .join(". ");
+  return `${t("etapas.titulo")}. ${dicho}.${accion ? ` ${accion}` : ""}`;
+}
+
+/** El logo de un ayudante, con el gesto de lo que hace. `titulo`: su nombre al dejar el mouse encima. */
+export function Ficha({ h, u, titulo = true }: { h: Hilo; u: Ubicado | undefined; titulo?: boolean }) {
   // Con lo que hace a la vista, el logo chico toma sus formas (cerebro, consola); sin leer o ya quieto, el logo solo.
   const vivo = u?.paso !== undefined && (u.lugar === "piensa" || u.lugar === "busca" || u.lugar === "escribe" || u.lugar === "prueba" || u.lugar === "revisa");
   const escena = useMemo<Trabajando | null>(() => {
@@ -62,7 +132,7 @@ function Ficha({ h, u }: { h: Hilo; u: Ubicado | undefined }) {
     return { ...x, estado: x.estado === "corriendo" ? "escribiendo" : x.estado, desde: 0, workers: [], resumen: null };
   }, [vivo, u?.paso]);
   return (
-    <span className="fr-logo" data-ay={claveAyudante(h.id)} title={nombreDe(h)}>
+    <span className="fr-logo" data-ay={claveAyudante(h.id)} title={titulo ? nombreDe(h) : undefined}>
       {escena ? <LogoHijo modelo={h.modelo} escena={escena} deEntrada /> : <LogoVivo modelo={h.modelo} mov="quieto" tam="mini" />}
     </span>
   );
@@ -89,27 +159,21 @@ type Props = {
   abiertoMs: number;
   /** Tocarla abre el mapa de Flujo. Sin mapa, no es un botón. */
   alAbrir?: () => void;
-  /** En el celular, el elemento del que se tira para bajar el mapa. */
+  /** El elemento del que se tira para bajar el mapa. */
   refTirador?: (el: HTMLElement | null) => void;
 };
 
 export function Franja({ hilos, abiertoMs, alAbrir, refTirador }: Props) {
   useIdioma();
-  const angosto = useAngosto();
   const lugares = useLugares(hilos);
   const cinta = useRef<HTMLDivElement>(null);
   const [ancho, setAncho] = useState(0);
 
-  const en = new Map<Lugar, Hilo[]>();
-  for (const h of hilos) {
-    const l = lugares.get(h.id)?.lugar ?? "piensa";
-    en.set(l, [...(en.get(l) ?? []), h]);
-  }
+  const en = porLugar(hilos, lugares);
   const apartes = APARTES.filter((a) => en.has(a));
   const columnas = ETAPAS.length + (apartes.length ? 1 : 0);
-  // Cuántos logos entran en una etapa, según el ancho: en la PC el ícono va al costado y le quita lugar.
-  const libre = ancho / columnas - (angosto ? 2 : 34);
-  const entran = ancho ? Math.max(2, Math.min(angosto ? 3 : 5, Math.floor(libre / (angosto ? 17 : 20)))) : 3;
+  // Cuántos logos entran en una etapa, según el ancho.
+  const entran = ancho ? Math.max(2, Math.min(3, Math.floor((ancho / columnas - 2) / 17))) : 3;
 
   useLayoutEffect(() => {
     const c = cinta.current;
@@ -121,48 +185,11 @@ export function Franja({ hilos, abiertoMs, alAbrir, refTirador }: Props) {
     return () => ojo.disconnect();
   }, []);
 
-  // Cada logo viaja desde donde estaba; el nuevo sale del logo del líder.
-  const antes = useRef(new Map<string, Punto>());
-  useLayoutEffect(() => {
-    const c = cinta.current;
-    if (!c) return;
-    const ahora = new Map<string, Punto>();
-    const nuevos: { n: HTMLElement; a: Punto; id: string }[] = [];
-    for (const n of c.querySelectorAll<HTMLElement>("[data-mas]")) {
-      const p = dentro(n, c);
-      for (const id of n.dataset.mas!.split(" ")) ahora.set(id, p);
-    }
-    for (const n of c.querySelectorAll<HTMLElement>("[data-ay]")) {
-      const id = n.dataset.ay!;
-      const a = dentro(n, c);
-      const de = antes.current.get(id);
-      ahora.set(id, a);
-      if (!de) nuevos.push({ n, a, id });
-      else if ((de.x !== a.x || de.y !== a.y) && !quieto()) n.animate?.([{ transform: `translate(${de.x - a.x}px,${de.y - a.y}px)` }, { transform: "none" }], { duration: VIAJE_MS, easing: CURVA });
-    }
-    antes.current = ahora;
-    let k = 0;
-    for (const { n, id } of nuevos) {
-      const h = hilos.find((x) => claveAyudante(x.id) === id);
-      const recien = !!h?.inicio && h.inicio * 1000 >= abiertoMs - MARGEN_VUELO_MS && !salieron.has(id);
-      salieron.add(id);
-      if (!recien || quieto()) continue;
-      const lider = logoDelLider(c.closest(".hilo"));
-      const r = n.getBoundingClientRect();
-      const de = lider ? `translate(${lider.x + lider.width / 2 - r.x - r.width / 2}px,${lider.y + lider.height / 2 - r.y - r.height / 2}px)` : `translate(0,${r.height * 3}px)`;
-      n.animate?.([{ transform: `${de} scale(1.5)`, opacity: 0 }, { opacity: 1, offset: 0.2 }, { transform: "none", opacity: 1 }], { duration: NACE_MS, delay: Math.min(360, k++ * 110), easing: CURVA, fill: "backwards" });
-    }
-    // Sin lista de dependencias: cualquier cambio de lugar o de ancho se mide en el mismo cuadro.
-  });
-
-  // La que aparece con el chat ya abierto se funde; entrando a un chat con ayudantes está puesta.
-  const [nueva] = useState(() => hilos.every((h) => h.inicio * 1000 >= abiertoMs - MARGEN_VUELO_MS && !salieron.has(claveAyudante(h.id))));
-
-  const dicho = [...ETAPAS, ...APARTES]
-    .filter((l) => en.has(l))
-    .map((l) => t(`etapas.dicho`, { etapa: t(`etapas.${l}`), n: en.get(l)!.length, quienes: en.get(l)!.map(nombreDe).join(", ") }))
-    .join(". ");
-  const rotulo = `${t("etapas.titulo")}. ${dicho}.${alAbrir ? ` ${t("etapas.abrir")}` : ""}`;
+  useViajes(cinta, hilos, abiertoMs);
+  const nueva = useNueva(hilos, abiertoMs);
+  const rotulo = rotuloEquipo(en, alAbrir ? t("etapas.abrir") : null);
+  // Con más de tres grupos aparte no entran las palabras: cada uno va con su dibujo y sus logos, de a dos por renglón.
+  const apretados = apartes.length > 3;
 
   const cuerpo = (
     <div className="fr-cinta" ref={cinta} aria-hidden="true">
@@ -198,21 +225,18 @@ export function Franja({ hilos, abiertoMs, alAbrir, refTirador }: Props) {
           );
         })()
       ) : apartes.length ? (
-        // Varios a la vez: un renglón cada uno, con su cuenta. Los que no entran se suman en «+N».
-        <span className="fr-paso fr-aparte fr-varios">
-          {apartes.slice(0, apartes.length > 3 ? 2 : 3).map((a) => {
+        // Varios a la vez: un renglón cada uno, con su dibujo, su palabra y sus logos.
+        <span className="fr-paso fr-aparte fr-varios" data-apretados={apretados ? "" : undefined}>
+          {apartes.map((a) => {
             const Icono = ICONO_LUGAR[a];
             return (
-              <Fragment key={a}>
-                <span className="fr-renglon" data-lugar={a}>
-                  <Icono size={12} strokeWidth={2.4} />
-                  <b>{t(`etapas.${a}`)}</b>
-                  <i data-mas={en.get(a)!.map((h) => claveAyudante(h.id)).join(" ")}>{en.get(a)!.length}</i>
-                </span>
-              </Fragment>
+              <span key={a} className="fr-renglon" data-lugar={a}>
+                <Icono size={12} strokeWidth={2.4} />
+                {apretados ? null : <b>{t(`etapas.${a}`)}</b>}
+                <Logos hs={en.get(a)!} lugares={lugares} entran={2} />
+              </span>
             );
           })}
-          {apartes.length > 3 ? <span className="fr-renglon">{t("etapas.mas", { n: apartes.slice(2).reduce((s, a) => s + en.get(a)!.length, 0) })}</span> : null}
         </span>
       ) : null}
     </div>

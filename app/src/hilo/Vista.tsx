@@ -36,6 +36,7 @@ import { Contexto } from "./Contexto";
 import { ChatLider } from "./Lider";
 import { BotonDormir } from "./Dormir";
 import { BotonEstado } from "./EstadoChat";
+import { EquipoCabecera } from "./etapas/EquipoCabecera";
 import { Franja } from "./etapas/Franja";
 import { useFranja } from "./etapas/useFranja";
 import { CabeceraModelo } from "./CabeceraModelo";
@@ -214,10 +215,12 @@ export function Vista({
     if (!flujoEntra) setChatPlegado(true);
     if (!flujo.abierto) flujo.alAlternar();
   };
-  // La franja de etapas de los ayudantes (etapas/Franja.tsx): en el celular, además, se tira de ella para bajar el mapa.
+  // Los ayudantes del chat: en la computadora, sus logos en la cabecera (etapas/EquipoCabecera.tsx); en el celular, la franja de
+  // etapas (etapas/Franja.tsx), de la que además se tira para bajar el mapa.
   const franja = useFranja(chatLider && !sub && lider ? lider.id : null, corridas);
   const [tirador, setTirador] = useState<HTMLElement | null>(null);
   const abrirDesdeFranja = !flujo?.disponible ? undefined : angosto ? abrirFlujoCel : alternarFlujo;
+  const equipoEnCabecera = Boolean(franja && !angosto);
   const grafoFlujo = flujo?.grafo;
   const justoFlujo = useCallback((u: number) => (grafoFlujo ? justoDe(grafoFlujo, u) : 0), [grafoFlujo]);
   const tipFlujo = mostrarFlujo ? tr("flujo.ocultar") : flujo?.guardado ? tr("flujoLugar.guardado") : tr("flujo.mostrar");
@@ -278,7 +281,7 @@ export function Vista({
       style={chatLider ? { "--modo-bypass-corto": JSON.stringify(tr("modo.bypassCorto")) } as CSSProperties : undefined}
     >
       {angosto ? <Filos alLista={alAlternarBarra} alMision={alMision} /> : null}
-      <header className={chatLider ? "migas migas-chat" : "migas"} data-flujo-cel={conFlujoCel ? "" : undefined}>
+      <header className={chatLider ? "migas migas-chat" : "migas"} data-flujo-cel={conFlujoCel ? "" : undefined} data-equipo={equipoEnCabecera ? "" : undefined}>
         <Lado etq={lado} alAlternar={alAlternarBarra} esperan={angosto && lider && lideres ? otrosEsperan(lideres.values(), lider.id) : 0} />
         {h && estado ? (
           <>
@@ -353,14 +356,16 @@ export function Vista({
                 <span className="ruta-sub">{tr("lider.nuevoSub")}</span>
               )}
             </div>
+            {equipoEnCabecera ? <EquipoCabecera key={lider!.id} hilos={franja!.hilos} abiertoMs={franja!.abiertoMs} alAbrir={abrirDesdeFranja} apretado={mostrarFlujo} /> : null}
             {lider ? <ResumenLiderCab lider={lider} soloAnillo={angosto} /> : null}
             {angosto ? null : estadoLider}
             {lider && !angosto ? <BotonEstado sid={lider.id} /> : null}
             {lider?.origen === "app" && !angosto && !lider.caido ? <BotonDormir sid={lider.id} /> : null}
-            {flujo?.disponible && !(angosto && lider) ? (
+            {flujo?.disponible && !(angosto && lider) && !equipoEnCabecera ? (
               <button
                 type="button"
                 className="flujo-toggle"
+                data-flujo=""
                 aria-pressed={mostrarFlujo}
                 aria-label={tr(mostrarFlujo ? "flujo.ocultar" : "flujo.mostrar")}
                 data-tip={tipFlujo}
@@ -393,7 +398,7 @@ export function Vista({
         ) : null}
       </header>
       <MaquinaDelChat.Provider value={maquinaVista}>
-      {franja && !mostrarFlujo ? <Franja key={lider!.id} hilos={franja.hilos} abiertoMs={franja.abiertoMs} alAbrir={abrirDesdeFranja} refTirador={conFlujoCel ? setTirador : undefined} /> : null}
+      {franja && angosto ? <Franja key={lider!.id} hilos={franja.hilos} abiertoMs={franja.abiertoMs} alAbrir={abrirDesdeFranja} refTirador={conFlujoCel ? setTirador : undefined} /> : null}
       {h && estado && pasos === undefined ? (
         <Leyendo key={h.id} espera />
       ) : h && estado && enEscena ? (

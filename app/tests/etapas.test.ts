@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PasoVivo } from "../electron/worker-vivo-tipos.ts";
 import type { Hilo } from "../src/datos/contrato.ts";
-import { asentar, caben, cuentaPorLugar, DURA_MS, enMarcha, equipoDe, etapaDePaso, lugarFijo, REVISION_VENCE_S, soloDelLider } from "../src/hilo/etapas/etapas-logica.ts";
+import { aLaVista, asentar, caben, cuentaPorLugar, DURA_MS, enMarcha, equipoDe, etapaDePaso, lugarFijo, queDecir, REVISION_VENCE_S, soloDelLider, urge } from "../src/hilo/etapas/etapas-logica.ts";
 import type { Trabajando, WorkerTrabajo } from "../src/hilo/trabajando-tipos.ts";
 
 const AHORA = 2_000_000_000;
@@ -93,4 +93,24 @@ test("abajo queda sólo lo del líder", () => {
   assert.equal(soloDelLider(d({ estado: "delegando" })).equipoArriba, true);
   const lee = soloDelLider(d({ estado: "leyendo" }));
   assert.deepEqual([lee.equipoArriba, lee.workers.length], [undefined, 0]);
+});
+
+test("cabecera: con más de seis, «+N», y el que pide algo nunca queda escondido", () => {
+  const n = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  assert.deepEqual(aLaVista(n, 6, () => false), { ver: [1, 2, 3, 4, 5, 6], resto: [7, 8, 9] });
+  assert.deepEqual(aLaVista(n, 6, (x) => x === 9), { ver: [1, 2, 3, 4, 5, 9], resto: [6, 7, 8] });
+  assert.deepEqual(aLaVista(n, 2, (x) => x === 2 || x === 8), { ver: [2, 8], resto: [1, 3, 4, 5, 6, 7, 9] });
+  assert.deepEqual(aLaVista([1, 2], 2, () => true), { ver: [1, 2], resto: [] });
+  assert.deepEqual(["pregunta", "fallo", "cola", "escribe"].map((l) => urge(l as never)), [true, true, false, false]);
+});
+
+test("cabecera: de quién habla el renglón", () => {
+  const nada = { senalado: null, urgente: null, listos: 0, total: 3, termino: null, llego: null };
+  assert.equal(queDecir(nada), null, "sin nada que contar no hay renglón");
+  assert.deepEqual(queDecir({ ...nada, llego: "c" }), { id: "c" });
+  assert.deepEqual(queDecir({ ...nada, llego: "c", termino: "b" }), { id: "b" });
+  assert.deepEqual(queDecir({ ...nada, termino: "b", listos: 3 }), { todos: 3 });
+  assert.deepEqual(queDecir({ ...nada, termino: "a", listos: 1, total: 1 }), { id: "a" }, "con uno solo se lo nombra");
+  assert.deepEqual(queDecir({ ...nada, listos: 3, urgente: "a" }), { id: "a" });
+  assert.deepEqual(queDecir({ ...nada, urgente: "a", senalado: "d" }), { id: "d" }, "el señalado manda");
 });
