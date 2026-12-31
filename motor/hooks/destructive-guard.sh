@@ -885,6 +885,110 @@ def rm_solo_temporal(c):
             return False
     return True
 
+# ---------------------------------------------------------------------------
+# PEDIR-SUDO (2026-12-31). `pedir-sudo "<comando>" "<para que>" --en pc` no ejecuta nada: deja el pedido en Panel Casa, donde la
+# persona lee el comando exacto y lo corre con su clave o lo descarta. El rm generico (los tres primeros patrones) no frena si
+# TODO el comando es un solo pedir-sudo con argumentos literales y del rm que lleva se entienden todos los destinos: rutas
+# absolutas, sin variables ni "..", y ninguna de las graves (rm_grave). Ante la duda no hay excepcion: se revisa como siempre.
+# Las demas reglas (backups, discos, sesion, docker) miran el comando igual. Es pedidoDeSudo del .mjs: si se toca uno, se toca el otro.
+# ---------------------------------------------------------------------------
+SUELTA = r"[A-Za-z0-9_./:,@%+-][A-Za-z0-9_./:,@%+=-]*"
+SUELTA_DEL_PEDIDO = r"[A-Za-z0-9_./:,@%+=*?\u00c0-\u024f-]+"
+OPCIONES_PEDIDO = {"--en": r"pc|laptop|servidor", "--timeout": r"[0-9]+(?:\.[0-9]+)?", "--intervalo": r"[0-9]+(?:\.[0-9]+)?"}
+
+def comandos_literales(c, suelta):
+    # las palabras de cada comando simple; None si hay algo que el shell expanda o que no se entienda. Una palabra es un solo
+    # tramo, citado entero o suelto: "a"b no se acepta.
+    if re.search(r"[\x00-\x08\x0b-\x1f\x7f]", c):
+        return None
+    palabra = re.compile(r"\x27([^\x27]*)\x27|\"([^\"$\x60\\]*)\"|(" + suelta + ")")
+    separador = re.compile(r"&&|\|\||[;&|\n]")
+    hechos, i, pegada = [[]], 0, False
+    while i < len(c):
+        if c[i] in " \t":
+            i, pegada = i + 1, False
+            continue
+        m = separador.match(c, i)
+        if m:
+            hechos.append([])
+            i, pegada = m.end(), False
+            continue
+        m = None if pegada else palabra.match(c, i)
+        if not m:
+            return None
+        hechos[-1].append(next(g for g in m.groups() if g is not None))
+        i, pegada = m.end(), True
+    return hechos
+
+def pedido_de_sudo(c):
+    # el comando que lleva un pedir-sudo simple; None si no es exactamente eso
+    cs = comandos_literales(c, SUELTA)
+    if cs is None or len(cs) != 1 or not cs[0]:
+        return None
+    if cs[0][0] not in ("pedir-sudo", os.path.expanduser("~").rstrip("/") + "/.local/bin/pedir-sudo"):
+        return None
+    args, posicionales = cs[0][1:], []
+    while args:
+        a = args.pop(0)
+        if not a.startswith("-"):
+            posicionales.append(a)
+        elif a not in ("--esperar", "--sin-aviso"):
+            opcion, igual, valor = a.partition("=")
+            if opcion not in OPCIONES_PEDIDO:
+                return None
+            if not igual:
+                valor = args.pop(0) if args else ""
+            if not re.fullmatch(OPCIONES_PEDIDO[opcion], valor):
+                return None
+    if len(posicionales) != 2 or any(p.strip(" \t\n") == "" for p in posicionales):
+        return None
+    return posicionales[0]
+
+def rm_grave(ruta):
+    # la raiz, una carpeta de primer nivel o de /usr, la personal de alguien, los datos, o un backup (o lo que lo contiene). Con un
+    # comodin cuenta la carpeta en la que esta: /home/* es /home.
+    tramos = []
+    for x in ruta.split("/"):
+        if re.search(r"[*?]", x):
+            break
+        if x == "..":
+            tramos = tramos[:-1]
+        elif x not in ("", "."):
+            tramos.append(x)
+    p = "/" + "/".join(tramos)
+    if len(tramos) < 2 or (len(tramos) == 2 and (tramos[0] in ("home", "usr") or p in ("/srv/datos", "/run/media"))):
+        return True
+    if any((x.rstrip("/") + "/").startswith(p + "/") for x in MONTAJES + [os.path.expanduser("~")]):
+        return True
+    return re.search(DESTINOS_BACKUP, p + "/") is not None
+
+def revisar_pedido(comando):
+    # (se entienden todos los rm y ninguno es grave, el destino grave de un rm recursivo)
+    cs = comandos_literales(comando, SUELTA_DEL_PEDIDO)
+    if cs is None:
+        return False, ""
+    claro = True
+    for ps in cs:
+        if ps[:1] == ["sudo"]:
+            ps = ps[1:]
+        if not ps or ps[0] not in ("rm", "/bin/rm", "/usr/bin/rm"):
+            # Un rm adentro de otra cosa (xargs, bash -c) no se sigue, ni un enlace o un montaje que cambie a donde lleva la ruta.
+            if any(re.search(r"(?<![A-Za-z0-9_-])(?:rm|ln|mount)(?![A-Za-z0-9_])", x) for x in ps):
+                claro = False
+            continue
+        corte = ps.index("--") if "--" in ps else len(ps)
+        destinos = [x for x in ps[1:corte] if not x.startswith("-")] + ps[corte + 1:]
+        recursivo = any(re.match(r"-[A-Za-z]*[rR]|--r", x) for x in ps[1:corte])
+        if not destinos:
+            claro = False
+        for t in destinos:
+            grave = t.startswith("/") and rm_grave(t)
+            if grave and recursivo:
+                return False, t
+            if grave or not t.startswith("/") or ".." in t.split("/"):
+                claro = False
+    return claro, ""
+
 cmd_t = re.sub(r"(?<![\w-])git\s+rm\b", "git_rm", quitar_citas_de_texto(HEREDOC_TEXTO.sub(_sin_cuerpo, cmd)))
 cmd_t = RM_CONTENEDOR.sub(r"\1\2contenedor_rm", cmd_t)
 # Para el rm generico: una redireccion a /dev/null no es un destino.
@@ -937,6 +1041,16 @@ for p in sesion_patterns:
         sys.stderr.write(
             "GUARD: esto mata o corta la sesion grafica (compositor, login manager, audio). "
             "Matá sólo PIDs que lanzaste vos (kill $PID). Patron: " + p + " | cmd: " + cmd[:300]
+        )
+        sys.exit(2)
+
+pedido = None if rm_exento else pedido_de_sudo(cmd)
+if pedido is not None:
+    rm_exento, grave = revisar_pedido(pedido)
+    if grave:
+        sys.stderr.write(
+            "GUARD: esto borra entera una carpeta del sistema, una personal o un backup, y eso no se manda ni con pedir-sudo. "
+            "Pedí sólo la carpeta de adentro que sobra. Destino: " + grave + " | cmd: " + cmd[:300]
         )
         sys.exit(2)
 

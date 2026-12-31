@@ -688,6 +688,101 @@ function rmSoloTemporal(c, ctx) {
   return true;
 }
 
+// PEDIR-SUDO (2026-12-31): deja el pedido en Panel Casa, no ejecuta nada. El rm genérico no frena si TODO el comando es un solo
+// pedir-sudo con argumentos literales y se entienden todos los destinos del rm que lleva (el porqué, en el .sh). Es el mismo
+// recorrido que pedido_de_sudo y revisar_pedido del .sh: si se toca uno, se toca el otro.
+const SUELTA = /[A-Za-z0-9_./:,@%+-][A-Za-z0-9_./:,@%+=-]*/;
+const SUELTA_DEL_PEDIDO = /[A-Za-z0-9_./:,@%+=*?\u00c0-\u024f-]+/;
+const OPCIONES_PEDIDO = new Map([["--en", /^(?:pc|laptop|servidor)$/], ["--timeout", /^[0-9]+(?:\.[0-9]+)?$/], ["--intervalo", /^[0-9]+(?:\.[0-9]+)?$/]]);
+
+/** Las palabras de cada comando simple; null si hay algo que el shell expanda o que no se entienda. Una palabra es un solo tramo, citado entero o suelto. */
+function comandosLiterales(c, suelta) {
+  if (/[\x00-\x08\x0b-\x1f\x7f]/.test(c)) return null;
+  const palabra = new RegExp(`'([^']*)'|"([^"$\\x60\\\\]*)"|(${suelta.source})`, "y");
+  const separador = /&&|\|\||[;&|\n]/y;
+  const hechos = [[]];
+  let pegada = false;
+  for (let i = 0; i < c.length; ) {
+    if (c[i] === " " || c[i] === "\t") {
+      i++;
+      pegada = false;
+      continue;
+    }
+    separador.lastIndex = palabra.lastIndex = i;
+    if (separador.test(c)) {
+      hechos.push([]);
+      i = separador.lastIndex;
+      pegada = false;
+      continue;
+    }
+    const m = pegada ? null : palabra.exec(c);
+    if (!m) return null;
+    hechos.at(-1).push(m[1] ?? m[2] ?? m[3]);
+    i = palabra.lastIndex;
+    pegada = true;
+  }
+  return hechos;
+}
+
+/** El comando que lleva un pedir-sudo simple; null si no es exactamente eso. */
+function pedidoDeSudo(c) {
+  const cs = comandosLiterales(c, SUELTA);
+  if (cs?.length !== 1 || cs[0].length === 0) return null;
+  const [nombre, ...args] = cs[0];
+  if (nombre !== "pedir-sudo" && nombre !== `${casa().replace(/\/+$/, "")}/.local/bin/pedir-sudo`) return null;
+  const posicionales = [];
+  while (args.length) {
+    const a = args.shift();
+    if (!a.startsWith("-")) posicionales.push(a);
+    else if (a !== "--esperar" && a !== "--sin-aviso") {
+      const igual = a.indexOf("=");
+      const forma = OPCIONES_PEDIDO.get(igual < 0 ? a : a.slice(0, igual));
+      if (!forma?.test(igual < 0 ? (args.shift() ?? "") : a.slice(igual + 1))) return null;
+    }
+  }
+  return posicionales.length === 2 && posicionales.every((p) => /[^ \t\n]/.test(p)) ? posicionales[0] : null;
+}
+
+/** La raíz, una carpeta de primer nivel o de /usr, la personal de alguien, los datos, o un backup (o lo que lo contiene). Con un comodín cuenta la carpeta en la que está. */
+function rmGrave(ruta, montajes, destinosBackup) {
+  let tramos = [];
+  for (const x of ruta.split("/")) {
+    if (/[*?]/.test(x)) break;
+    if (x === "..") tramos = tramos.slice(0, -1);
+    else if (x !== "" && x !== ".") tramos.push(x);
+  }
+  const p = `/${tramos.join("/")}`;
+  if (tramos.length < 2 || (tramos.length === 2 && (["home", "usr"].includes(tramos[0]) || ["/srv/datos", "/run/media"].includes(p)))) return true;
+  if ([...montajes, casa()].some((x) => `${x.replace(/\/+$/, "")}/`.startsWith(`${p}/`))) return true;
+  return new RegExp(destinosBackup).test(`${p}/`);
+}
+
+/** `claro`: se entienden todos los rm y ninguno es grave. `grave`: el destino grave de un rm recursivo. */
+function revisarPedido(comando, montajes, destinosBackup) {
+  const cs = comandosLiterales(comando, SUELTA_DEL_PEDIDO);
+  if (!cs) return { claro: false, grave: "" };
+  let claro = true;
+  for (let ps of cs) {
+    if (ps[0] === "sudo") ps = ps.slice(1);
+    if (!["rm", "/bin/rm", "/usr/bin/rm"].includes(ps[0])) {
+      // Un rm adentro de otra cosa (xargs, bash -c) no se sigue, ni un enlace o un montaje que cambie a dónde lleva la ruta.
+      if (ps.some((x) => /(?<![A-Za-z0-9_-])(?:rm|ln|mount)(?![A-Za-z0-9_])/.test(x))) claro = false;
+      continue;
+    }
+    const corte = ps.includes("--") ? ps.indexOf("--") : ps.length;
+    const antes = ps.slice(1, corte);
+    const destinos = [...antes.filter((x) => !x.startsWith("-")), ...ps.slice(corte + 1)];
+    const recursivo = antes.some((x) => /^(?:-[A-Za-z]*[rR]|--r)/.test(x));
+    if (destinos.length === 0) claro = false;
+    for (const t of destinos) {
+      const grave = t.startsWith("/") && rmGrave(t, montajes, destinosBackup);
+      if (grave && recursivo) return { claro: false, grave: t };
+      if (grave || !t.startsWith("/") || t.split("/").includes("..")) claro = false;
+    }
+  }
+  return { claro, grave: "" };
+}
+
 /** `podman rm`, `docker compose rm`…: saca contenedores, no archivos (lo revisa docker-guard). */
 const RM_CONTENEDOR = /(?<![\w-])(docker|podman)((?:[ \t]+(?:container|image|volume|network|pod|secret|compose))?[ \t]+)rm\b/g;
 
@@ -780,7 +875,7 @@ async function main() {
   // Los tres primeros son el rm genérico: se saltean si todos los destinos del rm son temporales (ver normalizarTexto).
   const RM_GENERICOS = new Set(patrones.slice(0, 3));
   const cmdT = normalizarTexto(cmd);
-  const rmExento = rmSoloTemporal(cmdT, { powershell: esPowerShell });
+  let rmExento = rmSoloTemporal(cmdT, { powershell: esPowerShell });
   // Para el rm genérico: una redirección a /dev/null no es un destino.
   const cmdRm = cmdT.replace(/(?:&|(?<![\w./-])\d+)?>{1,2}[ \t]*\/dev\/null(?![\w./-])/g, " ");
 
@@ -916,6 +1011,18 @@ async function main() {
       );
       return 2;
     }
+  }
+
+  const pedidoSudo = rmExento || esPowerShell ? null : pedidoDeSudo(cmd);
+  if (pedidoSudo !== null) {
+    const { claro, grave } = revisarPedido(pedidoSudo, MONTAJES, DESTINOS_BACKUP);
+    if (grave) {
+      escribirErr(
+        `GUARD: esto borra entera una carpeta del sistema, una personal o un backup, y eso no se manda ni con pedir-sudo. Pedí sólo la carpeta de adentro que sobra. Destino: ${grave} | cmd: ${corto()}`,
+      );
+      return 2;
+    }
+    rmExento = claro;
   }
 
   // PowerShell: los mismos patrones y, además, los de sus cmdlets (sin distinguir mayúsculas, como PowerShell).
