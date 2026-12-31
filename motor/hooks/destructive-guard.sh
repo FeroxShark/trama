@@ -896,10 +896,22 @@ SUELTA = r"[A-Za-z0-9_./:,@%+-][A-Za-z0-9_./:,@%+=-]*"
 SUELTA_DEL_PEDIDO = r"[A-Za-z0-9_./:,@%+=*?\u00c0-\u024f-]+"
 OPCIONES_PEDIDO = {"--en": r"pc|laptop|servidor", "--timeout": r"[0-9]+(?:\.[0-9]+)?", "--intervalo": r"[0-9]+(?:\.[0-9]+)?"}
 
+# Lo que no se ve o da vuelta el texto: la persona leeria en el panel algo distinto de lo que corre.
+INVISIBLES = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]")
+# Carpetas que no se borran enteras: de /var/lib, y de la carpeta personal de cualquiera (tambien /root). De las secretas, tampoco
+# lo de adentro. Son las mismas listas del .mjs.
+VAR_LIB_GRAVES = ("var/lib", "var/lib/pacman", "var/lib/dpkg", "var/lib/docker")
+SECRETAS = (".ssh", ".gnupg", ".secretos")
+PERSONALES_GRAVES = (
+    ".config", ".claude", ".local", ".local/share", ".local/state", ".local/bin", "Proyectos", "servicios", "sistema", "dotfiles",
+    "orquestador", "tablero", "Documentos", "Documents", "Im\u00e1genes", "Pictures", "Videos", "V\u00eddeos", "M\u00fasica", "Music",
+    "Escritorio", "Desktop", "Descargas", "Downloads",
+)
+
 def comandos_literales(c, suelta):
     # las palabras de cada comando simple; None si hay algo que el shell expanda o que no se entienda. Una palabra es un solo
     # tramo, citado entero o suelto: "a"b no se acepta.
-    if re.search(r"[\x00-\x08\x0b-\x1f\x7f]", c):
+    if INVISIBLES.search(c):
         return None
     palabra = re.compile(r"\x27([^\x27]*)\x27|\"([^\"$\x60\\]*)\"|(" + suelta + ")")
     separador = re.compile(r"&&|\|\||[;&|\n]")
@@ -945,8 +957,8 @@ def pedido_de_sudo(c):
     return posicionales[0]
 
 def rm_grave(ruta):
-    # la raiz, una carpeta de primer nivel o de /usr, la personal de alguien, los datos, o un backup (o lo que lo contiene). Con un
-    # comodin cuenta la carpeta en la que esta: /home/* es /home.
+    # la raiz, una carpeta de primer nivel o de /usr, la personal de alguien o una de las suyas que importan, los datos, o un backup
+    # (o lo que lo contiene). Con un comodin cuenta la carpeta en la que esta: /home/* es /home.
     tramos = []
     for x in ruta.split("/"):
         if re.search(r"[*?]", x):
@@ -958,7 +970,13 @@ def rm_grave(ruta):
     p = "/" + "/".join(tramos)
     if len(tramos) < 2 or (len(tramos) == 2 and (tramos[0] in ("home", "usr") or p in ("/srv/datos", "/run/media"))):
         return True
-    if any((x.rstrip("/") + "/").startswith(p + "/") for x in MONTAJES + [os.path.expanduser("~")]):
+    personal = os.path.expanduser("~").rstrip("/")
+    if any((x.rstrip("/") + "/").startswith(p + "/") for x in MONTAJES + [personal]):
+        return True
+    if "/".join(tramos) in VAR_LIB_GRAVES:
+        return True
+    m = re.match(r"(?:/home/[^/]+|/root|" + re.escape(personal) + r")/(.+)", p, re.S)
+    if m and (m.group(1).split("/")[0] in SECRETAS or m.group(1) in PERSONALES_GRAVES):
         return True
     return re.search(DESTINOS_BACKUP, p + "/") is not None
 

@@ -30,6 +30,9 @@ function correr(guard: Guard, command: string, extra: NodeJS.ProcessEnv = {}, to
 const BORRADO = "rm -r /home/usuario/.cache/vm-kernel-prueba";
 const PEDIDO = `pedir-sudo "${BORRADO}" "Borra la computadora virtual de prueba" --en pc`;
 
+/** Una carpeta grave: entera y con todo lo de adentro. */
+const enteraYComodin = (d: string): [string, string][] => [d, `${d}/*`].map((x) => [`adentro, borrar ${x}`, `pedir-sudo "rm -rf ${x}" "Borra" --en pc`]);
+
 const PASAN: [string, string][] = [
   ["el caso real", PEDIDO],
   ["comillas simples", `pedir-sudo '${BORRADO}' 'Borra la prueba' --en servidor`],
@@ -38,6 +41,11 @@ const PASAN: [string, string][] = [
   ["varios destinos, sudo y otro comando adentro", `pedir-sudo "systemctl stop prueba && sudo rm -rf /var/lib/prueba /opt/prueba/x" "Saca la prueba"`],
   ["ruta con espacios", `pedir-sudo "rm -rf '/home/usuario/Mis cosas/vieja'" "Borra la vieja"`],
   ["comodín bajo una carpeta común", `pedir-sudo "rm -rf /home/usuario/.cache/prueba/*" "Vacía la prueba"`],
+  ...[
+    "/home/usuario/Proyectos/algo/build", "/home/usuario/Proyectos/algo", "/home/usuario/Imágenes/viejas/*", "/home/usuario/.local/share/prueba", "/home/usuario/.config/prueba",
+    "/root/.cache/prueba", "/var/lib/cosa/tmp", "/var/lib/docker/tmp", "/home/usuario/Proyectos-viejos", "/opt/prueba/.ssh",
+  ].map((d): [string, string] => [`más adentro: ${d}`, `pedir-sudo "rm -rf ${d}" "Borra" --en pc`]),
+  ["tab y salto de línea entre comillas", `pedir-sudo "rm -rf /opt/prueba/x\n\trm -rf /opt/prueba/y" "Borra\tla prueba"`],
   ["un pedido sin borrado", `pedir-sudo "systemctl restart prueba" "Reinicia la prueba"`],
 ];
 
@@ -112,6 +120,27 @@ const BLOQUEAN: [string, string][] = [
   ["adentro, dd a un disco", `pedir-sudo "dd if=/dev/zero of=/dev/sda" "Escribe" --en pc`],
   ["adentro, > a un disco", `pedir-sudo "cat x > /dev/sda" "Escribe" --en pc`],
   ["adentro, dd junto a un borrado que se entiende", `pedir-sudo "rm -rf /opt/prueba/x; dd if=/dev/zero of=/dev/nvme0n1" "Borra"`],
+
+  ...["/var/lib", "/var/lib/pacman", "/var/lib/dpkg", "/var/lib/docker"].flatMap(enteraYComodin),
+  ...["/home/usuario", "/root", casa].flatMap((h) => ["Proyectos", ".ssh", ".local/share"].map((d) => `${h}/${d}`)).flatMap(enteraYComodin),
+  ...[
+    ".gnupg", ".secretos", ".config", ".claude", ".local", ".local/state", ".local/bin", "servicios", "sistema", "dotfiles", "orquestador", "tablero", "Documentos", "Documents",
+    "Imágenes", "Pictures", "Videos", "Vídeos", "Música", "Music", "Escritorio", "Desktop", "Descargas", "Downloads",
+  ].map((d) => `/home/usuario/${d}`).flatMap(enteraYComodin),
+  ...["/home/usuario/.ssh/viejas", "/root/.gnupg/x/y", "/home/usuario/.secretos/x"].map((d): [string, string] => [`adentro, lo de adentro de una secreta: ${d}`, `pedir-sudo "rm -rf ${d}" "Borra"`]),
+  ["adentro, Proyectos con barras y puntos", `pedir-sudo "rm -rf /home//usuario/./Proyectos/" "Borra"`],
+  ["adentro, Proyectos con opciones largas", `pedir-sudo "rm --recursive /home/usuario/Proyectos" "Borra"`],
+
+  // Lo que no se ve o da vuelta el texto, en el comando y en el para qué.
+  ...[
+    0x00, 0x08, 0x0b, 0x0d, 0x1b, 0x7f, 0x80, 0x85, 0x9f, 0xad, 0x61c, 0x180e, 0x200b, 0x200f, 0x2028, 0x202e, 0x2060, 0x2066, 0x206f, 0xfeff,
+  ].flatMap((n): [string, string][] => {
+    const [u, c] = [`U+${n.toString(16).toUpperCase().padStart(4, "0")}`, String.fromCharCode(n)];
+    return [
+      [`${u} en el comando`, `pedir-sudo "${BORRADO}${c}" "Borra" --en pc`],
+      [`${u} en el para qué`, `pedir-sudo '${BORRADO}' 'Borra ${c}la prueba' --en pc`],
+    ];
+  }),
 
   // Las demás reglas siguen mirando el pedido.
   ["adentro, la sesión gráfica", `pedir-sudo "rm -rf /opt/prueba/x; pkill hyprland" "Borra"`],

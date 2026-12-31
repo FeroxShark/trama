@@ -695,9 +695,21 @@ const SUELTA = /[A-Za-z0-9_./:,@%+-][A-Za-z0-9_./:,@%+=-]*/;
 const SUELTA_DEL_PEDIDO = /[A-Za-z0-9_./:,@%+=*?\u00c0-\u024f-]+/;
 const OPCIONES_PEDIDO = new Map([["--en", /^(?:pc|laptop|servidor)$/], ["--timeout", /^[0-9]+(?:\.[0-9]+)?$/], ["--intervalo", /^[0-9]+(?:\.[0-9]+)?$/]]);
 
+/** Lo que no se ve o da vuelta el texto: la persona leería en el panel algo distinto de lo que corre. */
+const INVISIBLES = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/;
+// Carpetas que no se borran enteras: de /var/lib, y de la carpeta personal de cualquiera (también /root). De las secretas, tampoco lo
+// de adentro. Son las mismas listas del .sh.
+const VAR_LIB_GRAVES = new Set(["var/lib", "var/lib/pacman", "var/lib/dpkg", "var/lib/docker"]);
+const SECRETAS = new Set([".ssh", ".gnupg", ".secretos"]);
+const PERSONALES_GRAVES = new Set([
+  ".config", ".claude", ".local", ".local/share", ".local/state", ".local/bin", "Proyectos", "servicios", "sistema", "dotfiles",
+  "orquestador", "tablero", "Documentos", "Documents", "Im\u00e1genes", "Pictures", "Videos", "V\u00eddeos", "M\u00fasica", "Music",
+  "Escritorio", "Desktop", "Descargas", "Downloads",
+]);
+
 /** Las palabras de cada comando simple; null si hay algo que el shell expanda o que no se entienda. Una palabra es un solo tramo, citado entero o suelto. */
 function comandosLiterales(c, suelta) {
-  if (/[\x00-\x08\x0b-\x1f\x7f]/.test(c)) return null;
+  if (INVISIBLES.test(c)) return null;
   const palabra = new RegExp(`'([^']*)'|"([^"$\\x60\\\\]*)"|(${suelta.source})`, "y");
   const separador = /&&|\|\||[;&|\n]/y;
   const hechos = [[]];
@@ -743,7 +755,7 @@ function pedidoDeSudo(c) {
   return posicionales.length === 2 && posicionales.every((p) => /[^ \t\n]/.test(p)) ? posicionales[0] : null;
 }
 
-/** La raíz, una carpeta de primer nivel o de /usr, la personal de alguien, los datos, o un backup (o lo que lo contiene). Con un comodín cuenta la carpeta en la que está. */
+/** La raíz, una carpeta de primer nivel o de /usr, la personal de alguien o una de las suyas que importan, los datos, o un backup (o lo que lo contiene). Con un comodín cuenta la carpeta en la que está. */
 function rmGrave(ruta, montajes, destinosBackup) {
   let tramos = [];
   for (const x of ruta.split("/")) {
@@ -753,7 +765,11 @@ function rmGrave(ruta, montajes, destinosBackup) {
   }
   const p = `/${tramos.join("/")}`;
   if (tramos.length < 2 || (tramos.length === 2 && (["home", "usr"].includes(tramos[0]) || ["/srv/datos", "/run/media"].includes(p)))) return true;
-  if ([...montajes, casa()].some((x) => `${x.replace(/\/+$/, "")}/`.startsWith(`${p}/`))) return true;
+  const personal = casa().replace(/\/+$/, "");
+  if ([...montajes, personal].some((x) => `${x.replace(/\/+$/, "")}/`.startsWith(`${p}/`))) return true;
+  if (VAR_LIB_GRAVES.has(tramos.join("/"))) return true;
+  const suya = new RegExp(`^(?:/home/[^/]+|/root|${escapar(personal)})/([\\s\\S]+)$`).exec(p)?.[1];
+  if (suya !== undefined && (SECRETAS.has(suya.split("/")[0]) || PERSONALES_GRAVES.has(suya))) return true;
   return new RegExp(destinosBackup).test(`${p}/`);
 }
 
