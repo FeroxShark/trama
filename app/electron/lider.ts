@@ -2443,7 +2443,9 @@ export async function seguirCon(x: { sid: string; modelo: string; effort: string
   const origen = (await lideresApp()).find((l) => l.sid === sid);
   const t = await transcriptDe(sid, origen?.cwd);
   const cwd = origen?.cwd ?? (t ? await cwdDe(t) : undefined);
-  const opciones = { modeloAnterior: origen?.modelo, motivo: "seguís con otro modelo", pedido: x.pedido, enGit: await carpetaEnGit(cwd ?? HOME) };
+  // Uno de la app de Claude (Remote Control) no se deja: sigue vivo allá, así que sólo se lo lee.
+  const sigueAbierto = await seguidoDesdeCelular(sid);
+  const opciones = { modeloAnterior: origen?.modelo, motivo: "seguís con otro modelo", pedido: x.pedido, enGit: await carpetaEnGit(cwd ?? HOME), sigueAbierto };
   let resumen: string | null = null;
   if (origen) {
     const todo = conVista(origen) ? await convUnida(origen) : await convDe(`${sid}#${familiaDeModelo(origen.modelo)}`, t);
@@ -2455,8 +2457,17 @@ export async function seguirCon(x: { sid: string; modelo: string; effort: string
   // Sólo se hereda una cuenta elegida a mano: sin eso el nuevo sale con la principal.
   const cuenta = origen && cuentaAMano(origen) && familiaDeModelo(origen.modelo) === familiaDeModelo(x.modelo) ? (origen.cuenta ?? "claude") : undefined;
   const sigue = await nuevo({ modelo: x.modelo, effort: x.effort, texto: resumen, modo: origen?.modo, carpeta: cwd, cuenta });
-  await seguirNombre(sid, sigue);
+  if (sigueAbierto) await nombrarDesde(sid, sigue, t);
+  else await seguirNombre(sid, sigue);
   return sigue;
+}
+
+/** El de antes sigue en uso: se queda con su nombre, su lugar en Fijados y sus preguntas. El nuevo se llama igual con «↳ », para no confundirlos. */
+async function nombrarDesde(de: string, a: string, transcript: string | null): Promise<void> {
+  await titulosFijos.cargar();
+  const visto = (await nombresChats.leer()).titulos[de] || titulosFijos.visto(de) || tituloLider(await temaDe(de, transcript), "");
+  if (visto) await nombresChats.titulo(a, visto.startsWith("↳ ") ? visto : `↳ ${visto}`);
+  alCambio();
 }
 
 /** Lo que hay que saber de un chat para armar el mensaje del limpio (chat-limpio.ts). `nuevo`: la sesión que va a tener; `titulo`: cómo queda el de antes. */

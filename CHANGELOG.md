@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- **Un chat que manejás desde la app de Claude ahora se entiende.** Dice que para escribirle hay que ir a esa app, y trae un botón para seguir acá en un chat nuevo con un resumen. El original queda como está.
+
 ## 0.4.26
 
 - **Una pregunta siempre se puede abrir y contestar.** En una pantalla o una ventana baja, «Te necesita» quedaba cerrada y no se llegaba a las opciones ni a escribir tu respuesta. Ahora se abre de un toque.

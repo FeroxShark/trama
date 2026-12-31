@@ -851,6 +851,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "aviso.seguir": "Seguir con otro modelo",
   "seguir.titulo": "Seguir con otro modelo",
   "seguir.descLider": "Abre un hilo nuevo en la misma carpeta con un resumen de esta conversación como primer mensaje. Este hilo queda como está.",
+  "seguir.descRemota": "Elegí con qué modelo. El chat nuevo arranca con un resumen de éste, en la misma carpeta. Éste sigue igual en la app de Claude.",
   "seguir.descWorker": "Sigue con un resumen de lo hecho, en el mismo puesto y la misma rama. La corrida anterior ya terminó y no se toca.",
   "seguir.buscar": "Buscar un modelo",
   "seguir.lista": "Modelos",
@@ -2194,7 +2195,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "lider.noTraer": "No se lo pudo cerrar en la terminal, así que no se mandó nada. Cerralo ahí y volvé a mandar.",
   "lider.noCelular": "No se le puede escribir desde Trama: lo sigue el celular. Lo que mandes se queda en la cola, con este error.",
   "lider.celular": "Desde el celular",
-  "lider.celularSolo": "Este chat lo manejás desde el celular. Acá lo podés leer; para escribir, seguí desde ahí.",
+  "lider.celularSolo": "Este chat se maneja desde la app de Claude. Para escribirle, andá a esa app. O seguí acá en un chat nuevo.",
+  "lider.seguirAca": "Seguir acá en un chat nuevo",
   "comun.aLista": "Volver a la lista",
   "comun.alChat": "Volver al chat",
   // Por qué espera un worker en cola, en la fila del celular (barra/cola-motivo.ts).

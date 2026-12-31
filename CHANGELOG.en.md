@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- **A chat you run from the Claude app now makes sense.** It says that to write in it you go to that app, and has a button to continue here in a new chat with a summary. The original stays as it is.
+
 ## 0.4.26
 
 - **You can always open and answer a question.** On a short screen or window, “Needs you” stayed closed and you couldn't reach the options or write your answer. Now one tap opens it.

@@ -18,6 +18,8 @@ export type OpcionesResumen = {
   pedido?: string;
   /** Si la carpeta del chat es un repo git (default `true`). Con `false` (ej. líder en `~`) no menciona `git status` ni `git log`. */
   enGit?: boolean;
+  /** El chat de antes no se cortó: sigue abierto en la app de Claude y puede estar trabajando en la misma carpeta. El nuevo espera el pedido. */
+  sigueAbierto?: boolean;
 };
 
 /** Un mensaje ya parseado: acepta `Crudo` (`unirConvs` / `aplicarCortes`) y `Mensaje` (marcas planas de la vista). */
@@ -334,10 +336,12 @@ function formatearResumen(d: Datos, o: OpcionesResumen): string {
   const enGit = o.enGit !== false;
   const de = o.modeloAnterior ? ` (${linea(o.modeloAnterior, 60)})` : "";
   const porque = o.motivo ? `: ${linea(o.motivo, 80)}` : "";
-  const bajada = enGit
+  const bajada = o.sigueAbierto
+    ? "Este es el resumen de lo hablado hasta acá. Ese chat puede seguir trabajando en esta misma carpeta: no toques nada ni sigas con lo pendiente por tu cuenta. Contestá en una frase que ya lo leíste y esperá el próximo mensaje."
+    : enGit
     ? "Este es el resumen de lo que hizo hasta acá; el repositorio y la rama están como los dejó. Antes de tocar nada mirá `git status` y `git log` para confirmar el estado real, no rehagas lo que ya está hecho y seguí desde «Qué sigue»."
     : "Este es el resumen de lo que hizo hasta acá; la carpeta de trabajo está como la dejó. No rehagas lo que ya está hecho y seguí desde «Qué sigue».";
-  const cabeza = `# Traspaso: seguís una conversación que cortó el modelo anterior${de}${porque}\n${bajada}`;
+  const cabeza = `# Traspaso: seguís una conversación que ${o.sigueAbierto ? "sigue abierta en la app de Claude" : `cortó el modelo anterior${de}${porque}`}\n${bajada}`;
   const pedido = o.pedido ? corte(o.pedido.trim(), Math.floor(tope / 4)) : "";
   let k = 1;
   let txt = render(cabeza, secciones(d, k, enGit), pedido);

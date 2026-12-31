@@ -2592,6 +2592,13 @@ html[data-titulo-nativo] #root::after {
 .caja-ajeno button {
   flex: none;
 }
+/* El que se maneja desde la app de Claude: en angosto, el botón baja a su renglón y lo ocupa entero. */
+@media (max-width: 35rem) {
+  .caja-ajeno[data-celular] {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
 .caja-ajeno[data-espera] {
   color: var(--texto-3);
 }

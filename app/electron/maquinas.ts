@@ -738,11 +738,13 @@ export function crearMaquinas(o: OpcionesMaquinas) {
       const d = POR_SELECTOR.has(canal) ? porSelector(canal, args) : canal === "contexto:desglose" || canal === "contexto:subagentes" ? porContexto(args) : porId(canal, args);
       if (!d) return null;
       if (canal === "nombres:titulo" && hacerLocal) return titular(d, args, hacerLocal);
+      // Uno que se maneja desde la app de Claude queda en uso allá: el nuevo no le saca el lugar en Fijados.
+      const queda = canal === "lider:seguirCon" && propias<Fila>(d.x.sl?.lideres.lideres).some((l) => l.id === (d.args[0] as { sid?: unknown } | null)?.sid && l.remota === true);
       return pasar(d.x, canal, d.args).then((r) => {
         if (SIGUEN.has(canal) && typeof r === "string") {
           const x = d.args[0];
           const de = typeof x === "string" ? x : (x as { sid?: unknown } | null)?.sid;
-          if (typeof de === "string") o.alSeguir?.(`${d.x.m.id}:${de}`, `${d.x.m.id}:${r}`);
+          if (typeof de === "string" && !queda) o.alSeguir?.(`${d.x.m.id}:${de}`, `${d.x.m.id}:${r}`);
         }
         return ABREN.has(canal) && typeof r === "string" ? pre(d.x.m.id, r) : r;
       });

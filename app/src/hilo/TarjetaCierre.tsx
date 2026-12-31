@@ -199,7 +199,7 @@ export function CupoDelChat({ lider, modelo, uso, cupos, opciones, ocupado, hayB
         setFrenado(modelo);
         return true;
       })}
-      {seguirAbierto && lider ? <SeguirCon de="lider" opciones={opciones} actual={modelo} cuenta={lider.cuenta} alElegir={continuar} alCerrar={cerrarSeguir} /> : null}
+      {seguirAbierto && lider ? <SeguirCon de={lider.remota ? "remota" : "lider"} opciones={opciones} actual={lider.remota ? null : modelo} cuenta={lider.cuenta} alElegir={continuar} alCerrar={cerrarSeguir} /> : null}
     </>
   );
 }

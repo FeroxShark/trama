@@ -200,6 +200,7 @@ test("un chat de la otra máquina que sigue en otro lo avisa con los dos ids de 
   const { HUELLA, PROTOCOLO } = await import("../electron/maquinas-contrato.ts");
   const siguen: [string, string][] = [];
   let aviso: ((e: unknown) => void) | undefined;
+  let evento: ((canal: string, d: unknown) => void) | undefined;
   const saludo = { version: 1, protocolo: PROTOCOLO, huella: HUELLA, maquina: "dell" };
   const m = crearMaquinas({
     config: { version: 1, esta: "pc", nombre: "PC", color: null, maquinas: [{ id: "dell", nombre: "Dell", url: "http://127.0.0.2:1" }], malas: [] } as never,
@@ -207,6 +208,7 @@ test("un chat de la otra máquina que sigue en otro lo avisa con los dos ids de 
     alCambio: () => {},
     alSeguir: (de, a) => void siguen.push([de, a]),
     cliente: (o) => {
+      evento = o.alEvento as never;
       aviso = o.alCambiar as never;
       return { estado: () => ({ fase: "conectada", saludo, acceso: "si" }), pedir: async () => "s2", cerrar() {} };
     },
@@ -216,6 +218,10 @@ test("un chat de la otra máquina que sigue en otro lo avisa con los dos ids de 
   await m.enrutar("lider:limpio", ["dell:s3"], "v");
   await m.enrutar("lider:ramificar", [{ sid: "dell:s4", uuid: "u" }], "v");
   assert.deepEqual(siguen, [["dell:s1", "dell:s2"], ["dell:s3", "dell:s2"]]);
+  // Uno que se maneja desde la app de Claude queda en uso allá: no se le saca el lugar en Fijados.
+  evento?.("statusline:cambio", { sesiones: [], lideres: { version: 1, lideres: [{ id: "s5", remota: true }] } });
+  await m.enrutar("lider:seguirCon", [{ sid: "dell:s5", modelo: "m" }], "v");
+  assert.equal(siguen.length, 2);
   m.cerrar();
 });
 

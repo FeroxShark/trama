@@ -347,7 +347,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     else if (vivo.ocupado) setTraido(true);
   }, [deApp, vivo.ocupado]);
   const app = deApp || traido;
-  // Desde el celular (Remote Control): sólo se lee; no se le escribe, ni se trae ni se para desde acá.
+  // Se maneja desde la app de Claude (Remote Control): sólo se lee; no se le escribe, ni se trae ni se para desde acá.
   const remota = !!l && !app && !!l.remota;
   // Abierto en una terminal: se le escribe igual (el primer mensaje lo trae a la app).
   const ajeno = !!l && !app && l.vivo && !l.caido && !remota;
@@ -2435,6 +2435,10 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         {remota ? (
           <div className="caja-ajeno" data-celular="">
             <span>{tr("lider.celularSolo")}</span>
+            {/* Abre el selector de modelo: mientras abre el chat nuevo no se puede tocar dos veces, y si falla lo dice ahí. */}
+            <button type="button" className="btn2" data-seguir-aca aria-haspopup="dialog" onClick={abrirSeguir}>
+              {tr("lider.seguirAca")}
+            </button>
           </div>
         ) : null}
         {ajeno ? (

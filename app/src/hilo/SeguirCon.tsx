@@ -27,8 +27,11 @@ import "./debate.css";
 import { MarcaModelo } from "../ui/MarcaModelo";
 
 type Props = {
-  /** Qué se sigue: cambia lo que el diálogo dice que va a pasar. `revisar`: la segunda opinión sobre un plan (los mismos modelos, otro título y otro verbo). */
-  de: "worker" | "lider" | "revisar";
+  /**
+   * Qué se sigue: cambia lo que el diálogo dice que va a pasar. `revisar`: la segunda opinión sobre un plan (los mismos modelos, otro título y
+   * otro verbo). `remota`: un chat que se maneja desde la app de Claude; se sigue acá en uno nuevo, también con el mismo modelo.
+   */
+  de: "worker" | "lider" | "revisar" | "remota";
   /** Los modelos entre los que se elige (los de un líder, o los de un worker). */
   opciones: readonly OpcionSeguir[];
   /** El modelo con el que venía (se ve en «Todos», pero no se elige). */
@@ -314,10 +317,10 @@ export function SeguirCon({ de, opciones, actual, cuenta, alElegir, alDebatir, a
       <div ref={raiz} className="seg sgm" role="dialog" aria-modal="true" aria-labelledby={`${id}-t`} aria-describedby={`${id}-d`} tabIndex={-1} onKeyDown={tecla}>
         <div className="sgm-cab">
           <h3 id={`${id}-t`} className="sgm-t">
-            {t(enDebate ? "debate.titulo" : de === "revisar" ? "revision.titulo" : "seguir.titulo")}
+            {t(enDebate ? "debate.titulo" : de === "revisar" ? "revision.titulo" : de === "remota" ? "lider.seguirAca" : "seguir.titulo")}
           </h3>
           <p id={`${id}-d`} className="sgm-d">
-            {t(enDebate ? "debate.desc" : de === "revisar" ? "revision.desc" : de === "worker" ? "seguir.descWorker" : "seguir.descLider")}
+            {t(enDebate ? "debate.desc" : de === "revisar" ? "revision.desc" : de === "worker" ? "seguir.descWorker" : de === "remota" ? "seguir.descRemota" : "seguir.descLider")}
           </p>
         </div>
         <div className="sgm-mandos">

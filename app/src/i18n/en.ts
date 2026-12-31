@@ -862,6 +862,7 @@ export const en = {
   "aviso.seguir": "Continue with another model",
   "seguir.titulo": "Continue with another model",
   "seguir.descLider": "Opens a new thread in the same folder with a summary of this conversation as its first message. This thread stays as it is.",
+  "seguir.descRemota": "Choose a model. The new chat starts with a summary of this one, in the same folder. This one stays as it is in the Claude app.",
   "seguir.descWorker": "Continues from a summary of what was done, in the same slot and branch. The previous run has already finished and isn't touched.",
   "seguir.buscar": "Search for a model",
   "seguir.lista": "Models",
@@ -2206,7 +2207,8 @@ export const en = {
   "lider.noTraer": "Couldn't close it in the terminal, so nothing was sent. Close it there and send again.",
   "lider.noCelular": "It can't be written to from Trama: your phone is following it. What you send stays in the queue, with this error.",
   "lider.celular": "From your phone",
-  "lider.celularSolo": "You run this chat from your phone. You can read it here; to write, continue there.",
+  "lider.celularSolo": "This chat is run from the Claude app. To write in it, go to that app. Or continue here in a new chat.",
+  "lider.seguirAca": "Continue here in a new chat",
   "comun.aLista": "Back to the list",
   "comun.alChat": "Back to the chat",
   // Why a queued worker is waiting, on its phone row (barra/cola-motivo.ts).

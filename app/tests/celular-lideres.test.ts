@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { registerHooks } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { esperarHasta } from "./esperar.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
@@ -29,6 +30,9 @@ process.env.CLAUDE_CONFIG_DIR = path.join(tmp, "claude");
 process.env.PA_STATE = path.join(tmp, "pa");
 process.env.PROYECTOS_REGISTRY = path.join(tmp, "registry.json");
 process.env.HILOS_CLAUDE = path.join(import.meta.dirname, "..", "scripts", "claude-falso.mjs");
+const dicho = path.join(tmp, "dicho.jsonl");
+process.env.TRAMA_FALSO_DICHO = dicho;
+process.env.TRAMA_FALSO_MS = "10";
 mkdirSync(process.env.HILOS_STATE, { recursive: true });
 mkdirSync(process.env.HILOS_SESIONES, { recursive: true });
 writeFileSync(process.env.PROYECTOS_REGISTRY, "{}");
@@ -153,6 +157,41 @@ test("traer y la cola: una remota no se trae ni se le escribe; su proceso queda 
   assert.deepEqual(r, { ok: false, motivo: "abierto" });
   assert.equal(p.exitCode, null, "no lo mató");
   assert.ok(p.pid && (await sesionesVivas()).some((s) => s.id === sid(5)), "sigue vivo");
+});
+
+test("seguir acá en un chat nuevo: el del celular queda como estaba y el nuevo espera el pedido", { timeout: 20_000 }, async () => {
+  const { nombresChats } = await import("../electron/titulo-fijo.ts");
+  const p = vivo();
+  sesion({ id: 11, pid: p.pid!, bridge: true });
+  transcript(11, [usuario("u11", 0, "Arreglá el login de la tienda demo."), asistente("a11", 1, [{ type: "text", text: "Listo el botón." }])]);
+  const archivo = path.join(PROYECTOS, CARPETA.replace(/[^A-Za-z0-9]/g, "-"), `${sid(11)}.jsonl`);
+  const antes = readFileSync(archivo, "utf8");
+  await nombresChats.titulo(sid(11), "el del login");
+  await nombresChats.anclar(sid(11), true);
+  // El pedido tal como llega del celular, por la tailnet.
+  const nucleo = await import("../electron/nucleo.ts");
+  nucleo.armarNucleo();
+  const nuevo = (await nucleo.llamarRemoto("lider:seguirCon", [{ sid: sid(11), modelo: "claude-opus-5-5", effort: "medium" }], "cel", "100.64.0.9", { tailnet: true })) as string;
+  try {
+    assert.notEqual(nuevo, sid(11));
+    const n = await nombresChats.leer();
+    assert.equal(n.titulos[sid(11)], "el del login");
+    assert.equal(n.titulos[nuevo], "↳ el del login", "no quedan dos con el mismo nombre");
+    assert.deepEqual([n.anclados.includes(sid(11)), n.anclados.includes(nuevo)], [true, false], "el de antes sigue fijado");
+    assert.equal((await lider.lideresApp()).find((l) => l.sid === nuevo)?.cwd, CARPETA);
+    assert.equal(p.exitCode ?? p.signalCode, null, "no lo paró");
+    assert.equal(readFileSync(archivo, "utf8"), antes, "no le escribió");
+    assert.equal(await lider.disponible(sid(11)), "celular");
+    const dijo = () => (existsSync(dicho) ? readFileSync(dicho, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { sid: string; texto: string }) : []);
+    await esperarHasta(() => dijo().some((d) => d.sid === nuevo));
+    const texto = dijo().find((d) => d.sid === nuevo)!.texto;
+    assert.match(texto, /Arreglá el login de la tienda demo\./);
+    assert.match(texto, /sigue abierta en la app de Claude/);
+    assert.match(texto, /esperá el próximo mensaje/);
+    assert.equal(dijo().some((d) => d.sid === sid(11)), false);
+  } finally {
+    await lider.cerrarTodos(true);
+  }
 });
 
 test("el chat: lo que llegó de otra sesión y lo que trajo ReadNotifications también se lee", async () => {
