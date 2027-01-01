@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.27
 
 - **Un chat que manejás desde la app de Claude ahora se entiende.** Dice que para escribirle hay que ir a esa app, y trae un botón para seguir acá en un chat nuevo con un resumen. El original queda como está.
 - **Trama no manda nada a una dirección que no hayas puesto vos.** El tablero traía escrita la de un panel de avisos del desarrollador e intentaba mandarle las preguntas con opciones. Ya no trae ninguna: si usás un panel propio, su dirección va en Ajustes > General.

@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.27
 
 - **A chat you run from the Claude app now makes sense.** It says that to write in it you go to that app, and has a button to continue here in a new chat with a summary. The original stays as it is.
 - **Trama sends nothing to an address you didn't set.** The board came with the address of one of the developer's notification panels and tried to send it the questions that have options. It no longer comes with any: if you use a panel of your own, its address goes in Settings > General.
