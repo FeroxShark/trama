@@ -28,6 +28,19 @@ test("nunca toma prereleases y baja solo lo estable", () => {
   assert.equal(au.autoDownload, true);
 });
 
+test("la búsqueda no lleva un identificador propio de la instalación, y no pierde otras cabeceras", async () => {
+  const CERO = "00000000-0000-0000-0000-000000000000";
+  // Lo que hace electron-updater 6.8.9 (computeFinalHeaders): las de `requestHeaders` pisan a la suya.
+  const mandadas = [];
+  const alBuscar = (a) => void mandadas.push({ "x-user-staging-id": "de-esta-maquina", ...a.requestHeaders });
+  for (const canal of [null, "nativo"]) {
+    const au = falso({ alBuscar });
+    au.requestHeaders = canal ? { authorization: "x" } : null;
+    await crearActualizador({ autoUpdater: au, onEstado: () => {}, reloj: reloj0(), canal }).buscar();
+  }
+  assert.deepEqual(mandadas, [{ "x-user-staging-id": CERO }, { "x-user-staging-id": CERO, authorization: "x" }]);
+});
+
 test("al día: buscando → al-dia", async () => {
   const fases = [];
   const au = falso({ alBuscar: (a) => { a.emit("checking-for-update"); a.emit("update-not-available", {}); } });

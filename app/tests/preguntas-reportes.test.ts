@@ -165,14 +165,30 @@ test("siguen abiertas: lo contestado en el panel de casa se trae solo, y sin nad
   assert.equal(esperaAlPanel(null), false);
   let traidas = 0;
   let leidas = 0;
-  const soltarA = programarRespuestasDelPanel({ leer: async () => vista({ panel: "enviado" }), traer: async () => void traidas++, cadaMs: 5 });
+  const soltarA = programarRespuestasDelPanel({ hayPanel: () => true, leer: async () => vista({ panel: "enviado" }), traer: async () => void traidas++, cadaMs: 5 });
   await esperarHasta(() => traidas >= 2);
   soltarA();
   const antes = traidas;
-  const soltarB = programarRespuestasDelPanel({ leer: async () => (leidas++, vista({})), traer: async () => void traidas++, cadaMs: 5 });
+  const soltarB = programarRespuestasDelPanel({ hayPanel: () => true, leer: async () => (leidas++, vista({})), traer: async () => void traidas++, cadaMs: 5 });
   await esperarHasta(() => leidas >= 3);
   soltarB();
   assert.equal(traidas, antes);
+});
+
+test("siguen abiertas: sin un panel configurado no se lee la vista ni se corre el CLI, y si aparece uno arranca solo", async () => {
+  let miradas = 0;
+  let leidas = 0;
+  let traidas = 0;
+  let hay = false;
+  const soltar = programarRespuestasDelPanel({
+    hayPanel: () => (miradas++, hay), cadaMs: 5, traer: async () => void traidas++,
+    leer: async () => (leidas++, { columnas: { "espera-dueno": [{ id: 1, tipo: "pregunta", titulo: "t", panel: "enviado" }] } }),
+  });
+  await esperarHasta(() => miradas >= 3);
+  assert.deepEqual([leidas, traidas], [0, 0]);
+  hay = true;
+  await esperarHasta(() => traidas >= 1);
+  soltar();
 });
 
 test("«enviado»: lo que el motor ya tomó dice «Enviado», con o sin otro en cola", () => {

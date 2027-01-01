@@ -121,9 +121,8 @@ def sumar_detalle(it, extra):
 # reparto: aviso de una cuenta (agy sin sesión). repos-empujar: repo con main divergido.
 ORIGENES_TEXTO_LIBRE = ("pa", "reparto", "repos-empujar")
 LETRAS = "abcdefghijklmnopqrstuvwxyz"  # ids de las opciones, en orden
-# Panel del Dell (panel-casa): las decisiones con opciones llegan al celular con botones. Sin panel
-# (caído, TABLERO_PANEL=0) el tablero anda igual; cada llamada corta a los PANEL_TIMEOUT segundos.
-PANEL_URL = os.environ.get("TABLERO_PANEL_URL") or "http://100.112.210.22:8787"
+# Panel de casa (panel-casa): las decisiones con opciones llegan al celular con botones. Sin panel
+# (sin configurar, caído, TABLERO_PANEL=0) el tablero anda igual; cada llamada corta a los PANEL_TIMEOUT segundos.
 PANEL_TIMEOUT = 3
 PANEL_TIMEOUT_LECTURA = 1.5  # resumen y listar: no esperan más que esto
 PANEL_VENTANA = 600         # s: con la marca panel-caido de hace menos, resumen y listar no llaman
@@ -196,8 +195,31 @@ def dir_de_siempre():
     return os.path.abspath(DIR) == os.path.abspath(os.path.join(casa, "tablero"))  # sólo rutas: ni se mira el disco
 
 
-# Con otro TABLERO_DIR (una prueba, un ensayo) no se habla con el panel de verdad: sólo con el que diga TABLERO_PANEL_URL.
-PANEL_ON = os.environ.get("TABLERO_PANEL", "1") != "0" and (bool(os.environ.get("TABLERO_PANEL_URL")) or dir_de_siempre())
+def panel_de_ajustes():
+    """La dirección puesta en Ajustes de Trama (`sinContestar.panel` de preferencias.json); "" si no hay o no vale.
+    La misma validación que `direccionPanel` (app/electron/sin-contestar.ts)."""
+    try:
+        with open(os.path.join(os.environ.get("HILOS_STATE") or os.path.join(HOME, ".local/state/hilos"), "preferencias.json"),
+                  encoding="utf-8") as f:
+            v = json.load(f)["sinContestar"]["panel"].strip()
+        u = urllib.parse.urlsplit(v)
+        u.port  # un puerto que no es un número tira ValueError
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return ""
+    mal = len(v) > 300 or u.scheme not in ("http", "https") or not u.hostname or u.username or u.password or u.query or u.fragment
+    return "" if mal else v.rstrip("/")
+
+
+def panel_url():
+    """Con qué panel se habla; "" = apagado. Trama no trae ninguna dirección puesta. La misma regla que app/electron/panel-tablero.ts:
+    TABLERO_PANEL=0 apaga siempre; si no, TABLERO_PANEL_URL; si no, y sólo con el ~/tablero de siempre (una prueba o un
+    ensayo con otro TABLERO_DIR no habla con el panel de verdad), la de Ajustes."""
+    if os.environ.get("TABLERO_PANEL") == "0":
+        return ""
+    return os.environ.get("TABLERO_PANEL_URL", "").rstrip("/") or (panel_de_ajustes() if dir_de_siempre() else "")
+
+
+PANEL_URL = panel_url()
 
 
 def aviso(msg):
@@ -1395,13 +1417,13 @@ def borrar_marca():
 
 
 def panel_llamar(metodo, ruta, cuerpo=None, timeout=None):
-    """Una llamada al panel. Devuelve (status, json o None). Devuelve None si el panel está apagado
-    (TABLERO_PANEL=0), no contesta en `timeout` s (PANEL_TIMEOUT por defecto) o falla la red: nunca tira
+    """Una llamada al panel. Devuelve (status, json o None). Devuelve None si no hay panel
+    (PANEL_URL vacía), no contesta en `timeout` s (PANEL_TIMEOUT por defecto) o falla la red: nunca tira
     error. Sin respuesta o 5xx marca el panel como caído; un 2xx borra la marca."""
-    if not PANEL_ON:
+    if not PANEL_URL:
         return None
     datos = json.dumps(cuerpo).encode("utf-8") if cuerpo is not None else None
-    req = urllib.request.Request(PANEL_URL.rstrip("/") + ruta, data=datos, method=metodo,
+    req = urllib.request.Request(PANEL_URL + ruta, data=datos, method=metodo,
                                  headers={"Content-Type": "application/json", "X-Panel": "1"})
     try:
         with _ABRIR_PANEL.open(req, timeout=timeout or PANEL_TIMEOUT) as r:
@@ -1445,7 +1467,7 @@ def retirar_del_panel(rid):
 def mandar_al_panel(it):
     """POST de la decisión al panel. Fuera del lock (la llamada puede tardar hasta 3 s). Si el panel
     contesta 200, el item queda con `panel: enviado` para no reenviarla."""
-    if not PANEL_ON or not decision_pendiente(it) or it.get("panel") == "enviado":
+    if not PANEL_URL or not decision_pendiente(it) or it.get("panel") == "enviado":
         return
     malas = opciones_que_el_panel_rechaza([str(o["texto"]) for o in it["opciones"]])
     if malas:
@@ -1543,9 +1565,11 @@ def traer_respuestas(lectura=False):
 
 
 def cmd_respuestas(a):
+    if not PANEL_URL:
+        return print("sin panel configurado: no hay respuestas que traer")
     ids = traer_respuestas()
     if ids is None:
-        morir("respuestas: el panel no contesta (o está apagado: TABLERO_PANEL=0, o un TABLERO_DIR propio sin TABLERO_PANEL_URL)")
+        morir("respuestas: el panel no contesta")
     if not ids:
         return print("sin respuestas nuevas")
     for it in leer_items():

@@ -12,6 +12,7 @@ import { comandoPropio, entornoPa, lanzarCmd } from "./binario.ts";
 import { errorT } from "./errores.ts";
 import { dichoPorStderr } from "./pa-error.ts";
 import { plataformaActual, vistaTablero, type Plataforma } from "./rutas.ts";
+import { panelDelTablero } from "./panel-tablero.ts";
 import type { PreguntaDeTablero } from "./espera-dueno.ts";
 import { preguntasEsperan } from "./tablero-cuenta.ts";
 
@@ -190,14 +191,16 @@ export const esperaAlPanel = (vista: unknown): boolean => {
 
 /**
  * Lo contestado en el panel de casa entra al tablero sin esperar a que alguien corra el CLI: si no, la pregunta seguía abierta en Trama
- * después de contestarla en el celular. Sólo corre `tablero respuestas` si hay alguna esperando allá; la vista que cambia avisa sola.
+ * después de contestarla en el celular. Sólo corre `tablero respuestas` si hay un panel configurado (se mira en cada vuelta: Ajustes puede
+ * cambiarlo) y alguna esperando allá; la vista que cambia avisa sola.
  */
-export function programarRespuestasDelPanel(o: { leer?: () => Promise<unknown>; traer?: () => Promise<unknown>; cadaMs?: number; alFallo?: (e: unknown) => void } = {}): () => void {
+export function programarRespuestasDelPanel(o: { hayPanel?: () => boolean; leer?: () => Promise<unknown>; traer?: () => Promise<unknown>; cadaMs?: number; alFallo?: (e: unknown) => void } = {}): () => void {
+  const hayPanel = o.hayPanel ?? (() => panelDelTablero(ENV) !== "");
   const leer = o.leer ?? (async () => JSON.parse(await readFile(VISTA, "utf8")) as unknown);
   const traer = o.traer ?? (() => correr(["respuestas"]));
   let corriendo = false;
   const vuelta = async () => {
-    if (corriendo) return;
+    if (corriendo || !hayPanel()) return;
     corriendo = true;
     try {
       const vista = await leer().catch(() => null);

@@ -25,6 +25,7 @@ import { palabras, sonParecidas, titulosIguales } from "../tablero-parecido.ts";
 import { ErrorTipo, Salida, enteroPy, parsear, reprPy, type Accion, type Io, type Parser } from "./tablero-args.ts";
 import { crearRegistro } from "../registro-cambios.ts";
 import { slugDeNombre } from "../slug.ts";
+import { panelDelTablero } from "../panel-tablero.ts";
 
 type Env = Record<string, string | undefined>;
 /** Lo que vino en `--imagen` (`null` = sacarla) y en cada `--opcion-imagen`. */
@@ -1038,24 +1039,9 @@ export class Tablero {
 
   // ------------------------------------------------------------------------------------------ panel del Dell
 
-  /** Panel del Dell (panel-casa): las decisiones con opciones llegan al celular con botones. Igual que el Python. */
-  private get panelOn(): boolean {
-    // Con otro TABLERO_DIR (una prueba, un ensayo) no se habla con el panel de verdad: sólo con el que diga TABLERO_PANEL_URL.
-    return this.env.TABLERO_PANEL !== "0" && (!!this.env.TABLERO_PANEL_URL || this.dirDeSiempre());
-  }
-  /** ¿`dir` es el ~/tablero del usuario? El home sale del sistema y no de $HOME: una prueba con HOME de mentira tampoco cuenta. */
-  private dirDeSiempre(): boolean {
-    let casa: string;
-    try {
-      casa = os.userInfo().homedir;
-    } catch {
-      return false;
-    }
-    // Sólo se comparan las rutas: ni se mira el disco.
-    return path.resolve(this.dir) === path.resolve(casa, "tablero");
-  }
+  /** El panel de casa: las decisiones con opciones llegan al celular con botones. "" = apagado (panel-tablero.ts). Igual que el Python. */
   private get panelUrl(): string {
-    return (this.env.TABLERO_PANEL_URL || "http://100.112.210.22:8787").replace(/\/+$/, "");
+    return panelDelTablero(this.env, this.plat);
   }
   /** Marca de «el panel no contesta»: vive junto a la vista (~/.local/state/tablero/panel-caido por defecto). */
   private get marca(): string {
@@ -1087,10 +1073,11 @@ export class Tablero {
   /** Una llamada al panel. null si está apagado, no contesta en `timeoutMs` o falla la red (o responde 5xx: se marca
    *  como caído). Un 2xx borra la marca. Nunca tira error. */
   private async panelLlamar(metodo: string, ruta: string, cuerpo?: unknown, timeoutMs = PANEL_TIMEOUT_MS): Promise<{ status: number; json: unknown } | null> {
-    if (!this.panelOn) return null;
+    const panel = this.panelUrl;
+    if (!panel) return null;
     let res: { status: number; json: unknown } | null = null;
     try {
-      const r = await fetch(this.panelUrl + ruta, {
+      const r = await fetch(panel + ruta, {
         method: metodo,
         headers: { "Content-Type": "application/json", "X-Panel": "1" },
         body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
@@ -1133,7 +1120,7 @@ export class Tablero {
 
   /** POST de la decisión. Fuera del lock (puede tardar hasta 3 s). Con 200 queda `panel: enviado`. */
   async mandarAlPanel(it: Item) {
-    if (!this.panelOn || !this.decisionPendiente(it) || it.panel === "enviado") return;
+    if (!this.decisionPendiente(it) || it.panel === "enviado" || !this.panelUrl) return;
     const malas = opcionesQueElPanelRechaza((it.opciones as Item[]).map((o) => String(o.texto)));
     if (malas.length) return this.avisarNoMandada(it, malas.join("; "));
     const titulo = verdad(it.titulo_simple) ? it.titulo_simple : it.titulo;
@@ -1208,8 +1195,9 @@ export class Tablero {
   }
 
   async cmdRespuestas() {
+    if (!this.panelUrl) return this.print("sin panel configurado: no hay respuestas que traer");
     const ids = await this.traerRespuestas();
-    if (ids === null) this.morir("respuestas: el panel no contesta (o está apagado: TABLERO_PANEL=0, o un TABLERO_DIR propio sin TABLERO_PANEL_URL)");
+    if (ids === null) this.morir("respuestas: el panel no contesta");
     if (!ids!.length) return this.print("sin respuestas nuevas");
     for (const it of this.leerItems()) {
       if (ids!.includes(it.id)) this.print(linea(it) + `  respuesta: ${textoRespuesta(it.respuesta)}`);

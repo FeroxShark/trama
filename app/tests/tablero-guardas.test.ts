@@ -11,6 +11,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { POSIX } from "./plataforma.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
+import { estadoHilos, vistaTablero } from "../electron/rutas.ts";
 
 const TMP = carpetaTemporal("hilos-guardas-");
 const CLI = fileURLToPath(new URL("../../motor/bin/tablero", import.meta.url));
@@ -85,8 +86,9 @@ function entorno(rt: "ts" | "py") {
   const env: NodeJS.ProcessEnv = {
     ...process.env, HOME: casa, USERPROFILE: casa, PA_STATE: path.join(casa, "pa"), PROYECTOS_REGISTRY: path.join(casa, "registry.json"),
     TRAMA_TABLERO: rt, TRAMA_DUENO: "Ana", GUARDAS_RED: path.join(casa, "red.log"),
+    LOCALAPPDATA: path.join(casa, "AppData", "Local"),
   };
-  for (const k of ["TABLERO_DIR", "TABLERO_VISTA", "TABLERO_PANEL", "TABLERO_PANEL_URL", "GUARDAS_CASA"]) delete env[k];
+  for (const k of ["HILOS_STATE", "TABLERO_DIR", "TABLERO_VISTA", "TABLERO_PANEL", "TABLERO_PANEL_URL", "GUARDAS_CASA"]) delete env[k];
   return { casa, env };
 }
 
@@ -137,11 +139,61 @@ for (const rt of ["ts", "py"] as const) {
     assert.equal(red(env), "");
   });
 
-  test(`[${rt}] con el ~/tablero de siempre sí se habla con el panel de verdad`, opts, async () => {
+  /** El ~/tablero de siempre de una casa de mentira, con `panel` puesto (o no) en Ajustes. */
+  const deSiempre = (panel?: string, activo = true) => {
     const { casa, env } = entorno(rt);
-    const a = await correr(rt, { ...env, GUARDAS_CASA: casa }, pregunta("Azul", "Gris"));
-    assert.equal(a.rc, 0, a.err);
-    assert.match(red(env), /100\.112\.210\.22/);
+    if (panel !== undefined) {
+      const estado = estadoHilos(env, casa);
+      mkdirSync(estado, { recursive: true });
+      writeFileSync(path.join(estado, "preferencias.json"), JSON.stringify({ sinContestar: { activo, minutos: 30, panel } }));
+    }
+    pedidos.length = 0;
+    return { casa, dir: path.join(casa, "tablero"), env: { ...env, GUARDAS_CASA: casa } as NodeJS.ProcessEnv };
+  };
+  const caido = (casa: string, env: NodeJS.ProcessEnv) => existsSync(path.join(path.dirname(vistaTablero(env, casa)), "panel-caido"));
+
+  for (const [caso, panel] of [["sin nada en Ajustes", undefined], ["con la dirección vacía", ""], ["con una dirección que no vale", "ftp://panel.example"]] as const) {
+    test(`[${rt}] el ~/tablero de siempre ${caso}: ni un pedido, ni un aviso, ni la marca de caído`, opts, async () => {
+      const { casa, dir, env } = deSiempre(panel);
+      const r = await correr(rt, env, pregunta("Azul", "x".repeat(41)));
+      assert.deepEqual([r.rc, r.err], [0, ""]);
+      const t = await correr(rt, env, ["respuestas"]);
+      assert.deepEqual([t.rc, t.out, t.err], [0, "sin panel configurado: no hay respuestas que traer", ""]);
+      writeFileSync(path.join(dir, "items.jsonl"), "");
+      await usarTodo(rt, env, dir);
+      assert.equal(red(env), "");
+      assert.equal(pedidos.length, 0);
+      assert.equal(caido(casa, env), false);
+    });
+  }
+
+  test(`[${rt}] con la dirección de Ajustes se manda ahí, aunque el aviso de «sin contestar» esté apagado`, opts, async () => {
+    const { dir, env } = deSiempre(`${urlPanel}/`, false);
+    const r = await correr(rt, env, pregunta("Azul", "Gris"));
+    assert.deepEqual([r.rc, r.err], [0, ""]);
+    assert.deepEqual(pedidos.map((p) => `${p.metodo} ${p.url}`), ["POST /api/decisiones"]);
+    assert.equal(items(dir)[0].panel, "enviado");
+    assert.equal(red(env), "");
+  });
+
+  test(`[${rt}] la de Ajustes no vale para un TABLERO_DIR propio`, opts, async () => {
+    const { casa, env } = deSiempre(urlPanel);
+    const dir = path.join(casa, "de-prueba");
+    await usarTodo(rt, { ...env, TABLERO_DIR: dir }, dir);
+    assert.equal(pedidos.length, 0);
+  });
+
+  test(`[${rt}] TABLERO_PANEL_URL gana a la de Ajustes y TABLERO_PANEL=0 apaga las dos`, opts, async () => {
+    const { dir, env } = deSiempre("http://panel.example:8787");
+    assert.equal((await correr(rt, { ...env, TABLERO_PANEL_URL: urlPanel }, pregunta("Azul", "Gris"))).rc, 0);
+    assert.equal(pedidos.length, 1);
+    assert.equal(red(env), "");
+    pedidos.length = 0;
+    writeFileSync(path.join(dir, "items.jsonl"), "");
+    await usarTodo(rt, { ...env, TABLERO_PANEL_URL: urlPanel, TABLERO_PANEL: "0" }, dir);
+    await usarTodo(rt, { ...env, TABLERO_PANEL: "0" }, dir);
+    assert.equal(pedidos.length, 0);
+    assert.equal(red(env), "");
   });
 
   const juguete = () => {

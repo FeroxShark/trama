@@ -32,6 +32,11 @@ function esDeRelleno(recursos) {
 
 const corto = (e) => String(e?.message || e || "error").split(/\r?\n/)[0].slice(0, 200);
 
+// electron-updater manda en cada búsqueda `x-user-staging-id`, un identificador al azar fijo por instalación, para publicar por partes.
+// Trama no publica por partes: va el mismo valor para todos, así nadie queda señalado. Lo que decide el porcentaje es su archivo
+// `.updaterId`, no esta cabecera: eso sigue igual.
+const SIN_IDENTIFICAR = { "x-user-staging-id": "00000000-0000-0000-0000-000000000000" };
+
 const CADA_MS = 2 * 60_000;
 const MINIMO_MS = 15_000;
 const REINTENTO_RED_MS = 30_000;
@@ -70,6 +75,7 @@ function crearActualizador({ autoUpdater, onEstado, log = () => {}, canal = null
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.allowPrerelease = false;
+  autoUpdater.requestHeaders = { ...autoUpdater.requestHeaders, ...SIN_IDENTIFICAR };
   if (canal) {
     autoUpdater.channel = canal;
     // Poner un canal prende allowDowngrade en electron-updater: acá nunca se baja de versión.
