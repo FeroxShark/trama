@@ -91,6 +91,17 @@ const enPc = (puerto: number, canal: string, ...args: unknown[]) =>
 const ancladosDe = async (p: Promise<unknown>) => ((await p) as { anclados: string[] }).anclados;
 const guardados = (e: typeof PC) => (JSON.parse(readFileSync(path.join(e.HILOS_STATE, "nombres.json"), "utf8")) as { anclados: string[] }).anclados;
 const TOPE = { tope: 20_000, cada: 25 };
+/** El motor avisa antes de terminar de escribir: el archivo puede no existir todavía (o estar a medio cambiar). */
+const quedaGuardado = async (e: typeof PC, ids: string[]) => {
+  const leer = () => {
+    try {
+      return guardados(e);
+    } catch {
+      return null;
+    }
+  };
+  await esperarHasta(() => String(leer()) === String(ids), TOPE).catch(() => assert.deepEqual(leer(), ids));
+};
 
 testPosix("dos motores: fijar y soltar desde cualquiera se ve en los dos, también con uno caído en el medio", async () => {
   const [puertoLaptop, puertoPc] = [await puertoLibre(LAPTOP_IP), await puertoLibre(PC_IP)];
@@ -136,15 +147,15 @@ testPosix("dos motores: fijar y soltar desde cualquiera se ve en los dos, tambi�
   };
 
   await ambas(["de-antes"], "lo fijado de antes pasa a su dueña");
-  assert.deepEqual(guardados(PC), ["de-antes"]);
+  await quedaGuardado(PC, ["de-antes"]);
 
   await enPc(puertoPc, "nombres:anclar", "a1", true);
   await esperarHasta(() => ventana.includes("pc:a1"), TOPE);
   await enLaptop("nombres:anclar", "l1", true);
   await enLaptop("nombres:anclar", "pc:a2", true);
   await ambas(["de-antes", "a1", "laptop:l1", "a2"], "fijar desde cualquiera, en el orden en que se fijó");
-  assert.deepEqual(guardados(PC), ["de-antes", "a1", "a2"]);
-  await esperarHasta(() => String(guardados(LAPTOP)) === "l1", TOPE);
+  await quedaGuardado(PC, ["de-antes", "a1", "a2"]);
+  await quedaGuardado(LAPTOP, ["l1"]);
 
   await enLaptop("nombres:anclar", "pc:a1", false);
   await ambas(["de-antes", "laptop:l1", "a2"], "soltar desde la laptop uno de la PC");
