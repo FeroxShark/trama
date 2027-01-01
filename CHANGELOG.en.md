@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.28
 
 - **In Flow you see what each helper is changing, also when it works from the console.** Its little screen shows what it takes out of the file and what it puts in. If that can't be known, it shows the whole command, instead of staying empty or with a cut-off line.
 

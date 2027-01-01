@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.28
 
 - **En Flujo ves qué está cambiando cada ayudante, también cuando trabaja por consola.** La pantallita muestra lo que saca y lo que pone en el archivo. Si no se puede saber, muestra la orden completa, en vez de quedar vacía o con un renglón cortado.
 
