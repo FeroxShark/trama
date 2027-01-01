@@ -1,8 +1,10 @@
-// Qué muestra la cajita en vivo de cada worker en Flow: código (al leer o escribir), consola (al correr) o imagen (al mirar).
+// Qué muestra la cajita en vivo de cada worker en Flow: código (al leer o escribir), consola (al correr), el comando entero (mientras
+// no hay otra cosa) o imagen (al mirar).
 // Puro y sin React ni DOM: lo prueba `tests/cajita-flow.test.ts`.
+import { unaLinea } from "../actividad-logica.ts";
 import type { RenglonTrabajo, Trabajando } from "../trabajando-tipos.ts";
 
-export type TipoCajita = "codigo" | "consola" | "imagen" | "nada";
+export type TipoCajita = "codigo" | "consola" | "comando" | "imagen" | "nada";
 
 export type Cajita = {
   tipo: TipoCajita;
@@ -51,6 +53,13 @@ const NUMERO = /^\s*\d+(?:\t|→)/;
 const sinNumeros = (renglones: readonly RenglonTrabajo[]): readonly RenglonTrabajo[] =>
   renglones.every((r) => NUMERO.test(r.texto)) ? renglones.map((r) => ({ ...r, texto: r.texto.replace(NUMERO, "") })) : renglones;
 
+/** El comando entero, desde el primer renglón; `null` si la escena no trae ninguno. */
+function deComando(escena: Trabajando, ahora: number): Cajita | null {
+  const renglones: RenglonTrabajo[] = (escena.comando ?? []).map((texto) => ({ k: "salida", texto }));
+  if (!hayTexto(renglones)) return null;
+  return { tipo: "comando", renglones, punta: null, imagen: null, titulo: escena.que, calma: false, clave: escena.clave, desde: ahora };
+}
+
 /** Lo nuevo que trae `escena`, o `null` si está pensando o el paso todavía no trajo contenido mostrable. */
 function deEscena(escena: Trabajando | null, ahora: number): Cajita | null {
   if (!escena || escena.estado === "pensando") return null;
@@ -68,7 +77,7 @@ function deEscena(escena: Trabajando | null, ahora: number): Cajita | null {
     };
   }
   if (escena.estado === "escribiendo") {
-    if (!hayTexto(escena.renglones)) return null;
+    if (!hayTexto(escena.renglones)) return deComando(escena, ahora);
     return {
       tipo: "codigo",
       renglones: escena.renglones,
@@ -108,13 +117,13 @@ function deEscena(escena: Trabajando | null, ahora: number): Cajita | null {
     };
   }
   if (escena.estado === "corriendo") {
-    if (!hayTexto(escena.renglones)) return null;
+    if (!hayTexto(escena.renglones)) return deComando(escena, ahora);
     return {
       tipo: "consola",
       renglones: escena.renglones,
       punta: null,
       imagen: null,
-      titulo: escena.que,
+      titulo: escena.comando?.length ? unaLinea(escena.comando.join(" ")) : escena.que,
       calma: false,
       clave: escena.clave,
       desde: ahora,
@@ -154,7 +163,7 @@ export function cajitaDe(anterior: Cajita | null, escena: Trabajando | null, aho
 /** Los renglones que entran en `cuantos` filas, junto al índice inicial y la `punta` relativa a esa ventana. */
 export function ventanaDeRenglones(cajita: Cajita, cuantos: number): { desde: number; renglones: RenglonTrabajo[]; punta: number | null } {
   const n = Math.floor(cuantos);
-  if (n <= 0 || (cajita.tipo !== "codigo" && cajita.tipo !== "consola") || !cajita.renglones.length) {
+  if (n <= 0 || cajita.tipo === "imagen" || cajita.tipo === "nada" || !cajita.renglones.length) {
     return { desde: 0, renglones: [], punta: null };
   }
   const total = cajita.renglones.length;

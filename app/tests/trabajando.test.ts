@@ -296,6 +296,23 @@ test("escribiendo: lo que sale, lo que entra y dónde va el logo", () => {
   assert.deepEqual([otro.que, otro.renglones], ["b.ts", []]);
 });
 
+test("sed -i y el comando entero salen tapados, y de un archivo de claves sin contenido", () => {
+  const de = (command: string) => escena({ hace: hace("Bash", command), pasos: [det("c1", "Bash", { command }, { resultado: undefined })] });
+  const sed = de(`sed -i 's/API_KEY=.*/API_KEY=${SECRETOS[2]}/' conf.py`);
+  assert.deepEqual(sed.renglones.map((r) => r.k), ["menos", "mas"]);
+  assert.equal(sed.comando, undefined);
+  sinSecretos(sed);
+  const largo = de(`cd /p\npython3 - <<'E'\nAPI_TOKEN = "${SECRETOS[2]}"\nprint(1)\nE`);
+  assert.deepEqual([largo.comando?.length, largo.comando?.at(-2)], [4, "print(1)"]);
+  sinSecretos(largo);
+  for (const command of ["sed -i 's/a/valor-inventado/' .env", "cat > x.py <<'E' && . ./.env\nvalor-inventado\nE", "cat > /p/.env <<'E'\nA=valor-inventado\nE", "echo valor-inventado >> .env"]) {
+    const x = de(command);
+    assert.deepEqual([x.renglones, x.comando?.length], [[], 1], command);
+    assert.ok(!JSON.stringify(x).replace(JSON.stringify(x.dicho), "").match(/comando":\[[^\]]*valor-inventado/), command);
+    assert.match(x.comando![0]!, /\.env$/);
+  }
+});
+
 test("corriendo: el comando corto y sin secretos; su salida, sólo cuando es la suya", () => {
   const command = `cd /p && API_TOKEN=${SECRETOS[2]} npm test`;
   const m = memoria({ tipo: "salida", id: "c1", lineas: ["rojo"], error: true });

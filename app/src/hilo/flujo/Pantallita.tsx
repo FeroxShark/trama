@@ -1,9 +1,9 @@
-// La tarjeta de un worker que trabaja: arriba quién es y en qué anda, y el resto una pantalla en vivo con lo que escribe o lee, la
-// salida de lo que corre o la foto que mira. Qué mostrar lo decide `cajita-logica.ts`; el lugar y el tamaño, `flujo-mapa.ts`.
-import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useSyncExternalStore, type RefObject } from "react";
+// La tarjeta de un worker que trabaja: arriba quién es y en qué anda, y el resto una pantalla en vivo con lo que escribe o lee, el
+// comando que corre o su salida, o la foto que mira. Qué mostrar lo decide `cajita-logica.ts`; el lugar y el tamaño, `flujo-mapa.ts`.
+import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
 import { Brain, Check, Clock, FileText, Image as IconoImagen, Network, Pencil, Search, SquareTerminal, X, type LucideIcon } from "lucide-react";
 import { t as tr } from "../../i18n";
-import { decir, dichoDe } from "../actividad-logica";
+import { decir, dichoDe, unaLinea } from "../actividad-logica";
 import { MaquinaDelChat, SidDelChat } from "../maquina-chat";
 import { ImagenLocal } from "../Imagenes";
 import { LogoHijo } from "../LogoTrabaja";
@@ -77,7 +77,7 @@ function Renglon({ marca, texto, k, lang, punta }: { marca: "mas" | "menos" | "b
   );
 }
 
-function Contenido({ cajita, filas, comando, ahora, Icono }: { cajita: Cajita; filas: number; comando: string | null; ahora: string; Icono: LucideIcon }) {
+function Contenido({ cajita, filas, ahora, Icono }: { cajita: Cajita; filas: number; ahora: string; Icono: LucideIcon }) {
   if (cajita.tipo === "imagen" && cajita.imagen)
     return (
       <span className="flujo-foto">
@@ -109,8 +109,15 @@ function Contenido({ cajita, filas, comando, ahora, Icono }: { cajita: Cajita; f
       </>
     );
   }
-  // Todavía no trajo nada: el comando que acaba de salir o en qué anda, con su ícono.
-  if (comando) return <Renglon marca="pedido" k="pedido" texto={comando} lang={null} punta />;
+  if (cajita.tipo === "comando")
+    return (
+      <span className="flujo-orden" style={{ "--filas": filas } as CSSProperties}>
+        {ventanaDeRenglones(cajita, filas).renglones.map((r, i) => (
+          <Renglon key={i} marca={i === 0 ? "pedido" : null} k={i === 0 ? "pedido" : "orden"} texto={r.texto.replace(/\t/g, "  ")} lang={null} />
+        ))}
+      </span>
+    );
+  // Todavía no trajo nada: en qué anda, con su ícono.
   return (
     <span className="flujo-pensando">
       <Icono size={20} strokeWidth={1.7} />
@@ -143,13 +150,14 @@ export const TarjetaViva = memo(function TarjetaViva({ n, vivos, modelo, ancho, 
   const frase = !vista ? n.subtitulo : vista.paso ? mayus(decir(escena?.dicho ?? dichoDe(vista.paso.nombre, vista.paso.entrada))) : tr("trabaja.pensando");
   const larga = ancho >= 400 * u;
   // En una tarjeta angosta va el archivo o el comando y, sin él, la primera palabra («Escribiendo»): así no queda cortado.
-  const corta = escena && escena.estado !== "pensando" ? (escena.que ?? frase.split(" ")[0]!) : frase;
+  // Del comando, sin el `cd …` del principio (el de `que` queda cuando viene en un renglón aparte).
+  const que = escena?.estado === "corriendo" && escena.comando?.length ? unaLinea(escena.comando.join(" ")) : escena?.que;
+  const corta = escena && escena.estado !== "pensando" ? (que ?? frase.split(" ")[0]!) : frase;
   const hace = larga ? frase : corta;
   const Icono = (escena && ICONOS[escena.estado]) || Brain;
   const grande = !celular && ancho >= 440 * u;
   // El renglón y el aire de la pantalla miden lo mismo que en `flujo-pantalla.css`.
   const filas = Math.max(1, Math.floor((alto - 16) / (grande ? 22 : 20)));
-  const comando = cajita.tipo === "nada" && escena?.estado === "corriendo" ? escena.que : null;
 
   return (
     <>
@@ -169,7 +177,7 @@ export const TarjetaViva = memo(function TarjetaViva({ n, vivos, modelo, ancho, 
         <MaquinaDelChat.Provider value={n.hilo!.maquina ?? null}>
           <span className="flujo-pantalla" data-tipo={cajita.tipo} data-calma={cajita.calma ? "" : undefined} data-grande={grande ? "" : undefined} aria-hidden="true">
             <span key={`${cajita.tipo}:${cajita.clave}`} className="flujo-pantalla-c">
-              <Contenido cajita={cajita} filas={filas} comando={comando} ahora={frase} Icono={Icono} />
+              <Contenido cajita={cajita} filas={filas} ahora={frase} Icono={Icono} />
             </span>
           </span>
         </MaquinaDelChat.Provider>

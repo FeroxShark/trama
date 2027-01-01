@@ -266,6 +266,8 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Ventana (`app/src/hilo/trabajando.ts`):** `aplicarTrabajo` junta los eventos (vuelve a `sinTrabajo` en cada turno) y `armarTrabajando` devuelve la escena o `null`. Una búsqueda en internet manda sus páginas como «salida», un renglón `título\tsitio` por página. Lo cubre `tests/trabajando.test.ts`.
 - **Quien llega tarde pide la foto del turno (`electron/foto-turno.ts`, canal `lider:foto`, `ponerFoto` en `src/hilo/vivo.ts`):** al entrar al chat, al recargar, al volver la conexión o el segundo plano y cuando la lista y el stream no coinciden. Trae desde cuándo, qué hace y lo último escrito o sacado (ya tapado); lo que el stream movió mientras viajaba le gana. `releer` hace releer el transcript cuando el turno se mandó desde otro lado. «Necesita tu respuesta» sale sólo de un pedido real: esperar (`sleep`, `pa --esperar`, `TaskOutput`) es seguir trabajando.
 
+- **Nunca una pantalla vacía en Flow (2026-12-31):** `sed -i` con sustituciones claras da renglones «menos» y «mas» (`cambios`, `comando-logica.ts`); con un guion que no se entiende no se inventa nada. Mientras una escena de consola no tiene contenido ni salida, la tarjeta muestra el comando entero (`Trabajando.comando`: un renglón por orden, sin el `cd` del principio, tapado); sólo lo lee Flow. Si toca un archivo de claves (`claveQueToca`), queda programa y archivo. A un worker le llegan los primeros 600 caracteres del comando (`DETALLE_MAX`, `electron/worker-vivo.ts`).
+
 ## Reglas propias y de fábrica de la línea del líder (2026-12-28)
 
 - `~/.config/trama/reglas-lider.json` (`electron/reglas-lider.ts`; canales `orquestacion:estado` y `orquestacion:reglas`, escribir sólo desde la PC) guarda sólo

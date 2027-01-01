@@ -32,7 +32,7 @@ test("lo leído va sin el número de adelante, salvo que sea del archivo", () =>
 
 test("al pensar, o con un paso que todavía no trae nada, queda lo anterior en calma", () => {
   const antes = cajitaDe(null, escena(lee("1", "uno")), 0);
-  for (const siguiente of [null, corre("2", null), lee("3", null)]) {
+  for (const siguiente of [null, lee("3", null)]) {
     const c = cajitaDe(antes, escena(siguiente), 9000);
     assert.deepEqual(c, { ...antes, calma: true });
     assert.equal(cajitaDe(c, escena(siguiente), 10_000), c, "la misma, para no redibujar");
@@ -43,7 +43,7 @@ test("al pensar, o con un paso que todavía no trae nada, queda lo anterior en c
 });
 
 test("el que nunca mostró nada da «nada»", () => {
-  for (const e of [null, escena(null), escena(corre("1", null))]) assert.equal(cajitaDe(null, e, 0).tipo, "nada");
+  for (const e of [null, escena(null), escena(lee("1", null))]) assert.equal(cajitaDe(null, e, 0).tipo, "nada");
   assert.equal(cajitaDe(cajitaDe(null, null, 0), escena(null), 1).tipo, "nada");
 });
 
@@ -55,6 +55,53 @@ test("una imagen se queda al menos 2,5 s desde que apareció", () => {
   const sostenida = cajitaDe(vista, nuevo, 1000 + MINIMO_IMAGEN_MS - 1);
   assert.deepEqual([sostenida.tipo, sostenida.calma], ["imagen", true]);
   assert.equal(cajitaDe(sostenida, nuevo, 1000 + MINIMO_IMAGEN_MS).tipo, "codigo");
+});
+
+const bash = (id: string, command: string, lineas: string[] | null = null): PasoVivo => ({ ...corre(id, lineas), detalle: command, entrada: { command } });
+
+test("un comando sin salida todavía muestra el comando entero, sin el cd, desde el primer renglón", () => {
+  const command = "cd /obra/una-carpeta-larga\npython3 - <<'E'\nimport sys\nfor i in range(3):\n    print(i)\nE\ngit commit -qm listo";
+  const c = cajitaDe(null, escena(bash("1", command)), 0);
+  assert.deepEqual([c.tipo, textos(c)], ["comando", ["python3 - <<'E'", "import sys", "for i in range(3):", "    print(i)", "E", "git commit -qm listo"]]);
+  assert.deepEqual(renglonesALaVista(c, 2).map((r) => r.texto), ["python3 - <<'E'", "import sys"]);
+  const llego = cajitaDe(c, escena(bash("1", command, ["0", "1"])), 10);
+  assert.deepEqual([llego.tipo, textos(llego)], ["consola", ["0", "1"]]);
+  assert.ok(llego.titulo!.startsWith("python3 - <<'E' import sys"), llego.titulo!);
+  const enUnRenglon = cajitaDe(null, escena(bash("2", "cd /obra && npm run build; ls dist || echo no")), 0);
+  assert.deepEqual(textos(enUnRenglon), ["npm run build;", "ls dist ||", "echo no"]);
+  assert.deepEqual(textos(cajitaDe(null, escena(bash("3", "cd /obra")), 0)), ["cd /obra"]);
+});
+
+test("sed -i: lo que sale y lo que entra en la tarjeta del archivo, sin mezclar otro", () => {
+  const command = `cd /obra; A="[-0.60, -0.635]"; sed -i 's/\\[-0.60, -0.635\\]/[-0.60, -0.63]/' cabeza/construir.py; sed -i 's/\\[-.60\\]/[-.61]/' web/pelo.js; grep -c "x" cabeza/construir.py; blender -b`;
+  const c = cajitaDe(null, escena(bash("1", command)), 0);
+  assert.deepEqual([c.tipo, c.titulo], ["codigo", "construir.py"]);
+  assert.deepEqual(c.renglones, [
+    { k: "menos", texto: "[-0.60, -0.635]" },
+    { k: "mas", texto: "[-0.60, -0.63]" },
+  ]);
+  assert.equal(c.renglones[c.punta!]!.k, "mas");
+});
+
+test("ninguna escena de escribir o correr un comando deja la pantalla vacía", () => {
+  const comandos = [
+    "sed -i -f cambios.sed a.py",
+    "sed -i '3d' a.py",
+    "sed -i 's/x/y/' \"$f\"; sed -i '/z/d' b.py",
+    "echo hola | tee a.txt",
+    "Set-Content -Path a.txt -Value hola",
+    "cat > vacio.txt <<'E'\nE",
+    "sed -i 's/a/b/' .env",
+    "cat > .env <<'E'\nA=1\nE",
+    "cat .env | head",
+    "sleep 5; tail -n1 registro.txt",
+    "npm test",
+  ];
+  for (const [i, command] of comandos.entries()) {
+    const e = escena(bash(String(i), command));
+    if (e.estado !== "escribiendo" && e.estado !== "corriendo") continue;
+    assert.notEqual(cajitaDe(null, e, 0).tipo, "nada", command);
+  }
 });
 
 test("una imagen que no se pudo leer no se muestra", () => {

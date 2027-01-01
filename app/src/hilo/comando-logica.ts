@@ -15,7 +15,11 @@ export type ResultadoComando = {
   dato: string | null;
   /** Renglones del cuerpo del heredoc cuando `que === "escribe"`. */
   renglones: string[];
+  /** Lo que sale y lo que entra, cuando escribe con sustituciones claras de `sed -i` (sin tapar). */
+  cambios?: CambioSed[];
 };
+
+export type CambioSed = { k: "menos" | "mas"; texto: string };
 
 const PRIORIDAD: Record<AccionComando, number> = { lee: 1, busca: 2, corre: 3, escribe: 4, delega: 5 };
 
@@ -139,7 +143,7 @@ function leerMarcaHeredoc(cmd: string, desde: number): { delim: string; fin: num
  * Parte un comando de shell en órdenes simples por `&&`, `||`, `;`, `|` y saltos de línea, respetando comillas,
  * escapes, sustituciones `$(...)` y heredocs (el texto adentro de comillas o de un heredoc nunca se toma como comando).
  */
-function ordenesDe(cmd: string): Orden[] {
+function ordenesDe(cmd: string, cortes?: number[]): Orden[] {
   const salen: Orden[] = [];
   const sinSaltos = !cmd.includes("\n");
   let orden = ordenVacia(false);
@@ -271,6 +275,7 @@ function ordenesDe(cmd: string): Orden[] {
     if (c === ";") {
       cerrarOrden(i, false);
       if (cmd[i + 1] === ";") i++;
+      cortes?.push(i + 1);
       inicioOrden = i + 1;
       continue;
     }
@@ -278,6 +283,7 @@ function ordenesDe(cmd: string): Orden[] {
     if (c === "&" && cmd[i + 1] === "&") {
       cerrarOrden(i, false);
       i++;
+      cortes?.push(i + 1);
       inicioOrden = i + 1;
       continue;
     }
@@ -285,6 +291,7 @@ function ordenesDe(cmd: string): Orden[] {
     if (c === "|" && cmd[i + 1] === "|") {
       cerrarOrden(i, false);
       i++;
+      cortes?.push(i + 1);
       inicioOrden = i + 1;
       continue;
     }
@@ -513,6 +520,74 @@ function archivoDeSed(resto: readonly string[]): string | null {
   return pos.length >= 2 ? archivoLimpio(pos[pos.length - 1]) : null;
 }
 
+/** El guion de `sed`, sólo si todo son sustituciones (`s`, con número de renglón o sin él); `null` si hay algo más. */
+function sustituciones(guion: string): CambioSed[] | null {
+  const salen: CambioSed[] = [];
+  let i = 0;
+  const parte = (delim: string): string | null => {
+    let s = "";
+    for (; i < guion.length; i++) {
+      const c = guion[i]!;
+      if (c === delim) {
+        i++;
+        return s;
+      }
+      if (c === "\\" && i + 1 < guion.length) {
+        const sig = guion[++i]!;
+        s += sig === delim ? sig : c + sig;
+      } else s += c;
+    }
+    return null;
+  };
+  const sinBarras = (s: string) => s.replace(/\\(.)/g, (m, c: string) => (c === "n" ? "\n" : c === "t" ? "\t" : /[A-Za-z0-9]/.test(c) ? m : c));
+  while (i < guion.length) {
+    i += /^[\s;]*/.exec(guion.slice(i))![0].length;
+    if (i >= guion.length) break;
+    i += /^(?:(?:\d+|\$)(?:,(?:\d+|\$))?\s*)?/.exec(guion.slice(i))![0].length;
+    const delim = guion[i + 1];
+    if (guion[i] !== "s" || !delim || /[\sA-Za-z0-9\\]/.test(delim)) return null;
+    i += 2;
+    const viejo = parte(delim);
+    const nuevo = viejo === null ? null : parte(delim);
+    if (viejo === null || nuevo === null) return null;
+    // `w archivo` y `e` hacen otra cosa además de cambiar el texto.
+    const cola = /^[gpiImM0-9]*[ \t]*/.exec(guion.slice(i))![0];
+    i += cola.length;
+    if (i < guion.length && !/[;\n#}]/.test(guion[i]!)) return null;
+    const ancla = viejo.replace(/^\^/, "").replace(/(?<!\\)\$$/, "");
+    // Sólo un ancla o «todo» no es un texto que sale; una variable o un grupo (`\1`) no se sabe qué traen.
+    if (ancla === "" || ancla === ".*" || /(?<!\\)\$[A-Za-z_{(]/.test(viejo + nuevo) || /\\[1-9]/.test(nuevo)) return null;
+    const sale = sinBarras(ancla);
+    const literal = !/(?<!\\)[.*[\]^$+?]/.test(ancla);
+    const entra = sinBarras(literal ? nuevo.replace(/(?<!\\)&/g, () => ancla) : nuevo);
+    for (const texto of sale.split("\n")) salen.push({ k: "menos", texto });
+    if (entra !== "") for (const texto of entra.split("\n")) salen.push({ k: "mas", texto });
+  }
+  return salen.length ? salen : null;
+}
+
+/** Lo que cambia un `sed -i`, con su guion en `-e` o como primer argumento; `null` si no se puede saber. */
+function cambiosDeSed(resto: readonly string[]): CambioSed[] | null {
+  const guiones: string[] = [];
+  const pos: string[] = [];
+  for (let i = 0; i < resto.length; i++) {
+    const x = resto[i]!;
+    if (/^(?:-[a-zA-Z]*f|--file(?:=.*)?)$/.test(x)) return null;
+    if (/^-[nErsz]*e$/.test(x) || x === "--expression") guiones.push(resto[++i] ?? "");
+    else if (x.startsWith("--expression=")) guiones.push(x.slice("--expression=".length));
+    else if (x !== "" && !x.startsWith("-")) pos.push(x);
+  }
+  if (!guiones.length && pos.length >= 2) guiones.push(pos[0]!);
+  if (!guiones.length) return null;
+  const salen: CambioSed[] = [];
+  for (const g of guiones) {
+    const c = sustituciones(g);
+    if (!c) return null;
+    salen.push(...c);
+  }
+  return salen;
+}
+
 /** Clasifica una orden simple; devuelve `null` si no cuenta (`cd`, `echo`, asignaciones, etc.). */
 function clasificarOrden(o: Orden, heredocPrevio: string[] | null): ResultadoComando | null {
   const args = prepararArgs(o.args);
@@ -557,7 +632,10 @@ function clasificarOrden(o: Orden, heredocPrevio: string[] | null): ResultadoCom
 
   if (binLow === "sed") {
     const esInPlace = resto.some((x) => /^-[a-zA-Z]*i/.test(x) || /^--in-place(?:=|$)/.test(x));
-    if (esInPlace) return { que: "escribe", archivo: archivoDeSed(resto), dato: null, renglones: [] };
+    if (esInPlace) {
+      const cambios = cambiosDeSed(resto);
+      return { que: "escribe", archivo: archivoDeSed(resto), dato: null, renglones: [], ...(cambios ? { cambios } : {}) };
+    }
     const esSilencioso = resto.some((x) => /^-[a-zA-Z]*n/.test(x) || x === "--quiet" || x === "--silent");
     if (esSilencioso) return { que: "lee", archivo: archivoDeSed(resto) ?? archivoLimpio(o.entrada), dato: null, renglones: [] };
     return { que: "corre", archivo: null, dato: null, renglones: [] };
@@ -670,6 +748,11 @@ export function queHaceComando(cmd: string): ResultadoComando {
     // Si `cat <<'E' | tee f` ya dio `escribe`, no dejamos que el `cat <<'E'` anterior deje `corre` ganándole al `lee` si hubiera; igual `escribe` > `corre`.
     if (!mejor || PRIORIDAD[r.que] > PRIORIDAD[mejor.que]) {
       mejor = r;
+    } else if (r.que === "escribe" && mejor.que === "escribe") {
+      // El archivo y su contenido van juntos: nunca los renglones de uno bajo el nombre de otro.
+      const prevMejor: ResultadoComando = mejor;
+      if (!prevMejor.renglones.length && !prevMejor.cambios && (r.renglones.length || r.cambios)) mejor = r;
+      else if (prevMejor.cambios && r.cambios && r.archivo !== null && r.archivo === prevMejor.archivo) mejor = { ...prevMejor, cambios: [...prevMejor.cambios, ...r.cambios] };
     } else if (PRIORIDAD[r.que] === PRIORIDAD[mejor.que]) {
       // Misma prioridad: completamos datos si el primero no los tenía (p. ej. `ls && cat a.ts`).
       const prevMejor: ResultadoComando = mejor;
@@ -710,6 +793,60 @@ export function esArchivoDeClaves(ruta: string | null | undefined): boolean {
   if (NOMBRE_CLAVE.test(nombre) || /\.env$/i.test(nombre) || EXT_SECRETO.test(nombre) || PREFIJO_LLAVE.test(nombre)) return true;
   if (/^(?:credentials?|secrets?)(?:\.|$)/i.test(nombre) && !EXT_CODIGO.test(nombre)) return true;
   return false;
+}
+
+/** Palabras sueltas que pueden ser un archivo dentro de un guion: entre comillas, con carpeta o empezadas en punto. */
+function rutasEnTexto(s: string): string[] {
+  const entreComillas = [...s.matchAll(/(["'`])([^"'`\s]+)\1/g)].map((m) => m[2]!);
+  const sueltas = s.split(/[\s"'`=(){}<>;|&,]+/).filter((x) => /[\\/]|^\.[a-z]{3,}|\.env$/i.test(x));
+  return [...entreComillas, ...sueltas];
+}
+
+/**
+ * El nombre del archivo de claves que toca un comando (argumentos, redirecciones y guiones), o `null`. Lo que `cat` o `tee`
+ * escriben desde un heredoc es texto de otro archivo: nombrar ahí un `.env` no es tocarlo.
+ */
+export function claveQueToca(cmd: string): string | null {
+  for (const o of ordenesDe(cmd)) {
+    const bin = nomBin(o.args[0] ?? "").toLowerCase();
+    const palabras = [...o.args, o.salida ?? "", o.entrada ?? ""].flatMap((x) => (/\s/.test(x) ? rutasEnTexto(x) : [x, x.slice(x.indexOf("=") + 1)]));
+    if (bin !== "cat" && bin !== "tee") for (const l of o.heredoc) palabras.push(...rutasEnTexto(l));
+    const clave = palabras.find((x) => !/^(?:process|import\.meta|Bun|Deno)\.env$/.test(x) && esArchivoDeClaves(x));
+    if (clave) return nombreArchivo(clave);
+  }
+  return null;
+}
+
+const SOLO_CD = /^\s*(?:cd|pushd|Set-Location)\s+(?:"[^"]*"|'[^']*'|[^\s;&|]+)\s*(?:;|&&|\|\|)?\s*$/i;
+
+/**
+ * El comando entero en renglones, para leerlo en una pantalla angosta: uno por orden (`;`, `&&`, `||`) y por salto de línea,
+ * con la sangría de un heredoc, sin el `cd …` del principio. Sin tapar: pasa por `taparRenglones` antes de mostrarse.
+ */
+export function renglonesDeComando(cmd: string): string[] {
+  const t = cmd.replace(/\r\n?/g, "\n").replace(/\\\n[ \t]*/g, "").trim();
+  const cortes: number[] = [];
+  ordenesDe(t, cortes);
+  const salen: string[] = [];
+  let desde = 0;
+  for (const hasta of [...cortes, t.length]) {
+    // Lo que sigue a un corte en el mismo renglón pierde el espacio; la sangría de los renglones de abajo se queda.
+    salen.push(...t.slice(desde, hasta).replace(/^[ \t]+/, "").split("\n").map((l) => l.trimEnd()));
+    desde = hasta;
+  }
+  const limpios = salen.filter((l, i) => l !== "" || (salen[i - 1] ?? "") !== "");
+  let i = 0;
+  while (i < limpios.length - 1 && (limpios[i] === "" || SOLO_CD.test(limpios[i]!) || (/\|\|$/.test(limpios[i - 1] ?? "") && /^exit\b/.test(limpios[i]!)))) i++;
+  return limpios.slice(i).filter((l, j, a) => l !== "" || j < a.length - 1);
+}
+
+/** Lo único que se dice de un comando que toca claves: qué programa y sobre qué archivo, sin nada de lo que lleva. */
+export function comandoSinContenido(cmd: string, clave: string | null): string {
+  const bin = ordenesDe(cmd)
+    .map((o) => prepararArgs(o.args)?.[0])
+    .map((x) => (x ? nomBin(x) : ""))
+    .find((x) => x && !NO_CUENTAN.has(x.toLowerCase()));
+  return [bin, "…", clave].filter(Boolean).join(" ");
 }
 
 const INICIO_PEM = /-----BEGIN [A-Z ]*PRIVATE KEY/;

@@ -151,6 +151,34 @@
   color: var(--texto-1);
   font-weight: 600;
 }
+/* El comando entero: los renglones largos se parten y se corta en un renglón justo cuando se llena la pantalla. */
+.flujo-orden {
+  display: block;
+  max-height: calc(var(--filas) * 1.25rem);
+  overflow: hidden;
+}
+.flujo-pantalla[data-grande] .flujo-orden {
+  max-height: calc(var(--filas) * 1.375rem);
+}
+.flujo-orden .flujo-rg,
+.flujo-pantalla[data-grande] .flujo-orden .flujo-rg {
+  height: auto;
+  min-height: 1.25rem;
+  color: var(--texto-1);
+  white-space: pre-wrap;
+}
+.flujo-pantalla[data-grande] .flujo-orden .flujo-rg {
+  min-height: 1.375rem;
+}
+.flujo-orden .flujo-rg-m {
+  height: 1.25rem;
+}
+.flujo-pantalla[data-grande] .flujo-orden .flujo-rg-m {
+  height: 1.375rem;
+}
+.flujo-orden .flujo-rg-t {
+  overflow-wrap: anywhere;
+}
 /* Donde está escribiendo. Fijo: seis parpadeando sin fin gastan de más en reposo. */
 .flujo-rg[data-punta] > .flujo-rg-t::after {
   display: inline-block;

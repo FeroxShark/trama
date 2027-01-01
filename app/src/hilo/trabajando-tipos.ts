@@ -39,6 +39,8 @@ export type Trabajando = {
   que: string | null;
   /** Cuándo empezó el turno (trabajando) o cuándo terminó (termino, epoch ms). */
   desde: number;
+  /** El comando de consola en renglones y tapado: lo muestra la pantalla de Flow mientras no hay otra cosa (las demás no lo miran). */
+  comando?: readonly string[];
   /** Los últimos renglones, con tope (`TOPE_RENGLONES`). Vacío si no hay nada para mostrar. */
   renglones: RenglonTrabajo[];
   /** Lo que se está haciendo, en palabras (título y, sin nada más que mostrar, cuerpo). Con él, `que` es el dato crudo (el comando). */

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import type { HaceLider, Herramienta } from "../src/datos/contrato.ts";
 import { gestoDe, recibirGesto, retencionInicial, avanzarGesto, faltaGesto } from "../src/barra/gesto-logica.ts";
 import { decir } from "../src/hilo/actividad-logica.ts";
-import { esArchivoDeClaves, queHaceComando, taparRenglones } from "../src/hilo/comando-logica.ts";
+import { claveQueToca, esArchivoDeClaves, queHaceComando, renglonesDeComando, taparRenglones } from "../src/hilo/comando-logica.ts";
 import { avanzar, colaInicial, MINIMO_MS, recibir } from "../src/hilo/logo-trabaja-logica.ts";
 import { aplicarTrabajo, armarTrabajando, escenaDeWorker, sinTrabajo, type DatosTrabajando } from "../src/hilo/trabajando.ts";
 import { TOPE_LARGO, TOPE_RENGLONES } from "../src/hilo/trabajando-tipos.ts";
@@ -485,6 +485,51 @@ test("mientras el modelo escribe el comando siguiente, la lectura o escritura re
   const r = retencionInicial(de(hace("Bash", "sed -n '1,5p' a.ts")), 0);
   assert.equal(recibirGesto(r, de(h), MINIMO_MS * 2).visible.gesto, "lee");
   assert.equal(recibirGesto(retencionInicial(de(hace("Bash", "npm test")), 0), de(h), MINIMO_MS * 2).visible.gesto, "corre");
+});
+
+const cambios = (cmd: string) => queHaceComando(cmd).cambios?.map((c) => `${c.k === "mas" ? "+" : "-"}${c.texto}`) ?? null;
+
+test("sed -i: cualquier delimitador, con -e, varias órdenes y varios sed al mismo archivo", () => {
+  assert.deepEqual(cambios("sed -i 's#/obra/vieja#/obra/nueva#g' a.py"), ["-/obra/vieja", "+/obra/nueva"]);
+  assert.deepEqual(cambios("sed -i -e 's|a\\.b|c|' -e 's,uno\\,dos,tres,' a.py"), ["-a.b", "+c", "-uno,dos", "+tres"]);
+  assert.deepEqual(cambios("sed --in-place=.bak 's/x\\/y/z/; 12s/\\$HOME/casa/' a.sh"), ["-x/y", "+z", "-$HOME", "+casa"]);
+  assert.deepEqual(cambios("sed -i 's/^viejo$//' a.py && sed -i 's/hola/& chau/' a.py"), ["-viejo", "-hola", "+hola chau"]);
+  assert.deepEqual(cambios("sed -i 's/a/uno\\ndos/' a.py"), ["-a", "+uno", "+dos"]);
+  // Otro archivo no se mezcla; si del primero no se sabe nada, va el que sí, con su nombre.
+  assert.deepEqual(cambios("sed -i 's/a/b/' a.py; sed -i 's/c/d/' b.py"), ["-a", "+b"]);
+  const segundo = queHaceComando("sed -i '3d' a.py; sed -i 's/c/d/' b.py");
+  assert.deepEqual([segundo.archivo, segundo.cambios?.length], ["b.py", 2]);
+  const heredoc = queHaceComando("sed -i 's/a/b/' a.py; cat > c.md <<'E'\ntexto\nE");
+  assert.deepEqual([heredoc.archivo, heredoc.renglones], ["a.py", []]);
+});
+
+test("sed -i: si no es una sustitución clara, no inventa", () => {
+  for (const cmd of [
+    "sed -i '3d' a.py",
+    "sed -i '/x/a\\nuevo' a.py",
+    "sed -i -f cambios.sed a.py",
+    "sed -i 's/^/  /' a.py",
+    "sed -i 's/.*/x/' a.py",
+    'sed -i "s/$VIEJO/$NUEVO/" a.py',
+    "sed -i 's/\\(a\\)b/\\1/' a.py",
+    "sed -i 's/a/b/w salida.txt' a.py",
+    "sed -i 's/a/b/; 4d' a.py",
+    "sed -i 's/sin cerrar a.py",
+  ])
+    assert.equal(cambios(cmd), null, cmd);
+});
+
+test("el comando en renglones: uno por orden, sin el cd del principio y con la sangría del heredoc", () => {
+  assert.deepEqual(renglonesDeComando("cd /obra || exit 1; cd sub && make"), ["make"]);
+  assert.deepEqual(renglonesDeComando("echo 'a; b && c' \\\n  --fin; ls"), ["echo 'a; b && c' --fin;", "ls"]);
+  assert.deepEqual(renglonesDeComando("cd \"/obra con espacio\"\npython3 - <<E\nif x:\n    y(); z()\nE"), ["python3 - <<E", "if x:", "    y(); z()", "E"]);
+});
+
+test("un comando que toca claves se reconoce; nombrarlas en lo que se escribe o un `process.env`, no", () => {
+  for (const cmd of ["cat .env", "source ./.env && npm start", "echo x > /obra/.env", "python3 - <<E\nopen('.env').read()\nE", 'bash -c "cat .env"', "curl -d @secretos/a --config=.netrc u"])
+    assert.ok(claveQueToca(cmd), cmd);
+  for (const cmd of ["cat > LEEME.md <<E\ncopiá `.env` de la plantilla\nE", "node -e 'console.log(process.env.HOME, process.env)'", "cat .env.example", "npm test"])
+    assert.equal(claveQueToca(cmd), null, cmd);
 });
 
 test("un filtro detrás de una tubería no convierte una lectura o una búsqueda en «corre»", () => {

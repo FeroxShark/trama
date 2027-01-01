@@ -8,7 +8,7 @@ import { pideRespuesta, preguntaDe, principioDe } from "../../electron/sin-conte
 import type { EventoTrabajo as DelMotor } from "../../electron/trabajo-tipos.ts";
 import { esEspera } from "./accion-tipo.ts";
 import { clasificarPedido, delegaPa, dichoDe, dominio, iconoDe, limpiarComando, nombreArchivo, ocultarSecretos, recortarDetalle } from "./actividad-logica.ts";
-import { dichoDeAccion, esArchivoDeClaves, queHaceComando, taparRenglones } from "./comando-logica.ts";
+import { claveQueToca, comandoSinContenido, dichoDeAccion, esArchivoDeClaves, queHaceComando, renglonesDeComando, taparRenglones } from "./comando-logica.ts";
 import type { PasoVivo } from "../../electron/worker-vivo-tipos.ts";
 import type { TareaFondo } from "./fondo-logica.ts";
 import type { Techo } from "./techo-logica.ts";
@@ -263,7 +263,7 @@ function resumenDe(d: DatosTrabajando, workers: number): NonNullable<Trabajando[
   return { lineas: sabidas ? lineas : 0, archivos: archivos.size, comandos, workers };
 }
 
-type Escena = Pick<Trabajando, "estado" | "que" | "renglones" | "punta" | "paginas" | "imagen" | "opciones" | "dicho" | "recien" | "cambia"> & { id: string };
+type Escena = Pick<Trabajando, "estado" | "que" | "renglones" | "punta" | "paginas" | "imagen" | "opciones" | "dicho" | "recien" | "cambia" | "comando"> & { id: string };
 
 const escena = (estado: EstadoTrabajo, que: string | null = null, mas: Partial<Escena> = {}): Escena => ({ estado, que, renglones: [], punta: null, paginas: [], imagen: null, id: que ?? "", ...mas });
 
@@ -308,6 +308,15 @@ export function entradaDe(hace: Extract<HaceLider, { que: "herramienta" }>, esta
   return { ...(d ? { [clave]: d } : {}), ...(desc ? { description: desc } : {}) };
 }
 
+/** El comando para la pantalla de Flow: entero y tapado, o sólo qué programa toca cuál archivo si es de claves. */
+function comandoALaVista(cmd: string, esta: Herramienta | undefined): Pick<Escena, "comando"> {
+  if (!cmd.trim()) return {};
+  const clave = claveQueToca(cmd);
+  const secreto = clave !== null || esta?.resultado?.texto === "••••";
+  const renglones = secreto ? [comandoSinContenido(cmd, clave)] : renglonesDeComando(cmd).slice(0, TOPE_RENGLONES);
+  return { comando: taparRenglones(renglones) };
+}
+
 /** Escena de un comando `Bash` / `PowerShell` según lo que hace de verdad (`comando-logica.ts`). */
 function escenaDeComando(cmd: string, esta: Herramienta | undefined, d: DatosTrabajando, dichoBase: ReturnType<typeof dichoDe>): Escena {
   const r = queHaceComando(cmd);
@@ -318,10 +327,14 @@ function escenaDeComando(cmd: string, esta: Herramienta | undefined, d: DatosTra
     case "delega":
       return escena("delegando", corto(r.dato ?? ""), { dicho, ...(idBase ? { id: idBase } : {}) });
     case "escribe": {
-      const secreto = esArchivoDeClaves(r.archivo) || esta?.resultado?.texto === "••••";
-      const renglones: RenglonTrabajo[] = !secreto && r.renglones.length ? taparRenglones(r.renglones).map((t) => ({ k: "mas", texto: t })) : [];
+      const secreto = claveQueToca(cmd) !== null || esArchivoDeClaves(r.archivo) || esta?.resultado?.texto === "••••";
+      const renglones: RenglonTrabajo[] = secreto
+        ? []
+        : r.cambios
+          ? r.cambios.slice(0, TOPE_RENGLONES).map((c) => ({ k: c.k, texto: taparRenglones([c.texto])[0]! }))
+          : taparRenglones(r.renglones).map((t) => ({ k: "mas", texto: t }));
       const cambia = !secreto && r.renglones.length > 0 && r.renglones.length < TOPE_RENGLONES ? r.renglones.length : null;
-      return escena("escribiendo", archivo, { id: idBase || (archivo ?? ""), dicho, renglones, cambia });
+      return escena("escribiendo", archivo, { id: idBase || (archivo ?? ""), dicho, renglones, cambia, ...(renglones.length ? {} : comandoALaVista(cmd, esta)) });
     }
     case "lee": {
       const secreto = esArchivoDeClaves(r.archivo) || esta?.resultado?.texto === "••••";
@@ -341,7 +354,7 @@ function escenaDeComando(cmd: string, esta: Herramienta | undefined, d: DatosTra
     }
     default: {
       const cmdCorto = cmd ? corto(limpiarComando(cmd)) : null;
-      return escena("corriendo", cmdCorto, { dicho, ...loQueDejo(esta, d.memoria) });
+      return escena("corriendo", cmdCorto, { dicho, ...loQueDejo(esta, d.memoria), ...comandoALaVista(cmd, esta) });
     }
   }
 }
@@ -415,7 +428,7 @@ function deLaHerramienta(hace: Extract<HaceLider, { que: "herramienta" }>, d: Da
     case "esperar":
       return /--esperar/.test(detalle ?? "")
         ? escena("delegando", null, { dicho: "d" in dicho ? dicho : { c: "workers" } })
-        : escena("corriendo", detalle ? corto(limpiarComando(detalle)) : null, { dicho, ...loQueDejo(esta, d.memoria) });
+        : escena("corriendo", detalle ? corto(limpiarComando(detalle)) : null, { dicho, ...loQueDejo(esta, d.memoria), ...(COMANDOS.has(nombre) ? comandoALaVista(texto(esta?.entrada.command) || (detalle ?? ""), esta) : {}) });
     case "permiso":
       return escena("pensando");
     default: {
