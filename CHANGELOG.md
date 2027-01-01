@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- **En Flujo ves qué está cambiando cada ayudante, también cuando trabaja por consola.** La pantallita muestra lo que saca y lo que pone en el archivo. Si no se puede saber, muestra la orden completa, en vez de quedar vacía o con un renglón cortado.
+
 ## 0.4.27
 
 - **Un chat que manejás desde la app de Claude ahora se entiende.** Dice que para escribirle hay que ir a esa app, y trae un botón para seguir acá en un chat nuevo con un resumen. El original queda como está.

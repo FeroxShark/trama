@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- **In Flow you see what each helper is changing, also when it works from the console.** Its little screen shows what it takes out of the file and what it puts in. If that can't be known, it shows the whole command, instead of staying empty or with a cut-off line.
+
 ## 0.4.27
 
 - **A chat you run from the Claude app now makes sense.** It says that to write in it you go to that app, and has a button to continue here in a new chat with a summary. The original stays as it is.

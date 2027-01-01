@@ -302,6 +302,10 @@ test("sed -i y el comando entero salen tapados, y de un archivo de claves sin co
   assert.deepEqual(sed.renglones.map((r) => r.k), ["menos", "mas"]);
   assert.equal(sed.comando, undefined);
   sinSecretos(sed);
+  // Una clave de varios renglones se tapa entera, no sólo el que la abre.
+  const clave = de("sed -i 's/CLAVE/-----BEGIN PRIVATE KEY-----\\nvalorinventado\\n-----END PRIVATE KEY-----/' conf.py");
+  assert.equal(clave.renglones.length, 4);
+  assert.doesNotMatch(JSON.stringify(clave.renglones), /valorinventado/);
   const largo = de(`cd /p\npython3 - <<'E'\nAPI_TOKEN = "${SECRETOS[2]}"\nprint(1)\nE`);
   assert.deepEqual([largo.comando?.length, largo.comando?.at(-2)], [4, "print(1)"]);
   sinSecretos(largo);

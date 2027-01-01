@@ -521,7 +521,7 @@ function archivoDeSed(resto: readonly string[]): string | null {
 }
 
 /** El guion de `sed`, sólo si todo son sustituciones (`s`, con número de renglón o sin él); `null` si hay algo más. */
-function sustituciones(guion: string): CambioSed[] | null {
+function sustituciones(guion: string, extendida: boolean): CambioSed[] | null {
   const salen: CambioSed[] = [];
   let i = 0;
   const parte = (delim: string): string | null => {
@@ -557,6 +557,8 @@ function sustituciones(guion: string): CambioSed[] | null {
     const ancla = viejo.replace(/^\^/, "").replace(/(?<!\\)\$$/, "");
     // Sólo un ancla o «todo» no es un texto que sale; una variable o un grupo (`\1`) no se sabe qué traen.
     if (ancla === "" || ancla === ".*" || /(?<!\\)\$[A-Za-z_{(]/.test(viejo + nuevo) || /\\[1-9]/.test(nuevo)) return null;
+    // Grupos, «esto o aquello» y repeticiones: lo que sale depende del archivo. Con `-E` van sin barra; sin `-E`, con barra.
+    if (/\\[wWsSbB<>]/.test(ancla) || (extendida ? /(?<!\\)[(){}|]/ : /\\[(){}|+?]/).test(ancla)) return null;
     const sale = sinBarras(ancla);
     const literal = !/(?<!\\)[.*[\]^$+?]/.test(ancla);
     const entra = sinBarras(literal ? nuevo.replace(/(?<!\\)&/g, () => ancla) : nuevo);
@@ -579,9 +581,10 @@ function cambiosDeSed(resto: readonly string[]): CambioSed[] | null {
   }
   if (!guiones.length && pos.length >= 2) guiones.push(pos[0]!);
   if (!guiones.length) return null;
+  const extendida = resto.some((x) => x === "--regexp-extended" || /^-[nsz]*[Er]/.test(x));
   const salen: CambioSed[] = [];
   for (const g of guiones) {
-    const c = sustituciones(g);
+    const c = sustituciones(g, extendida);
     if (!c) return null;
     salen.push(...c);
   }

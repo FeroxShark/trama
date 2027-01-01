@@ -308,6 +308,12 @@ export function entradaDe(hace: Extract<HaceLider, { que: "herramienta" }>, esta
   return { ...(d ? { [clave]: d } : {}), ...(desc ? { description: desc } : {}) };
 }
 
+/** Todos juntos, no de a uno: una clave de varios renglones se reconoce por el que la abre. */
+function cambiosTapados(cambios: NonNullable<ReturnType<typeof queHaceComando>["cambios"]>): RenglonTrabajo[] {
+  const textos = taparRenglones(cambios.map((c) => c.texto));
+  return cambios.map((c, i) => ({ k: c.k, texto: textos[i]! }));
+}
+
 /** El comando para la pantalla de Flow: entero y tapado, o sólo qué programa toca cuál archivo si es de claves. */
 function comandoALaVista(cmd: string, esta: Herramienta | undefined): Pick<Escena, "comando"> {
   if (!cmd.trim()) return {};
@@ -331,7 +337,7 @@ function escenaDeComando(cmd: string, esta: Herramienta | undefined, d: DatosTra
       const renglones: RenglonTrabajo[] = secreto
         ? []
         : r.cambios
-          ? r.cambios.slice(0, TOPE_RENGLONES).map((c) => ({ k: c.k, texto: taparRenglones([c.texto])[0]! }))
+          ? cambiosTapados(r.cambios.slice(0, TOPE_RENGLONES))
           : taparRenglones(r.renglones).map((t) => ({ k: "mas", texto: t }));
       const cambia = !secreto && r.renglones.length > 0 && r.renglones.length < TOPE_RENGLONES ? r.renglones.length : null;
       return escena("escribiendo", archivo, { id: idBase || (archivo ?? ""), dicho, renglones, cambia, ...(renglones.length ? {} : comandoALaVista(cmd, esta)) });

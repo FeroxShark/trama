@@ -28,6 +28,8 @@ export const RECORDADOS = 24;
 export const OLVIDO_MS = 60_000;
 /** Lo que dura un dato de `.hilo` o un comando a la vista. */
 const DETALLE_MAX = 600;
+/** Un comando puede traer el archivo entero que escribe: se ve en la pantalla de Flow. */
+const COMANDO_MAX = 4000;
 const ID = /^\d{8}-\d{6}-\d+$/;
 
 type Abierto = {
@@ -40,7 +42,7 @@ type Abierto = {
 };
 
 /** Primero se tapa y después se corta: cortada antes, el principio de una clave quedaba a la vista. */
-const recortada = (s: string) => ocultarSecretosCortado(s).slice(0, DETALLE_MAX);
+const recortada = (s: string, tope = DETALLE_MAX) => ocultarSecretosCortado(s).slice(0, tope);
 
 /** Sin descripción, el armador pone el principio del encargo ya cortado: se vuelve a sacar del encargo entero. */
 function delEncargo(descripcion: string, encargo: string): string {
@@ -97,7 +99,7 @@ export function pasoVivo(p: Paso, cwd: string, movidas: readonly string[] = clav
     case "correr": {
       const secreto = comandoDeClaves(d.comando.t, movidas, cwd);
       // Si el comando toca un archivo de claves, no viaja el cuerpo de un heredoc (sólo el primer renglón tapado).
-      const comando = recortada(secreto ? d.comando.t.split("\n", 1)[0]! : d.comando.t);
+      const comando = recortada(secreto ? d.comando.t.split("\n", 1)[0]! : d.comando.t, COMANDO_MAX);
       const desc = d.descripcion ? recortada(d.descripcion) : "";
       const salida = !secreto && d.salida ? renglonesDeSalida(d.salida.t) : [];
       return {

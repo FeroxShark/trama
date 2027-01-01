@@ -154,6 +154,7 @@ test("una clave que cruza el tope no deja ningún pedazo: comando, descripción,
   const cruza = (tope: number) => `${"x ".repeat((tope - 12) / 2)}${SECRETO} fin`;
   for (const [nombre, input] of [
     ["Bash", { command: cruza(600), description: "Probar" }],
+    ["Bash", { command: cruza(4000), description: "Probar" }],
     ["Bash", { command: "ls", description: cruza(600) }],
     ["Grep", { pattern: cruza(600) }],
     ["Agent", { description: cruza(600), prompt: "Revisá" }],

@@ -513,6 +513,10 @@ test("sed -i: si no es una sustitución clara, no inventa", () => {
     'sed -i "s/$VIEJO/$NUEVO/" a.py',
     "sed -i 's/\\(a\\)b/\\1/' a.py",
     "sed -i 's/a/b/w salida.txt' a.py",
+    "sed -E -i 's/(a)/b/' a.py",
+    "sed -i -E 's/a|b/x/' a.py",
+    "sed -i 's/foo\\|bar/x/' a.py",
+    "sed -i 's/a\\+/b/' a.py",
     "sed -i 's/a/b/; 4d' a.py",
     "sed -i 's/sin cerrar a.py",
   ])
